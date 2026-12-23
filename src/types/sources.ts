@@ -26,8 +26,15 @@ export interface SourceGuide {
   otherTables: readonly string[];
   /** What a reader should not conclude from these records. */
   knownLimits: readonly string[];
+  /**
+   * The one limit a reader must know before using the count, added to the opening sentence.
+   * For limits that the dates alone do not show, such as "only two companies".
+   */
+  mainLimit?: string;
   /** Dashboards built on this source. */
   dashboards: readonly string[];
+  /** Where else on the site these records appear, in a sentence, with a page that shows them. */
+  shownOn?: { text: string; href?: string; linkText?: string };
 }
 
 /** How far the dates of a source could be read. */

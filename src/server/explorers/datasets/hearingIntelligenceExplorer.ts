@@ -18,6 +18,7 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { readHearingDate } from '../../../utils/hearingDate.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
 /** Returns the committee's name for an official committee code such as "hsag00". */
@@ -46,6 +47,9 @@ function latestCopyPerHearing(raw: Record<string, unknown>[]): Record<string, un
   return [...latest.values()];
 }
 
+const hearingDay = (r: Record<string, unknown>): string =>
+  readHearingDate(r.held_date, r.congress) || readHearingDate(r.date_issued, r.congress);
+
 /** One row per hearing, newest first. */
 export function transformHearingTranscriptRows(
   raw: Record<string, unknown>[],
@@ -54,14 +58,14 @@ export function transformHearingTranscriptRows(
   return latestCopyPerHearing(raw)
     .filter((r) => s(r.title))
     .sort((a, b) =>
-      s(b.held_date || b.date_issued).localeCompare(s(a.held_date || a.date_issued))
+      hearingDay(b).localeCompare(hearingDay(a))
     )
     .map((r, i) => {
       const pid = s(r.package_id);
       const chamber = s(r.chamber) ? normalizeDisplayName(s(r.chamber)) : NOT_REPORTED;
       const committee = describeCommittees(r.committee_system_codes, committeeName);
-      const held = s(r.held_date).slice(0, 10);
-      const issued = s(r.date_issued).slice(0, 10);
+      const held = readHearingDate(r.held_date, r.congress);
+      const issued = readHearingDate(r.date_issued, r.congress);
       const row: ExplorerRow = {
         id: `hear-${pid || i}`,
         _filterVal: chamber,

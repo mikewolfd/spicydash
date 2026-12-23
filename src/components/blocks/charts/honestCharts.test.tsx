@@ -352,7 +352,7 @@ describe('cards and tiles', () => {
         stats={STATS}
         mainColumn={null}
         sideRail={null}
-        dataAsOfLabel="Catalog updated Dec 16, 2026"
+        dataAsOfLabel="Site data refreshed Dec 16, 2026"
       />
     );
   }
@@ -361,9 +361,9 @@ describe('cards and tiles', () => {
     const { container } = await renderShell();
     const tiles = [...container.querySelectorAll('[aria-label="Key figures"] .rounded-lg')];
     assert.equal((container.textContent ?? '').split('Dec 16, 2026').length - 1, 1);
-    assert.doesNotMatch(tiles[0].textContent ?? '', /Catalog updated/);
+    assert.doesNotMatch(tiles[0].textContent ?? '', /Site data refreshed/);
     assert.match(tiles[1].textContent ?? '', /As of Dec 15, 2026/);
-    assert.doesNotMatch(tiles[1].textContent ?? '', /Catalog updated/);
+    assert.doesNotMatch(tiles[1].textContent ?? '', /Site data refreshed/);
   });
 
   it('credits a tile only with sources its note names', async () => {
@@ -391,7 +391,7 @@ describe('cards and tiles', () => {
     assert.ok(screen.getByText('$2.4M'));
     assert.ok(screen.queryByText('1,204') === null);
     assert.ok(screen.getByText('37'));
-    assert.ok(screen.getByText('Unavailable'));
+    assert.ok(screen.getByText('Couldn’t load'));
   });
 
   it('wraps a figure that is a long name instead of widening the page', async () => {

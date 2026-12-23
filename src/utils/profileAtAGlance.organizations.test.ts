@@ -25,8 +25,7 @@ test('a company whose name mentions a court is described by its registration, no
     ddkTables: [],
   };
   const summary = buildProfileAtAGlance(samCourtNameDossier);
-  assert.doesNotMatch(summary, /bankruptcy court\b/i);
-  assert.match(summary, /SAM\.gov registrant/i);
+  assert.equal(summary, 'TEP FLINT BANKRUPTCY COURT LLC is registered on SAM.gov to do business with the federal government.');
 });
 
 test('P3 & P4 moved education/health orgs never claim Medicare-certified and emit computed lead insights with source and date', () => {
@@ -49,7 +48,7 @@ test('P3 & P4 moved education/health orgs never claim Medicare-certified and emi
       { label: 'State', value: 'DC', system: 'plain' },
     ],
     stats: [
-      { label: 'Linked records', value: '82', scopeNote: 'As of Nov 22, 2026', plainNote: '', stafferNote: '' },
+      { label: 'Connections', value: '82', scopeNote: 'As of Nov 22, 2026', plainNote: '', stafferNote: '' },
       { label: 'Congressional testimony', value: '82', scopeNote: 'As of Nov 22, 2026', plainNote: '', stafferNote: '' },
     ],
     relationships: [
@@ -88,9 +87,8 @@ test('P3 & P4 moved education/health orgs never claim Medicare-certified and emi
   assert.doesNotMatch(guSummary, /medicare-certified/i);
   assert.doesNotMatch(guSummary, /in this release/i);
   assert.match(guSummary, /College or university/i);
-  assert.match(guSummary, /testified before Congress 82 times/i);
+  assert.match(guSummary, /testified before Congress for Georgetown University 82 times/);
   assert.match(guSummary, /Mar 18, 2026/);
-  assert.match(guSummary, /Nov 22, 2026/);
 
   const cmsHospital: LiveArchetypeDossier = {
     ...georgetown,
@@ -99,10 +97,11 @@ test('P3 & P4 moved education/health orgs never claim Medicare-certified and emi
     archetypeLabel: 'University, hospital, or research center',
     servingTable: 'hospital_cost_reports',
     identifiers: [{ label: 'CMS CCN', value: '050454', system: 'plain' }],
+    plainSummary: '',
     stats: [{ label: 'Cost reports', value: '5', plainNote: '', stafferNote: '' }],
     relationships: [],
   };
-  assert.match(buildProfileAtAGlance(cmsHospital), /Medicare-certified hospital \(CMS CCN 050454\)/);
+  assert.match(buildProfileAtAGlance(cmsHospital), /^UCSF Medical Center is a hospital certified by Medicare\./);
 
   const scotus: LiveArchetypeDossier = {
     ...georgetown,
@@ -111,7 +110,7 @@ test('P3 & P4 moved education/health orgs never claim Medicare-certified and emi
     archetypeLabel: 'Court',
     title: 'Supreme Court of the United States',
     identifiers: [],
-    stats: [{ label: 'Linked records', value: '141', scopeNote: 'As of Nov 22, 2026', plainNote: '', stafferNote: '' }],
+    stats: [{ label: 'Connections', value: '141', scopeNote: 'As of Nov 22, 2026', plainNote: '', stafferNote: '' }],
     relationships: [
       {
         key: 'j1',
@@ -160,18 +159,16 @@ test('P3 & P4 moved education/health orgs never claim Medicare-certified and emi
   };
   const scSummary = buildProfileAtAGlance(scotus);
   assert.doesNotMatch(scSummary, /in this release/i);
-  assert.match(scSummary, /Links 2 federal judges \(1 currently serving\b/i);
-  assert.match(scSummary, /latest appointment Apr 8, 2022/);
-  assert.match(scSummary, /Federal Judicial Center/i);
-  assert.match(scSummary, /Nov 22, 2026/);
+  assert.equal(scSummary, 'Of the 3 newest records on the Supreme Court of the United States, 2 name judges, 1 of them now serving.');
 
   // An appointment dated January 1 is a day when the source says so, and a year when it does not.
   const onNewYear = (datePrecision?: string): LiveArchetypeDossier => ({
     ...scotus,
+    stats: [],
     relationships: scotus.relationships.map((r) =>
       r.validFrom === '2022-04-08' ? { ...r, validFrom: '2027-01-01', ...(datePrecision ? { datePrecision } : {}) } : r
     ),
   });
-  assert.match(buildProfileAtAGlance(onNewYear('exact_day')), /latest appointment Jan 1, 2027/);
-  assert.match(buildProfileAtAGlance(onNewYear()), /latest appointment 2027/);
+  assert.match(buildProfileAtAGlance(onNewYear('exact_day')), /The newest was appointed on Jan 1, 2027\./);
+  assert.match(buildProfileAtAGlance(onNewYear()), /The newest was appointed in 2027\./);
 });

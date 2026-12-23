@@ -77,7 +77,7 @@ describe('source pages', () => {
     );
     // The limits are written by hand, so they show before any figure has loaded
     assert.ok(screen.getByText(guide.knownLimits[0]));
-    await screen.findByText(/^The data catalog holds 1,200 documents, from 1994 to Dec 21, 2026\./);
+    await screen.findByText(/^We hold 1,200 documents, from 1994 to Dec 21, 2026, but nothing for 1995 to 2024\./);
     assert.ok(screen.getByText('There are no documents for 1995 to 2024.'));
     assert.ok(screen.getByText('Newer copy waiting'));
     assert.ok(!screen.queryByText('federal_register_documents'));

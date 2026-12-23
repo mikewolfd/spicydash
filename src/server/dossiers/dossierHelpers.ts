@@ -52,6 +52,10 @@ export function dossierIsoDay(value: unknown): string {
   return asString(value).match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? '';
 }
 
+const TYPOGRAPHIC_ENTITIES: Record<string, string> = {
+  rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', ndash: '–', mdash: '—', sect: '§', hellip: '…',
+};
+
 export function stripDossierHtml(html: string): string {
   return html
     .replace(/<[^>]+>/g, ' ')
@@ -59,7 +63,8 @@ export function stripDossierHtml(html: string): string {
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
+    .replace(/&(?:amp;)?#0*(\d{1,6});/g, (_, code: string) => String.fromCodePoint(Number(code)))
+    .replace(/&(?:amp;)?(rsquo|lsquo|rdquo|ldquo|ndash|mdash|sect|hellip);/gi, (_, name: string) => TYPOGRAPHIC_ENTITIES[name.toLowerCase()])
     // Last, so "&amp;lt;" stays the text "&lt;" instead of turning into "<".
     .replace(/&amp;/gi, '&')
     .replace(/\s+/g, ' ')

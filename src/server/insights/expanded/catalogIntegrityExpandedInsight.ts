@@ -141,7 +141,7 @@ export function hydrateCatalogIntegrityInsight(
 
   return {
     ...base,
-    title: 'Entity matching and identifier verification',
+    title: 'Organizations that closed, merged or changed names',
     ddkTables: [
       ...sourceTables({
         'spicyentities.entity-lifecycle-events': 'Organization name and status changes',

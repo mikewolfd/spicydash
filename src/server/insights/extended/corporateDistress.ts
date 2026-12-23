@@ -1,3 +1,4 @@
+import { countOf } from '../../../utils/joinNames.ts';
 import type { FileMetaData } from 'hyparquet';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
@@ -101,8 +102,12 @@ export function transformCorporateDistress(
   const byForm = topCounts(filings.rows, 'form', NO_FORM);
   const topForm = byForm[0];
   const filingsCount = filings.totalRows.toLocaleString('en-US');
+  const commonForm =
+    topForm && topForm.count > 1
+      ? `. ${topForm.count.toLocaleString('en-US')} of them are ${secFormLabel(topForm.key).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`
+      : '';
   const headline = topForm
-    ? `${secFormLabel(topForm.key)} make up ${topForm.count.toLocaleString('en-US')} of the ${filingsCount} SEC filings on record for ${companies}, ${yearSpan(filings.rows.map((r) => formatIsoDate(r.filing_date)))}`
+    ? `Only ${companies} ${issuers === 1 ? 'is' : 'are'} covered so far: ${countOf(filings.totalRows, 'report', 'reports')} filed with the SEC, ${yearSpan(filings.rows.map((r) => formatIsoDate(r.filing_date)))}${commonForm}`
     : `${filingsCount} SEC filings are on record for ${companies}`;
   const open = bankruptcy.withoutClosingDate;
   const openShare = open == null ? null : shareOf(open, bankruptcy.docketsCount);

@@ -345,7 +345,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     );
     assert.equal(
       resolveBackLabel([{ kind: 'insight', insightId: 'former-officials-and-data-flags' }], insightsById, topicsById),
-      'Back to Former federal officials and source disagreements'
+      'Back to Former officials in lobbying, and records that disagree'
     );
     assert.equal(
       resolveBackLabel([{ kind: 'topic', topicId: TEST_TOPICS[0].id }], insightsById, topicsById),
@@ -410,11 +410,11 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     const topicsById = new Map(TEST_TOPICS.map((t) => [t.id, t]));
     const title = (insightId: string) =>
       resolveDocumentTitle({ kind: 'insight', insightId }, insightsById, topicsById);
-    assert.equal(title('federal-budget'), 'Federal budget, debt, and CBO history · CivicLedger');
+    assert.equal(title('federal-budget'), 'Federal budget, deficit and debt · CivicLedger');
     assert.equal(title('supreme-court-cases'), 'Supreme Court cases and votes · CivicLedger');
     assert.equal(
       title('former-officials-and-data-flags'),
-      'Former federal officials and source disagreements · CivicLedger'
+      'Former officials in lobbying, and records that disagree · CivicLedger'
     );
     const allTitles = DASHBOARD_DIRECTORY_26.map((d) => title(d.id));
     assert.equal(new Set(allTitles).size, 26, 'every dashboard has its own title');
@@ -603,7 +603,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     window.location.hash = '#/activity?stream=money';
     render(<RouterTestHarness />);
     assert.ok(await screen.findByText(/does not mean nothing happened/));
-    assert.ok(screen.getByRole('link', { name: /Open Lobbying, outside spending/ }));
+    assert.ok(screen.getByRole('link', { name: /Open .*[Ll]obbying/ }));
   });
 
   it('N4: Recent activity opens with sentences about the newest records', async () => {

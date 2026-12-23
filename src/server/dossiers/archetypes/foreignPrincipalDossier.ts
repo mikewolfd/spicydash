@@ -117,7 +117,7 @@ function buildRegistrationsTable(
     coverage: { state: 'complete', count: total },
     columns: [
       { key: 'registrant', label: 'U.S. registrant' },
-      { key: 'principal', label: 'Foreign principal' },
+      { key: 'principal', label: 'Foreign client' },
       { key: 'regNo', label: 'Registration number', mono: true },
       { key: 'registered', label: 'Registered', mono: true },
       { key: 'status', label: 'Status' },
@@ -210,7 +210,7 @@ function describeClients(params: {
     };
   }
   return {
-    subtitle: ['FARA foreign principal', country].filter(Boolean).join(' · '),
+    subtitle: ['Foreign client (FARA registry)', country].filter(Boolean).join(' · '),
     summary: `${title} worked with ${agents}.${filings}`,
   };
 }
@@ -354,11 +354,11 @@ export function transformForeignPrincipalDossier(
         value: scope.rows.length.toLocaleString('en-US'),
         coverage: { state: 'complete', count: scope.rows.length },
         targetSectionId: 'fara-registrations',
-        plainNote: 'Foreign principal-to-agent registrations on file with DOJ.',
+        plainNote: 'Times a U.S. agent registered to work for this client, from Justice Department files.',
         stafferNote: 'fara_foreign_principals (full table read).',
       },
       {
-        label: 'U.S. registrants',
+        label: 'Registered U.S. agents',
         value: registrations.size.toLocaleString('en-US'),
         coverage: { state: 'complete', count: registrations.size },
         plainNote: 'Distinct registered firms or agents.',
@@ -381,7 +381,7 @@ export function transformForeignPrincipalDossier(
     relationships: [],
     tables,
     ddkTables: [
-      { tableName: 'fara_foreign_principals', plainRole: 'DOJ FARA foreign principal relationships' },
+      { tableName: 'fara_foreign_principals', plainRole: 'Foreign clients and the U.S. agents who registered for them' },
       { tableName: 'fara_registrants', plainRole: 'Registered U.S. foreign agents and firms' },
       { tableName: 'fara_filings', plainRole: 'DOJ FARA stamped disclosure documents' },
     ],

@@ -27,6 +27,7 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
       'A few document numbers were used twice, so a number alone may not name one document.',
     ],
     dashboards: [],
+    shownOn: { text: 'Links from rule pages open these documents on the Federal Register’s own site.', href: '#/dashboard/agency-court-challenges', linkText: 'See which rules are cited most' },
   },
   {
     id: 'regulations-gov',
@@ -51,6 +52,7 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
       'Blank text can mean the text could not be read, not that nothing was written.',
     ],
     dashboards: [],
+    shownOn: { text: 'No page on this site shows these documents yet.' },
   },
   {
     id: 'white-house-rule-reviews',
@@ -95,6 +97,7 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
       'Filings start on August 24, 2026. Only a few older ones are here.',
       'Closing dates of open proceedings can be stand-ins. Check the FCC notice for the real deadline.',
     ],
+    mainLimit: 'The comments filed on them start on Aug 24, 2026.',
     dashboards: ['fcc-filings'],
   },
   {
@@ -146,6 +149,7 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
       'Hospital cost reports are much older. They cover one year, from 2010 to 2011.',
       'Drug spending is before rebates from drug makers, so the real cost is lower.',
     ],
+    mainLimit: 'Payments to clinicians are from 2024 too, but hospital cost reports are from 2010 and 2011.',
     dashboards: ['medicare-medicaid-drugs', 'clinician-industry-payments'],
   },
   {
@@ -190,6 +194,7 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
       'Only reports submitted in 2025 are here.',
       'Amounts are given as ranges, never as exact values.',
     ],
+    mainLimit: 'Reports from other years are missing.',
     dashboards: ['official-financial-disclosures'],
   },
   {
@@ -211,6 +216,7 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
     knownLimits: [
       'This is a handful of filings, not the whole executive branch. Most officials are missing.',
     ],
+    mainLimit: 'Most officials are missing.',
     dashboards: ['official-financial-disclosures'],
   },
   {
@@ -232,6 +238,7 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
     knownLimits: [
       'Text was read from scanned pages by software, so names and amounts can be wrong.',
     ],
+    mainLimit: 'Later reports are missing.',
     dashboards: ['official-financial-disclosures'],
   },
   {
@@ -277,6 +284,7 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
       'One case can appear as several court records.',
       'Unpublished decisions of the D.C. Circuit from April 2001 to July 2020 are missing.',
     ],
+    mainLimit: 'They are a selection, not every case.',
     dashboards: ['agency-court-challenges'],
   },
   {
@@ -300,5 +308,6 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
       'A judge who moved to a higher court has more than one appointment.',
     ],
     dashboards: [],
+    shownOn: { text: 'You can see these appointments on the pages of judges and courts.', href: '#/entity/court/org:6c6ab6a741ef4ab8', linkText: 'See the Supreme Court' },
   },
 ];

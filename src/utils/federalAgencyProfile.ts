@@ -245,7 +245,7 @@ function buildOiraStat(input: AgencyProfileMetricsInput): KeyStat | null {
   if (input.oiraFailed) {
     return {
       ...base,
-      value: 'Unavailable',
+      value: 'Couldn’t load',
       scopeNote: UNAVAILABLE_NOTE,
       plainNote: 'White House rule reviews could not be loaded for this request.',
       stafferNote: 'oira_reviews fetch failed; omitted zero fallback.',
@@ -280,7 +280,7 @@ function buildGaoStat(input: AgencyProfileMetricsInput): KeyStat | null {
   if (input.gaoFailed) {
     return {
       ...base,
-      value: 'Unavailable',
+      value: 'Couldn’t load',
       scopeNote: UNAVAILABLE_NOTE,
       plainNote: 'GAO recommendations could not be loaded for this request.',
       stafferNote: 'gao_recommendations fetch failed; omitted zero fallback.',
@@ -308,7 +308,7 @@ function buildFccStat(input: AgencyProfileMetricsInput): KeyStat | null {
   if (total <= 0 && input.fccFailed) {
     return {
       ...base,
-      value: 'Unavailable',
+      value: 'Couldn’t load',
       scopeNote: UNAVAILABLE_NOTE,
       plainNote: 'FCC filings could not be loaded for this request.',
       stafferNote: 'fcc_filings fetch failed; omitted zero fallback.',
@@ -336,7 +336,7 @@ function buildExecutiveOrderStat(input: AgencyProfileMetricsInput): KeyStat | nu
   if (input.eoFailed) {
     return {
       ...base,
-      value: 'Unavailable',
+      value: 'Couldn’t load',
       scopeNote: UNAVAILABLE_NOTE,
       plainNote: 'Executive orders could not be loaded for this request.',
       stafferNote: 'executive_order_observations fetch failed.',

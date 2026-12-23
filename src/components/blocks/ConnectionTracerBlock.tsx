@@ -107,13 +107,13 @@ export function ConnectionTracerBlock({
                 <span className="font-mono tabular-nums text-ink-secondary">
                   {state.summary.nodeCount.toLocaleString('en-US')}
                 </span>{' '}
-                indexed records ·{' '}
+                people and organizations ·{' '}
               </>
             ) : null}
             <span className="font-mono tabular-nums text-ink-secondary">
               {state.summary.totalEdges.toLocaleString('en-US')}
             </span>{' '}
-            linked records
+            connections between them
           </span>
         ) : state.summaryError ? (
           <span className="text-xs text-ink-muted">

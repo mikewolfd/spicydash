@@ -144,7 +144,7 @@ describe('what a page says about its relationships', () => {
   it('opens with facts about the company', () => {
     const { plainSummary } = describeRecord('corporate-family', 'org:11');
     assert.match(plainSummary, /^Lilly Endowment Inc\.? reported owning 10% or more of Eli Lilly/);
-    assert.match(plainSummary, /testified to Congress 2 times, most recently on 2023-05-10\./);
+    assert.match(plainSummary, /testified to Congress 2 times, most recently on May 10, 2023\./);
     assert.doesNotMatch(plainSummary, /disagreement|linked record|\.\./);
   });
 });

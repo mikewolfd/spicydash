@@ -111,8 +111,8 @@ describe('Supreme Court cases', () => {
     assert.deepEqual(warren.pageRows.map((r) => r.id), ['scdb-1965-122', 'scdb-1953-069']);
   });
 
-  it('keeps a missing precedent flag as Unknown and writes the term in words', () => {
-    assert.deepEqual(rows.map((r) => r.cells.precedent), ['No change to precedent', 'Altered precedent', 'Unknown']);
+  it('keeps a missing precedent flag as "Not reported" and writes the term in words', () => {
+    assert.deepEqual(rows.map((r) => r.cells.precedent), ['No change to precedent', 'Altered precedent', 'Not reported']);
     assert.equal(rows[0].cells.term, '1965 term');
   });
 });

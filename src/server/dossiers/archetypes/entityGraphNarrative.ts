@@ -1,6 +1,7 @@
+import { endSentence } from '../../../utils/readerText.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import type { GraphEdgeRecord } from '../../../types/graph.ts';
-import { formatCleanDateToken } from '../../../utils/civicLabelFormatters.ts';
+import { formatReadableDate } from '../../../utils/homepageFormatting.ts';
 import { capitalize } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatOrgKindLabel } from '../../graph/graphIndexBuilders.ts';
@@ -35,7 +36,7 @@ export function relatedParties(
 
 function latestRelationshipDate(edges: GraphEdgeRecord[]): string {
   const latest = edges.reduce((max, e) => ((e.validFrom ?? '') > max ? e.validFrom ?? '' : max), '');
-  return formatCleanDateToken(latest);
+  return latest ? formatReadableDate(latest) : '';
 }
 
 type Sentence = (subject: string) => string;
@@ -89,9 +90,10 @@ function collectSentences(resolved: ResolvedEntityGraphRecord): Sentence[] {
   }
   const testified = resolved.allEdges.filter((e) => e.relationshipType === 'testified_representing');
   if (testified.length > 0) {
-    const times = countOf(testified.length, 'time', 'times');
+    const once = testified.length === 1;
+    const times = once ? 'once' : countOf(testified.length, 'time', 'times');
     const latest = latestRelationshipDate(testified);
-    const recency = latest ? `, most recently ${latest.length === 4 ? 'in' : 'on'} ${latest}` : '';
+    const recency = latest ? `${once ? '' : ', most recently'} ${latest.length === 4 ? 'in' : 'on'} ${latest}` : '';
     sentences.push((it) =>
       total('testified_representing', 'asObject') > 0
         ? `Witnesses for ${it} testified to Congress ${times}${recency}`
@@ -120,10 +122,7 @@ function collectSentences(resolved: ResolvedEntityGraphRecord): Sentence[] {
   return sentences;
 }
 
-/** Names such as "Southern Co." already end a sentence. */
-const endSentence = (text: string): string => (text.endsWith('.') ? text : `${text}.`);
-
-function laterMention(resolved: ResolvedEntityGraphRecord): string {
+function subjectAgain(resolved: ResolvedEntityGraphRecord): string {
   if (resolved.person) return 'this person';
   if (resolved.exactCommittee) return 'the committee';
   return resolved.resolvedOrg?.orgKind === 'court' ? 'the court' : 'the organization';
@@ -137,7 +136,7 @@ export function describeEntity(resolved: ResolvedEntityGraphRecord): string {
   const facts = collectSentences(resolved)
     .slice(0, 3)
     .map((sentence, index) =>
-      endSentence(index === 0 ? sentence(title) : capitalize(sentence(laterMention(resolved))))
+      endSentence(index === 0 ? sentence(title) : capitalize(sentence(subjectAgain(resolved))))
     );
 
   if (facts.length === 0) {
@@ -149,8 +148,8 @@ export function describeEntity(resolved: ResolvedEntityGraphRecord): string {
     const listing = `${title}${kind ? ` (${kind})` : ''}`;
     facts.push(
       allEdges.length > 0
-        ? `${listing} has ${countOf(allEdges.length, 'linked public record', 'linked public records')}.`
-        : `${listing} is in the directory. Our records show no ties to other people or organizations yet.`
+        ? `${listing} has ${countOf(allEdges.length, 'connection', 'connections')} to other people or organizations on record.`
+        : `${listing} is in a public registry. No other record we hold names it.`
     );
     if (allEdges.length === 0 && resolvedOrg) {
       facts.push('Registrations under the same name in other federal systems stay separate.');
@@ -158,7 +157,7 @@ export function describeEntity(resolved: ResolvedEntityGraphRecord): string {
   }
   if (conflictCount > 0) {
     facts.push(
-      `Two sources disagree about ${countOf(conflictCount, 'linked record', 'linked records')}.`
+      `Two sources disagree about ${countOf(conflictCount, 'fact', 'facts')} here.`
     );
   }
   return facts.join(' ');

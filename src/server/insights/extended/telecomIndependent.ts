@@ -20,6 +20,16 @@ import {
 } from './extendedHelpers.ts';
 
 
+/** What each FCC bureau handles, because its name alone says little to most readers. */
+const BUREAU_SUBJECTS: Readonly<Record<string, string>> = {
+  'Wireline Competition Bureau': 'landline phone and broadband networks',
+  'Wireless Telecommunications Bureau': 'mobile phone networks and airwave licenses',
+  'Media Bureau': 'radio, television and cable',
+  'Consumer and Governmental Affairs Bureau': 'consumer complaints and accessibility',
+  'Public Safety and Homeland Security Bureau': '911 service and emergency alerts',
+  'Space Bureau': 'satellites',
+};
+
 export function transformTelecomIndependent(
   base: InsightDashboard,
   releaseId: string,
@@ -30,7 +40,7 @@ export function transformTelecomIndependent(
   const submissionsByProceeding = new Map<string, Set<string>>();
   const normalizedFcc = fcc.rows.map((r) => {
     const parsed = parseFccFilingRow(r);
-    const proceeding = parsed.firstProceedingName || 'Not listed';
+    const proceeding = parsed.firstProceedingName || 'Not reported';
     const submission = parsed.submissionId;
     for (const key of parsed.proceedingNames) {
       if (!key || !submission) continue;
@@ -41,7 +51,7 @@ export function transformTelecomIndependent(
     return {
       submissionId: submission,
       proceeding,
-      filer: parsed.firstFilerName || 'Filer unavailable',
+      filer: parsed.firstFilerName || 'Filer not reported',
       bureau: parsed.bureauNames[0] ?? 'Not reported',
       bureaus: parsed.bureauNames,
       subType: parsed.submissionType || 'Filing',
@@ -98,7 +108,7 @@ export function transformTelecomIndependent(
   const newest = isoDay(recentFcc[0]?.date ?? '');
   const top = byBureau[0];
   const headline = top
-    ? `Cases of the ${top.key} drew the most FCC filings: ${top.count.toLocaleString('en-US')} of ${filings} received ${dates}`
+    ? `Cases of the ${top.key}${BUREAU_SUBJECTS[top.key] ? `, which covers ${BUREAU_SUBJECTS[top.key]},` : ''} drew the most FCC filings: ${top.count.toLocaleString('en-US')} of ${filings} received ${dates}`
     : 'No FCC filings are on record';
 
   return {
@@ -108,8 +118,6 @@ export function transformTelecomIndependent(
     dataSource: 'live',
     cardHeadline: headline,
     cardSummary: `${headline}. They mention ${submissionsByProceeding.size.toLocaleString('en-US')} FCC cases, which the agency calls proceedings.`,
-    whyItMatters:
-      'The Federal Communications Commission (FCC) takes public comments on its own website, so they do not appear with comments on other federal rules.',
     takeaways: [],
     stats: [
       countStat({

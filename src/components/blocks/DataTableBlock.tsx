@@ -12,6 +12,7 @@ import {
   triggerFileDownload,
 } from '../../utils/downloadFile';
 import { formatSourceAttributionLine } from '../../utils/homepageFormatting';
+import { spellOutDates } from '../../utils/readerText';
 import { ActionDestination } from '../ActionDestination';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -146,7 +147,7 @@ export function DataTableBlock({
           </p>
           {section.scopeNote && (
             <p className="mt-2 inline-block rounded-md bg-subtle px-3 py-1.5 font-sans text-xs text-ink-secondary">
-              <GlossaryText text={section.scopeNote} />
+              <GlossaryText text={spellOutDates(section.scopeNote)} />
             </p>
           )}
         </div>

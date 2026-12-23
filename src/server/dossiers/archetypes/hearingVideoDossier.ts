@@ -5,16 +5,19 @@ import type { RollupMode } from '../../../types/navigation.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import {
   asString as s,
-  formatIsoDate,
+  capitalize,
   formatOrdinal,
   truncateText as clip,
 } from '../../../utils/civicPrimitives.ts';
+import { formatReadableDate } from '../../../utils/homepageFormatting.ts';
+import { readHearingDate } from '../../../utils/hearingDate.ts';
 import { normalizeHearingTitle } from '../../../utils/displayNormalization.ts';
 import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import type { RawDossierRow } from '../dossierHelpers.ts';
-import { readRequiredDossierTable } from '../fullTableReads.ts';
+import { buildHearingLinkTables, resolveHearingLinks, type HearingLinks } from './hearingLinks.ts';
+import { readCompleteDossierTable, readRequiredDossierTable } from '../fullTableReads.ts';
 import { isUnreadCoverage } from '../reportedValues.ts';
 import {
   buildSameNameChoicesDossier,
@@ -61,8 +64,43 @@ function describeCongress(raw: unknown): string {
   return s(raw) ? `${formatOrdinal(s(raw))} Congress` : '';
 }
 
+/** "Blatt, Ms. Michele, State Superintendent" becomes "Ms. Michele Blatt, State Superintendent". */
+function readableWitness(raw: string): string {
+  // A few entries carry a footnote from the printed contents page before the name
+  const name = raw.replace(/^.*\\\d+\\\s*/, '').trim();
+  return name.replace(/^([^,]+),\s*((?:Mr|Ms|Mrs|Miss|Dr|Hon|Rev|Prof|Gen|Col|Adm)\b\.?[^,]*)(?=,|$)/, '$2 $1');
+}
+
 function listWitnesses(raw: unknown): string[] {
-  return Array.isArray(raw) ? raw.map((w) => s(w)).filter(Boolean) : [];
+  return Array.isArray(raw) ? raw.map((w) => readableWitness(s(w))).filter(Boolean) : [];
+}
+
+/** The committee as the title page names it, such as "Committee on Energy and Commerce". */
+function readCommittee(body: string): string {
+  const named = body.match(
+    /\bBEFORE THE\s+((?:SUB|SELECT |SPECIAL |JOINT )?COMMITTEE [^_=]{4,220}?)\s+(?:U\.\s?S\. |UNITED STATES )?(?:HOUSE OF REPRESENTATIVES|SENATE|CONGRESS OF THE UNITED STATES|ONE HUNDRED)\b/
+  )?.[1];
+  return named ? normalizeHearingTitle(named) : '';
+}
+
+/**
+ * Who held the hearing, as it reads in a sentence. The record often names only the full
+ * committee, while the transcript opens "The subcommittee met".
+ */
+function describeHost(chamber: string, committee: string, metAsSubcommittee: boolean): string {
+  const chamberWord = chamber === 'Congressional' ? '' : `${chamber} `;
+  if (!committee) return `a ${chamberWord || 'congressional '}${metAsSubcommittee ? 'subcommittee' : 'committee'}`;
+  const named = `the ${chamberWord}${committee}`;
+  return metAsSubcommittee && !/\bsubcommittee\b/i.test(committee) ? `a subcommittee of ${named}` : named;
+}
+
+/**
+ * Where the hearing itself starts. The pages before it list the printer's address and every
+ * committee member, so without this sentence there is no useful excerpt to show.
+ */
+function skipFrontMatter(body: string): string {
+  const start = body.search(/\bThe\s+(?:[Ss]ubc|[Cc]|[Tt]ask [Ff]orce|[Cc]ommission)[^.]{0,120}?\bmet\b,?\s+(?:pursuant|at\b|in\b|remotely|via\b)/);
+  return start >= 0 ? body.slice(start) : '';
 }
 
 function buildWitnessTable(witnesses: string[]): DataTableSection {
@@ -80,16 +118,17 @@ function buildWitnessTable(witnesses: string[]): DataTableSection {
 /** The opening text, or a note that the text could not be read; nothing when there is none. */
 function buildTranscriptTable(body: string, coverage?: CoverageState): DataTableSection[] {
   const unread = isUnreadCoverage(coverage);
-  if (!body && !unread) return [];
+  const opening = skipFrontMatter(body);
+  if (!opening && !unread) return [];
   return [
     {
       id: 'hearing-transcript-excerpt',
-      title: 'Start of the transcript',
-      subtitle: 'The first part of the official transcript from the Government Publishing Office.',
+      title: 'How the hearing opened',
+      subtitle: 'From the official transcript, after its title pages.',
       sourceTable: 'hearing_transcripts',
       ...(unread ? { coverage } : {}),
       columns: [{ key: 'text', label: 'Transcript', fullWidth: true }],
-      rows: body ? [{ id: 'excerpt-1', cells: { text: clip(body, EXCERPT_LENGTH) } }] : [],
+      rows: opening ? [{ id: 'excerpt-1', cells: { text: clip(opening, EXCERPT_LENGTH) } }] : [],
     },
   ];
 }
@@ -99,7 +138,8 @@ export function transformHearingVideoDossier(
   key: string,
   rollupMode: RollupMode,
   hearingRows: RawDossierRow[],
-  bodyCoverage?: CoverageState
+  bodyCoverage?: CoverageState,
+  links: HearingLinks = { committees: [], billIds: [] }
 ): LiveArchetypeDossier | null {
   const { matches, exact } = findHearingCandidates(hearingRows, key);
   if (!exact || matches.length !== 1) return null;
@@ -109,17 +149,22 @@ export function transformHearingVideoDossier(
   const title = normalizeHearingTitle(s(matched.title)) || packageId;
   const chamber = describeChamber(s(matched.chamber));
   const congress = describeCongress(matched.congress);
-  const held = formatIsoDate(matched.held_date);
-  const published = formatIsoDate(matched.date_issued);
+  const held = readHearingDate(matched.held_date, matched.congress);
+  // The source copies one date into both columns, so a wrong hearing date is a wrong issue date too
+  const published = readHearingDate(matched.date_issued, matched.congress);
+  const undated = !held && !published;
   // The printed text draws rules out of repeated characters, which read as noise on a page
   const body = s(matched.body_text).replace(/\s*([=_*~-])\1{3,}\s*/g, ' ').trim();
   const wordCount = body ? body.split(' ').length : 0;
   const witnesses = listWitnesses(matched.witnesses);
   const govInfoUrl = `https://www.govinfo.gov/app/details/${encodeURIComponent(packageId)}`;
-  const witnessText =
+  const onRecord = links.committees.find((c) => /\bsubcommittee\b/i.test(c.name)) ?? links.committees[0];
+  const committee = onRecord?.name.replace(/, part of .*$/, '') || readCommittee(body);
+  const heard =
     witnesses.length > 0
-      ? ` ${witnesses.length.toLocaleString('en-US')} ${witnesses.length === 1 ? 'witness is' : 'witnesses are'} named in the record.`
-      : '';
+      ? `heard from ${witnesses.length.toLocaleString('en-US')} ${witnesses.length === 1 ? 'witness' : 'witnesses'}`
+      : 'held this hearing';
+  const host = describeHost(chamber, committee, /^The [Ss]ubcommittee\b/.test(skipFrontMatter(body)));
 
   return {
     key: packageId,
@@ -136,7 +181,7 @@ export function transformHearingVideoDossier(
     notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
-    plainSummary: `${chamber} hearing${held ? ` held ${held}` : ''}${congress ? ` in the ${congress}` : ''}.${witnessText}`,
+    plainSummary: `${held ? `On ${formatReadableDate(held)}, ` : ''}${held ? host : capitalize(host)} ${heard}.${witnesses.length > 0 ? '' : ' We hold no list of its witnesses.'}${undated ? ' The source gives no reliable date for it.' : ''}`,
     whyItMatters: 'The published record holds what witnesses said and what members asked.',
     externalLinks: [{ label: 'Read full transcript on GovInfo', url: govInfoUrl }],
     identifiersHeading: 'Hearing record',
@@ -185,6 +230,7 @@ export function transformHearingVideoDossier(
     ],
     relationships: [],
     tables: [
+      ...buildHearingLinkTables(links),
       ...(witnesses.length > 0 ? [buildWitnessTable(witnesses)] : []),
       ...buildTranscriptTable(body, bodyCoverage),
     ],
@@ -229,6 +275,7 @@ export async function buildHearingVideoDossier(
 ): Promise<LiveArchetypeDossier | null> {
   const { rows } = await readRequiredDossierTable('Congressional hearings', 'hearing_transcripts', [
     'package_id', 'congress', 'chamber', 'title', 'date_issued', 'held_date', 'jacket_number', 'witnesses', 'last_modified',
+    'committee_system_codes',
   ]);
   const hearings = latestRevisionPerHearing(rows);
   const { matches, exact } = findHearingCandidates(hearings, key);
@@ -242,14 +289,14 @@ export async function buildHearingVideoDossier(
       exactName: exact,
       choices: matches
         .slice()
-        .sort((a, b) => formatIsoDate(b.held_date).localeCompare(formatIsoDate(a.held_date)))
+        .sort((a, b) => readHearingDate(b.held_date, b.congress).localeCompare(readHearingDate(a.held_date, a.congress)))
         .map((h) => ({
           key: s(h.package_id),
           name: normalizeHearingTitle(s(h.title)) || s(h.package_id),
           detail: [
             `${describeChamber(s(h.chamber))} hearing`,
             describeCongress(h.congress),
-            formatIsoDate(h.held_date) ? `held ${formatIsoDate(h.held_date)}` : '',
+            readHearingDate(h.held_date, h.congress) ? `held ${formatReadableDate(readHearingDate(h.held_date, h.congress))}` : '',
           ]
             .filter(Boolean)
             .join(' · '),
@@ -259,12 +306,17 @@ export async function buildHearingVideoDossier(
     });
   }
   const packageId = s(matches[0].package_id);
-  const { body, coverage } = await readTranscriptText(packageId);
+  const [{ body, coverage }, committees, billLinks] = await Promise.all([
+    readTranscriptText(packageId),
+    readCompleteDossierTable('committees', ['system_code', 'name', 'parent_name']),
+    readCompleteDossierTable('hearing_bill_links', ['package_id', 'bill_id']),
+  ]);
   return transformHearingVideoDossier(
     spec,
     packageId,
     rollupMode,
     [{ ...matches[0], body_text: body }],
-    coverage
+    coverage,
+    resolveHearingLinks(matches[0], committees.rows, billLinks.rows)
   );
 }

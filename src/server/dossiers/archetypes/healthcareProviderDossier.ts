@@ -98,9 +98,9 @@ function buildPaymentStat(input: {
 }): KeyStat {
   const { label, total, years, coverage, sectionId, plainNote, emptyNote, stafferNote } = input;
   if (isUnreadCoverage(coverage)) {
-    return { label, value: 'Unavailable', coverage, plainNote: 'This was not checked for this visit. Try again later.', stafferNote };
+    return { label, value: 'Couldn’t load', coverage, plainNote: 'This was not checked for this visit. Try again later.', stafferNote };
   }
-  if (total === null) return { label, value: 'None reported', plainNote: emptyNote, stafferNote };
+  if (total === null) return { label, value: 'None found', plainNote: emptyNote, stafferNote };
   return {
     label,
     value: formatUsdCompact(total),
@@ -123,7 +123,8 @@ function describeProvider(input: {
   industryPaid: number | null;
   industryYears: string;
 }): string {
-  const who = [input.specialty, input.place ? `in ${input.place}` : ''].filter(Boolean).join(' ');
+  const place = input.place ? ` in ${input.place}` : '';
+  const who = ` is a health care provider${place}${input.specialty ? ` (${input.specialty})` : ''}`;
   const facts = [
     input.medicarePaid !== null
       ? `Medicare paid ${formatUsdCompact(input.medicarePaid)}${input.medicareYears ? ` in ${input.medicareYears}` : ''}.`
@@ -132,7 +133,7 @@ function describeProvider(input: {
       ? `Drug and device companies reported paying ${formatUsdCompact(input.industryPaid)}${input.industryYears ? ` in ${input.industryYears}` : ''}.`
       : '',
   ].filter(Boolean);
-  return [`${input.name}${who ? ` (${who})` : ''}.`, ...facts].join(' ');
+  return [`${input.name}${who}.`, ...facts].join(' ');
 }
 
 export function transformHealthcareProviderDossier(

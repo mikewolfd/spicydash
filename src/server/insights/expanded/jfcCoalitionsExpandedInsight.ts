@@ -78,7 +78,7 @@ export function hydrateJfcCoalitionsInsight(
   const coalitions = rankCoalitions(ctx);
   const top = candidates[0];
   const headline = top
-    ? `${top.label} is the named candidate on ${top.linked.size.toLocaleString('en-US')} joint fundraising committees, more than anyone else in the FEC records`
+    ? `${top.label} is named on ${top.linked.size.toLocaleString('en-US')} joint fundraising committees, the most in FEC records, but most of those records name only one candidate`
     : `${leadershipPacs.toLocaleString('en-US')} leadership PACs are on record`;
   const summary = `${headline}. The data covers ${jointCommittees.toLocaleString('en-US')} joint fundraising committees and ${leadershipPacs.toLocaleString('en-US')} leadership PACs${nowSuffix}.`;
 

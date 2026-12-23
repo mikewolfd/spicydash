@@ -32,7 +32,7 @@ import { NOT_REPORTED, fmtReportedUsd } from '../../reportedText.ts';
 
 export const CONTRACTING_TABS: DashboardExplorerTab[] = [
   { id: 'recipients', label: 'Top award recipients', sourceTable: 'usaspending_recipients' },
-  { id: 'awards', label: 'Individual award payments', sourceTable: 'usaspending_transactions' },
+  { id: 'awards', label: 'Individual awards (one agency)', sourceTable: 'usaspending_transactions' },
   { id: 'leases', label: 'GSA leased buildings', sourceTable: 'gsa_iolp_leases' },
   { id: 'exclusions', label: 'SAM.gov exclusions', sourceTable: 'sam_exclusion_observations' },
   { id: 'opportunities', label: 'SAM.gov opportunities', sourceTable: 'sam_opportunity_observations' },

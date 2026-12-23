@@ -20,6 +20,7 @@ import {
   buildNotFoundDossier,
   type ArchetypeDossierContext,
 } from '../dossierContext.ts';
+import { loadCommitteeActivity } from './committeeActivity.ts';
 import { enrichCorporateFamilyDossier } from './corporateFamilyEnricher.ts';
 import { loadCourtTerms, reconcileCourtJudgeEdges } from './courtJudgeStatus.ts';
 import {
@@ -92,6 +93,7 @@ async function loadEnrichment(
 ): Promise<EnrichmentParts> {
   try {
     if (resolved.person) return await enrichMember(ctx, resolved);
+    if (resolved.exactCommittee) return await loadCommitteeActivity(resolved.exactCommittee.system_code);
     if (archetype === 'pac-committee') return await enrichPac(resolved);
     return await enrichCompany(resolved);
   } catch (err) {

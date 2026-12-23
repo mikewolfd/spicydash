@@ -169,7 +169,7 @@ export function findCsrShortestPath(
     edges: pathEdges,
     note: usedHubFallback
       ? `Connected in ${pathEdges.length} ${pathEdges.length === 1 ? 'step' : 'steps'} (through a large shared organization).`
-      : `Connected in ${pathEdges.length} ${pathEdges.length === 1 ? 'step' : 'steps'} across linked public records.`,
+      : `Connected in ${pathEdges.length} ${pathEdges.length === 1 ? 'step' : 'steps'}.`,
   };
 }
 

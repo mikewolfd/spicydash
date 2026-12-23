@@ -29,14 +29,14 @@ export function CatalogTablesBlock({
     <Card as="section">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-editorial font-normal text-xl text-ink">
-          Source datasets
+          Where these records come from
         </h2>
         <ExternalLink href={DDK_CATALOG_WEB_URL} className="text-xs font-semibold">
           Data catalog
         </ExternalLink>
       </div>
       <p className="mt-1 text-xs text-ink-secondary">
-        Open a query to inspect the underlying public files or calculate full totals.
+        For your own analysis, “Get query” gives you the code to read the full public file.
       </p>
 
       <ul className={`mt-4 grid grid-cols-1 gap-x-10 ${listed.length > 1 ? 'lg:grid-cols-2' : ''}`}>
@@ -62,7 +62,7 @@ export function CatalogTablesBlock({
                       <span className="font-mono tabular-nums">
                         {live.rowCount.toLocaleString('en-US')}
                       </span>{' '}
-                      {live.rowCount === 1 ? 'row' : 'rows'}
+                      {live.rowCount === 1 ? 'record' : 'records'}
                     </span>
                   )}
                   {guide && (

@@ -90,6 +90,11 @@ function describeScorecardPeriod(meta: RawDossierRow | undefined): ScorecardPeri
   return { label: 'Not reported', sortYear: null };
 }
 
+/** Some publishers' scores were read from a data feed, which opens as code instead of a page. */
+function isDataAddress(url: string): boolean {
+  return /\/wp-json\/|\/api\/|\/\/api\.|\.(?:json|csv|xml)(?:[?#]|$)|[?&]format=json/i.test(url);
+}
+
 function metricNamesPeriod(metricText: string, meta: RawDossierRow | undefined): boolean {
   const congress = s(meta?.congress_text).match(/^\d+/)?.[0];
   const year = s(meta?.year_text).match(/\d{4}/)?.[0];
@@ -151,7 +156,7 @@ export function joinMemberScorecardRatings(
       scorecardHasPrimary: scorecardsWithPrimary.has(scorecardId),
       matchesPeriod: metricNamesPeriod(`${metricId} ${s(metric?.name)}`, meta),
       hasValue,
-      url: s(row.source_url) || s(meta?.source_url),
+      url: [s(row.source_url), s(meta?.source_url)].find((url) => url && !isDataAddress(url)) ?? '',
     });
   }
   return out.sort((a, b) => (b.sortYear ?? 0) - (a.sortYear ?? 0));

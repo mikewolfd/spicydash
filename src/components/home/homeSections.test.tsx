@@ -29,7 +29,6 @@ const BUDGET_INSIGHT: InsightDashboard = {
   cardStats: [],
   updatedDate: '2026-12-19',
   plainSummary: '',
-  whyItMatters: '',
   takeaways: [],
   stafferBrief: '',
   stats: [],

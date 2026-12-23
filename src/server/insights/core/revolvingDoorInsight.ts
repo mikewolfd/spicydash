@@ -206,7 +206,6 @@ export function buildRevolvingDoorInsight(
     cardHeadline: `Registered lobbyists testified before Congress at least ${appearances} times`,
     cardSummary: `${matches} accepted matches link ${appearances} hearing appearances to ${lobbyists} registered ${lobbyistNoun}${asOfSuffix}.`,
     plainSummary: `${matches} accepted matches link ${appearances} hearing appearances to ${lobbyists} registered ${lobbyistNoun}${asOfSuffix}.`,
-    whyItMatters: '',
     takeaways: [
       `${lobbyists} registered ${lobbyistNoun} account for ${appearances} hearing appearances${asOfSuffix}. One person can testify many times.`,
       ...(topOrgs[0]

@@ -53,7 +53,6 @@ function buildFallbackCardInsight(entry: (typeof DASHBOARD_CATALOG_26)[number]):
     cardStats: [],
     updatedDate: '',
     plainSummary: entry.cardSummary,
-    whyItMatters: '',
     takeaways: [],
     stafferBrief: '',
     stats: [],
