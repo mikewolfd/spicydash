@@ -5,6 +5,7 @@ import { useSearchResults } from '../hooks/useSearchResults';
 import type { EntityArchetypeId } from '../types/navigation';
 import type { InsightDashboard, TopicLens } from '../types/entities';
 import { buildSearchNextQuestions } from '../utils/pageNextQuestions';
+import { SEARCH_COVERAGE_NOTE } from '../utils/siteSearch';
 import { SearchBar } from './SearchBar';
 import { SearchDashboardsSection } from './search/SearchDashboardsSection';
 import { SearchDirectoryMatchesSection } from './search/SearchDirectoryMatchesSection';
@@ -50,11 +51,14 @@ function SearchResultsNotices({
   correction,
   aliasNote,
   intentNote,
+  hasResults,
   onSearchOriginal,
 }: {
   correction: { reason: string; originalQuery: string } | null;
   aliasNote: string | null;
   intentNote: { modifier: string; label: string; href: string } | null;
+  /** Without results, the page explains what search covers in its own words. */
+  hasResults: boolean;
   onSearchOriginal: () => void;
 }) {
   return (
@@ -73,7 +77,7 @@ function SearchResultsNotices({
           </button>
         </Notice>
       )}
-      {aliasNote && !correction && (
+      {aliasNote && !correction && hasResults && (
         <Notice tone="info" className="mb-6">
           <GlossaryText text={aliasNote} />
         </Notice>
@@ -108,7 +112,7 @@ function buildSearchIntro(results: ReturnType<typeof useSearchResults>): string 
   }
   return results.liveMatches.length > 0
     ? 'The closest matches of each record type, not a full count. Add a word to narrow them down.'
-    : 'Searches federal agencies, lawmakers, judges, bills, rules, Supreme Court cases, organizations, policy topics, and dashboards.';
+    : 'Finds agencies, lawmakers, judges, committees, laws and organizations by name, lawmakers by state, and bills, rules and orders by number.';
 }
 
 export function SearchResultsView({
@@ -254,6 +258,7 @@ export function SearchResultsView({
           correction={results.correction}
           aliasNote={results.aliasNote}
           intentNote={results.intentNote ?? null}
+          hasResults={results.hasResults}
           onSearchOriginal={results.searchOriginalQuery}
         />
 
@@ -365,7 +370,7 @@ function SearchEmptyOrGuidanceCard({
         <GlossaryText
           text={
             guidanceMessage ??
-            'This search checks names, bill numbers, topics, and official IDs. It does not hold every bill, and its court cases are Supreme Court decisions only, not those of lower courts. Check the spelling or try one of the examples below.'
+            `${SEARCH_COVERAGE_NOTE} If yours should be here, check the spelling, or try one of the examples below.`
           }
         />
       </p>

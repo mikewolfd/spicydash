@@ -40,6 +40,7 @@ import { getTopicDirectory } from '../topicDirectory.ts';
 import { buildDirectoryFiles } from './directoryFiles.ts';
 import { buildCompanyLobbyingFiles } from './companyLobbyingFiles.ts';
 import { buildLookupFiles } from './lookupTables.ts';
+import { loadPublicLaws } from './publicLaws.ts';
 import { listSearchNames } from './searchNames.ts';
 import type { SiteFiles } from './siteFiles.ts';
 import { listTopicNames, readBillSubjects } from './topicNames.ts';
@@ -176,6 +177,7 @@ export async function buildSitePages(
         await page('catalog', () => fetchLiveDdkIndex());
         await page('connections', async () => buildConnections(data));
         await page('names', async () => listSearchNames(data));
+        await page('public-laws', async () => loadPublicLaws(await getLiveManifest()));
         await page('open-dockets', async () => loadOpenDockets(await getLiveManifest()));
       },
     ],

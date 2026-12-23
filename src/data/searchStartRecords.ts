@@ -11,7 +11,7 @@ export interface SearchStartGroup {
 export const SEARCH_START_GROUPS: readonly SearchStartGroup[] = [
   {
     title: 'Lawmakers',
-    hint: 'Type a name. See votes, bills, committees and ratings.',
+    hint: 'Type a name, or a state such as “Ohio senators”. See votes, bills, committees and ratings.',
     records: [
       { archetype: 'member-of-congress', key: 'S000033', label: 'Bernie Sanders' },
       { archetype: 'member-of-congress', key: 'M000355', label: 'Mitch McConnell' },
@@ -19,7 +19,7 @@ export const SEARCH_START_GROUPS: readonly SearchStartGroup[] = [
   },
   {
     title: 'Bills and laws',
-    hint: 'Type a bill number such as H.R. 1, or the name of a law.',
+    hint: 'Type a number such as H.R. 1 or Public Law 119-21, or the name of a law.',
     records: [
       { archetype: 'bill-diff', key: '111-hr-3590', label: 'Affordable Care Act' },
       { archetype: 'bill-diff', key: '117-hr-5376', label: 'Inflation Reduction Act' },

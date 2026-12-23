@@ -74,6 +74,12 @@ function committeeMatch(
   };
 }
 
+/** "House Energy and Commerce Committee", as people write it. The official name has no chamber. */
+function chamberName({ chamber, name }: CommitteeEntry): string[] | undefined {
+  const prefix = chamber === 'house' ? 'House' : chamber === 'senate' ? 'Senate' : '';
+  return prefix && !name.toLowerCase().includes(chamber) ? [`${prefix} ${name}`] : undefined;
+}
+
 function organizationMatch(org: OrgEntityMeta): RankableSearchMatch {
   const archetype = archetypeForOrgKind(org.orgKind);
   const registry = org.secCik ? 'sec' : org.uei && archetype === 'corporate-family' ? 'sam' : undefined;
@@ -157,7 +163,7 @@ export function listSearchNames(data: MultiCatalogDataCache): SearchName[] {
   );
   return [
     ...data.agencies.map((ag) => agencyName(ag, nameByIri)),
-    ...data.congressionalCommittees.map((c) => ({ match: committeeMatch(data, c) })),
+    ...data.congressionalCommittees.map((c) => ({ match: committeeMatch(data, c), also: chamberName(c) })),
     ...[...data.people.byId.values()].filter((p) => LISTED_ROLES.has(p.role)).map((p) => listedPerson(data, p)),
     ...organizations.map((org) => ({
       match: organizationMatch(org),

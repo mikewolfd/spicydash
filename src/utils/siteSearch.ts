@@ -32,14 +32,18 @@ import {
 } from './searchRanking.ts';
 import { billWithCongress } from './civicPrimitives.ts';
 import { loadSiteFile } from './siteData.ts';
+import { matchState, parseStateSearch } from './stateSearch.ts';
 
 const MIN_QUERY_CHARS = 2;
 const RESULT_LIMIT = 48;
 /** Ranking compares whole results, so very common words are cut to the best-linked records first. */
 const CANDIDATE_LIMIT = 400;
 
+/** Other results shown between a state's senators and its representatives. */
+const RESULTS_BEFORE_REPRESENTATIVES = 12;
+
 export const SEARCH_COVERAGE_NOTE =
-  'Search covers agencies, committees, members of Congress, judges, named laws, the best-linked organizations, and official ID numbers. It doesn’t cover bill titles, court case names or other people and companies yet.';
+  'Search covers states, agencies, committees, members of Congress, judges, named laws, the best-linked organizations, and official numbers such as H.R. 1. It doesn’t cover bill titles, court case names or other people and companies yet.';
 
 /** One searchable record of the published name list. */
 export interface SearchName {
@@ -187,6 +191,25 @@ function matchOfficialId(rawQuery: string, names: readonly SearchName[]): Rankab
   ];
 }
 
+/** The bill behind each public law number, e.g. "119-21". */
+export type PublicLawFile = Record<string, { billId: string; title: string }>;
+
+async function matchPublicLaw(query: string): Promise<RankableSearchMatch[]> {
+  const parsed = parseStructuredQuery(query);
+  if (parsed.kind !== 'public_law') return [];
+  const law = (await loadSiteFile<PublicLawFile>('public-laws'))[parsed.canonical];
+  if (!law) return [];
+  const [match] = matchOfficialId(law.billId, []);
+  if (!match) return [];
+  return [{
+    ...match,
+    title: law.title || match.title,
+    subtitle: `Public Law ${parsed.canonical} · ${billWithCongress(law.billId)}`,
+    identifierMatched: `Public Law ${parsed.canonical}`,
+    rank: { publicLaw: parsed.canonical },
+  }];
+}
+
 function matchAliasTargets(names: readonly SearchName[], query: string): RankableSearchMatch[] {
   return (lookupSearchAlias(query)?.targets ?? []).flatMap((target) => {
     const wanted = normalizeAliasKey(target.preferredTitle);
@@ -199,12 +222,25 @@ function matchAliasTargets(names: readonly SearchName[], query: string): Rankabl
   });
 }
 
-function answer(query: string, names: readonly SearchName[]): RankableSearchMatch[] {
-  const byId = matchOfficialId(query, names);
-  const promoted = [...byId, ...matchAliasTargets(names, query)];
-  const taken = new Set(promoted.map(searchRecordKey));
+/** Joins lists in order, keeping the first copy of each record. */
+function joinMatches(...lists: RankableSearchMatch[][]): RankableSearchMatch[] {
+  const taken = new Set<string>();
+  return lists.flat().filter((match) => {
+    const key = searchRecordKey(match);
+    if (taken.has(key)) return false;
+    taken.add(key);
+    return true;
+  });
+}
+
+export function answer(query: string, names: readonly SearchName[]): RankableSearchMatch[] {
   const ranked = rankSearchMatches(query, matchNames(names, query));
-  return [...promoted, ...ranked.filter((m) => !taken.has(searchRecordKey(m)))].slice(0, RESULT_LIMIT);
+  const place = parseStructuredQuery(query).kind === 'general' ? parseStateSearch(query) : null;
+  if (place) {
+    const { first, then } = matchState(place, names.map(({ match }) => match));
+    return joinMatches(first, ranked.slice(0, RESULTS_BEFORE_REPRESENTATIVES), then);
+  }
+  return joinMatches(matchOfficialId(query, names), matchAliasTargets(names, query), ranked).slice(0, RESULT_LIMIT);
 }
 
 export const siteSearch: SearchEngine = {
@@ -226,7 +262,7 @@ export const siteSearch: SearchEngine = {
       subtitle: t.definition ?? '',
       keywords: t.keywords,
     }));
-    let matches = answer(query, names);
+    let matches = joinMatches(await matchPublicLaw(query), answer(query, names));
     let pages = matchSitePages(query, topics);
     const recognizedFormat = describeQueryFormat(query);
     let correction: MultiCatalogSearchResponse['correction'];
