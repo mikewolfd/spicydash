@@ -63,6 +63,7 @@ const NO_SITE: SiteView = {
   record: async () => null,
   dashboard: async () => { throw new Error('dashboard failed to load'); },
   allDashboards: async () => [],
+  billSummary: async () => '',
   topicFigure: async () => null,
   recordTableTotal: async () => figure('0'),
 };

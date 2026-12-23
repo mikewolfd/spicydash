@@ -103,7 +103,7 @@ Because both humans and coding agents evolve this repo, every change must follow
 
 ## 4. Enforcement Matrix
 
-The repository has no CI service. A check runs only when someone runs it, so run `npm run check` before every merge. The rule numbers are the ones listed at the top of `scripts/check-standards.ts`, which is the authoritative list.
+GitHub runs `npm run check` on every pull request and on `main` (`.github/workflows/checks.yml`). Merge only when it passes. The rule numbers are the ones listed at the top of `scripts/check-standards.ts`, which is the authoritative list.
 
 | Check | Mechanism | Runs in |
 | --- | --- | --- |

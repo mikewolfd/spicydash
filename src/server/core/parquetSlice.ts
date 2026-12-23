@@ -337,6 +337,27 @@ export async function readFullTableColumns<T extends Record<string, unknown>>(
 }
 
 /**
+ * Passes every row of a table to `visit`, one row group after another, so a table too
+ * large to hold as rows can be reduced to an index. Nothing is cached here.
+ */
+export async function scanReleaseTable(
+  manifest: ExtendedManifestView,
+  tableName: string,
+  columns: string[],
+  visit: (rows: Record<string, unknown>[]) => void
+): Promise<void> {
+  const parts = await openReleaseTableParts(manifest, tableName);
+  for (const part of parts) {
+    let rowStart = 0;
+    for (const group of part.meta.row_groups) {
+      const rowEnd = rowStart + Number(group.num_rows);
+      visit(await readPartRange([part], columns, rowStart, rowEnd));
+      rowStart = rowEnd;
+    }
+  }
+}
+
+/**
  * Reads ALL rows matching any candidate key in `keyColumn` by skipping every
  * Parquet row group whose min/max statistics exclude all candidate keys.
  * When multiple candidate row groups remain and multiple columns are requested,

@@ -16,12 +16,15 @@ import { builtInSearchEngine } from './src/server/search/builtInSearchEngine.ts'
 import { resolveServerMode } from './src/server/serverMode.ts';
 import { getSourcesIndex } from './src/server/sources/sourceCoverageService.ts';
 import { createStartupPreload } from './src/server/startupPreload.ts';
+import { getMemberVoteIndex } from './src/server/dossiers/memberVoteIndex.ts';
 import { registerStaticSite } from './src/server/staticSite.ts';
 
 const DIST_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'dist');
 const PRELOAD_RETRY_MS = 60 * 1000;
 /** How often to look for a new catalog release, so dashboards and search are ready before a reader asks. */
 const REWARM_MS = 15 * 60 * 1000;
+/** Longer than Caddy keeps an idle connection (2 minutes), so it never reuses one that just closed. */
+const KEEP_ALIVE_MS = 150 * 1000;
 const startedAt = Date.now();
 
 /** One real search loads every index a search needs; without it the first reader waits. */
@@ -53,12 +56,22 @@ function warmSources(): void {
   getSourcesIndex().catch((err) => logDegradedRead('server.rewarm', 'sources', err));
 }
 
+/** Reading every member's votes takes longer than a reader should wait, so it is done ahead too. */
+async function warmMemberVotes(): Promise<void> {
+  try {
+    await getMemberVoteIndex(await getLiveManifest());
+  } catch (err) {
+    logDegradedRead('server.rewarm', 'memberVotes', err);
+  }
+}
+
 /** Costs one small request while the release is unchanged. */
 function rewarm(): void {
   getAllLiveInsights(false).catch((err) => logDegradedRead('server.rewarm', 'liveInsights', err));
   warmSearch().catch((err) => logDegradedRead('server.rewarm', 'search', err));
   warmTopics();
   warmSources();
+  void warmMemberVotes();
 }
 
 /** Loads shared data right after listen, and keeps retrying whatever failed. */
@@ -66,6 +79,7 @@ async function runPreload(): Promise<void> {
   await preload.run();
   warmTopics();
   warmSources();
+  void warmMemberVotes();
   const { failed } = preload.status();
   console.log(`[startup-preload] settled after ${Date.now() - startedAt}ms, ${failed.length} failed`);
   if (failed.length > 0) setTimeout(runPreload, PRELOAD_RETRY_MS);
@@ -92,12 +106,13 @@ async function startServer(): Promise<void> {
     registerStaticSite(app, DIST_DIR);
   }
 
-  const bindHost = '0.0.0.0';
-  app.listen(PORT, bindHost, () => {
+  const bindHost = process.env.HOST?.trim() || '0.0.0.0';
+  const server = app.listen(PORT, bindHost, () => {
     console.log(`CivicLedger ${mode} server listening on http://${bindHost}:${PORT}`);
     // The refresh starts after the first load, even when one optional source is still failing.
     void runPreload().then(() => setInterval(rewarm, REWARM_MS).unref());
   });
+  server.keepAliveTimeout = KEEP_ALIVE_MS;
 }
 
 logUnhandledRejections();
