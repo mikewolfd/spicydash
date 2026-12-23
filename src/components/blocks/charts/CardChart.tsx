@@ -61,6 +61,7 @@ export function CardChart({ chart }: { chart?: ComparisonChartSection }) {
           valueLabel: amountOnly(p.primaryLabel),
         }))}
       />
+      {chart.overlapNote && <p className="mt-2 text-xs text-ink-secondary">{chart.overlapNote}</p>}
     </div>
   );
 }

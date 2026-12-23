@@ -30,11 +30,13 @@ function neighborsOf(data: MultiCatalogDataCache, id: string): Record<string, Ne
   return Object.fromEntries(
     [...ends].map((end): [string, Neighbor] => {
       const org = data.orgMetaById.get(end);
+      const person = data.people.byId.get(end);
       return [
         end,
         {
           degree: data.csrIndex.getNodeById(end)?.degree ?? 0,
-          role: data.people.byId.get(end)?.role,
+          role: person?.role,
+          bioguide: person?.bioguide || undefined,
           orgKind: org?.orgKind,
           committeeSystemCode: org?.committeeSystemCode || undefined,
         },
@@ -77,6 +79,19 @@ function* termEntries(data: MultiCatalogDataCache): Generator<{ entry: Directory
   }
 }
 
+/** On a committee's own page, each member's party and state follow the role. */
+export function describeCommitteeMembers(
+  edges: readonly GraphEdgeRecord[],
+  people: MultiCatalogDataCache['people']['byId']
+): GraphEdgeRecord[] {
+  return edges.map((edge) => {
+    const seat = edge.relationshipType === 'committee_member' ? people.get(edge.subjectId)?.terms[0] : undefined;
+    const partyAndState = [seat?.party, seat?.state].filter(Boolean).join(', ');
+    if (!partyAndState) return edge;
+    return { ...edge, roleDetail: [edge.roleDetail, partyAndState].filter(Boolean).join(' · ') };
+  });
+}
+
 function recordEntry(
   data: MultiCatalogDataCache,
   id: string,
@@ -92,7 +107,8 @@ function recordEntry(
   };
   const node = data.csrIndex.getNodeById(id);
   if (!node) return entry;
-  const edges = edgesOfRecord(data.edges, id);
+  const found = edgesOfRecord(data.edges, id);
+  const edges = entry.org?.committeeSystemCode ? describeCommitteeMembers(found, data.people.byId) : found;
   entry.node = node;
   entry.neighbors = neighborsOf(data, id);
   entry.paths = data.csrIndex.getNotableTwoHopConnections(id, PATHS_PER_RECORD);

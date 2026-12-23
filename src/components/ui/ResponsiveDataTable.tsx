@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ArrowUpDown } from 'lucide-react';
 import { useIsPhone } from '../../hooks/useMediaQuery';
+import { ClampedCell } from './ClampedCell';
 import { GlossaryText } from './TermDef';
 
 export interface ResponsiveTableColumn<T> {
@@ -74,14 +75,14 @@ export function ResponsiveDataTable<T>({
                 className="px-3.5 py-3"
               >
                 {titleCol && (
-                  <div
-                    data-clamp-cell={titleCol.mono ? undefined : 'true'}
-                    className={`font-sans text-sm font-semibold text-ink leading-snug line-clamp-3 ${
+                  <ClampedCell
+                    clampClass="line-clamp-3"
+                    className={`font-sans text-sm font-semibold text-ink leading-snug ${
                       titleCol.mono ? 'font-mono civic-id-wrap' : ''
                     }`}
                   >
                     {titleCol.renderCell(row, rowIdx)}
-                  </div>
+                  </ClampedCell>
                 )}
 
                 {metaCols.length > 0 && (
@@ -96,15 +97,17 @@ export function ResponsiveDataTable<T>({
                           <dt className="font-sans text-xs font-medium text-ink-muted">
                             <GlossaryText text={col.label} />
                           </dt>
-                          <dd
-                            data-clamp-cell={col.mono ? undefined : 'true'}
-                            className={`mt-0.5 leading-snug line-clamp-2 ${
-                              col.mono
-                                ? 'font-mono text-xs tabular-nums civic-id-wrap text-ink'
-                                : 'font-sans text-xs text-ink'
-                            }`}
-                          >
-                            {col.renderCell(row, rowIdx)}
+                          <dd className="mt-0.5">
+                            <ClampedCell
+                              clampClass="line-clamp-2"
+                              className={`leading-snug ${
+                                col.mono
+                                  ? 'font-mono text-xs tabular-nums civic-id-wrap text-ink'
+                                  : 'font-sans text-xs text-ink'
+                              }`}
+                            >
+                              {col.renderCell(row, rowIdx)}
+                            </ClampedCell>
                           </dd>
                         </div>
                       );
@@ -193,12 +196,11 @@ export function ResponsiveDataTable<T>({
                       : 'font-sans text-sm text-ink'
                   }`}
                 >
-                  <div
-                    data-clamp-cell={col.mono ? undefined : 'true'}
-                    className={col.mono ? '' : 'line-clamp-4'}
-                  >
-                    {col.renderCell(row, rowIdx)}
-                  </div>
+                  {col.mono ? (
+                    <div>{col.renderCell(row, rowIdx)}</div>
+                  ) : (
+                    <ClampedCell clampClass="line-clamp-4">{col.renderCell(row, rowIdx)}</ClampedCell>
+                  )}
                 </td>
               ))}
               {hasRowAction && (

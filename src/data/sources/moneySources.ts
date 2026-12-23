@@ -190,7 +190,7 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
     knownLimits: [
       'Outside spending covers almost only the 2024 election cycle.',
       'Nearly all single contributions are from the 2026 election cycle. Older ones are a small part.',
-      'Amounts are as first reported. Later corrections are not worked in.',
+      'Outside spending totals leave out reports that a later one replaced. Other amounts are as the source lists them, and we don’t check them for later corrections.',
     ],
     dashboards: ['campaign-committees-and-groups', 'lobbying-and-outside-spending'],
   },

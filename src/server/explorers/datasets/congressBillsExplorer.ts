@@ -6,7 +6,7 @@ import {
   formatCongressSession,
 } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
-import { readBoundedParquetSlice, readFullTableColumns } from '../../core/parquetSlice.ts';
+import { readFullTableColumns } from '../../core/parquetSlice.ts';
 import type { ExplorerDataset, ExplorerManifest } from '../explorerCore.ts';
 
 export const BILL_TABS: DashboardExplorerTab[] = [
@@ -63,16 +63,19 @@ export function indexCongressBills(
   };
 }
 
-/** The bills whose titles, sponsors and dates are loaded: the newest ones in the bill table. */
-export function readTitledBillRows(manifest: ExplorerManifest) {
-  return readBoundedParquetSlice(
-    manifest,
-    'congress_bills',
-    ['bill_id', 'title', 'sponsor_full_name', 'latest_action_date', 'policy_area'],
-    TITLED_BILL_ROWS,
-    TITLED_BILL_ROWS,
-    { newestBy: 'latest_action_date' }
-  );
+/** The rows with the latest action. The table is not in date order, so either end of it holds old bills. */
+export function keepNewestBills(rows: readonly Record<string, unknown>[], limit = TITLED_BILL_ROWS) {
+  const day = (row: Record<string, unknown>) => s(row.latest_action_date).slice(0, 10);
+  return [...rows].sort((a, b) => day(b).localeCompare(day(a))).slice(0, limit);
+}
+
+/** The bills whose titles, sponsors and dates are loaded. */
+export async function readTitledBillRows(manifest: ExplorerManifest) {
+  const { rows, totalRows } = await readFullTableColumns(manifest, 'congress_bills', [
+    'bill_id', 'title', 'sponsor_full_name', 'latest_action_date', 'policy_area',
+  ]);
+  const newest = keepNewestBills(rows);
+  return { rows: newest, totalRows, sampled: newest.length < totalRows };
 }
 
 /** The newest bills with their subjects, for the browser to search. */

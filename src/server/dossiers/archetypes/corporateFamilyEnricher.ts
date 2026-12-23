@@ -29,12 +29,25 @@ import {
   type AwardTotalsRead,
 } from './federalAwardTotals.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
+import { LOBBYING_TABLE, readCompanyLobbying } from './companyLobbying.ts';
+import { normalizeLegalName } from './legalNames.ts';
 
 const MAX_ROWS_SHOWN = 30;
+
+export const COMPANY_KINDS: ReadonlySet<string> = new Set([
+  'sec_registrant',
+  'sam_registrant',
+  'fdic_insured_institution',
+  'lda_client',
+  'lda_registrant',
+]);
+
 export interface CorporateIdentity {
   name: string;
   secCik?: string;
   uei?: string;
+  /** A lobbying firm: it files reports about its clients, so it is not looked up as one. */
+  isLobbyingFirm?: boolean;
 }
 
 interface CorporateEnrichment {
@@ -213,28 +226,6 @@ function buildFederalAwards(
   };
 }
 
-const LEGAL_FORM_WORDS: Record<string, string> = {
-  co: 'company',
-  corp: 'corporation',
-  inc: 'incorporated',
-  ltd: 'limited',
-};
-
-/**
- * Writes a legal name one way ("The Boeing Co." and "Boeing Company" agree) without
- * dropping any word, so "Premier Holdings" and "Premier Inc." stay different.
- */
-export function normalizeLegalName(raw: string): string {
-  const words = raw
-    .toLowerCase()
-    .replace(/&/g, ' and ')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-    .split(' ');
-  if (words[0] === 'the') words.shift();
-  return words.map((word) => LEGAL_FORM_WORDS[word] ?? word).join(' ');
-}
-
 function buildReviewMeetings(
   identity: CorporateIdentity,
   meetingRows: RawDossierRow[],
@@ -349,6 +340,15 @@ async function readAwards(uei: string): Promise<DossierSliceResult> {
   }
 }
 
+async function readLobbying(name: string): Promise<CorporateEnrichment | undefined> {
+  try {
+    return await readCompanyLobbying(name);
+  } catch (err) {
+    logDegradedRead('corporateFamilyEnricher', LOBBYING_TABLE, err);
+    return undefined;
+  }
+}
+
 export async function enrichCorporateFamilyDossier(
   identity: CorporateIdentity
 ): Promise<CorporateEnrichment> {
@@ -359,7 +359,7 @@ export async function enrichCorporateFamilyDossier(
     coverage: { state: 'not_loaded' },
   };
   const uei = (identity.uei ?? '').trim().toUpperCase();
-  const [secSlice, awardsSlice, meetingsSlice, awardTotals] = await Promise.all([
+  const [secSlice, awardsSlice, meetingsSlice, awardTotals, lobbying] = await Promise.all([
     identity.secCik
       ? readWholeDossierTable('sec_filings', ['cik', 'accession', 'form', 'filing_date', 'filing_url'])
       : skipped,
@@ -373,9 +373,10 @@ export async function enrichCorporateFamilyDossier(
       'title',
     ]),
     uei ? readFederalAwardTotals(uei) : undefined,
+    identity.isLobbyingFirm ? undefined : readLobbying(identity.name),
   ]);
 
-  return transformCorporateFamilyEnrichment(
+  const enrichment = transformCorporateFamilyEnrichment(
     identity,
     secSlice.rows,
     awardsSlice.rows,
@@ -387,4 +388,9 @@ export async function enrichCorporateFamilyDossier(
     },
     awardTotals
   );
+  return {
+    tables: [...(lobbying?.tables ?? []), ...enrichment.tables],
+    stats: [...(lobbying?.stats ?? []), ...enrichment.stats],
+    ddkTables: [...enrichment.ddkTables, ...(lobbying?.ddkTables ?? [])],
+  };
 }

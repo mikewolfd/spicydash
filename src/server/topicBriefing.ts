@@ -26,6 +26,8 @@ import { TOPIC_SUBJECTS, type TopicSubjects } from './topicSubjects.ts';
 
 const ACTORS_SHOWN = 6;
 const ITEMS_SHOWN = 5;
+/** Readers can act on these only until they close, so nearly all topics list every one. */
+const OPEN_COMMENTS_SHOWN = 20;
 const RELATED_SHOWN = 16;
 const PARENTS_SHOWN = 2;
 /** A subject belongs under a policy area that holds at least this share of its bills. */
@@ -245,7 +247,7 @@ function summarizeRules(rules: TopicEvidenceSet['rules'], today: string): TopicB
   const pastYear = countPastYearRules(rules, today);
   const latest = [...rules.proposed, ...rules.final].sort((a, b) => b.date.localeCompare(a.date));
   return {
-    openForComment: rules.openForComment.slice(0, ITEMS_SHOWN).map((r) => toRuleItem(r, today)),
+    openForComment: rules.openForComment.slice(0, OPEN_COMMENTS_SHOWN).map((r) => toRuleItem(r, today)),
     openCount: rules.openForComment.length,
     latest: latest.slice(0, ITEMS_SHOWN).map((r) => toRuleItem(r, today)),
     proposedPastYear: pastYear.proposed,

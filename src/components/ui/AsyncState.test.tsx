@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { AsyncState, SLOW_LOAD_MESSAGE } from './AsyncState';
+import { AsyncState } from './AsyncState';
+import { SLOW_LOAD_MESSAGE } from './LoadingState';
 import { installTestDom, uninstallTestDom } from '../../test/domSetup';
 
 describe('AsyncState (CL-UX-1 UX-22 to UX-25)', () => {

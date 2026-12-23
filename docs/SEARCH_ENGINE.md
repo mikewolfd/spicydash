@@ -55,7 +55,7 @@ The key is the part an engine is most likely to get wrong, because a wrong one o
 | `archetype` | `key` |
 | --- | --- |
 | `federal-agency` | `urn:ref:federal-register-agency:145` |
-| `member-of-congress` | Bioguide ID (`O000172`) or directory ID (`person:…`) |
+| `member-of-congress` | Bioguide ID (`O000172`). A directory ID (`person:…`) opens the same page. |
 | `federal-judge` | FJC number (`1391841`) or directory ID (`person:…`) |
 | `corporate-family`, `hospital-research`, `court` | directory ID (`org:2c30ac312e8ac402`) |
 | `bill-diff` | `111-hr-3590` |

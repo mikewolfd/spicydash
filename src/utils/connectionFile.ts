@@ -13,6 +13,7 @@ const WORD_FIELDS = [
   'validFrom',
   'validThrough',
   'scheduledEnd',
+  'lastConfirmed',
   'datePrecision',
   'sourceCatalog',
 ] as const satisfies readonly (keyof GraphEdgeRecord)[];
@@ -53,7 +54,7 @@ export function packConnections(
     subjects: [], objects: [], flags: [],
     fields: {
       relationshipType: [], roleDetail: [], validFrom: [], validThrough: [],
-      scheduledEnd: [], datePrecision: [], sourceCatalog: [],
+      scheduledEnd: [], lastConfirmed: [], datePrecision: [], sourceCatalog: [],
     },
     aliases: [...aliases],
   };
@@ -112,6 +113,7 @@ export function unpackConnections(file: ConnectionFile): GraphEdgeRecord[] {
       validFrom: optional('validFrom'),
       validThrough: optional('validThrough'),
       scheduledEnd: optional('scheduledEnd'),
+      lastConfirmed: optional('lastConfirmed'),
       datePrecision: optional('datePrecision'),
       isCurrent: flags[i] & 4 ? undefined : Boolean(flags[i] & 1),
       conflict: Boolean(flags[i] & 2),

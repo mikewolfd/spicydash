@@ -49,6 +49,8 @@ export interface Neighbor {
   committeeSystemCode?: string;
   /** Set for a person. */
   role?: string;
+  /** Set for a person whose page goes by this number. */
+  bioguide?: string;
   degree: number;
 }
 
@@ -80,8 +82,8 @@ export interface DirectoryEntry {
 export const MAX_EDGES_IN_ENTRY = 60;
 export const PATHS_PER_RECORD = 6;
 
-function stubPerson(id: string, name: string, role: string): Person {
-  return { id, name, role, bioguide: '', candidate: '', asOf: '', terms: [], names: [] };
+function stubPerson(id: string, name: string, role: string, bioguide = ''): Person {
+  return { id, name, role, bioguide, candidate: '', asOf: '', terms: [], names: [] };
 }
 
 function stubOrg(id: string, name: string, { orgKind = '', committeeSystemCode, degree }: Neighbor): OrgEntityMeta {
@@ -116,7 +118,7 @@ export function assembleDirectory(
         const neighbor = entry.neighbors?.[id];
         if (!neighbor) continue;
         nodes.set(id, { id, label, kind: neighbor.role ? 'person' : 'organization', degree: neighbor.degree });
-        if (neighbor.role) people.byId.set(id, stubPerson(id, label, neighbor.role));
+        if (neighbor.role) people.byId.set(id, stubPerson(id, label, neighbor.role, neighbor.bioguide));
         else if (neighbor.orgKind) orgMetaById.set(id, stubOrg(id, label, neighbor));
       }
     }

@@ -236,6 +236,17 @@ const RECORD_CASES: TruthCase[] = [
     truth: edgeCount(sampleRecord('corporate-family').key),
   },
   {
+    covers: 'corporate-family',
+    what: 'Eli Lilly’s lobbying reports, with each corrected one counted once',
+    shown: async (site) => figure((await site.record('corporate-family', 'org:24d2f6d5d536fbb2'))?.stats, 'Lobbying reports'),
+    truth: async (source) => {
+      const columns = ['client_name', 'client_id', 'registrant_id', 'filing_type', 'filing_year', 'filing_period'];
+      const isLilly = (r: SourceRow) => /^eli\s+lilly(?:\s*(?:and|&)\s*co(?:mpany)?)?\W*$/i.test(asText(r.client_name));
+      const rows = await source.select('lobbying_filings', columns, (r) => isLilly(r) && !/^R/i.test(asText(r.filing_type)));
+      return distinct(rows.map((r) => [r.registrant_id, r.client_id, r.filing_year, r.filing_period].map(asText).join('|')));
+    },
+  },
+  {
     covers: 'nonprofit-527',
     what: 'Form 8872 reports filed with the IRS',
     shown: recordFigure('nonprofit-527', /8872/),

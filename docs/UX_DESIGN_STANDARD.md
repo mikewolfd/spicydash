@@ -218,7 +218,7 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
 | State | Visual & ARIA Treatment | Exact Copy Pattern | Required Action |
 |---|---|---|---|
 | **Loading** | Skeleton matching layout; `role="status"` polite label | `"Loading <records/profile/dashboard>…"` | None (cancel/Back remains active) |
-| **Slow (> 4s)** | Inline calm note beneath skeleton (`text-ink-muted`) | `"Still loading — querying large federal source files. This can take up to 15 seconds on first load."` | Keep waiting or `"Back"` |
+| **Slow (> 4s)** | Inline calm note beneath skeleton (`text-ink-muted`) | `"Still loading. This page is built from large public files, which can take a few minutes on a slow connection."` and the megabytes so far. After 30 seconds without data: `"Loading has stopped"` | Keep waiting, or `"Try again"` once it has stopped |
 | **Empty (confirmed)** | Neutral `Card` with plain icon | `"No <records> exist for <entity> in the complete source table (<N> rows checked)."` | Offer clearing filters or related link |
 | **Partial (sampled)** | Subtle `warn` notice (`bg-warn-bg`) — never bare `0` | `"Showing matches from <loaded> of <total> rows (<order>). A missing match here does not confirm zero records exist."` | Offer `"Open full table recipe"` / filter narrowing |
 | **Stale (cached fallback)** | Subtle `warn` banner with timestamp | `"Showing saved data from <Dec 19, 2026> because the live source could not be reached."` | `"Try refreshing"` button |

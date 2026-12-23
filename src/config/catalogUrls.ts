@@ -33,11 +33,18 @@ export const CATALOG_TABLE_NOTES_URL = 'https://data.spicygov.ai/explorer-metada
 export const CONGRESSIONAL_TECH_CATALOG_URL =
   'https://ddk.spicygov.ai/api/catalogs/congressional-tech';
 
+/** The public directory of members of Congress that the catalog copies. Read by the build only. */
+export const CONGRESS_ROSTER_URLS = {
+  current: 'https://unitedstates.github.io/congress-legislators/legislators-current.json',
+  historical: 'https://unitedstates.github.io/congress-legislators/legislators-historical.json',
+} as const;
+
 export const ALLOWED_DDK_HOSTS: ReadonlySet<string> = new Set([
   'data.spicygov.ai',
   'ddk.spicygov.ai',
   'congressional-data.spicygov.ai',
   'civictechdc-data.spicygov.ai',
   'data.spicy-regs.dev',
+  'unitedstates.github.io',
 ]);
 

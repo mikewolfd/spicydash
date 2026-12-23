@@ -38,6 +38,8 @@ type HomeView = Extract<AppViewState, { kind: 'home' }>;
 
 const MAX_TRAIL_LENGTH = 13;
 const DEFAULT_RESULTS_LIMIT = 18;
+/** A search left alone this long is one the reader looked at. */
+const TYPING_PAUSE_MS = 3000;
 
 /** Section of the Dashboards index that a link with a subject group points at. */
 export function dashboardGroupSectionId(groupId: string): string {
@@ -184,8 +186,10 @@ function createRouteUpdaters(args: {
   setQueryInput: (query: string) => void;
   getView: () => AppViewState;
   applyInPlace: (next: AppViewState) => void;
+  /** Shows the search after a changed query: a new page after a finished search, or the same one while typing. */
+  applyQuery: (next: AppViewState) => void;
 }) {
-  const { setQueryInput, getView, applyInPlace } = args;
+  const { setQueryInput, getView, applyInPlace, applyQuery } = args;
   const updateHome = (patch: Partial<HomeRouteState>) => {
     const current = getView();
     if (current.kind !== 'home') return;
@@ -214,7 +218,8 @@ function createRouteUpdaters(args: {
       // Filters and paging belong to one query; they survive only while its words stay the same
       const keepsFilters =
         current.kind === 'results' && query.trim() === current.query.trim();
-      applyInPlace(keepsFilters ? { ...current, query } : { kind: 'results', query });
+      if (keepsFilters) applyInPlace({ ...current, query });
+      else applyQuery({ kind: 'results', query });
     },
     updateResultsState: (patch: { typeFilter?: string; exact?: boolean; limit?: number }) => {
       const current = getView();
@@ -402,6 +407,8 @@ export function useCivicRouter({
     view.kind === 'home' ? view.section ?? null : null
   );
   const lastNavWasPopRef = useRef(false);
+  /** When the search words last changed by typing. 0 after a search was sent or opened. */
+  const lastTypedRef = useRef(0);
   const mainRef = useRef<HTMLDivElement>(null);
   const scroll = useScrollRestoration();
 
@@ -467,6 +474,7 @@ export function useCivicRouter({
       (next: AppViewState) => {
         callbacksRef.current.onCloseDrawer();
         if (next.kind === 'results') setQueryInput(next.query);
+        lastTypedRef.current = 0;
         if (next.kind === 'insight') callbacksRef.current.onResetInsightRetry();
       },
       [callbacksRef]
@@ -518,6 +526,7 @@ export function useCivicRouter({
     (rawQuery: string) => {
       const query = rawQuery.trim();
       setQueryInput(query);
+      lastTypedRef.current = 0;
       openView({ kind: 'results', query });
     },
     [openView]
@@ -556,9 +565,20 @@ export function useCivicRouter({
     else handleGoHome();
   }, [callbacksRef, navRef, handleGoHome]);
 
+  const applyQuery = useCallback(
+    (next: AppViewState) => {
+      const { view: current } = navRef.current;
+      const isFinished = Date.now() - lastTypedRef.current > TYPING_PAUSE_MS;
+      lastTypedRef.current = Date.now();
+      // Back then returns to each search the reader looked at, not to every letter typed.
+      if (isFinished && current.kind === 'results' && current.query.trim()) pushView(next);
+      else applyInPlace(next);
+    },
+    [applyInPlace, navRef, pushView]
+  );
   const updaters = useMemo(
-    () => createRouteUpdaters({ setQueryInput, getView: () => navRef.current.view, applyInPlace }),
-    [applyInPlace, navRef]
+    () => createRouteUpdaters({ setQueryInput, getView: () => navRef.current.view, applyInPlace, applyQuery }),
+    [applyInPlace, applyQuery, navRef]
   );
   const jumpToSection = useCallback(
     (sectionId: string, filterRole?: string) => {

@@ -10,11 +10,28 @@ export function countDegradedReads(): Readonly<Record<string, number>> {
   return degradedReads;
 }
 
+const watchers = new Set<Set<string>>();
+
+/**
+ * Starts to note the sources that fail to load, and returns a function that ends it and lists
+ * them. A page then says that a part is missing, wherever in its code the read failed.
+ */
+export function watchFailedReads(): () => string[] {
+  const failed = new Set<string>();
+  watchers.add(failed);
+  return () => {
+    watchers.delete(failed);
+    return [...failed];
+  };
+}
+
 export function logDegradedRead(
   source: string,
   op: string,
   err: unknown
 ): void {
+  // A read that was cut short, or that another source can replace, is not a failure.
+  if (err instanceof Error && source !== 'lookupFiles') for (const failed of watchers) failed.add(op);
   const errorClass =
     err instanceof Error ? err.name || 'Error' : typeof err;
   const message =

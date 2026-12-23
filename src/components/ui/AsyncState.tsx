@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import {
   AlertCircle,
-  Clock,
   FileSearch,
   Info,
   RotateCcw,
@@ -10,7 +9,7 @@ import { sanitizeUserErrorText } from '../../utils/userSafeError';
 import { Button } from './Button';
 import { Card } from './Card';
 import { ExternalLink } from './ExternalLink';
-import { LoadingSkeleton } from './LoadingSkeleton';
+import { LoadingState } from './LoadingState';
 import { Notice } from './Notice';
 
 export type AsyncStateKind =
@@ -54,9 +53,6 @@ export interface AsyncStateProps {
   className?: string;
 }
 
-export const SLOW_LOAD_MESSAGE =
-  'Still loading — querying large federal source files. This can take up to 15 seconds on first load.';
-
 /**
  * Single shared component rendering all eight CL-UX-1 UX-22 async states:
  * loading, slow (>4s), empty (confirmed), partial (sampled), stale (cached),
@@ -86,17 +82,16 @@ export function AsyncState({
   className = '',
 }: AsyncStateProps) {
   if (kind === 'loading' || kind === 'slow') {
-    const label = title ?? `Loading ${subject}…`;
     return (
-      <div className={className}>
-        <LoadingSkeleton label={label} variant={variant} rows={rows} />
-        {kind === 'slow' && (
-          <p role="status" className="mt-3 flex items-center gap-1.5 text-sm text-ink-muted">
-            <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{detail ?? SLOW_LOAD_MESSAGE}</span>
-          </p>
-        )}
-      </div>
+      <LoadingState
+        label={title ?? `Loading ${subject}…`}
+        isSlow={kind === 'slow'}
+        detail={detail}
+        variant={variant}
+        rows={rows}
+        className={className}
+        onRetry={onRetry}
+      />
     );
   }
 

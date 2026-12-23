@@ -9,10 +9,15 @@ import {
   pageOfExplorer,
   type ExplorerFirstPages,
 } from '../../utils/explorerPages.ts';
-import { agencyFileOf } from '../../utils/siteData.ts';
+import { agencyFileOf, shardOf } from '../../utils/siteData.ts';
 import { getLiveActivityFeed } from '../activity/feedService.ts';
 import { getCrsTopicBriefing, getCrsTopicsIndex } from '../crsTopicService.ts';
 import { buildFederalAgencyDossier } from '../dossiers/archetypes/federalAgencyDossier.ts';
+import {
+  buildAllHouseTrades,
+  HOUSE_TRADE_FILES,
+  type HouseTradeFile,
+} from '../dossiers/archetypes/memberDisclosures.ts';
 import { getMemberVotes } from '../dossiers/archetypes/memberVotes.ts';
 import { validateDossierDestinations } from '../dossiers/linkValidator.ts';
 import { loadPublishedExplorer } from '../explorers/explorerService.ts';
@@ -35,6 +40,7 @@ import {
 import { getSourceDetail, getSourcesIndex } from '../sources/sourceCoverageService.ts';
 import { getTopicDirectory } from '../topicDirectory.ts';
 import { buildDirectoryFiles } from './directoryFiles.ts';
+import { buildCompanyLobbyingFiles } from './companyLobbyingFiles.ts';
 import { buildLookupFiles } from './lookupTables.ts';
 import { listSearchNames } from './searchNames.ts';
 import type { SiteFiles } from './siteFiles.ts';
@@ -163,8 +169,10 @@ export async function buildSitePages(
     ['sources', () => buildSources(page)],
     ['agencies', () => buildAgencies(data, page)],
     ['votes', () => buildMemberVotes(page, members)],
+    ['House trades', () => buildHouseTradeFiles(files)],
     ['directory', () => buildDirectoryFiles(data, files)],
     ['lookups', () => buildLookupFiles(files)],
+    ['company lobbying', () => buildCompanyLobbyingFiles(data, files)],
     [
       'connections and names',
       async () => {
@@ -191,6 +199,18 @@ export async function buildSitePages(
  */
 async function buildMemberVotes(page: PageBuilder, bioguideIds: readonly string[]): Promise<void> {
   for (const id of bioguideIds) await page(`votes/${id.toLowerCase()}`, () => getMemberVotes(id));
+}
+
+/** Each member's stock trades from their time in the House, several members to a file. */
+async function buildHouseTradeFiles(files: SiteFiles): Promise<void> {
+  const contents = Array.from({ length: HOUSE_TRADE_FILES }, (): HouseTradeFile => ({}));
+  const trades = await buildAllHouseTrades();
+  for (const [id, disclosures] of trades) {
+    contents[parseInt(shardOf(id, HOUSE_TRADE_FILES), 16)][id] = disclosures;
+  }
+  await Promise.all(
+    contents.map((content, n) => files.addPage(`house-trades/${n.toString(16).padStart(4, '0')}`, content))
+  );
 }
 
 /** Agency profiles, whose sources are the whole archives of rules, reports, filings and orders. */

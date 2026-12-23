@@ -26,7 +26,7 @@ A capped read is complete when the table is smaller than the limit. Table sizes 
 ## Reads that can return part of a table
 
 <!-- generated: capped reads -->
-38 different reads in the code can return part of a table. Written by `npx tsx scripts/generate-data-coverage.ts`; do not edit by hand.
+37 different reads in the code can return part of a table. Written by `npx tsx scripts/generate-data-coverage.ts`; do not edit by hand.
 
 | File | Helper | Table | Row limit |
 | --- | --- | --- | ---: |
@@ -38,7 +38,6 @@ A capped read is complete when the table is smaller than the limit. Table sizes 
 | `src/server/explorers/datasets/billDiffsExplorer.ts` | `readExplorerSliceRows` | `section_diffs` | 2,000 |
 | `src/server/explorers/datasets/budgetExplorer.ts` | `readExplorerSliceRows` | `cbo_cost_estimates` | 1,500 |
 | `src/server/explorers/datasets/budgetExplorer.ts` | `readExplorerSliceRows` | `cbo_historical_budget` | 20,000 |
-| `src/server/explorers/datasets/congressBillsExplorer.ts` | `readBoundedParquetSlice` | `congress_bills` | (TITLED_BILL_ROWS), (TITLED_BILL_ROWS) |
 | `src/server/explorers/datasets/contractingAtlasExplorer.ts` | `readExplorerSliceRows` | `gsa_iolp_leases` | 2,500 |
 | `src/server/explorers/datasets/contractingAtlasExplorer.ts` | `readExplorerSliceRows` | `sam_exclusion_observations` | 1,500 |
 | `src/server/explorers/datasets/contractingAtlasExplorer.ts` | `readExplorerSliceRows` | `sam_opportunity_observations` | 2,000 |

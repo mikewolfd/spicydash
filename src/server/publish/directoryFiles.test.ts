@@ -11,7 +11,7 @@ import { DirectoryNames, type Person } from '../directory.ts';
 import { loadDirectory } from '../graph/directoryReader.ts';
 import type { MultiCatalogDataCache, OrgEntityMeta } from '../graph/graphTypes.ts';
 import { MAX_EDGES_IN_ENTRY } from '../graph/recordDirectory.ts';
-import { buildDirectoryFiles } from './directoryFiles.ts';
+import { buildDirectoryFiles, describeCommitteeMembers } from './directoryFiles.ts';
 import { SiteFiles } from './siteFiles.ts';
 
 const COMPANY = 'org:11';
@@ -97,4 +97,13 @@ test('an unknown record is simply missing', async () => {
   const directory = await loadDirectory({ about: ['org:nobody'] });
   assert.equal(directory.orgMetaById.size, 0);
   assert.equal(directory.csrIndex.getNodeById('org:nobody'), null);
+});
+
+test('a committee’s member list gives each party and state after the role', () => {
+  const term = { chamber: 'senate', state: 'OH', district: null, party: 'Democrat', start: '2026-12-15', end: '2028-11-07' };
+  const people = new Map([['person:a', { id: 'person:a', terms: [term] } as unknown as Person]]);
+  const seat = (subjectId: string, roleDetail?: string) =>
+    ({ relationshipType: 'committee_member', subjectId, roleDetail }) as GraphEdgeRecord;
+  const described = describeCommitteeMembers([seat('person:a', 'Chair'), seat('person:a'), seat('person:b', 'Chair')], people);
+  assert.deepEqual(described.map((edge) => edge.roleDetail), ['Chair · Democrat, OH', 'Democrat, OH', 'Chair']);
 });
