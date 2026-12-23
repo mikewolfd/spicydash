@@ -20,7 +20,13 @@ const SAME_SUBJECT: readonly (readonly string[])[] = [
   ['Visas and passports', 'Passports and visas'],
   ['Refugees, asylum, displaced persons', 'Refugees'],
   ['Low- and moderate-income housing', 'Low and moderate income housing'],
-  ['Social security', 'Social security and elderly assistance', 'Old-age, Survivors and Disability Insurance'],
+  [
+    'Social security', 'Social security and elderly assistance', 'Old-age, Survivors and Disability Insurance',
+    'Old-age, Survivors, and Disability Insurance', 'Social security benefits', 'Federal social security programs',
+    'Social Security Program', 'Social Security Disability Insurance Program', 'Social Security Disability Insurance',
+    'Social Security Trust Fund', 'Social security trust funds', 'Social security beneficiaries',
+    'Social security disability', 'Social security programs', 'Social security reform',
+  ],
   ['Food stamps (SNAP)', 'Food stamps', 'Supplemental Nutrition Assistance Program'],
   ['Nuclear power', 'Nuclear energy', 'Nuclear power plants and reactors'],
   ['Worker safety and health', 'Occupational safety and health'],
@@ -189,7 +195,12 @@ export function buildTopicDirectory(concepts: Iterable<AtlasConceptHit>): TopicD
   for (const [slug, resources] of relatedResources) {
     const term = bySlug.get(slug);
     if (!term) continue;
-    term.related = [...new Set(resources.flatMap((r) => slugFor(r) ?? []))].filter((s) => s !== slug);
+    // "Income tax credits" is a narrower "Income tax", though no published list links the two.
+    const narrower = [...bySlug.values()].filter(
+      (t) => t.billSubjects.length > 0 && t.slug.startsWith(`${slug}-`)
+    );
+    const linked = resources.flatMap((r) => slugFor(r) ?? []);
+    term.related = [...new Set([...narrower.map((t) => t.slug), ...linked])].filter((s) => s !== slug);
   }
   return { bySlug, slugFor };
 }

@@ -109,10 +109,14 @@ async function orFailed<T>(op: string, load: () => Promise<T>): Promise<T | { st
   }
 }
 
+/** For a broad policy area, one matching tag among more than eight is a side note. */
+const AREA_MIN_SHARE = 1 / 8;
+
 const NOT_MAPPED = { state: 'not_mapped' } as const;
 
 export interface EvidenceRequest {
   slug: string;
+  kind: 'area' | 'subject';
   subjects: TopicSubjects;
   crosswalk: PolicyCrosswalk;
   issueTitles: ReadonlyMap<string, string>;
@@ -121,7 +125,7 @@ export interface EvidenceRequest {
 
 export async function loadTopicEvidence(
   manifest: CatalogManifestCache,
-  { slug, subjects, crosswalk, issueTitles, today }: EvidenceRequest
+  { slug, kind, subjects, crosswalk, issueTitles, today }: EvidenceRequest
 ): Promise<TopicEvidenceSet> {
   const [rules, reports, allReviews, lobbying] = await Promise.all([
     subjects.register.length > 0
@@ -130,7 +134,7 @@ export async function loadTopicEvidence(
           return {
             state: 'loaded',
             coverage: index.recentCoverage,
-            ...selectTopicRules(index, subjects.register, today),
+            ...selectTopicRules(index, subjects.register, today, kind === 'area' ? AREA_MIN_SHARE : 0),
           };
         })
       : NOT_MAPPED,

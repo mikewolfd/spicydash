@@ -198,8 +198,17 @@ function countAgencies(rules: readonly RegisterRule[]): TopicRules['agencies'] {
   return [...counts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
-/** Every rule that carries at least one of the subjects. A rule with several counts once. */
-export function selectTopicRules(index: RegisterRuleIndex, subjects: Iterable<string>, today: string): TopicRules {
+/**
+ * Every rule that carries at least one of the subjects. A rule with several counts once.
+ * `minShare` leaves out rules that name the subjects only among many others: a telephone
+ * subsidy rule with eleven tags is not a health rule because one of them is "Health facilities".
+ */
+export function selectTopicRules(
+  index: RegisterRuleIndex,
+  subjects: Iterable<string>,
+  today: string,
+  minShare = 0
+): TopicRules {
   const wanted = new Set<string>();
   const wantedIds = new Set<number>();
   for (const subject of subjects) {
@@ -212,14 +221,18 @@ export function selectTopicRules(index: RegisterRuleIndex, subjects: Iterable<st
   const perYear = new Map<number, number>();
   let total = 0;
   for (let i = 0; wantedIds.size > 0 && i < index.years.length; i += 1) {
-    for (let s = index.starts[i]; s < index.starts[i + 1]; s += 1) {
-      if (!wantedIds.has(index.subjectIds[s])) continue;
-      total += 1;
-      perYear.set(index.years[i], (perYear.get(index.years[i]) ?? 0) + 1);
-      break;
-    }
+    const [start, end] = [index.starts[i], index.starts[i + 1]];
+    let hits = 0;
+    for (let s = start; s < end; s += 1) if (wantedIds.has(index.subjectIds[s])) hits += 1;
+    if (hits === 0 || hits < (end - start) * minShare) continue;
+    total += 1;
+    perYear.set(index.years[i], (perYear.get(index.years[i]) ?? 0) + 1);
   }
-  const matched = index.recent.filter((r) => r.subjects.some((s) => wanted.has(s.toLowerCase())));
+  const matched = index.recent.filter((r) => {
+    const tags = new Set(r.subjects.map((s) => s.toLowerCase()));
+    const hits = [...tags].filter((s) => wanted.has(s)).length;
+    return hits > 0 && hits >= tags.size * minShare;
+  });
   const firstYear = index.years.reduce((first, year) => Math.min(first, year), Infinity);
   const lastYear = Number(index.newest.slice(0, 4));
   const byYear: TopicRules['byYear'] = [];

@@ -105,6 +105,8 @@ function describeRecentBills(facts: TopicBillFacts): string {
   if (facts.totalBills === 0) return '';
   const current = formatOrdinal(facts.currentCongress);
   const prior = formatOrdinal(facts.priorCongress);
+  // With most new bills still unlabelled, a zero only means that none has been found yet.
+  if (currentCongressBills === 0 && weakCurrentShare !== undefined) return '';
   if (currentCongressBills === 0) return `No bills on it are listed from the ${current} Congress so far.`;
   // A count that misses most new bills must not be set against a complete one.
   const comparison =
@@ -157,7 +159,7 @@ export function buildTopicStats(facts: TopicBillFacts, evidence: TopicEvidenceSe
       )
     );
   }
-  if (facts.totalBills > 0) {
+  if (facts.totalBills > 0 && (facts.currentCongressBills > 0 || facts.weakCurrentShare === undefined)) {
     const prior = `${facts.priorCongressBills.toLocaleString('en-US')} in the ${formatOrdinal(facts.priorCongress)}`;
     stats.push(
       countTile(

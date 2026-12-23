@@ -129,6 +129,7 @@ export async function getCrsTopicBriefing(
     if (!subject) return null;
     const evidence = await loadTopicEvidence(manifest, {
       slug,
+      kind: subject.kind,
       subjects: subject.subjects,
       crosswalk: subject.crosswalk,
       issueTitles: concepts.ldaIssueTitles,

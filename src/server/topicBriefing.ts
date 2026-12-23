@@ -254,13 +254,17 @@ function summarizeRules(rules: TopicEvidenceSet['rules'], today: string): TopicB
   };
 }
 
-function summarizeReports(reports: TopicEvidenceSet['reports'], today: string): TopicBriefingPayload['reports'] {
+function summarizeReports(reports: TopicEvidenceSet['reports'], topicName: string, today: string): TopicBriefingPayload['reports'] {
   if (reports.state !== 'loaded') return undefined;
   const { reports: all, openRecommendations: open } = reports;
   if (all.length === 0 && open.length === 0) return undefined;
   const since = yearBefore(today);
-  // GAO marks the advice it most wants acted on, so that comes before newer advice.
-  const advice = [...open].sort((a, b) => Number(b.priority) - Number(a.priority) || b.date.localeCompare(a.date));
+  const named = topicName.toLowerCase();
+  const namesTopic = (r: (typeof open)[number]): number =>
+    Number(`${r.text} ${r.reportTitle}`.toLowerCase().includes(named));
+  // One report can cover several subjects, so advice that names this one comes first. Then
+  // comes the advice that GAO most wants acted on, then the newest.
+  const advice = [...open].sort((a, b) => namesTopic(b) - namesTopic(a) || Number(b.priority) - Number(a.priority) || b.date.localeCompare(a.date));
   return {
     latest: all.slice(0, ITEMS_SHOWN).map(toReportItem),
     total: all.length,
@@ -313,7 +317,7 @@ export async function composeBriefing(
     parentTopics: topic.parentTopics,
     relatedTopics: topic.relatedTopics,
     rules: summarizeRules(rules, today),
-    reports: summarizeReports(evidence.reports, today),
+    reports: summarizeReports(evidence.reports, name, today),
     newLaws: topic.laws.slice(0, ITEMS_SHOWN).map(toBillItem),
     newLawCount: facts.newLawCount,
     movingBills: topic.movedBills.slice(0, ITEMS_SHOWN).map(toBillItem),

@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **634** (482 app/script, 152 tests) |
-| Total lines of code | **127,990** |
+| Total lines of code | **128,060** |
 | Total internal edges | **3335** (2558 runtime/side-effect/dynamic, 777 type-only, 65 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -26,7 +26,7 @@ flowchart TD
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,446 lines"]
   L4_server_core["L4 server-core\n6 files · 1,374 lines"]
-  L5_server_domain["L5 server-domain\n278 files · 55,562 lines"]
+  L5_server_domain["L5 server-domain\n278 files · 55,632 lines"]
   L5_ui_components["L5 ui-components\n146 files · 25,332 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 255 lines"]
   L6_composition_root["L6 composition-root\n4 files · 463 lines"]
@@ -1613,7 +1613,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/crsTopicEvidence.ts`, `src/server/crsTopics.test.ts`, `src/server/crsTopicService.ts`, `src/server/crsTopicTables.ts` *(type)*, `src/server/topicBills.ts` *(type)*, `src/server/topicBriefing.ts` *(type)*, `src/server/topicEvidence.test.ts`
 
 ### `src/server/crsTopicEvidence.ts`
-- **Layer:** L5 server-domain · **Lines:** 163 · **Fan-out:** 8 · **Fan-in:** 6
+- **Layer:** L5 server-domain · **Lines:** 167 · **Fan-out:** 8 · **Fan-in:** 6
 - **Imports (internal):** `src/server/crsTopicCrosswalk.ts` *(type)*, `src/server/crsTopicData.ts`, `src/server/logger.ts`, `src/server/manifestService.ts` *(type)*, `src/server/topicReports.ts`, `src/server/topicRules.ts`, `src/server/topicSubjects.ts` *(type)*, `src/utils/civicPrimitives.ts`
 - **Imported by:** `src/server/crsTopicQuestions.ts` *(type)*, `src/server/crsTopics.test.ts`, `src/server/crsTopicService.ts`, `src/server/crsTopicSummary.ts` *(type)*, `src/server/crsTopicTables.ts` *(type)*, `src/server/topicBriefing.ts` *(type)*
 
@@ -1629,12 +1629,12 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/server/crsTopicService.ts`
-- **Layer:** L5 server-domain · **Lines:** 145 · **Fan-out:** 10 · **Fan-in:** 4
+- **Layer:** L5 server-domain · **Lines:** 146 · **Fan-out:** 10 · **Fan-in:** 4
 - **Imports (internal):** `src/server/crsTopicData.ts`, `src/server/crsTopicEvidence.ts`, `src/server/crsTopicSummary.ts`, `src/server/graph/graphStore.ts`, `src/server/manifestService.ts`, `src/server/topicBriefing.ts`, `src/server/topicDirectory.ts`, `src/types/entities.ts` *(type)*, `src/utils/topicSlug.ts`, `src/utils/ttlCache.ts`
 - **Imported by:** `scripts/check-data.ts`, `server.ts`, `src/server/routes/insightRoutes.ts`, `src/server/search/builtInSearchEngine.ts`
 
 ### `src/server/crsTopicSummary.ts`
-- **Layer:** L5 server-domain · **Lines:** 275 · **Fan-out:** 7 · **Fan-in:** 3
+- **Layer:** L5 server-domain · **Lines:** 277 · **Fan-out:** 7 · **Fan-in:** 3
 - **Imports (internal):** `src/server/crsTopicEvidence.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/formatters.ts`, `src/utils/joinNames.ts`, `src/utils/recordDates.ts`
 - **Imported by:** `src/server/crsTopics.test.ts`, `src/server/crsTopicService.ts`, `src/server/topicBriefing.ts`
 
@@ -2900,22 +2900,22 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/explorers/datasets/execLegFrictionExplorer.ts`, `src/server/explorers/datasets/gaoOversightExplorer.ts`, `src/server/explorers/datasets/moneyInfluenceExplorer.ts`, `src/server/explorers/datasets/ownershipInterlocksExplorer.ts`, `src/server/explorers/explorerCore.ts`, `src/server/insights/core/moneyInsight.ts`, `src/server/insights/expanded/corporateShadowExpandedInsight.ts`, `src/server/insights/expanded/hearingIntelligenceExpandedInsight.ts`, `src/server/insights/expanded/ownershipInterlocksExpandedInsight.ts`, `src/server/insights/expanded/preFlaggedConflictsExpandedInsight.ts`, `src/server/insights/extended/execLegFriction.ts`, `src/server/insights/extended/gaoOversight.ts`
 
 ### `src/server/topicBills.ts`
-- **Layer:** L5 server-domain · **Lines:** 57 · **Fan-out:** 3 · **Fan-in:** 2
+- **Layer:** L5 server-domain · **Lines:** 70 · **Fan-out:** 3 · **Fan-in:** 2
 - **Imports (internal):** `src/server/crsTopicData.ts` *(type)*, `src/server/topicDirectory.ts` *(type)*, `src/utils/civicPrimitives.ts`
 - **Imported by:** `src/server/topicBriefing.ts`, `src/server/topicEvidence.test.ts`
 
 ### `src/server/topicBriefing.ts`
-- **Layer:** L5 server-domain · **Lines:** 365 · **Fan-out:** 16 · **Fan-in:** 2
+- **Layer:** L5 server-domain · **Lines:** 369 · **Fan-out:** 16 · **Fan-in:** 2
 - **Imports (internal):** `src/data/dashboardCatalog.ts`, `src/server/crsTopicCrosswalk.ts`, `src/server/crsTopicData.ts` *(type)*, `src/server/crsTopicEvidence.ts` *(type)*, `src/server/crsTopicQuestions.ts`, `src/server/crsTopicSummary.ts`, `src/server/crsTopicTables.ts`, `src/server/explorers/explorerService.ts`, `src/server/sponsorNames.ts`, `src/server/topicBills.ts`, `src/server/topicDirectory.ts`, `src/server/topicSubjects.ts`, `src/types/entities.ts` *(type)*, `src/utils/destinationModel.ts`, `src/utils/districtParser.ts`, `src/utils/topicSlug.ts`
 - **Imported by:** `src/server/crsTopicService.ts`, `src/server/topicEvidence.test.ts`
 
 ### `src/server/topicDirectory.ts`
-- **Layer:** L5 server-domain · **Lines:** 215 · **Fan-out:** 5 · **Fan-in:** 7
+- **Layer:** L5 server-domain · **Lines:** 226 · **Fan-out:** 5 · **Fan-in:** 7
 - **Imports (internal):** `src/server/crsTopicCrosswalk.ts`, `src/server/graph/graphTypes.ts` *(type)*, `src/server/topicSubjects.ts`, `src/types/graph.ts` *(type)*, `src/utils/topicSlug.ts`
 - **Imported by:** `src/server/crsTopicService.ts`, `src/server/dossiers/archetypes/atlasConceptDossier.ts`, `src/server/dossiers/linkValidator.ts`, `src/server/graph/graphSearch.ts`, `src/server/topicBills.ts` *(type)*, `src/server/topicBriefing.ts`, `src/server/topicEvidence.test.ts`
 
 ### `src/server/topicEvidence.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 184 · **Fan-out:** 8 · **Fan-in:** 0
+- **Layer:** L5 server-domain · **Lines:** 206 · **Fan-out:** 8 · **Fan-in:** 0
 - **Imports (internal):** `src/server/crsTopicData.ts`, `src/server/topicBills.ts`, `src/server/topicBriefing.ts`, `src/server/topicDirectory.ts`, `src/server/topicReports.ts`, `src/server/topicRules.ts`, `src/server/topicSubjects.ts`, `src/types/graph.ts` *(type)*
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
@@ -2926,7 +2926,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/crsTopicEvidence.ts`, `src/server/crsTopicTables.ts` *(type)*, `src/server/topicEvidence.test.ts`
 
 ### `src/server/topicRules.ts`
-- **Layer:** L5 server-domain · **Lines:** 240 · **Fan-out:** 4 · **Fan-in:** 5
+- **Layer:** L5 server-domain · **Lines:** 253 · **Fan-out:** 4 · **Fan-in:** 5
 - **Imports (internal):** `src/server/core/parquetSlice.ts`, `src/server/manifestService.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/ttlCache.ts`
 - **Imports (external):** `hyparquet`, `hyparquet-compressors`
 - **Imported by:** `src/server/crsTopicEvidence.ts`, `src/server/crsTopics.test.ts` *(type)*, `src/server/crsTopicTables.ts` *(type)*, `src/server/topicEvidence.test.ts`, `src/server/topicReports.ts`

@@ -93,6 +93,28 @@ test('rules are picked by subject, one with two matching subjects counts once, a
   assert.equal(selectTopicRules(index, ['Aviation'], TODAY).total, 0);
 });
 
+test('a rule that names the subject only among many others is left out of a broad area', () => {
+  const builder = createRuleIndexBuilder('2023-12-23');
+  const others = Array.from({ length: 10 }, (_, i) => `Other ${i}`);
+  builder.add({ type: 'Rule', publication_date: '2026-05-01', topics: ['Health facilities', ...others] });
+  builder.add({ type: 'Rule', publication_date: '2026-05-02', topics: ['Health facilities', 'Other 1'] });
+  const index = builder.build();
+  const strict = selectTopicRules(index, ['Health facilities'], TODAY, 1 / 8);
+  assert.deepEqual([strict.total, strict.final.map((r) => r.date)], [1, ['2026-05-02']]);
+  assert.equal(selectTopicRules(index, ['Health facilities'], TODAY).total, 2);
+});
+
+test('a subject that Congress renamed is charted from the renaming on', () => {
+  const subjectCoverage = new Map([109, 110, 111, 112].map((c) => [c, { labeled: 9, total: 10 }]));
+  const chartStart = (counts: [number, number][]) => {
+    const found = { ...context.bills.bySubject.get('medicare')!, byCongress: new Map(counts) };
+    const bills = { ...context.bills, subjectCoverage, bySubject: new Map([['medicare', found]]) };
+    return collectSubjectBills(bills, { billSubjects: ['Medicare'], subjectTags: [] }).firstLabeledCongress;
+  };
+  assert.equal(chartStart([[110, 7], [111, 190]]), 111);
+  assert.equal(chartStart([[109, 80], [110, 90], [111, 95]]), 109);
+});
+
 test('reports match on either GAO list, and only open advice is kept', () => {
   const index = buildGaoIndex(
     [
