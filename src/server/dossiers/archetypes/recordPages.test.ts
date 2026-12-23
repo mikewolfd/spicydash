@@ -355,6 +355,20 @@ describe('bill pages', () => {
     assert.equal(dossier.tables.find((t) => t.id === 'bill-section-changes')?.totalMatches, 1);
     assert.equal(dossier.stats.find((x) => x.label === 'Cosponsors')?.value, 'Not reported');
   });
+
+  it('keeps every changed section, because the table can only filter the rows it has', () => {
+    const items = Array.from({ length: 2435 }, (_, seq) => ({
+      bill_id: '119-hr-1', op: 'modified', seq, heading: seq === 2000 ? 'No tax on tips' : `Heading ${seq}`,
+    }));
+    const dossier = transformBillDiffDossier(
+      specOf('bill-diff'), 'legal', '119-hr-1', undefined, [], [], [], [], [], items
+    );
+    const table = dossier.tables.find((t) => t.id === 'bill-section-changes');
+    assert.equal(table?.rows.findIndex((row) => row.cells.heading.includes('tips')), 2000);
+    assert.equal(table?.rows.length, 2435);
+    assert.equal(table?.totalMatches, 2435);
+    assert.equal(table?.scopeNote, undefined, 'nothing says that some rows are left out');
+  });
 });
 
 describe('executive order pages', () => {

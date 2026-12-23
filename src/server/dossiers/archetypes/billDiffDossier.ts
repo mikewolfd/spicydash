@@ -28,10 +28,9 @@ import {
   stripDossierHtml,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
-import { readCompleteDossierTable } from '../fullTableReads.ts';
-import { buildBillReviewTables, type BillReviewRows } from './billReviews.ts';
+import { BILL_COST_ESTIMATE_COLUMNS, buildBillReviewTables, type BillReviewRows } from './billReviews.ts';
 import { BILL_COSPONSOR_COLUMNS, buildBillCosponsors } from './billCosponsors.ts';
-import { readBillRowsComplete } from './billSourceReads.ts';
+import { readBillRowsComplete, readPolicyStatements } from './billSourceReads.ts';
 import { BILL_VERSION_COLUMNS, buildBillTextVersions, type BillTextVersions } from './billTextVersions.ts';
 import { BILL_VOTE_COLUMNS, buildBillVotes, type BillVotes } from './billVotes.ts';
 
@@ -45,8 +44,6 @@ const CONGRESS_BILL_TYPE_SLUGS: Record<string, string> = {
   hres: 'house-resolution',
   sres: 'senate-resolution',
 };
-
-const MAX_DISPLAYED_DIFF_ITEMS = 80;
 
 const EMPTY_READ = { rows: [], coverage: { state: 'confirmed_empty' as const } };
 const NO_REVIEW: Omit<BillReviewRows, 'committees'> = {
@@ -80,36 +77,14 @@ function billDiffOpPriority(op: string): number {
   return 3;
 }
 
-export function extractBillCandidateKeys(rawKey: string): {
-  keys: string[];
-  congressNum: number | null;
-} {
-  const trimmed = rawKey.trim().toLowerCase();
-  const keys = new Set<string>([trimmed]);
-  let congressNum: number | null = null;
-
-  const modern = trimmed.match(/^(\d+)-([a-z]+)-(\d+)$/i);
-  if (modern) {
-    congressNum = Number(modern[1]);
-    const type = modern[2].toLowerCase();
-    const num = modern[3];
-    keys.add(`${congressNum}-${type}-${num}`);
-    keys.add(`${type}${num}-${congressNum}`);
-  } else {
-    const legacy = trimmed.match(/^([a-z]+)(\d+)-(\d+)$/i);
-    if (legacy) {
-      const type = legacy[1].toLowerCase();
-      const num = legacy[2];
-      congressNum = Number(legacy[3]);
-      keys.add(`${congressNum}-${type}-${num}`);
-      keys.add(`${type}${num}-${congressNum}`);
-    }
-  }
-
-  return {
-    keys: Array.from(keys).filter(Boolean),
-    congressNum: congressNum && congressNum > 0 ? congressNum : null,
-  };
+/**
+ * The ID that the source tables file a bill under. An address can also say "hr1-119", but no
+ * table does (all 12 checked on 2026-12-23), so only one spelling is read.
+ */
+export function parseBillKey(rawKey: string): { billKey: string; congressNum: number | null } {
+  const billKey = rawKey.trim().toLowerCase().replace(/^([a-z]+)(\d+)-(\d+)$/, '$3-$1-$2');
+  const congress = Number(billKey.match(/^(\d+)-[a-z]+-\d+$/)?.[1] ?? 0);
+  return { billKey, congressNum: congress > 0 ? congress : null };
 }
 
 export function matchBillRecordAndSubjects(
@@ -199,17 +174,13 @@ export function buildBillDiffTables(
   }
 
   if (diffItems.length > 0) {
-    const displayedDiffItems = diffItems.slice(0, MAX_DISPLAYED_DIFF_ITEMS);
     tables.push({
       id: 'bill-section-changes',
       title: 'Changed bill sections',
-      subtitle: 'Individual sections added, modified, removed, or moved between versions, flagging dollar-amount changes.',
+      subtitle:
+        'Individual sections added, modified, removed, or moved between versions, flagging dollar-amount changes. Modified sections come first.',
       sourceTable: 'section_diff_items',
       totalMatches: diffItems.length,
-      scopeNote:
-        diffItems.length > displayedDiffItems.length
-          ? `Showing ${displayedDiffItems.length} of ${diffItems.length.toLocaleString('en-US')} section edits and moves across all version comparisons, modified sections first.`
-          : undefined,
       coverage: coverageMeta?.diffItems,
       columns: [
         { key: 'sec', label: 'Section', mono: true },
@@ -217,7 +188,7 @@ export function buildBillDiffTables(
         { key: 'heading', label: 'Section heading' },
         { key: 'dollars', label: 'Dollar change' },
       ],
-      rows: displayedDiffItems.map((it, idx) => {
+      rows: diffItems.map((it, idx) => {
         const rawSec = s(it.section_number);
         const seqNum = n(it.seq);
         const secLabel = rawSec || (seqNum === 0 ? 'Introduction' : `Section ${seqNum}`);
@@ -588,11 +559,11 @@ export async function getBillPublisherSummary(
   key: string
 ): Promise<{ summaryText: string; coverage: CoverageState }> {
   const manifest = await getLiveManifest();
-  const { keys: candidateKeys, congressNum } = extractBillCandidateKeys(key);
+  const { billKey, congressNum } = parseBillKey(key);
   const res = await readBillRowsComplete(
     manifest,
     'bill_publisher_summaries',
-    candidateKeys,
+    [billKey],
     BILL_SUMMARY_COLUMNS,
     congressNum
   );
@@ -648,7 +619,7 @@ export async function buildBillDiffDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const { keys: candidateKeys, congressNum } = extractBillCandidateKeys(key);
+  const { billKey, congressNum } = parseBillKey(key);
   // Only a bill number identifies a bill. Words from a title belong in search.
   if (congressNum === null) return null;
   const manifest = await getLiveManifest();
@@ -663,36 +634,33 @@ export async function buildBillDiffDossier(
     votesRes,
     cosponsorsRes,
     versionsRes,
-    estimatesRes,
-    policyLinksRes,
-    policyStatementsRes,
+    costEstimates,
+    policy,
   ] = await Promise.all([
-    readBillRowsComplete(manifest, 'congress_bills', candidateKeys, BILL_COLUMNS, congressNum),
-    readBillRowsComplete(manifest, 'section_diffs', candidateKeys, BILL_DIFF_COLUMNS, congressNum),
-    readBillRowsComplete(manifest, 'bill_subjects', candidateKeys, BILL_SUBJECT_COLUMNS, congressNum),
+    readBillRowsComplete(manifest, 'congress_bills', [billKey], BILL_COLUMNS, congressNum),
+    readBillRowsComplete(manifest, 'section_diffs', [billKey], BILL_DIFF_COLUMNS, congressNum),
+    readBillRowsComplete(manifest, 'bill_subjects', [billKey], BILL_SUBJECT_COLUMNS, congressNum),
     readBillRowsComplete(
       manifest,
       'bill_actions',
-      candidateKeys,
+      [billKey],
       BILL_ACTION_COLUMNS,
       congressNum
     ),
-    readBillRowsComplete(manifest, 'bill_committees', candidateKeys, BILL_COMMITTEE_COLUMNS, congressNum),
+    readBillRowsComplete(manifest, 'bill_committees', [billKey], BILL_COMMITTEE_COLUMNS, congressNum),
     readBillRowsComplete(
       manifest,
       'section_diff_items',
-      candidateKeys,
+      [billKey],
       BILL_DIFF_ITEM_COLUMNS,
       congressNum
     ),
-    readBillRowsComplete(manifest, 'roll_call_votes', candidateKeys, BILL_VOTE_COLUMNS, congressNum),
-    readBillRowsComplete(manifest, 'bill_cosponsors', candidateKeys, BILL_COSPONSOR_COLUMNS, congressNum),
-    readBillRowsComplete(manifest, 'bill_versions', candidateKeys, BILL_VERSION_COLUMNS, congressNum),
-    readCompleteDossierTable('cbo_cost_estimates', ['bill_id', 'publication_id', 'pub_date', 'title', 'description']),
-    readCompleteDossierTable('administration_policy_bill_links', ['bill_id', 'statement_id']),
-    readCompleteDossierTable('administration_policy_statements', [
-      'statement_id', 'administration', 'document_title', 'date_issued', 'archived_pdf_url',
-    ]),
+    readBillRowsComplete(manifest, 'roll_call_votes', [billKey], BILL_VOTE_COLUMNS, congressNum),
+    readBillRowsComplete(manifest, 'bill_cosponsors', [billKey], BILL_COSPONSOR_COLUMNS, congressNum),
+    readBillRowsComplete(manifest, 'bill_versions', [billKey], BILL_VERSION_COLUMNS, congressNum),
+    // No Congress for these: the page leaves both sections out when a bill has nothing in them.
+    readBillRowsComplete(manifest, 'cbo_cost_estimates', [billKey], BILL_COST_ESTIMATE_COLUMNS, null),
+    readPolicyStatements(manifest, billKey),
   ]);
 
   const { matchedBill, matchedDiffs, matchedSubjectRow, billSubjects } = matchBillRecordAndSubjects(
@@ -710,11 +678,6 @@ export async function buildBillDiffDossier(
   const billId = s(
     matchedBill?.bill_id || matchedDiffs[0]?.bill_id || matchedSubjectRow?.bill_id || key.trim()
   );
-
-  const ofThisBill = (res: { rows: RawDossierRow[]; coverage: CoverageState }) => ({
-    rows: res.rows.filter((r) => s(r.bill_id).toLowerCase() === billId.toLowerCase()),
-    coverage: res.coverage,
-  });
 
   return transformBillDiffDossier(
     spec,
@@ -739,11 +702,7 @@ export async function buildBillDiffDossier(
       votes: buildBillVotes(votesRes.rows, votesRes.coverage),
       cosponsors: cosponsorsRes,
       textVersions: buildBillTextVersions(versionsRes.rows, versionsRes.coverage, matchedBill?.signed_date),
-      review: {
-        costEstimates: ofThisBill(estimatesRes),
-        policyLinks: ofThisBill(policyLinksRes),
-        policyStatements: policyStatementsRes,
-      },
+      review: { costEstimates, ...policy },
     }
   );
 }

@@ -30,6 +30,8 @@ export type RecordDirectory = Pick<
   | 'topicSlugFor'
 > & {
   atlas: Pick<MultiCatalogDataCache['atlas'], 'exact'>;
+  memberIds?: ReadonlySet<string>;
+  topicNames?: ReadonlyMap<string, string>;
   csrIndex: Pick<MultiCatalogDataCache['csrIndex'], 'getNodeById' | 'getNotableTwoHopConnections' | 'resolveNode'>;
 };
 
@@ -41,6 +43,8 @@ export interface PublishedDirectoryLists {
   congressionalCommittees: CommitteeEntry[];
   committeeOrgIds: [code: string, orgId: string][];
   agencyOrgIds: [iri: string, orgId: string][];
+  /** Bioguide IDs of the members in the directory, in lower case. Older builds lack it. */
+  memberIds?: string[];
 }
 
 /** A record at the other end of a relationship: enough to name it and to choose its page. */
@@ -97,7 +101,8 @@ function stubOrg(id: string, name: string, { orgKind = '', committeeSystemCode, 
 /** Puts published entries back into the shape of the full directory. */
 export function assembleDirectory(
   lists: PublishedDirectoryLists,
-  entries: readonly DirectoryEntry[]
+  entries: readonly DirectoryEntry[],
+  topicNames?: ReadonlyMap<string, string>
 ): RecordDirectory {
   const people: RecordDirectory['people'] = { byId: new Map(), byExternal: new Map() };
   const orgMetaById = new Map<string, OrgEntityMeta>();
@@ -171,6 +176,8 @@ export function assembleDirectory(
     people,
     popularActs: lists.popularActs,
     projectedAsOfDate: lists.projectedAsOfDate,
+    memberIds: lists.memberIds && new Set(lists.memberIds),
+    topicNames,
     atlas: { exact: (key) => termOf(key)?.listings ?? [] },
     topicSlugFor: (key) => termOf(key)?.topicSlugs?.[key.trim().toLowerCase()],
     csrIndex: {
