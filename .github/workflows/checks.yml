@@ -46,7 +46,7 @@ jobs:
           test "$(docker inspect spicydash --format '{{ .HostConfig.Memory }} {{ .HostConfig.MemorySwap }}')" = '4294967296 4294967296'
           sudo sh deploy/install.sh spicydash:second
           printf 'FROM spicydash:first\nCMD ["node", "-e", "process.exit(1)"]\n' | docker build --tag spicydash:broken -
-          if sudo READY_TRIES=6 sh deploy/install.sh spicydash:broken; then exit 1; fi
+          if sudo sh deploy/install.sh spicydash:broken; then exit 1; fi
           grep -qx IMAGE=spicydash:second /etc/spicydash/image.env
           curl -fsS http://127.0.0.1:3100/api/health | grep -q '"ready":true'
           docker run --rm --volume "$PWD/deploy/Caddyfile.example:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile

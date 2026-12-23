@@ -15,7 +15,8 @@ fi
 here=$(dirname "$(realpath "$0")")
 image_file=/etc/spicydash/image.env
 NEEDED_MB=4096
-READY_TRIES=${READY_TRIES:-60}
+READY_TRIES=60
+MAX_RESTARTS=3
 
 docker image inspect "$image" >/dev/null
 
@@ -29,7 +30,8 @@ if ! systemctl is-active --quiet spicydash && [ "$available" -lt "$NEEDED_MB" ];
     fi
 fi
 
-# Ready means that the catalog has loaded, which takes about a minute.
+# Ready means that the catalog has loaded, which takes about a minute. A version that
+# keeps stopping is given up at once, because the site is down meanwhile.
 wait_until_ready() {
     port=$(systemctl show spicydash --property=Environment | sed -n 's/.*PORT=\([0-9]*\).*/\1/p')
     if [ -f /etc/spicydash/site.env ]; then
@@ -40,6 +42,9 @@ wait_until_ready() {
     while [ "$tries" -lt "$READY_TRIES" ]; do
         if curl -fsS --max-time 5 "http://127.0.0.1:$port/api/health" 2>/dev/null | grep -q '"ready":true'; then
             return 0
+        fi
+        if [ "$(systemctl show spicydash --property=NRestarts --value)" -ge "$MAX_RESTARTS" ]; then
+            return 1
         fi
         tries=$((tries + 1))
         sleep 5
