@@ -1,0 +1,6 @@
+# Add this block to the droplet's Caddyfile with the real address, then run
+# `caddy validate` and `systemctl reload caddy`. The address must already point to the droplet.
+spicydash.example.org {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3100
+}

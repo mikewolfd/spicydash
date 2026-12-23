@@ -35,6 +35,20 @@ npm start
 
 Give the machine at least 4 GB of memory. The server keeps much of the catalog in memory: about 1.9 GB once loaded, levelling off at about 3 GB after every dashboard and some 200 records were opened (`npm run measure:server`, 23 December 2026). `npm start` therefore raises Node's own limit to 3 GB; with the default of about 2 GB the server stopped while records were opened. Loading takes about a minute.
 
+## Putting it on a droplet
+
+`deploy/` installs the site on a Linux machine that has Docker and systemd. Nothing deploys by itself. From a clean checkout on your computer:
+
+```bash
+sh deploy/push.sh root@<droplet>
+```
+
+This builds the committed version on your computer, copies it over SSH and starts it as the service `spicydash`. If the new version is not ready within five minutes, the one before it is started again. The site is down for about a minute during an update, while the new version loads.
+
+- **Limits:** 4 GB of memory, no swap, and a low share of the processors, so that anything else on the machine comes first. A first install stops without changing anything when less than 4 GB is available.
+- **Address:** the service answers on `127.0.0.1:3100` only. To make it public, point a name at the droplet and add the block in `deploy/Caddyfile.example` to its Caddyfile. Another port goes in `/etc/spicydash/site.env` as `PORT=`.
+- **Messages:** `journalctl -u spicydash`.
+
 ## Checks
 
 GitHub runs `npm run check` on every pull request and on `main`. The checks that need the live catalog run every Monday, and can be started by hand under Actions, "Live data checks". Those can fail because the data changed and not the code, so they do not hold up a pull request.

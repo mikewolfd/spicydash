@@ -20,6 +20,8 @@ const DIST_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'dis
 const PRELOAD_RETRY_MS = 60 * 1000;
 /** How often to look for a new catalog release, so dashboards and search are ready before a reader asks. */
 const REWARM_MS = 15 * 60 * 1000;
+/** Longer than Caddy keeps an idle connection (2 minutes), so it never reuses one that just closed. */
+const KEEP_ALIVE_MS = 150 * 1000;
 const startedAt = Date.now();
 
 /** One real search loads every index a search needs; without it the first reader waits. */
@@ -73,12 +75,13 @@ async function startServer(): Promise<void> {
     registerStaticSite(app, DIST_DIR);
   }
 
-  const bindHost = '0.0.0.0';
-  app.listen(PORT, bindHost, () => {
+  const bindHost = process.env.HOST?.trim() || '0.0.0.0';
+  const server = app.listen(PORT, bindHost, () => {
     console.log(`CivicLedger ${mode} server listening on http://${bindHost}:${PORT}`);
     // The refresh starts after the first load, even when one optional source is still failing.
     void runPreload().then(() => setInterval(rewarm, REWARM_MS).unref());
   });
+  server.keepAliveTimeout = KEEP_ALIVE_MS;
 }
 
 logUnhandledRejections();

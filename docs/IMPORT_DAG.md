@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **587** (443 app/script, 144 tests) |
-| Total lines of code | **121,070** |
+| Total lines of code | **121,079** |
 | Total internal edges | **3102** (2382 runtime/side-effect/dynamic, 720 type-only, 60 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -29,10 +29,10 @@ flowchart TD
   L5_server_domain["L5 server-domain\n256 files · 52,658 lines"]
   L5_ui_components["L5 ui-components\n129 files · 22,948 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 252 lines"]
-  L6_composition_root["L6 composition-root\n4 files · 438 lines"]
+  L6_composition_root["L6 composition-root\n4 files · 441 lines"]
   L7_root_config["L7 root-config\n1 files · 17 lines"]
   L7_test_helper["L7 test-helper\n3 files · 203 lines"]
-  L7_tooling_script["L7 tooling/script\n39 files · 10,240 lines"]
+  L7_tooling_script["L7 tooling/script\n39 files · 10,246 lines"]
   L2_data -->|6| L1_types
   L3_utils -->|5| L0_config
   L3_utils -->|86| L1_types
@@ -136,7 +136,7 @@ None detected.
 
 - `index.html` (L6 composition-root, 56 lines)
 - `scripts/measure-server.ts` (L7 tooling/script, 106 lines)
-- `server.ts` (L6 composition-root, 86 lines)
+- `server.ts` (L6 composition-root, 89 lines)
 - `vite.config.ts` (L7 root-config, 17 lines)
 
 ## Complete File-by-File Inventory
@@ -284,7 +284,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-data.ts`, `scripts/liveGates.test.ts`
 
 ### `scripts/docs.test.ts`
-- **Layer:** L7 tooling/script · **Lines:** 94 · **Fan-out:** 2 · **Fan-in:** 0
+- **Layer:** L7 tooling/script · **Lines:** 100 · **Fan-out:** 2 · **Fan-in:** 0
 - **Imports (internal):** `scripts/generate-data-coverage.ts`, `src/data/dashboardCatalog.ts`
 - **Imports (external):** `node:assert/strict`, `node:fs`, `node:path`, `node:test`
 - **Imported by:** *(none)*
@@ -374,7 +374,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-standards.test.ts`, `scripts/check-standards.ts`, `scripts/check-visual.ts`
 
 ### `server.ts`
-- **Layer:** L6 composition-root · **Lines:** 86 · **Fan-out:** 13 · **Fan-in:** 0
+- **Layer:** L6 composition-root · **Lines:** 89 · **Fan-out:** 13 · **Fan-in:** 0
 - **Imports (internal):** `src/server/activity/feedService.ts`, `src/server/app.ts`, `src/server/graph/agencyActivitySlices.ts`, `src/server/graph/candidateRaces.ts`, `src/server/graph/graphStore.ts`, `src/server/liveInsightsService.ts`, `src/server/logger.ts`, `src/server/manifestService.ts`, `src/server/precomputedTrailsService.ts`, `src/server/search/builtInSearchEngine.ts`, `src/server/serverMode.ts`, `src/server/startupPreload.ts`, `src/server/staticSite.ts`
 - **Imports (external):** `dotenv/config`, `node:fs`, `node:path`, `node:url`, `vite`
 - **Imported by:** *(none)*
