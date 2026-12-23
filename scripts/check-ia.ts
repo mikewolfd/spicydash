@@ -123,19 +123,6 @@ async function checkTopicsApi(baseUrl: string, failures: GateFailure[]): Promise
   return topics.map((t) => t.slug);
 }
 
-const SOURCES_WAIT_MS = 180_000;
-
-/** A fresh server answers before it has counted every source, so ask again until none is left. */
-async function readCountedSources(baseUrl: string): ReturnType<typeof httpGetJson<SourcesPayload>> {
-  const deadline = Date.now() + SOURCES_WAIT_MS;
-  for (;;) {
-    const answer = await httpGetJson<SourcesPayload>(`${baseUrl}/api/sources`, SOURCES_WAIT_MS);
-    const isCounting = answer.body?.sources.some((source) => source.dateState === 'counting');
-    if (!isCounting || Date.now() > deadline) return answer;
-    await new Promise((resolve) => setTimeout(resolve, 5_000));
-  }
-}
-
 /** Every source on the Sources page must still have its table and a date column we can read. */
 async function checkSourcesApi(baseUrl: string, failures: GateFailure[]): Promise<void> {
   const { status, body } = await readCountedSources(baseUrl);

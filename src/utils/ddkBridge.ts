@@ -312,19 +312,9 @@ export async function fetchLiveDdkIndex(
     cache: 'default',
     fetchImpl: options?.fetchImpl,
   };
-  const useSameOriginProxy =
-    typeof window !== 'undefined' && !options?.fetchImpl;
-  const cacheKey = useSameOriginProxy ? '/api/catalog/ddk-index' : DDK_POINTER_URL;
   return liveIndexCache.getOrLoad(
-    cacheKey,
+    DDK_POINTER_URL,
     async () => {
-      if (useSameOriginProxy) {
-        return fetchApiJson<LiveDdkIndex>(
-          '/api/catalog/ddk-index',
-          undefined,
-          fetchOpts
-        );
-      }
       const pointer = await fetchApiJson<RawPointer>(
         DDK_POINTER_URL,
         undefined,

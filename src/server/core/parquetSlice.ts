@@ -285,27 +285,6 @@ export async function getTableCongressRange(
   });
 }
 
-/** The rows of a table whose key is one of the given normalized keys, in table order. */
-export type KeyedRowReader = (request: {
-  manifest: ExtendedManifestView;
-  tableName: string;
-  keyColumn: string;
-  keys: ReadonlySet<string>;
-  normalizeKey: (raw: string) => string;
-  columns: string[];
-}) => Promise<Record<string, unknown>[] | null>;
-
-let keyedRowReader: KeyedRowReader | null = null;
-
-/**
- * Answers key lookups from a local copy of the tables. A build looks up hundreds of thousands
- * of keys, and reading the source files for each one would take days. The reader returns null
- * for a table it does not hold.
- */
-export function useKeyedRowReader(reader: KeyedRowReader | null): void {
-  keyedRowReader = reader;
-}
-
 export interface ReadByRowGroupKeyOptions {
   /**
    * When true (default when columns.length > 2 and multiple row groups match
@@ -420,22 +399,7 @@ export async function readRowsByRowGroupKey<T extends Record<string, unknown>>(
   const cacheKey = `${manifest.releaseId}::${tableName}::${keyColumn}::${stripNonDigits ? 'digits' : 'exact'}::${[...cleanKeys].sort().join('|')}::${columns.join(',')}`;
   const concurrency = Math.max(1, Math.min(8, options?.concurrency ?? 5));
 
-  const localRows = await keyedRowReader?.({
-    manifest,
-    tableName,
-    keyColumn,
-    keys: normalizedKeys,
-    normalizeKey,
-    columns,
-  });
-  const res = localRows
-    ? {
-        rows: localRows,
-        totalRows: manifest.byTableName[tableName]?.rowCount ?? 0,
-        rowGroupsRead: 0,
-        totalRowGroups: 0,
-      }
-    : await ROW_GROUP_KEY_CACHE.getOrLoad(cacheKey, async () => {
+  const res = await ROW_GROUP_KEY_CACHE.getOrLoad(cacheKey, async () => {
     const parts = await openReleaseTableParts(manifest, tableName);
     const totalRows = parts.reduce((sum, p) => sum + Number(p.meta.num_rows), 0);
     const rowGroups = parts.flatMap((p) => p.meta.row_groups ?? []);

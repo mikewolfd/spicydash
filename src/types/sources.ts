@@ -38,7 +38,7 @@ export interface SourceGuide {
 }
 
 /** How far the dates of a source could be read. */
-export type SourceDateState = 'dated' | 'no-dates' | 'too-large' | 'unreadable' | 'counting';
+export type SourceDateState = 'dated' | 'no-dates' | 'too-large' | 'unreadable';
 
 export interface YearCount {
   year: number;
