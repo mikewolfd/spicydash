@@ -4,9 +4,9 @@ import { getLiveManifest } from '../manifestService.ts';
 import { requireReadableSource, type DossierSliceResult, type RawDossierRow } from './dossierHelpers.ts';
 
 /**
- * Reads every row of a small catalog table (all parts, no row cap), so a profile
- * can state a count or a "none" without a hidden limit that later rows fall past.
- * Use only for tables under about 200,000 rows; large tables need a key lookup.
+ * Reads every row of a catalog table (all parts, no row cap), for work that needs all of them:
+ * a part of the daily build, or a search by part of a name. The number of rows does not say how
+ * much a reader downloads. A page that knows its record's ID reads its rows with keyedReads.ts.
  */
 export async function readCompleteDossierTable(
   tableName: string,

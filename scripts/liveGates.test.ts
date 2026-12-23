@@ -31,6 +31,8 @@ test('page weight gate: a page over its limit names its largest files, and a who
   assert.match(findWeightProblems([lists, table], 120_000).join(), /150 KB of data, over the limit of 120 KB.*100 KB http.*directory-lists/);
   // A table that is read in ranges arrives in several downloads.
   assert.match(findWeightProblems([table, table], 200_000).join(), /reads 100 KB of a source table: .*members\.parquet/);
+  assert.deepEqual(findWeightProblems([table, table], 200_000, 'members'), []);
+  assert.match(findWeightProblems([table, table], 200_000, 'judges').join(), /members\.parquet/);
   assert.match(findWeightProblems([], 200_000).join(), /loaded no data/);
 });
 

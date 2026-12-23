@@ -4,7 +4,7 @@ import type { RollupMode } from '../../types/navigation.ts';
 import type { LiveArchetypeDossier, ShowOpening } from '../../types/entities.ts';
 import type { DataTableSection } from '../../types/visualizations.ts';
 import { asString } from '../../utils/civicPrimitives.ts';
-import { readBoundedParquetSlice, readFullTableColumns } from '../core/parquetSlice.ts';
+import { columnBytes, readBoundedParquetSlice, readFullTableColumns } from '../core/parquetSlice.ts';
 import { logDegradedRead } from '../logger.ts';
 import { getLiveManifest } from '../manifestService.ts';
 
@@ -24,8 +24,8 @@ export type SpecializedDossierBuilder = (
   showOpening?: ShowOpening
 ) => Promise<LiveArchetypeDossier | null>;
 
-/** Full reads are for small tables only. Larger tables need an exact key lookup. */
-const MAX_FULL_TABLE_ROWS = 200_000;
+/** Most that one page may download of a table that it reads whole. A larger one needs a lookup (keyedReads.ts). */
+const MAX_FULL_TABLE_BYTES = 200_000;
 
 export function parseDossierSortableDate(raw: string): number {
   const clean = raw.trim();
@@ -121,26 +121,27 @@ export async function readCachedDossierSlice(
 }
 
 /**
- * Reads every row of a small table, however much it grows between releases, so
- * counts taken from it are true totals.
+ * Reads every row of a small table, so counts taken from it are true totals. Small is a matter of
+ * download size: a table can be large with few rows.
  */
 export async function readWholeDossierTable(
   tableName: string,
-  columns: string[]
+  columns: string[],
+  maxBytes = MAX_FULL_TABLE_BYTES
 ): Promise<DossierSliceResult> {
   const manifest = await getLiveManifest();
   const entry = manifest.byTableName[tableName];
   if (!entry?.url) return missingTableResult(tableName);
   const totalRows = entry.rowCount ?? 0;
-  if (totalRows > MAX_FULL_TABLE_ROWS) {
-    return {
-      rows: [],
-      totalRows,
-      sampled: false,
-      coverage: { state: 'not_loaded', reason: 'This source is too large to check on this page.' },
-    };
-  }
   try {
+    if ((await columnBytes(manifest, tableName, columns)) > maxBytes) {
+      return {
+        rows: [],
+        totalRows,
+        sampled: false,
+        coverage: { state: 'not_loaded', reason: 'This source is too large to check on this page.' },
+      };
+    }
     const { rows, coverage } = await readFullTableColumns(manifest, tableName, columns);
     return { rows, totalRows, sampled: false, coverage };
   } catch (err) {

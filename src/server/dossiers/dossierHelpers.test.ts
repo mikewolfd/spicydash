@@ -38,7 +38,6 @@ describe('reading dossier tables across data releases', () => {
           release_id: release.id,
           logical_tables: [
             { table_name: 'people', members: [{ ...member, rows }] },
-            { table_name: 'huge', members: [{ ...member, rows: 35_000_000 }] },
           ],
         });
       }
@@ -60,14 +59,14 @@ describe('reading dossier tables across data releases', () => {
     assert.deepEqual(second.rows.map((r) => r.id), ['b1', 'b2']);
   });
 
-  it('reads a whole small table and refuses a huge one', async () => {
+  it('reads a whole small table and refuses one that is too much to download', async () => {
     const small = await readWholeDossierTable('people', COLUMNS);
     assert.equal(small.coverage.state, 'complete');
     assert.equal(small.rows.length, small.totalRows);
 
-    const huge = await readWholeDossierTable('huge', COLUMNS);
-    assert.equal(huge.coverage.state, 'not_loaded');
-    assert.throws(() => requireReadableSource(huge, 'People'), /People could not be read/);
+    const large = await readWholeDossierTable('people', COLUMNS, 1);
+    assert.equal(large.coverage.state, 'not_loaded');
+    assert.throws(() => requireReadableSource(large, 'People'), /People could not be read/);
   });
 
   it('reports a missing table instead of an empty one', async () => {

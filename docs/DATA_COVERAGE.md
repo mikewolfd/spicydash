@@ -12,9 +12,16 @@ A count, total, ranking or "none found" is only stated as fact when the whole ta
 | `readRowsByRowGroupKey` | Every row for the given IDs, found by checking each block of the table, or in the lookups that the daily build makes from the same version of it. |
 | `readFilteredReleaseTable` | Every row that passes the filter. |
 | `readBoundedParquetSlice`, `readCachedDossierSlice` | At most the given number of rows, with a `coverage` value (`src/types/coverage.ts`) that says whether that was the whole table. |
-| `readExplorerSliceRows` | The whole table when it has at most 100,000 rows and 20 MB; otherwise at most the given number of rows. |
+| `readExplorerSliceRows` | The whole table when it has at most 200,000 rows and 32 MB in the asked columns; otherwise at most the given number of rows. |
 
 A capped read is complete when the table is smaller than the limit. Table sizes change with every catalog release, so this document does not list them; the `coverage` value is worked out from the live table on each read.
+
+## How much a page may download
+
+Record pages read the data in the reader's browser, so every visitor downloads what the code reads. The limit is in bytes, never in rows: 3,520 hearings take 235 MB.
+
+- A page that knows its record's ID or exact name reads a lookup: a `LookupTable` or `FiledTable` (`src/server/core/lookupFiles.ts`), listed in `src/server/publish/lookupTables.ts`.
+- `npm run check:weight` fails when a sample page reads more than 50 KB of a source table. A search by part of a name still has to read all names; `scripts/check-page-weight.ts` lists those tables and what they take.
 
 ## What is checked, and what is not
 

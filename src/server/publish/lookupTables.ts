@@ -6,7 +6,7 @@ import {
   type LookupTable,
   type PublishedLookup,
 } from '../core/lookupFiles.ts';
-import { getTableCongressRange, openReleaseTableParts, scanReleaseTable } from '../core/parquetSlice.ts';
+import { columnBytes, getTableCongressRange, scanReleaseTable } from '../core/parquetSlice.ts';
 import { BILL_COSPONSOR_COLUMNS } from '../dossiers/archetypes/billCosponsors.ts';
 import {
   BILL_ACTION_COLUMNS,
@@ -55,6 +55,7 @@ import {
 } from '../dossiers/archetypes/nonprofit527Dossier.ts';
 import { OIRA_MEETINGS } from '../dossiers/archetypes/oiraMeetings.ts';
 import { FEC_COMMITTEES, OUTSIDE_SPENDING } from '../dossiers/archetypes/pacCommitteeDossier.ts';
+import { DRUG_SPENDING } from '../dossiers/archetypes/partDDrugDossier.ts';
 import {
   PLACE_CENSUS,
   PLACE_ELECTIONS,
@@ -135,6 +136,7 @@ export const FILED_TABLES: readonly FiledTable<unknown>[] = [
   HOSPITAL_REPORTS,
   HOSPITAL_MEASURES,
   SEC_FILINGS,
+  DRUG_SPENDING,
 ];
 
 type Filer = ReturnType<typeof createLookupFiler>;
@@ -160,12 +162,7 @@ export async function buildLookupFiles(files: SiteFiles): Promise<void> {
   };
   for (const lookup of LOOKUP_TABLES) {
     const description = describe(lookup);
-    const columnChunks = (await openReleaseTableParts(manifest, lookup.table)).flatMap(({ meta }) =>
-      meta.row_groups.flatMap(({ columns }) => columns.flatMap((chunk) => chunk.meta_data ?? []))
-    );
-    const bytes = columnChunks
-      .filter(({ path_in_schema: [column] }) => lookup.columns.includes(column))
-      .reduce((sum, chunk) => sum + Number(chunk.total_compressed_size), 0);
+    const bytes = await columnBytes(manifest, lookup.table, lookup.columns);
     const count = lookup.rowsPerFile
       ? Math.ceil(description.totalRows / lookup.rowsPerFile)
       : countLookupFiles(description.totalRows, bytes);

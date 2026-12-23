@@ -1,0 +1,44 @@
+name: Page size
+
+# Opens sample record pages in a browser and fails when one downloads too much data. It runs on
+# changes to the code that reads the data, which the live data checks leave out. Those build the
+# same site but also run five other gates, which take longer and can fail because the public data
+# changed. This needs the build, about 12 minutes, and one gate.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/page-size.yml'
+      - 'src/server/**'
+      - 'src/utils/**'
+      - 'src/hooks/**'
+      - '!src/server/explorers/**'
+      - '!src/server/insights/**'
+      - '!**/*.test.ts'
+      - '!**/*.test.tsx'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: page-size-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  weight:
+    name: page size
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run data
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run check:weight
