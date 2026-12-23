@@ -82,6 +82,20 @@ export function missingYearRanges(years: YearCount[]): string[] {
   });
 }
 
+/** The latest full years when they hold far fewer records than usual, such as "2021 to 2022". */
+function thinLatestYears(years: YearCount[], currentYear: number): string | null {
+  const full = years.filter((y) => y.year < currentYear);
+  if (full.length === 0) return null;
+  const last = full[full.length - 1].year;
+  let from = last + 1;
+  for (const { year, level } of yearLevels(years, full[0].year, last, currentYear).reverse()) {
+    if (level !== 'thin') break;
+    from = year;
+  }
+  if (from > last) return null;
+  return from === last ? String(last) : `${from} to ${last}`;
+}
+
 /** Whole days from the newest record to `asOf`, or null when the source gives only years. */
 export function daysBehind(newest: string | null, asOf: string): number | null {
   if (!newest || newest.length !== 10) return null;
@@ -149,6 +163,8 @@ export function findDateGaps(guide: SourceGuide, coverage: SourceCoverage, asOf:
   if (isBehind) {
     gaps.push(`Nothing here is newer than ${formatReadableDate(newest)}.`);
   }
+  const thinEnd = thinLatestYears(years, yearOf(asOf));
+  if (thinEnd) gaps.push(`Only a few ${guide.records.plural} are held for ${thinEnd}.`);
   if (unusableDates > 0) {
     gaps.push(
       `${countRecords(guide, unusableDates)} ${unusableDates === 1 ? 'has' : 'have'} a blank or impossible date and ${unusableDates === 1 ? 'is' : 'are'} not counted by year.`

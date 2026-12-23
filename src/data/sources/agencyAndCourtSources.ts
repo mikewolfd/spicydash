@@ -143,7 +143,7 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
     ],
     knownLimits: [
       'Drug spending, payments to clinicians and industry payments cover 2024 only, so they show no trend.',
-      'Hospital cost reports are much older. They cover fiscal years 2010 and 2011.',
+      'Hospital cost reports are much older. They cover one year, from 2010 to 2011.',
       'Drug spending is before rebates from drug makers, so the real cost is lower.',
     ],
     dashboards: ['medicare-medicaid-drugs', 'clinician-industry-payments'],

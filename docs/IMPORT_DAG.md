@@ -7,8 +7,8 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **602** (455 app/script, 147 tests) |
-| Total lines of code | **123,484** |
-| Total internal edges | **3188** (2447 runtime/side-effect/dynamic, 741 type-only, 62 dynamic) |
+| Total lines of code | **123,522** |
+| Total internal edges | **3189** (2448 runtime/side-effect/dynamic, 741 type-only, 62 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -21,15 +21,15 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 flowchart TD
   L0_config["L0 config\n1 files · 42 lines"]
   L1_types["L1 types\n7 files · 1,424 lines"]
-  L2_data["L2 data\n12 files · 2,966 lines"]
-  L3_utils["L3 utils\n111 files · 25,367 lines"]
+  L2_data["L2 data\n12 files · 2,969 lines"]
+  L3_utils["L3 utils\n111 files · 25,388 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,447 lines"]
   L4_server_core["L4 server-core\n6 files · 1,374 lines"]
-  L5_server_domain["L5 server-domain\n261 files · 53,184 lines"]
+  L5_server_domain["L5 server-domain\n261 files · 53,187 lines"]
   L5_ui_components["L5 ui-components\n133 files · 23,599 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 252 lines"]
-  L6_composition_root["L6 composition-root\n4 files · 444 lines"]
+  L6_composition_root["L6 composition-root\n4 files · 455 lines"]
   L7_root_config["L7 root-config\n1 files · 17 lines"]
   L7_test_helper["L7 test-helper\n3 files · 203 lines"]
   L7_tooling_script["L7 tooling/script\n38 files · 10,127 lines"]
@@ -67,7 +67,7 @@ flowchart TD
   L6_composition_root -->|1| L4_context
   L6_composition_root -->|2| L4_hooks
   L6_composition_root -->|2| L4_server_core
-  L6_composition_root -->|11| L5_server_domain
+  L6_composition_root -->|12| L5_server_domain
   L6_composition_root -->|5| L5_ui_components
   L6_composition_root -->|1| L5_ui_styles
   L7_test_helper -->|2| L1_types
@@ -135,7 +135,7 @@ None detected.
 ## Zero-Importer Non-Test Files (Entry Points, Scripts & Potential Orphans)
 
 - `index.html` (L6 composition-root, 56 lines)
-- `server.ts` (L6 composition-root, 86 lines)
+- `server.ts` (L6 composition-root, 97 lines)
 - `vite.config.ts` (L7 root-config, 17 lines)
 
 ## Complete File-by-File Inventory
@@ -367,8 +367,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-standards.test.ts`, `scripts/check-standards.ts`, `scripts/check-visual.ts`
 
 ### `server.ts`
-- **Layer:** L6 composition-root · **Lines:** 86 · **Fan-out:** 13 · **Fan-in:** 0
-- **Imports (internal):** `src/server/activity/feedService.ts`, `src/server/app.ts`, `src/server/graph/agencyActivitySlices.ts`, `src/server/graph/candidateRaces.ts`, `src/server/graph/graphStore.ts`, `src/server/liveInsightsService.ts`, `src/server/logger.ts`, `src/server/manifestService.ts`, `src/server/precomputedTrailsService.ts`, `src/server/search/builtInSearchEngine.ts`, `src/server/serverMode.ts`, `src/server/startupPreload.ts`, `src/server/staticSite.ts`
+- **Layer:** L6 composition-root · **Lines:** 97 · **Fan-out:** 14 · **Fan-in:** 0
+- **Imports (internal):** `src/server/activity/feedService.ts`, `src/server/app.ts`, `src/server/graph/agencyActivitySlices.ts`, `src/server/graph/candidateRaces.ts`, `src/server/graph/graphStore.ts`, `src/server/liveInsightsService.ts`, `src/server/logger.ts`, `src/server/manifestService.ts`, `src/server/precomputedTrailsService.ts`, `src/server/search/builtInSearchEngine.ts`, `src/server/serverMode.ts`, `src/server/sources/sourceCoverageService.ts`, `src/server/startupPreload.ts`, `src/server/staticSite.ts`
 - **Imports (external):** `dotenv/config`, `node:fs`, `node:path`, `node:url`, `vite`
 - **Imported by:** *(none)*
 
@@ -1219,7 +1219,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/data/sourceRegistry.ts`
 
 ### `src/data/sources/moneySources.ts`
-- **Layer:** L2 data · **Lines:** 319 · **Fan-out:** 1 · **Fan-in:** 1
+- **Layer:** L2 data · **Lines:** 322 · **Fan-out:** 1 · **Fan-in:** 1
 - **Imports (internal):** `src/types/sources.ts` *(type)*
 - **Imported by:** `src/data/sourceRegistry.ts`
 
@@ -2725,9 +2725,9 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/server/sources/sourceCoverageService.ts`
-- **Layer:** L5 server-domain · **Lines:** 142 · **Fan-out:** 7 · **Fan-in:** 2
+- **Layer:** L5 server-domain · **Lines:** 145 · **Fan-out:** 7 · **Fan-in:** 3
 - **Imports (internal):** `src/data/sourceRegistry.ts`, `src/server/logger.ts`, `src/server/manifestService.ts`, `src/server/sources/catalogPublication.ts`, `src/server/sources/yearTally.ts`, `src/types/sources.ts` *(type)*, `src/utils/ttlCache.ts`
-- **Imported by:** `src/server/routes/sourceRoutes.ts`, `src/server/sources/sourceCoverage.test.ts`
+- **Imported by:** `server.ts`, `src/server/routes/sourceRoutes.ts`, `src/server/sources/sourceCoverage.test.ts`
 
 ### `src/server/sources/yearTally.ts`
 - **Layer:** L5 server-domain · **Lines:** 104 · **Fan-out:** 2 · **Fan-in:** 2
@@ -3377,13 +3377,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-search.ts`, `src/hooks/useSearchBarState.ts`, `src/hooks/useSearchResults.ts`
 
 ### `src/utils/sourceCoverage.test.ts`
-- **Layer:** L3 utils · **Lines:** 115 · **Fan-out:** 2 · **Fan-in:** 0
+- **Layer:** L3 utils · **Lines:** 120 · **Fan-out:** 2 · **Fan-in:** 0
 - **Imports (internal):** `src/types/sources.ts` *(type)*, `src/utils/sourceCoverage.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/utils/sourceCoverage.ts`
-- **Layer:** L3 utils · **Lines:** 214 · **Fan-out:** 4 · **Fan-in:** 4
+- **Layer:** L3 utils · **Lines:** 230 · **Fan-out:** 4 · **Fan-in:** 4
 - **Imports (internal):** `src/types/sources.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/homepageFormatting.ts`
 - **Imported by:** `src/components/sources/SourceCoverageMap.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/sources/SourcesIndexView.tsx`, `src/utils/sourceCoverage.test.ts`
 

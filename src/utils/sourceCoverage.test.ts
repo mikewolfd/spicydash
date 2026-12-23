@@ -84,6 +84,11 @@ describe('source coverage', () => {
     assert.match(findDateGaps(GUIDE, coverage({}, { dateState: 'too-large' }), ASOF)[0], /too large/);
   });
 
+  it('warns when the latest full years are nearly empty', () => {
+    const judges = coverage({ 2018: 2300, 2019: 2254, 2020: 1759, 2021: 14, 2022: 12 }, { newest: '2022' });
+    assert.ok(findDateGaps(GUIDE, judges, ASOF).includes('Only a few votes are held for 2021 to 2022.'));
+  });
+
   it('describes the time span in few words', () => {
     assert.equal(describeSpan(coverage({ 1990: 1, 2026: 1 })), '1990 to Dec 21, 2026');
     assert.equal(describeSpan(coverage({ 2024: 1 }, { newest: '2024' })), '2024');

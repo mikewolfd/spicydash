@@ -39,13 +39,16 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
     records: {
       table: 'treasury_statement_periods',
       dateColumn: 'report_date',
-      singular: 'monthly statement',
-      plural: 'monthly statements',
-      countedBy: 'statements by the month they report on',
+      singular: 'line',
+      plural: 'lines',
+      countedBy: 'lines by the month their statement reports on',
       earliestYear: 1940,
     },
     otherTables: [],
-    knownLimits: ['The site does not hold statements for months before March 2015.'],
+    knownLimits: [
+      'Only a handful of monthly statements are here: one from 2015 and a few since September 2025. They show no trend.',
+      'One statement has many lines, so the number of lines is not a number of months.',
+    ],
     dashboards: [],
   },
   {
@@ -177,8 +180,8 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
     },
     otherTables: ['fec_independent_expenditures', 'fec_receipts', 'fec_legal_matters'],
     knownLimits: [
-      'Outside spending covers only the 2024 election cycle.',
-      'Single contributions cover only the 2026 election cycle.',
+      'Outside spending covers almost only the 2024 election cycle.',
+      'Nearly all single contributions are from the 2026 election cycle. Older ones are a small part.',
       'Amounts are as first reported. Later corrections are not worked in.',
     ],
     dashboards: ['campaign-committees-and-groups', 'lobbying-and-outside-spending'],
@@ -289,7 +292,7 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
     },
     otherTables: ['sec_reported_facts'],
     knownLimits: [
-      'Only four companies are covered so far, so a missing company says nothing about that company.',
+      'Only Apple and Microsoft are covered so far. Every other company is missing.',
     ],
     dashboards: ['sec-corporate-reports'],
   },

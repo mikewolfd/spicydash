@@ -21,8 +21,11 @@ const MAX_ROWS_TO_DATE = 5_000_000;
 /** Sources read at the same time while the index is built. */
 const CONCURRENT_SOURCES = 4;
 
-/** A tally depends only on the files and the day, so a new release re-reads just what changed. */
-const tallyCache = new TtlCache<YearTally>({ ttlMs: 24 * 60 * 60 * 1000, maxEntries: 128 });
+/**
+ * Files never change once published, so a new release re-reads only the tables it replaced.
+ * A date that was still ahead when the file was read stays out of the count until then.
+ */
+const tallyCache = new TtlCache<YearTally>({ ttlMs: 7 * 24 * 60 * 60 * 1000, maxEntries: 128 });
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);
@@ -50,7 +53,7 @@ async function readDates(
   if (entry.rowCount > MAX_ROWS_TO_DATE) return { dateState: 'too-large', ...none };
   try {
     const files = (entry.parts ?? [entry]).map((part) => part.url).join('|');
-    const tally = await tallyCache.getOrLoad(`${asOf}::${dateColumn}::${files}`, () =>
+    const tally = await tallyCache.getOrLoad(`${dateColumn}::${files}`, () =>
       tallyColumnByYear(manifest, table, dateColumn, { earliestYear, latestDay: asOf })
     );
     return {
