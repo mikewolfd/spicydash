@@ -121,8 +121,8 @@ export function DashboardShell({
               )}
             </div>
 
-            <ControlRow className="shrink-0">
-              {primaryActionLabel && primaryActionTargetId && (
+            {primaryActionLabel && primaryActionTargetId && (
+              <ControlRow className="shrink-0">
                 <Button
                   variant="primary"
                   data-primary-action="true"
@@ -131,57 +131,9 @@ export function DashboardShell({
                   <ArrowDown className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{primaryActionLabel}</span>
                 </Button>
-              )}
-
-              <Button
-                variant={primaryActionLabel && primaryActionTargetId ? 'secondary' : 'primary'}
-                data-primary-action={
-                  primaryActionLabel && primaryActionTargetId ? undefined : 'true'
-                }
-                onClick={onOpenCatalogDrawer}
-              >
-                <Database className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>View source tables</span>
-              </Button>
-
-              {onExportCsv && (
-                <Button variant="secondary" onClick={onExportCsv}>
-                  {csvSaved ? (
-                    <>
-                      <Check
-                        className="h-4 w-4 shrink-0 text-ok-ink"
-                        aria-hidden="true"
-                      />
-                      <span>Downloaded</span>
-                    </>
-                  ) : (
-                    <>
-                      <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>{csvLabel}</span>
-                    </>
-                  )}
-                </Button>
-              )}
-              {extraActions}
-            </ControlRow>
+              </ControlRow>
+            )}
           </div>
-
-          {csvStatus && (
-            <div
-              role={csvStatus.kind === 'error' ? 'alert' : 'status'}
-              aria-live="polite"
-              className={`mt-3 flex flex-wrap items-center gap-2 border-t border-line-subtle pt-2.5 text-xs ${
-                csvStatus.kind === 'error' ? 'text-err-ink' : 'text-ink-secondary'
-              }`}
-            >
-              <span>{csvStatus.message}</span>
-              {csvStatus.kind === 'error' && onExportCsv && (
-                <Button variant="secondary" size="compact" onClick={onExportCsv}>
-                  Try again
-                </Button>
-              )}
-            </div>
-          )}
         </Card>
 
         {/* Orphan-Free Key Figures Strip */}
@@ -203,6 +155,58 @@ export function DashboardShell({
             <div className="lg:col-span-5 space-y-6">{sideRail}</div>
           </div>
         )}
+
+        {/* For checking and citing the page, after what it says */}
+        <section aria-labelledby="dashboard-sources-heading" className="border-t border-line pt-5">
+          <h2 id="dashboard-sources-heading" className="text-sm font-semibold text-ink">
+            Check, download or cite this page
+          </h2>
+          <ControlRow className="mt-3">
+            <Button
+              variant="secondary"
+              onClick={onOpenCatalogDrawer}
+            >
+              <Database className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>View source tables</span>
+            </Button>
+
+            {onExportCsv && (
+              <Button variant="secondary" onClick={onExportCsv}>
+                {csvSaved ? (
+                  <>
+                    <Check
+                      className="h-4 w-4 shrink-0 text-ok-ink"
+                      aria-hidden="true"
+                    />
+                    <span>Downloaded</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{csvLabel}</span>
+                  </>
+                )}
+              </Button>
+            )}
+            {extraActions}
+          </ControlRow>
+          {csvStatus && (
+            <div
+              role={csvStatus.kind === 'error' ? 'alert' : 'status'}
+              aria-live="polite"
+              className={`mt-3 flex flex-wrap items-center gap-2 border-t border-line-subtle pt-2.5 text-xs ${
+                csvStatus.kind === 'error' ? 'text-err-ink' : 'text-ink-secondary'
+              }`}
+            >
+              <span>{csvStatus.message}</span>
+              {csvStatus.kind === 'error' && onExportCsv && (
+                <Button variant="secondary" size="compact" onClick={onExportCsv}>
+                  Try again
+                </Button>
+              )}
+            </div>
+          )}
+        </section>
       </div>
     </GlossaryPageProvider>
   );

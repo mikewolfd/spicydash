@@ -1,8 +1,10 @@
 import { fromDefinitions } from '../data/recordDefinitions.ts';
+import { getRecordTypeLabel } from '../data/recordTypeLabels.ts';
 import type { LiveArchetypeDossier, NextQuestionLink } from '../types/entities.ts';
 import { DEFINED_RECORD_TYPES, type EntityArchetypeId } from '../types/navigation.ts';
 import type { DataTableSection } from '../types/visualizations.ts';
 import { formatDisplayRecordTitle } from './dataTypeVisuals.ts';
+import { recordTypeHref } from './destinationModel.ts';
 import { US_STATE_BY_ABBR } from './districtParser.ts';
 import {
   countNoun,
@@ -218,15 +220,7 @@ function pushSponsorQuestion(out: QuestionList, dossier: LiveArchetypeDossier): 
   });
 }
 
-function pushFallbackQuestions(out: QuestionList, dossier: LiveArchetypeDossier, name: string): void {
-  const sameName: NextQuestionLink = {
-    question: `Are there other records under the name ${name}?`,
-    href: `#/search?q=${encodeURIComponent(dossier.title)}`,
-    hint: 'Search this site for the same name.',
-  };
-  if (dossier.archetype === 'corporate-family' || dossier.archetype === 'hospital-research') {
-    out.push(sameName);
-  }
+function pushFallbackQuestions(out: QuestionList, dossier: LiveArchetypeDossier): void {
   const stateCode = dossier.identifiers.find((id) => /^state$/i.test(id.label))?.value.trim() ?? '';
   const state = US_STATE_BY_ABBR[stateCode];
   if (state && dossier.archetype !== 'place-district') {
@@ -237,7 +231,13 @@ function pushFallbackQuestions(out: QuestionList, dossier: LiveArchetypeDossier,
     });
   }
   out.push(GENERAL_QUESTIONS[dossier.archetype]);
-  if (out.items.length < MIN_QUESTIONS) out.push(sameName);
+  if (out.items.length < MIN_QUESTIONS) {
+    out.push({
+      question: `What other ${getRecordTypeLabel(dossier.archetype, 2)} are in our data?`,
+      href: recordTypeHref(dossier.archetype),
+      hint: 'Browse the whole list.',
+    });
+  }
 }
 
 /**
@@ -253,13 +253,6 @@ export function buildRecordNextQuestions(dossier: LiveArchetypeDossier): NextQue
   else if (dossier.archetype === 'member-of-congress') pushMemberQuestions(out, dossier, name);
   else if (dossier.archetype === 'court') pushCourtQuestions(out, dossier, name);
 
-  if (dossier.documentContent) {
-    out.push({
-      question: `What does the full text of ${name} say?`,
-      href: '#executive-order-document',
-      hint: 'Read the published text on this page.',
-    });
-  }
   const pushTables = () => {
     for (const tbl of dossier.tables) pushTableQuestion(out, dossier, tbl.id, name);
   };
@@ -274,6 +267,6 @@ export function buildRecordNextQuestions(dossier: LiveArchetypeDossier): NextQue
       hint: 'Trace a documented path between two records.',
     });
   }
-  if (out.items.length < MIN_QUESTIONS) pushFallbackQuestions(out, dossier, name);
+  if (out.items.length < MIN_QUESTIONS) pushFallbackQuestions(out, dossier);
   return out.items;
 }

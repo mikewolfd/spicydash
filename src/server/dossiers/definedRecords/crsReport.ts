@@ -1,3 +1,4 @@
+import { RECORD_DEFINITIONS } from '../../../data/recordDefinitions.ts';
 import { asString as s } from '../../../utils/civicPrimitives.ts';
 import type { LookupTable } from '../../core/lookupFiles.ts';
 import { readKeyedRows } from '../keyedReads.ts';
@@ -36,7 +37,11 @@ export const CRS_REPORT: PageSpec = {
     const day = dayOf(row.published_date);
     const version = Number(s(row.version)) > 1 ? `, version ${s(row.version)}` : '';
     const archived = s(row.status).toLowerCase() === 'archived' ? ' It is archived, so it is no longer updated.' : '';
-    return `The Congressional Research Service writes reports for members of Congress.${day ? ` This one is dated ${day}${version}.` : ''}${archived} Congress.gov has the text.`;
+    return `The Congressional Research Service writes reports for members of Congress.${day ? ` This one is dated ${day}${version}.` : ''}${archived} We have its title and dates, not its text, which is on Congress.gov.`;
+  },
+  links: ({ key }) => {
+    const official = RECORD_DEFINITIONS['crs-report'].officialPage(key);
+    return official ? [{ label: `Read the report on ${official.publisher}`, url: official.url }] : [];
   },
   factsHeading: 'Report facts',
   facts: [

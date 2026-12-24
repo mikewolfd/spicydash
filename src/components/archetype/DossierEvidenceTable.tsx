@@ -16,6 +16,7 @@ import { spellOutDates } from '../../utils/readerText';
 import { ActionDestination } from '../ActionDestination';
 import { PartialRowsNotice } from '../blocks/table/PartialRowsNotice';
 import { sortTableRows } from '../blocks/table/sortTableRows';
+import { cellIncludes, isShortList, readCellText, showsWholeList, withReadableDates } from '../blocks/table/tableDisplay';
 import { CivicLink } from '../CivicLink';
 import { Card } from '../ui/Card';
 import { CellSourceToggle } from '../ui/CellSourceToggle';
@@ -28,7 +29,6 @@ import { EvidenceTableControls } from './EvidenceTableControls';
 const DESKTOP_INITIAL_ROWS = 5;
 const PHONE_INITIAL_ROWS = 4;
 const TABLE_PAGE_STEP = 20;
-const FILTER_MIN_ROWS = 7;
 const OFFICIAL_ID_COLUMNS = new Set(['docNum', 'rin', 'gaoReport', 'citation']);
 
 function renderEvidenceCellContent(
@@ -51,7 +51,7 @@ function renderEvidenceCellContent(
       {subtext}
     </>
   );
-  const val = row.cells[col.key] ?? '';
+  const val = readCellText(row, col.key);
   const { destination: cellDestination, official: externalLink } = linkOfCell(
     row,
     col,
@@ -135,14 +135,15 @@ export function DossierEvidenceTable({
 }) {
   const isPhone = useIsPhone();
   const rowsId = useId();
-  const initialLimit = isPhone ? PHONE_INITIAL_ROWS : DESKTOP_INITIAL_ROWS;
+  const isShort = isShortList(tbl);
+  const initialLimit = isShort ? tbl.rows.length : isPhone ? PHONE_INITIAL_ROWS : DESKTOP_INITIAL_ROWS;
   const paramPrefix = makeWidgetParamPrefix(tbl.id, 'tb');
   const [urlFilterText, setFilterText] = useUrlWidgetParam(`${paramPrefix}f`, '');
   const [sortCol, setSortCol] = useUrlWidgetParam(`${paramPrefix}s`, '');
   const [rawSortDir, setSortDir] = useUrlWidgetParam(`${paramPrefix}d`, 'desc');
   const sortDir: 'asc' | 'desc' = rawSortDir === 'asc' ? 'asc' : 'desc';
   // Short tables have no filter box, so a filter left in the address must not hide rows.
-  const showFilter = tbl.rows.length >= FILTER_MIN_ROWS;
+  const showFilter = !isShort;
   const filterText = showFilter ? urlFilterText : '';
   const [visibleCount, setVisibleCount] = useState(initialLimit);
   const [isOpen, setIsOpen] = useState(!defaultCollapsed || forceExpanded);
@@ -160,9 +161,7 @@ export function DossierEvidenceTable({
     const q = filterText.trim().toLowerCase();
     const matching = q
       ? tbl.rows.filter((row) =>
-          [...Object.values(row.cells), ...Object.values(row.cellSubtext ?? {})].some((v) =>
-            v.toLowerCase().includes(q)
-          )
+          [...Object.values(row.cells), ...Object.values(row.cellSubtext ?? {})].some((v) => cellIncludes(v, q))
         )
       : tbl.rows;
     return sortCol ? sortTableRows(matching, sortCol, sortDir) : matching;
@@ -184,9 +183,7 @@ export function DossierEvidenceTable({
     tbl.id === 'agency-executive-orders';
 
   const isFiltered = Boolean(filterText.trim());
-  /** A few rows, all in view, need no count. */
-  const showsAll =
-    tbl.rows.length > 0 && tbl.rows.length <= initialLimit && (tbl.totalMatches ?? 0) <= tbl.rows.length && tbl.coverage?.state !== 'partial_sample';
+  const columns = useMemo(() => withReadableDates(tbl.columns, tbl.rows), [tbl.columns, tbl.rows]);
 
   const titleColIndex = useMemo(() => {
     const preferred = tbl.columns.findIndex((c) =>
@@ -225,17 +222,17 @@ export function DossierEvidenceTable({
           )}
         </div>
         <div className="flex w-full sm:w-auto flex-col sm:items-end gap-2 min-w-0 max-w-full">
-          <span role="status" className={showsAll ? 'sr-only' : 'font-sans text-xs text-ink-muted'}>
+          <span role="status" className={showsWholeList(tbl) ? 'sr-only' : 'font-sans text-xs text-ink-muted'}>
             {describeTableRowCount(tbl, {
               shown: displayedRows.length,
               matching: filteredRows.length,
               isFiltered,
             })}
           </span>
-          <EvidenceTableControls
-            tbl={tbl}
+          {!isShort && (
+            <EvidenceTableControls
+              tbl={tbl}
             matchingRows={filteredRows}
-            showFilter={showFilter}
             filterText={filterText}
             onChangeFilter={(text) => {
               setFilterText(text);
@@ -244,7 +241,8 @@ export function DossierEvidenceTable({
             sortCol={sortCol || null}
             sortDir={sortDir}
             onSelectSort={selectSort}
-          />
+            />
+          )}
         </div>
       </div>
 
@@ -259,7 +257,7 @@ export function DossierEvidenceTable({
           sortCol={sortCol || null}
           sortDir={sortDir}
           onSort={isPhone ? undefined : toggleHeaderSort}
-          columns={tbl.columns.map((col, colIdx) => ({
+          columns={columns.map((col, colIdx) => ({
             key: col.key,
             label: col.label,
             align: col.align,
@@ -296,12 +294,7 @@ export function DossierEvidenceTable({
         listName={tbl.title}
         onChange={setVisibleCount}
         className="mt-4 border-t border-line-subtle pt-3"
-      >
-        <span className="font-sans text-xs text-ink-muted">
-          Showing {displayedRows.length.toLocaleString('en-US')} of{' '}
-          {filteredRows.length.toLocaleString('en-US')} {isFiltered ? 'matching' : 'loaded'} rows
-        </span>
-      </ShowMore>
+      />
       {tbl.allRows && (
         <p className="mt-3 text-sm">
           <ActionDestination destination={tbl.allRows.destination} text={tbl.allRows.text} />

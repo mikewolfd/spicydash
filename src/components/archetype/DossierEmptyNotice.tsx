@@ -1,4 +1,4 @@
-import { ArrowLeft, Database } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import { ActionDestination } from '../ActionDestination';
 import { Button } from '../ui/Button';
@@ -9,14 +9,12 @@ interface DossierEmptyNoticeProps {
   dossier: LiveArchetypeDossier;
   backLabel: string;
   onBack: () => void;
-  onOpenCatalogDrawer?: (record: LiveArchetypeDossier) => void;
 }
 
 export function DossierEmptyNotice({
   dossier,
   backLabel,
   onBack,
-  onOpenCatalogDrawer,
 }: DossierEmptyNoticeProps) {
   return (
     <Card
@@ -42,15 +40,6 @@ export function DossierEmptyNotice({
           <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>{backLabel}</span>
         </Button>
-        {onOpenCatalogDrawer && dossier.ddkTables.length > 0 && (
-          <Button
-            variant="secondary"
-            onClick={() => onOpenCatalogDrawer(dossier)}
-          >
-            <Database className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Inspect source tables</span>
-          </Button>
-        )}
       </ControlRow>
     </Card>
   );

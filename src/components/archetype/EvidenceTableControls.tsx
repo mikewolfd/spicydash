@@ -15,7 +15,6 @@ interface EvidenceTableControlsProps {
   tbl: DataTableSection;
   /** Every loaded row that matches the filter, in the current order. */
   matchingRows: DataTableRow[];
-  showFilter: boolean;
   filterText: string;
   onChangeFilter: (text: string) => void;
   sortCol: string | null;
@@ -27,7 +26,6 @@ interface EvidenceTableControlsProps {
 export function EvidenceTableControls({
   tbl,
   matchingRows,
-  showFilter,
   filterText,
   onChangeFilter,
   sortCol,
@@ -62,12 +60,9 @@ export function EvidenceTableControls({
     }
   }
 
-  // One row is quicker to read than to download
-  if (tbl.rows.length <= 1) return null;
   return (
     <>
       <ControlRow>
-        {showFilter && (
           <div className="relative w-full sm:w-52">
             <label htmlFor={`filter-${tbl.id}`} className="sr-only">
               Filter {tbl.title}
@@ -85,8 +80,7 @@ export function EvidenceTableControls({
               className="w-full pl-9"
             />
           </div>
-        )}
-        {isPhone && tbl.rows.length > 1 && (
+        {isPhone && (
           <SortSelect
             tableTitle={tbl.title}
             columns={tbl.columns}
