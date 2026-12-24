@@ -16,6 +16,7 @@ import { Breadcrumb } from '../ui/Breadcrumb';
 import { TextInput } from '../ui/ControlRow';
 import { NextQuestions } from '../ui/NextQuestions';
 import { ShowMore } from '../ui/ShowMore';
+import { TitleText } from '../ui/TitleText';
 
 const SHOWN_AT_FIRST = 25;
 const LINK = 'text-link underline-offset-2 hover:underline';
@@ -131,7 +132,7 @@ function RecordFinder({ archetype, records, isWhole }: { archetype: EntityArchet
           {found.slice(0, shown).map((record) => (
             <li key={record.key}>
               <a href={buildDestinationHref({ kind: 'archetype', archetype, key: record.key })} className="group block py-3 hover:bg-subtle">
-                <span className="line-clamp-3 text-base font-medium text-link underline-offset-2 group-hover:underline">{record.title}</span>
+                <span className="block text-base font-medium text-link underline-offset-2 group-hover:underline"><TitleText text={record.title} /></span>
                 {record.detail && <span className="mt-0.5 line-clamp-2 text-sm text-ink-secondary">{record.detail}</span>}
               </a>
             </li>

@@ -687,7 +687,7 @@ function DossierEvidenceBlocks({
           />
         ) : (
           <CollapsedTracerCard
-            title={formatDisplayRecordTitle(dossier.title)}
+            title={shortRecordLabel(dossier)}
             onOpen={onOpenTracer}
           />
         ))}

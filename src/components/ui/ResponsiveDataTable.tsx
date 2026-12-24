@@ -80,7 +80,7 @@ export function ResponsiveDataTable<T>({
               >
                 {titleCol && (
                   <ClampedCell
-                    clampClass="line-clamp-3"
+                    clampClass="line-clamp-4"
                     className={`font-sans text-sm font-semibold text-ink leading-snug ${
                       titleCol.mono ? 'font-mono civic-id-wrap' : ''
                     }`}
