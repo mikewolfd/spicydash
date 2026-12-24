@@ -22,10 +22,12 @@ import { formatReadableDate } from '../utils/homepageFormatting';
 import { buildRecordNextQuestions, shortRecordLabel } from '../utils/recordNextQuestions';
 import { findOfficialPage } from '../utils/officialRecordLinks';
 import { endSentence } from '../utils/readerText';
+import { isDefinedRecordType } from '../data/recordDefinitions';
 import { DossierEmptyNotice } from './archetype/DossierEmptyNotice';
 import { DossierEvidenceTable } from './archetype/DossierEvidenceTable';
 import { DossierHeader, DossierLeadPlaceholder } from './archetype/DossierHeader';
 import { DossierLead } from './archetype/DossierLead';
+import { DossierSources } from './archetype/DossierSources';
 import { DossierLineageSection } from './archetype/DossierLineageAndPaths';
 import { DossierRelationshipsSection } from './archetype/DossierRelationshipsSection';
 import { DossierStatsStrip } from './archetype/DossierStatsStrip';
@@ -439,7 +441,6 @@ export function LiveArchetypeView({
               <DossierLead
                 archetype={archetype}
                 dossier={dossier}
-                onOpenCatalogDrawer={onOpenCatalogDrawer}
                 deferredSummaryText={state.deferredSummaryText}
                 deferredSummaryLoading={state.deferredSummaryLoading}
                 primaryJumpTargetId={primaryJumpTargetId}
@@ -484,12 +485,12 @@ export function LiveArchetypeView({
             onOpenTracer={() => setShowTracer(true)}
           />
 
-          {!state.hasSupportingEvidence && (
+          {/* The page of a defined type is whole without other records: its facts are the record. */}
+          {!state.hasSupportingEvidence && !isDefinedRecordType(dossier.archetype) && (
             <DossierEmptyNotice
               dossier={dossier}
               backLabel={backLabel}
               onBack={onBack}
-              onOpenCatalogDrawer={onOpenCatalogDrawer}
             />
           )}
 
@@ -506,6 +507,7 @@ export function LiveArchetypeView({
               return true;
             }}
           />
+          <DossierSources dossier={dossier} onOpenCatalogDrawer={onOpenCatalogDrawer} />
         </>
       )}
     </div>

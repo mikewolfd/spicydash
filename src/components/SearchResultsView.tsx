@@ -316,7 +316,6 @@ export function SearchResultsView({
 
         {!searchLoading && !searchError && !isTooShort && (guidanceMessage || !results.hasResults) && (
           <SearchEmptyOrGuidanceCard
-            trimmedQuery={trimmedQuery}
             guidanceMessage={guidanceMessage}
             suggestedExamples={results.suggestedExamples}
             onSubmitSearch={onSubmitSearch}
@@ -348,13 +347,11 @@ export function SearchResultsView({
 }
 
 function SearchEmptyOrGuidanceCard({
-  trimmedQuery,
   guidanceMessage,
   suggestedExamples,
   onSubmitSearch,
   correctedSearch,
 }: {
-  trimmedQuery: string;
   guidanceMessage?: string | null;
   suggestedExamples: string[];
   onSubmitSearch: (q: string) => void;
@@ -364,7 +361,7 @@ function SearchEmptyOrGuidanceCard({
   return (
     <Card as="section" className="p-8 text-center max-w-2xl">
       <h2 className="font-editorial font-normal text-2xl text-ink">
-        {guidanceMessage ? 'Try a supported search' : `No matches found for “${trimmedQuery}”`}
+        {guidanceMessage ? 'Try a supported search' : 'Try another search'}
       </h2>
       <p className="mt-2 text-sm text-ink-secondary">
         <GlossaryText

@@ -17,6 +17,7 @@ import {
 import { GlossaryText } from '../ui/TermDef';
 import { ExplorerFilterBar } from './explorer/ExplorerFilterBar';
 import { DataTableCell } from './table/DataTableCell';
+import { withReadableDates } from './table/tableDisplay';
 
 interface UnifiedLiveExplorerBlockProps {
   insightId: string;
@@ -76,7 +77,7 @@ export function UnifiedLiveExplorerBlock({
   const isPhone = useIsPhone();
 
   const responsiveColumns = useMemo<ResponsiveTableColumn<DataTableRow>[]>(() => {
-    const cols = data?.columns ?? [];
+    const cols = withReadableDates(data?.columns ?? [], data?.rows ?? []);
     const primaryIdx = Math.max(
       0,
       cols.findIndex((c) => !c.mono && c.align !== 'right')
