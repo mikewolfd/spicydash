@@ -6,6 +6,7 @@ import type {
 } from '../../../types/navigation.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import type { KeyStat } from '../../../types/visualizations.ts';
+import { findRecordPage } from '../../../utils/officialRecordLinks.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import { loadPopularActs } from '../../graph/directoryReader.ts';
 import { formatStatutesAtLarge, formatUscCitation } from '../../graph/graphIndexBuilders.ts';
@@ -188,6 +189,7 @@ function buildLawIdentifiers(
             value: lawLink ? primary.table3_key : describeEnactment(primary.table3_key),
             system: lawLink ? 'public_law' : 'plain',
             href: lawLink?.url,
+            destination: lawLink ? findRecordPage(describeEnactment(primary.table3_key)) : undefined,
           },
         ]
       : []),

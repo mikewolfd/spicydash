@@ -49,7 +49,9 @@ function renderDossierIdentifierRow(ident: RecordOpening['identifiers'][number])
     >
       <dt className="shrink-0 text-ink-secondary">{ident.label}</dt>
       <dd className="flex min-w-0 items-center justify-end gap-1.5 text-right font-mono text-ink">
-        {official ? (
+        {ident.destination ? (
+          <CivicLink text={ident.value} destination={ident.destination} />
+        ) : official ? (
           <SourceLink link={official} text={ident.value} />
         ) : ident.system === 'plain' ? (
           <span className="min-w-0 civic-id-wrap">{ident.value}</span>
@@ -157,7 +159,8 @@ export function DossierHeader({ archetype, opening, dossier, lead, omitHeading =
         )}
         <DossierIdentifiersAside
           heading={opening.identifiersHeading}
-          identifiers={opening.identifiers}
+          // Links are checked last, so they wait for the rest of the page.
+          identifiers={dossier ? opening.identifiers : opening.identifiers.map(({ destination: _, ...fact }) => fact)}
         />
       </div>
 

@@ -8,6 +8,7 @@
  * compile error. A type that has no record in the source at all is written as null; the
  * data gate counts its records in the source on every run and fails once there are any.
  */
+import { fromDefinitions } from '../src/data/recordDefinitions.ts';
 import type { EntityArchetypeId } from '../src/types/navigation.ts';
 
 export interface SampleRecord {
@@ -43,6 +44,7 @@ const RECORDS: Record<EntityArchetypeId, Omit<SampleRecord, 'archetype'> | null>
   'hearing-video': { key: 'CHRG-119hhrg65790', label: 'Hearing on AI in schools', titleIncludes: 'AI-Ready America' },
   'atlas-concept': { key: 'Disaster Recovery Report', label: 'Official term', titleIncludes: 'Disaster Recovery Report' },
   'place-district': { key: 'CA-11', label: 'California district 11', titleIncludes: 'California' },
+  ...fromDefinitions(({ sample }) => sample),
 };
 
 const ALL_TYPES = Object.keys(RECORDS) as EntityArchetypeId[];

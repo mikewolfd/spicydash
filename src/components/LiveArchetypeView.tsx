@@ -20,6 +20,7 @@ import {
 } from '../utils/dossierAppearsIn';
 import { formatReadableDate } from '../utils/homepageFormatting';
 import { buildRecordNextQuestions } from '../utils/recordNextQuestions';
+import { findOfficialPage } from '../utils/officialRecordLinks';
 import { DossierEmptyNotice } from './archetype/DossierEmptyNotice';
 import { DossierEvidenceTable } from './archetype/DossierEvidenceTable';
 import { DossierHeader, DossierLeadPlaceholder } from './archetype/DossierHeader';
@@ -371,6 +372,7 @@ export function LiveArchetypeView({
         insights={insights}
         topics={topics}
         omitShellHeading={omitShellHeading}
+        officialPage={findOfficialPage(archetype, entityKey)}
       />
     );
   }

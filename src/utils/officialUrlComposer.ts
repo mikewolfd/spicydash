@@ -2,6 +2,7 @@ import {
   BILL_TYPE_LABELS,
   formatOrdinal as congressOrdinal,
 } from './civicPrimitives.ts';
+import { RECORD_DEFINITIONS } from '../data/recordDefinitions.ts';
 
 export interface ComposedOfficialLink {
   url: string;
@@ -27,7 +28,7 @@ export function composeFccFilingUrl(submissionId: string): string {
  */
 export function composeFccProceedingUrl(proceeding: string): string {
   const clean = proceeding.trim();
-  return `https://www.fcc.gov/ecfs/search/search-filings/results?q=(proceedings.name:(%22${encodeURIComponent(clean)}%22))`;
+  return RECORD_DEFINITIONS['fcc-proceeding'].officialPage(clean)?.url ?? '';
 }
 
 /**

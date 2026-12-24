@@ -18,6 +18,7 @@ import {
 import { assembleActivityFeed, describeActivityScope } from './feedAssembly.ts';
 import { transformCommitteeReportActivityRows } from './streams/committeeReportsStream.ts';
 import { transformCourtDocketActivityRows } from './streams/courtDocketsStream.ts';
+import { transformCrsReportActivityRows } from './streams/crsReportsStream.ts';
 import { transformExecutiveOrderActivityRows } from './streams/executiveOrdersStream.ts';
 import { transformFaraPrincipalActivityRows } from './streams/faraPrincipalsStream.ts';
 import { transformFccActivityRows } from './streams/fccStream.ts';
@@ -109,9 +110,9 @@ test('buildHouseActivityReportTitle preserves real cleaned report title instead 
   );
 });
 
-test('ACTIVITY_STREAM_REGISTRY covers all 12 streams in deterministic order', () => {
-  assert.equal(ACTIVITY_STREAM_ORDER.length, 12);
-  assert.equal(Object.keys(ACTIVITY_STREAM_REGISTRY).length, 12);
+test('ACTIVITY_STREAM_REGISTRY covers all 13 streams in deterministic order', () => {
+  assert.equal(ACTIVITY_STREAM_ORDER.length, 13);
+  assert.equal(Object.keys(ACTIVITY_STREAM_REGISTRY).length, 13);
   for (const id of ACTIVITY_STREAM_ORDER) {
     assert.equal(ACTIVITY_STREAM_REGISTRY[id].id, id);
   }
@@ -474,4 +475,20 @@ test('new laws and deciding votes reach the feed, and procedural votes do not', 
     ['Farm Act', 'Passed, 218 to 210', 'Senate'],
     ['Matthew R. Byrne, to be a District Judge', 'Passed, 218 to 210', 'Senate'],
   ]);
+});
+
+test('new research reports are first versions, once each, and open their own page', () => {
+  const report = (report_id: string, version: string, published_date: string) => ({ report_id, version, published_date, title: `About ${report_id}` });
+  const items = transformCrsReportActivityRows([
+    report('R1', '1', '2026-12-01'), report('IF10590', '49', '2026-12-18'), report('R2', '1', '2026-12-10'), report('R2', '1', '2026-12-10'), report('R3', '1', '2027-01-01'),
+  ], '2026-12-23');
+  assert.deepEqual(items.map((item) => [item.targetArchetype, item.targetKey]), [['crs-report', 'R2'], ['crs-report', 'R1']]);
+});
+
+test('a White House statement links to its bill only when it is about one bill', () => {
+  const statement = (statement_id: string) => ({ statement_id, administration: 'trump_2', document_title: `Statement ${statement_id}`, date_issued: '2026-12-01', archived_pdf_url: null });
+  const items = transformPolicyStatementActivityRows([statement('a'), statement('b')], '2026-12-23', [
+    { statement_id: 'a', bill_id: '119-hr-1' }, { statement_id: 'b', bill_id: '119-hr-2' }, { statement_id: 'b', bill_id: '119-s-3' },
+  ]);
+  assert.deepEqual(items.map((item) => item.relatedRecord?.key), ['119-hr-1', undefined]);
 });

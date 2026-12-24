@@ -4,6 +4,7 @@ import type {
 } from '../types/navigation.ts';
 import { buildDestinationHref } from './destinationModel.ts';
 import { composeOfficialSourceLink } from './officialUrlComposer.ts';
+import { findRecordPage } from './officialRecordLinks.ts';
 
 export interface ResolveLinkOptions {
   /** Explicit verified destination attached by the server or caller (highest priority) */
@@ -84,7 +85,8 @@ const PERSON_ARCHETYPES: ReadonlySet<EntityArchetypeId> = new Set<EntityArchetyp
  */
 function resolveProfileById(
   id: string,
-  knownArchetype?: EntityArchetypeId
+  knownArchetype?: EntityArchetypeId,
+  hint = ''
 ): CivicDestination | null {
   const profile = (archetype: EntityArchetypeId, key = id): CivicDestination => ({
     kind: 'archetype',
@@ -99,13 +101,7 @@ function resolveProfileById(
       knownArchetype && PERSON_ARCHETYPES.has(knownArchetype) ? knownArchetype : 'lobbyist-witness'
     );
   }
-  if (/^[A-Z]\d{6}$/.test(id)) return profile('member-of-congress');
-  if (/^C\d{8}$/.test(id)) return profile('pac-committee');
-  if (/^\d{2,3}-(?:hr|s|hjres|sjres|hconres|sconres|hres|sres)-[1-9]\d{0,4}$/i.test(id)) {
-    return profile('bill-diff', id.toLowerCase());
-  }
-  const order = id.match(/^(?:Executive\s+Order|E\.?O\.?)\s*(?:No\.?\s*)?(\d{4,5})$/i);
-  return order ? profile('executive-order', order[1]) : null;
+  return findRecordPage(id, hint) ?? null;
 }
 
 /**
@@ -153,13 +149,13 @@ export function resolveVerifiedDestination(
     return { kind: 'none' };
   }
 
-  // 4. IDs of records that have a profile on this site
-  const profile = resolveProfileById(val, options.explicitArchetype);
+  // 4. IDs of records that have a page on this site
+  const colContext = `${options.colKey ?? ''} ${options.colLabel ?? ''}`.trim();
+  const profile = resolveProfileById(val, options.explicitArchetype, colContext);
   if (profile) return profile;
 
   // 5. Other official identifiers open on the publisher's site. composeOfficialSourceLink
   //    rejects bare 5-digit numbers without ZIP context.
-  const colContext = `${options.colKey ?? ''} ${options.colLabel ?? ''}`.trim();
   const isStrictlySelfDescribingOfficialId =
     /^(?:CHRG|CRPT|PLAW)-\d{2,3}[a-z0-9-]+$/i.test(val) ||
     /^GAO-\d{2}-\d{2,7}[A-Z0-9-]*$/i.test(val) ||

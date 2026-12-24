@@ -4,6 +4,7 @@ import type {
 } from './activityHelpers.ts';
 import { committeeReportsStream } from './streams/committeeReportsStream.ts';
 import { courtDocketsStream } from './streams/courtDocketsStream.ts';
+import { crsReportsStream } from './streams/crsReportsStream.ts';
 import { executiveOrdersStream } from './streams/executiveOrdersStream.ts';
 import { faraPrincipalsStream } from './streams/faraPrincipalsStream.ts';
 import { fccStream } from './streams/fccStream.ts';
@@ -38,6 +39,7 @@ export const ACTIVITY_STREAM_REGISTRY: Record<
   'committee-reports': committeeReportsStream,
   'new-laws': newLawsStream,
   'roll-call-votes': rollCallVotesStream,
+  'crs-reports': crsReportsStream,
 };
 
 export const ACTIVITY_STREAM_ORDER: readonly ActivityStreamId[] = [
@@ -53,4 +55,5 @@ export const ACTIVITY_STREAM_ORDER: readonly ActivityStreamId[] = [
   'committee-reports',
   'new-laws',
   'roll-call-votes',
+  'crs-reports',
 ];

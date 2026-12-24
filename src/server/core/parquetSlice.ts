@@ -13,7 +13,7 @@ import { formatIsoDate } from '../../utils/civicPrimitives.ts';
 import { TtlCache } from '../../utils/ttlCache.ts';
 import { logDegradedRead } from '../logger.ts';
 import { findLookup, loadSourceBlocks, readLookupRows, type PublishedLookup } from './lookupFiles.ts';
-import { sourcePartMeta } from './sourceBlocks.ts';
+import { sourcePartMeta, type PublishedPart } from './sourceBlocks.ts';
 
 export interface ExtendedManifestPart {
   url: string;
@@ -231,10 +231,14 @@ async function openAllParts(manifest: ExtendedManifestView, tableName: string): 
 /** Opens a table with the build's list of its blocks, which is far smaller than the index in the file. */
 async function openListedSource(lookup: PublishedLookup): Promise<OpenedReleaseTable[] | undefined> {
   const parts = await loadSourceBlocks(lookup);
-  return parts && Promise.all(
+  return parts && openListedParts(lookup.table, lookup.keyColumn, parts);
+}
+
+export function openListedParts(table: string, keyColumn: string, parts: readonly PublishedPart[]): Promise<OpenedReleaseTable[]> {
+  return Promise.all(
     parts.map(async (part) => {
       assertAllowedParquetUrl(part.url);
-      return { file: await openByRange(lookup.table, part), meta: sourcePartMeta(part, lookup.keyColumn) };
+      return { file: await openByRange(table, part), meta: sourcePartMeta(part, keyColumn) };
     })
   );
 }
@@ -252,7 +256,7 @@ export async function openReleaseTable(
 }
 
 /** Reads rows [rowStart, rowEnd) of a table as if its parts were one file. */
-async function readPartRange(
+export async function readPartRange(
   parts: OpenedReleaseTable[],
   columns: string[],
   rowStart: number,

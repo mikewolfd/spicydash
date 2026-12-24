@@ -1,6 +1,6 @@
 import type { DataTableRow } from '../../types/visualizations.ts';
 import { asString as s, truncateText as clip } from '../../utils/civicPrimitives.ts';
-import type { RawDossierRow } from './dossierHelpers.ts';
+import { linkTo, type RawDossierRow } from './dossierHelpers.ts';
 
 const VOTE_ID_RE = /^(\d+)-(house|senate)-(\d+)-(\d+)$/;
 
@@ -53,12 +53,11 @@ export function describeVoteQuestion(vote: RawDossierRow): { question: string; d
   return { question: clip(question, 160), detail: clip(detail ?? '', 220) };
 }
 
-/** The cells every table of votes shares: date, chamber, question (linked to the official page), result. */
-export function sharedVoteCells(vote: RawDossierRow): Pick<DataTableRow, 'cells' | 'cellSubtext' | 'cellHrefs'> {
+/** The cells every table of votes shares: date, chamber, question (linked to the page of the vote), result. */
+export function sharedVoteCells(vote: RawDossierRow): Pick<DataTableRow, 'cells' | 'cellSubtext' | 'cellDestinations'> {
   const voteId = s(vote.vote_id);
   const ref = parseVoteId(voteId);
   const { question, detail } = describeVoteQuestion(vote);
-  const url = officialVoteUrl(voteId, s(vote.vote_day));
   return {
     cells: {
       date: s(vote.vote_day) || 'Not reported',
@@ -67,13 +66,7 @@ export function sharedVoteCells(vote: RawDossierRow): Pick<DataTableRow, 'cells'
       result: s(vote.result) || 'Not reported',
     },
     ...(detail ? { cellSubtext: { title: detail } } : {}),
-    ...(url && ref
-      ? {
-          cellHrefs: {
-            title: { url, label: `Open ${ref.chamber} vote ${ref.roll}`, external: true },
-          },
-        }
-      : {}),
+    ...(ref ? { cellDestinations: { title: linkTo('roll-call-vote', voteId) } } : {}),
   };
 }
 

@@ -1,5 +1,5 @@
 import type { DataTableColumn, DataTableRow } from '../../../types/visualizations';
-import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer';
+import { linkOfCell } from '../../../utils/officialRecordLinks';
 import { ActionDestination } from '../../ActionDestination';
 import { CivicLink } from '../../CivicLink';
 import { CellSourceToggle } from '../../ui/CellSourceToggle';
@@ -14,24 +14,6 @@ export interface DataTableCellProps {
   rowNumber?: number;
   /** Also link values in well-known ID columns that carry no explicit officialIdType. */
   linkKnownIdColumns?: boolean;
-}
-
-function officialLinkFor(
-  row: DataTableRow,
-  col: DataTableColumn,
-  val: string,
-  linkKnownIdColumns: boolean
-) {
-  if (row.cellHrefs?.[col.key]?.url) return row.cellHrefs[col.key];
-  const isOfficialCol =
-    Boolean(col.officialIdType) ||
-    (linkKnownIdColumns && OFFICIAL_ID_COLUMN_RE.test(col.key));
-  if (!isOfficialCol) return null;
-  const idType = col.officialIdType ?? col.label;
-  return composeOfficialSourceLink(
-    val,
-    row.cells.congress ? `${idType} ${row.cells.congress}` : idType
-  );
 }
 
 function rowContextFor(row: DataTableRow, colKey: string): string | undefined {
@@ -55,14 +37,12 @@ export function DataTableCell({
   linkKnownIdColumns = false,
 }: DataTableCellProps) {
   const val = row.cells[col.key] ?? '';
-  const cellDest = row.cellDestinations?.[col.key];
   const cellSubtext = row.cellSubtext?.[col.key];
-  const sourceLink =
-    cellDest?.kind === 'external'
-      ? { url: cellDest.url, label: cellDest.label }
-      : cellDest
-        ? null
-        : officialLinkFor(row, col, val, linkKnownIdColumns);
+  const { destination: cellDest, official: sourceLink } = linkOfCell(
+    row,
+    col,
+    Boolean(col.officialIdType) || (linkKnownIdColumns && OFFICIAL_ID_COLUMN_RE.test(col.key))
+  );
 
   const subtext = cellSubtext ? (
     <span className="mt-0.5 block font-sans text-xs font-normal leading-snug text-ink-muted whitespace-normal">

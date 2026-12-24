@@ -1,3 +1,4 @@
+import { fromDefinitions } from '../data/recordDefinitions.ts';
 import type { EntityArchetypeId } from '../types/navigation.ts';
 import type { SelfSide } from './relationshipGrouping.ts';
 
@@ -369,6 +370,7 @@ const POLITICAL_GROUPS: GeneralQuestion = {
  * because this code cannot check that a dashboard search for one finds anything.
  */
 export const GENERAL_QUESTIONS: Record<EntityArchetypeId, GeneralQuestion> = {
+  ...fromDefinitions(({ question }) => question),
   'federal-agency': RULEMAKING,
   'federal-rule': RULEMAKING,
   'member-of-congress': {

@@ -6,6 +6,7 @@ import {
   normalizeDisplayName,
   normalizeJudgeLookupName,
 } from '../../../utils/displayNormalization.ts';
+import { linkTo } from '../../dossiers/dossierHelpers.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import type { MultiCatalogDataCache } from '../../graph/graphTypes.ts';
 import {
@@ -136,18 +137,8 @@ export function transformApaCourtDocketRows(
       cellDestinations: {
         ...(courtDest ? { court: courtDest } : {}),
         ...(judgeDest ? { judge: judgeDest } : {}),
+        ...(did ? { caseName: linkTo('agency-lawsuit', did) } : {}),
       },
-      ...(did
-        ? {
-            cellHrefs: {
-              caseName: {
-                url: `https://www.courtlistener.com/docket/${encodeURIComponent(did)}/`,
-                label: 'Open the docket on CourtListener',
-                external: true,
-              },
-            },
-          }
-        : {}),
       sortValues: { filed: s(r.date_filed) },
     };
   });

@@ -49,7 +49,7 @@ export const CONGRESS_SOURCES: readonly SourceGuide[] = [
       'Votes of the sitting Congress are refreshed often. Votes of past Congresses are not checked again.',
     ],
     dashboards: [],
-    shownOn: { text: 'You can see these votes on bill pages and lawmakers’ pages.', href: '#/entity/member-of-congress/P000197', linkText: 'See one lawmaker’s votes' },
+    shownOn: { text: 'Each vote has a page that shows how every member voted. Bill pages and lawmakers’ pages link to them.', href: '#/entity/roll-call-vote/119-house-1-145', linkText: 'See the House vote on H.R. 1' },
   },
   {
     id: 'enacted-laws',
@@ -98,7 +98,7 @@ export const CONGRESS_SOURCES: readonly SourceGuide[] = [
       'The data keeps more than one copy of some nominations. Each is counted once here.',
     ],
     dashboards: [],
-    shownOn: { text: 'You can see nominations on the pages of officials and courts.' },
+    shownOn: { text: 'Each nomination has a page with its votes and committee steps. The pages of officials and courts list them too.', href: '#/entity/nomination/119-pn-12-2', linkText: 'See one nomination' },
   },
   {
     id: 'hearing-transcripts',
@@ -149,7 +149,7 @@ export const CONGRESS_SOURCES: readonly SourceGuide[] = [
       'The data keeps more than one copy of some reports. Each is counted once here.',
     ],
     dashboards: [],
-    shownOn: { text: 'No page on this site uses these records yet.' },
+    shownOn: { text: 'Each report has a page with its date, version and a link to the text.', href: '#/entity/crs-report/IF10590', linkText: 'See one report' },
   },
   {
     id: 'scorecards',

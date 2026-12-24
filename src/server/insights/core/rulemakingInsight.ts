@@ -2,7 +2,7 @@ import type { CivicDestination } from '../../../types/navigation.ts';
 import type { DataTableRow } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import type { AgencyLookupCandidate } from '../../../utils/federalAgencyMatching.ts';
-import { asNumber, formatIsoDate } from '../../../utils/civicPrimitives.ts';
+import { asNumber, formatIsoDate, isPlaceholderEntityKey } from '../../../utils/civicPrimitives.ts';
 import { reportedYes } from '../../dashboardSources.ts';
 import { oiraAgencyLinker } from '../../oiraAgencies.ts';
 import { warnEmpty } from '../../logger.ts';
@@ -138,7 +138,10 @@ export function buildRulemakingInsight(
           stage: String(r.stage || 'Not reported'),
           received: received || '—',
         },
-        cellDestinations: { agency: linkTo(office) },
+        cellDestinations: {
+          agency: linkTo(office),
+          ...(isPlaceholderEntityKey(r.rin) ? {} : { rule: { kind: 'archetype' as const, archetype: 'federal-rule' as const, key: String(r.rin) } }),
+        },
         sortValues: { received },
       };
     });

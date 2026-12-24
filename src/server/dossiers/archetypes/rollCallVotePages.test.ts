@@ -91,7 +91,7 @@ describe('voting record of a member', () => {
 
   it('links a vote to its bill only when the sources agree', () => {
     assert.deepEqual(table.rows[1].cellDestinations?.bill, { kind: 'archetype', archetype: 'bill-diff', key: '119-hr-1' });
-    assert.equal(table.rows[0].cellDestinations, undefined);
+    assert.deepEqual(table.rows[0].cellDestinations, { title: { kind: 'archetype', archetype: 'roll-call-vote', key: '119-house-1-146' } });
   });
 
   it('says where the record starts when a member has no votes in it', () => {

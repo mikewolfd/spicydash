@@ -96,6 +96,8 @@ export function transformGaoRecommendationActivityRows(
         stafferCitation: `GAO ${report.pub || 'N/A'} | ${counts}`,
         ddkTable: 'gao_recommendations',
         targetInsightId: 'gao-recommendations',
+        targetArchetype: report.pub ? 'gao-report' : undefined,
+        targetKey: report.pub ? report.pub.toLowerCase() : undefined,
         externalUrl: gaoUrl,
         externalLabel: gaoUrl ? 'GAO.gov' : undefined,
       };

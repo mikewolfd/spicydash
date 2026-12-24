@@ -1,3 +1,4 @@
+import { ALL_ARCHETYPES } from '../../data/archetypeRegistry';
 import { getStableDashboardTitle } from '../../data/dashboardDirectory';
 import type { CivicDestination } from '../../types/navigation';
 import type { InsightDashboard, LiveActivityItem } from '../../types/entities';
@@ -19,15 +20,16 @@ function formatActivityTitle(item: LiveActivityItem): string {
   return isMostlyUppercase(item.title) ? normalizeHearingTitle(item.title) : item.title;
 }
 
+/** Pages about people and organizations say who acted. The other pages are the item itself. */
+const ACTOR_PAGES = new Set(ALL_ARCHETYPES.filter(({ engineGroup }) => engineGroup !== 'legal-policy').map(({ id }) => id));
+
+/** Our own page of the item comes first, then its official page, then the page of who acted. */
 function resolveActivityDestination(item: LiveActivityItem, title: string): CivicDestination {
-  if (item.targetArchetype === 'executive-order' && item.targetKey) {
-    return {
-      kind: 'archetype',
-      archetype: 'executive-order',
-      key: item.targetKey,
-      label: title,
-    };
-  }
+  const page: CivicDestination =
+    item.targetArchetype && item.targetKey
+      ? { kind: 'archetype', archetype: item.targetArchetype, key: item.targetKey, label: title }
+      : { kind: 'none' };
+  if (item.targetArchetype && !ACTOR_PAGES.has(item.targetArchetype)) return page;
   if (item.externalUrl) {
     return {
       kind: 'external',
@@ -36,15 +38,7 @@ function resolveActivityDestination(item: LiveActivityItem, title: string): Civi
       label: `${title} (${item.externalLabel ?? 'Official source'})`,
     };
   }
-  if (item.targetArchetype && item.targetKey) {
-    return {
-      kind: 'archetype',
-      archetype: item.targetArchetype,
-      key: item.targetKey,
-      label: title,
-    };
-  }
-  return { kind: 'none' };
+  return page;
 }
 
 interface HomeActivityRowProps {
@@ -105,6 +99,7 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
 
         {(item.plainDetail ||
           showRelatedEntity ||
+          item.relatedRecord ||
           showRelatedDashboard ||
           showExplicitSearch ||
           item.externalUrl ||
@@ -125,6 +120,14 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
                   label: item.entityName,
                 }}
                 text={item.entityName}
+                className="font-medium"
+              />
+            )}
+
+            {item.relatedRecord && (
+              <ActionDestination
+                destination={{ kind: 'archetype', ...item.relatedRecord }}
+                text={item.relatedRecord.label}
                 className="font-medium"
               />
             )}

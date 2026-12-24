@@ -89,6 +89,17 @@ const recordLinks = (archetype: EntityArchetypeId, prefix: string) => async (sit
   return record ? { kind: 'list', items: (record.externalLinks ?? []).map((l) => l.url).filter((url) => url.startsWith(prefix)) } : null;
 };
 
+/** A fact at the top of a record page. */
+const recordFact = (archetype: EntityArchetypeId, label: string, read = (value: string) => value) => async (site: SiteView): Promise<Shown | null> => {
+  const fact = (await site.record(archetype, sampleRecord(archetype).key))?.identifiers.find((i) => i.label === label);
+  return fact ? { kind: 'text', text: read(fact.value) } : null;
+};
+
+const tableLength = (archetype: EntityArchetypeId, tableId: string) => async (site: SiteView): Promise<Shown | null> => {
+  const table = (await site.record(archetype, sampleRecord(archetype).key))?.tables.find((t) => t.id === tableId);
+  return table ? { kind: 'figure', text: String(table.rows.length), numericValue: table.rows.length } : null;
+};
+
 /** Record keys that one table of a record page links to. */
 const tableLinkKeys = (archetype: EntityArchetypeId, tableId: string, column: string) => async (site: SiteView): Promise<Shown | null> => {
   const table = (await site.record(archetype, sampleRecord(archetype).key))?.tables.find((t) => t.id === tableId);
@@ -385,6 +396,57 @@ const RECORD_CASES: TruthCase[] = [
     what: 'GSA federal leases',
     shown: recordFigure('place-district', 'GSA federal leases'),
     truth: rowsWhere('gsa_iolp_leases', 'congressional_district', '0611'),
+  },
+  {
+    covers: 'gao-report',
+    what: 'open recommendations',
+    shown: tableLength('gao-report', 'gao-report-recommendations'),
+    truth: async (source) =>
+      (await source.rows('gao_recommendations', ['report_id', 'listed_open'])).filter((r) => r.report_id === sampleRecord('gao-report').key && r.listed_open === true).length,
+  },
+  {
+    covers: 'roll-call-vote',
+    what: 'members who voted yes',
+    shown: recordFigure('roll-call-vote', 'Yes'),
+    truth: async (source) => Number((await source.rows('roll_call_votes', ['vote_id', 'yea'])).find((r) => r.vote_id === sampleRecord('roll-call-vote').key)?.yea),
+  },
+  {
+    covers: 'roll-call-vote',
+    what: 'every member’s vote',
+    shown: tableLength('roll-call-vote', 'vote-members'),
+    truth: async (source) => (await source.select('member_votes', ['vote_id'], (r) => r.vote_id === sampleRecord('roll-call-vote').key)).length,
+  },
+  {
+    covers: 'agency-lawsuit',
+    what: 'Filed',
+    shown: recordFact('agency-lawsuit', 'Filed', printedDay),
+    truth: async (source) =>
+      day((await source.rows('court_dockets', ['cl_docket_id', 'date_filed'])).find((r) => asText(r.cl_docket_id) === sampleRecord('agency-lawsuit').key)?.date_filed),
+  },
+  {
+    covers: 'nomination',
+    what: 'Senate votes, linked to their pages',
+    shown: tableLinkKeys('nomination', 'nomination-votes', 'question'),
+    truth: async (source) =>
+      (await source.rows('roll_call_votes', ['vote_id', 'documents']))
+        .filter((r) => Array.isArray(r.documents) && r.documents.some((d: SourceRow) => d.nomination_id === sampleRecord('nomination').key))
+        .map((r) => asText(r.vote_id)),
+  },
+  {
+    covers: 'fcc-proceeding',
+    what: 'Opened',
+    shown: recordFact('fcc-proceeding', 'Opened', printedDay),
+    truth: async (source) =>
+      day((await source.rows('fcc_proceedings', ['name', 'date_created'])).find((r) => asText(r.name) === sampleRecord('fcc-proceeding').key)?.date_created),
+  },
+  {
+    covers: 'crs-report',
+    what: 'Version',
+    shown: recordFact('crs-report', 'Version'),
+    truth: async (source) => {
+      const versions = (await source.rows('crs_reports', ['report_id', 'version'])).filter((r) => asText(r.report_id) === sampleRecord('crs-report').key);
+      return String(Math.max(...versions.map((r) => Number(r.version))));
+    },
   },
 ];
 

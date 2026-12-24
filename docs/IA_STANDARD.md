@@ -188,7 +188,7 @@ Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts
 
 ---
 
-## (E) Linking Rules for All 23 Record Types (Including New `court`)
+## (E) Linking Rules for All Record Types (Including New `court`)
 
 **IA-11 (`REVIEW`):** Every dashboard table row and explorer row naming a record belonging to an indexed profile type MUST link to that profile using `cellDestinations` (never plain text, never a `search` fallback when an exact profile key exists). `npm run check:ia` checks far less than this: only that each of the **26** dashboards has at least one record link in its first 10 rows. Whether every named record is linked needs a reviewer.
 
@@ -196,7 +196,9 @@ Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts
 
 **IA-13 (`REVIEW`):** Every profile builder in `src/server/dossiers/archetypes/` MUST expose all verified outgoing links for its type per the table below. When a record genuinely has zero linked records (e.g., 847,959 orgs outside the 68,437-node graph), show an explicit plain-language empty note: *"No linked federal filings or board records appear for this record in the current release."*
 
-### Linking Contract for All 23 Record Types
+### Linking Contract for All Record Types
+
+The table covers the 23 types with their own page builders. Six more (`gao-report`, `roll-call-vote`, `agency-lawsuit`, `nomination`, `fcc-proceeding`, `crs-report`) come from one definition each: names, official numbers and search in `src/data/recordDefinitions.ts`, page content in `src/server/dossiers/definedRecords/`. To add a type, add its name to `DEFINED_RECORD_TYPES` and the compiler asks for both parts. Links to them come from `src/utils/officialRecordLinks.ts`, which reads the official number or address in a cell, so no page or table has its own rule for them.
 
 | # | Archetype ID | Primary key field | Must link to (target archetypes) | Field / table used | Empty fallback |
 |---|---|---|---|---|---|

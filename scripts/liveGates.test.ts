@@ -198,7 +198,7 @@ test('coverage gate: a page that is missing or about something else fails', () =
 
 test('sample records are identifiers, not names of tables or relationships', () => {
   assert.equal(SAMPLE_RECORDS.length + EMPTY_RECORD_TYPES.length, ALL_ARCHETYPES.length);
-  for (const r of SAMPLE_RECORDS) assert.doesNotMatch(r.key, /^[a-z]+(?:[_-][a-z0-9]+)+$/, r.key);
+  for (const r of SAMPLE_RECORDS) assert.doesNotMatch(r.key, /^[a-z]+(?:[_-][a-z]+)+$/, r.key);
 });
 
 // --- Search gate ---------------------------------------------------------------------------

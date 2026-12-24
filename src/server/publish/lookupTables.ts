@@ -66,9 +66,11 @@ import {
 } from '../dossiers/archetypes/placeDistrictDossier.ts';
 import { MAJOR_RULE_REPORTS, RULE_AGENDA } from '../dossiers/archetypes/ruleAgenda.ts';
 import { RULE_DOCUMENTS, RULE_HISTORY } from '../dossiers/archetypes/ruleDocuments.ts';
+import { DEFINED_FILED_TABLES, DEFINED_LOOKUPS, DEFINED_RUN_TABLES } from '../dossiers/definedRecords/index.ts';
 import { readTableToFile } from '../dossiers/keyedReads.ts';
 import { EXECUTIVE_ORDERS } from '../graph/eoArchive.ts';
 import { getLiveManifest, type CatalogManifestCache } from '../manifestService.ts';
+import { buildRowRuns } from './rowRuns.ts';
 import type { SiteFiles } from './siteFiles.ts';
 
 const ROWS_IN_A_FILE = 400;
@@ -108,6 +110,7 @@ export const LOOKUP_TABLES: readonly LookupTable[] = [
   MEDICARE_PROVIDERS,
   INDUSTRY_PAYMENTS,
   TRANSCRIPTS,
+  ...DEFINED_LOOKUPS,
 ];
 
 /** Tables that the build reads whole, because their keys or summaries are worked out from the rows. */
@@ -142,6 +145,7 @@ export const FILED_TABLES: readonly FiledTable<unknown>[] = [
   HOSPITAL_MEASURES,
   SEC_FILINGS,
   DRUG_SPENDING,
+  ...DEFINED_FILED_TABLES,
 ];
 
 type Filer = ReturnType<typeof createLookupFiler>;
@@ -202,6 +206,7 @@ export async function buildLookupFiles(files: SiteFiles): Promise<void> {
     await addLookup(files, lookup, count, ({ add }) => add(rows));
     published.push({ ...description, files: count, congressRange: null, coverage, summary });
   }
+  for (const source of DEFINED_RUN_TABLES) await buildRowRuns(files, manifest, source);
   await files.addPage('lookups', published);
   await files.addPage('catalog-tables', { ...manifest, stale: undefined });
 }

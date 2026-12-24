@@ -109,18 +109,9 @@ test('honors explicit destinations and canonical typed identifiers', () => {
   );
 });
 
-test('resolves self-describing official identifiers to substantiated external source links', () => {
-  const rin = resolveVerifiedDestination('2040-AG12');
-  assert.equal(rin.kind, 'external');
-  if (rin.kind === 'external') {
-    assert.ok(rin.url.includes('federalregister.gov'));
-  }
-
-  const gao = resolveVerifiedDestination('GAO-26-107952');
-  assert.equal(gao.kind, 'external');
-  if (gao.kind === 'external') {
-    assert.equal(gao.url, 'https://www.gao.gov/products/gao-26-107952');
-  }
+test('official numbers open our page where one exists, and the official site where none does', () => {
+  assert.deepEqual(resolveVerifiedDestination('2040-AG12'), { kind: 'archetype', archetype: 'federal-rule', key: '2040-AG12' });
+  assert.deepEqual(resolveVerifiedDestination('GAO-26-107952'), { kind: 'archetype', archetype: 'gao-report', key: 'gao-26-107952' });
 
   const chrg = resolveVerifiedDestination('CHRG-119hhrg58123');
   assert.equal(chrg.kind, 'external');

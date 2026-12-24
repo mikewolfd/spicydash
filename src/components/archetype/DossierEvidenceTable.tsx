@@ -11,7 +11,7 @@ import type {
 } from '../../types/visualizations';
 import { describeTableRowCount, formatCoverageEmptyMessage } from '../../utils/coverageDisplay';
 import { formatSourceAttributionLine } from '../../utils/homepageFormatting';
-import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
+import { linkOfCell } from '../../utils/officialRecordLinks';
 import { spellOutDates } from '../../utils/readerText';
 import { ActionDestination } from '../ActionDestination';
 import { PartialRowsNotice } from '../blocks/table/PartialRowsNotice';
@@ -29,6 +29,7 @@ const DESKTOP_INITIAL_ROWS = 5;
 const PHONE_INITIAL_ROWS = 4;
 const TABLE_PAGE_STEP = 20;
 const FILTER_MIN_ROWS = 7;
+const OFFICIAL_ID_COLUMNS = new Set(['docNum', 'rin', 'gaoReport', 'citation']);
 
 function renderEvidenceCellContent(
   tbl: DataTableSection,
@@ -51,10 +52,14 @@ function renderEvidenceCellContent(
     </>
   );
   const val = row.cells[col.key] ?? '';
-  const cellDestination = row.cellDestinations?.[col.key];
+  const { destination: cellDestination, official: externalLink } = linkOfCell(
+    row,
+    col,
+    val !== 'N/A' && (Boolean(col.officialIdType) || OFFICIAL_ID_COLUMNS.has(col.key))
+  );
   const isEoTitleCell = isEoTable && col.key === 'title' && Boolean(rowEoNum);
 
-  if (cellDestination && cellDestination.kind !== 'external') {
+  if (cellDestination) {
     return withSubtext(
       <ActionDestination
         destination={cellDestination}
@@ -81,19 +86,6 @@ function renderEvidenceCellContent(
       />
     );
   }
-  const externalLink =
-    cellDestination?.kind === 'external'
-      ? { url: cellDestination.url, label: cellDestination.label }
-      : row.cellHrefs?.[col.key] ??
-        ((Boolean(col.officialIdType) ||
-          col.key === 'docNum' ||
-          col.key === 'rin' ||
-          col.key === 'gaoReport' ||
-          col.key === 'citation') &&
-        val &&
-        val !== 'N/A'
-          ? composeOfficialSourceLink(val, col.label)
-          : null);
   if (externalLink) {
     const contextVal =
       row.cells.title ||

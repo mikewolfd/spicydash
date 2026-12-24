@@ -1,3 +1,4 @@
+import { fromDefinitions } from '../data/recordDefinitions.ts';
 import type { LiveArchetypeDossier, NextQuestionLink } from '../types/entities.ts';
 import type { EntityArchetypeId } from '../types/navigation.ts';
 import type { DataTableSection } from '../types/visualizations.ts';
@@ -46,6 +47,7 @@ const SHORT_NOUNS: Partial<Record<EntityArchetypeId, string>> = {
   'congressional-committee': 'this committee',
   'corporate-family': 'this company',
   court: 'this court',
+  ...fromDefinitions(({ shortNoun }) => shortNoun),
 };
 
 const PUBLIC_BODIES = new Set<EntityArchetypeId>([

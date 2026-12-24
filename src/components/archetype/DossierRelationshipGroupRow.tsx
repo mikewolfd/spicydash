@@ -2,6 +2,7 @@ import { Fragment } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { CivicDestination } from '../../types/navigation';
 import { normalizeDisplayName } from '../../utils/displayNormalization';
+import { findRecordPage } from '../../utils/officialRecordLinks';
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
 import type { GroupedRelationship } from '../../utils/relationshipGrouping';
 import { CivicLink } from '../CivicLink';
@@ -17,14 +18,18 @@ interface DossierRelationshipGroupRowProps {
 
 function readRelationshipRow(group: GroupedRelationship) {
   const isNomination = group.counterpartKind === 'nomination';
-  const nomLink = isNomination
+  const nominationPage = isNomination
+    ? findRecordPage(group.counterpartId) ?? findRecordPage(group.counterpartLabel)
+    : undefined;
+  const nomLink = isNomination && !nominationPage
     ? composeOfficialSourceLink(group.counterpartId, 'nomination') ??
       composeOfficialSourceLink(group.counterpartLabel, 'nomination')
     : null;
   const isMulti = group.totalRecords > 1;
   const cleanName = normalizeDisplayName(group.counterpartLabel);
   return {
-    isNomination,
+    isNomination: isNomination && !nominationPage,
+    nominationPage,
     nomLink,
     isMulti,
     cleanName,
@@ -73,10 +78,10 @@ export function DossierRelationshipGroupRow({
   onToggle,
   mergedDestinations,
 }: DossierRelationshipGroupRowProps) {
-  const { isNomination, nomLink, isMulti, cleanName } = readRelationshipRow(group);
+  const { isNomination, nominationPage, nomLink, isMulti, cleanName } = readRelationshipRow(group);
   const { detailSummary } = group;
   const panelId = `rel-group-panel-${idx}`;
-  const destination = mergedDestinations[group.counterpartId] ?? { kind: 'none' };
+  const destination = nominationPage ?? mergedDestinations[group.counterpartId] ?? { kind: 'none' };
 
   return (
     <Fragment>
@@ -215,10 +220,10 @@ export function DossierRelationshipGroupCard({
   onToggle,
   mergedDestinations,
 }: DossierRelationshipGroupRowProps) {
-  const { isNomination, nomLink, isMulti, cleanName } = readRelationshipRow(group);
+  const { isNomination, nominationPage, nomLink, isMulti, cleanName } = readRelationshipRow(group);
   const { detailSummary } = group;
   const panelId = `rel-group-card-panel-${idx}`;
-  const destination = mergedDestinations[group.counterpartId] ?? { kind: 'none' };
+  const destination = nominationPage ?? mergedDestinations[group.counterpartId] ?? { kind: 'none' };
 
   return (
     <li data-phone-record="true" className="px-4 py-3">
