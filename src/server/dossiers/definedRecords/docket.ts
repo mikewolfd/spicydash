@@ -116,7 +116,7 @@ export const DOCKET: PageSpec = {
   factsHeading: 'Docket facts',
   facts: [
     { label: 'Docket number', value: 'docket_id', url: (row) => docketUrl(s(row.docket_id)) },
-    { label: 'Agency', value: 'agency_code', page: (row) => linkTo('federal-agency', s(row.agency_code)) },
+    { label: 'Agency', value: 'agency_code', page: (row) => (s(row.agency_code) ? linkTo('federal-agency', `regulations.gov:${s(row.agency_code)}`) : undefined) },
     { label: 'Type', value: (row) => ({ Rulemaking: 'Making a rule', Nonrulemaking: 'Another matter' })[s(row.docket_type)] ?? s(row.docket_type) },
     { label: 'Rule number (RIN)', value: rinOf, page: (row) => (SHARED_RINS.has(rinOf(row)) ? undefined : linkTo('federal-rule', rinOf(row))) },
     { label: 'Last changed', value: 'modify_date', as: 'date' },

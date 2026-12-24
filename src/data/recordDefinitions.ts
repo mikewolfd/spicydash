@@ -4,7 +4,7 @@
  * here, so nothing else has to name them. What a page shows is defined by the source tables'
  * columns, in `src/server/dossiers/definedRecords/`.
  */
-import { FilePenLine, FileSearch, FileStack, FolderOpen, Gavel, RadioTower, ScrollText, UserPlus, Vote, type LucideIcon } from 'lucide-react';
+import { Ban, FilePenLine, FileSearch, FileStack, FolderOpen, Gavel, HandCoins, Scale, RadioTower, ScrollText, UserPlus, Vote, type LucideIcon } from 'lucide-react';
 import { DEFINED_RECORD_TYPES, type ArchetypeEngineGroup, type DefinedRecordType } from '../types/navigation.ts';
 import { isRegulationsGovDocket } from './docketNumbers.ts';
 import { US_CODE_KEY, usCodeKeyOf } from './usCodeCitations.ts';
@@ -61,7 +61,7 @@ export const RECORD_DEFINITIONS: Record<DefinedRecordType, RecordDefinition> = {
     table: 'gao_reports',
     keyShape: /^(?:[a-z]+(?:-[a-z]+)*-)?[a-z]?\d+(?:-\d+)*[a-z]{0,4}$/i,
     toKey: inLowerCase(/^((?:T-)?(?:GAO|AFMD|AIMD|GGD|HEHS|HRD|IMTEC|NSIAD|OCG|OGC|OSI|PEMD|RCED)-\d{2}-\d{1,7}[A-Z]{0,4})$/i),
-    keyInUrl: /^https:\/\/www\.gao\.gov\/products\/([a-z0-9-]+)\/?$/i,
+    keyInUrl: /^https:\/\/www\.gao\.gov\/products\/((?!b-\d)[a-z0-9-]+)\/?$/i,
     officialPage: (key) => ({ url: `https://www.gao.gov/products/${encodeURIComponent(key.toLowerCase())}`, publisher: 'GAO.gov' }),
     isListedByKey: true,
     searchRank: 74,
@@ -257,6 +257,68 @@ export const RECORD_DEFINITIONS: Record<DefinedRecordType, RecordDefinition> = {
       hint: 'Browse bills by how many sections changed.',
     },
     sample: { key: '117-hamdt-71', label: 'House amendment on livestock haulers', titleIncludes: 'livestock haulers' },
+  },
+  'gao-decision': {
+    label: 'GAO legal decision',
+    singular: 'GAO legal decision',
+    plural: 'GAO legal decisions',
+    shortNoun: 'this decision',
+    engineGroup: 'legal-policy',
+    Icon: Scale,
+    table: 'gao_decisions',
+    keyShape: /^[A-Z0-9]+(?:[-.][A-Z0-9]+)*$/i,
+    toKey: inCapitals(/^(B-\d{6}(?:\.\d{1,3})?)$/i),
+    keyInUrl: /^https:\/\/www\.gao\.gov\/products\/(b-\d{6}(?:\.\d{1,3})?)\/?$/i,
+    officialPage: (key) => ({ url: `https://www.gao.gov/products/${encodeURIComponent(key.toLowerCase())}`, publisher: 'GAO.gov' }),
+    searchRank: 50,
+    question: {
+      question: 'What has the GAO told agencies to fix?',
+      href: '#/dashboard/gao-recommendations',
+      hint: 'Browse recommendations that agencies have not carried out.',
+    },
+    sample: { key: 'B-424464', label: 'GAO decision on a bid protest', titleIncludes: 'DAS Federal' },
+  },
+  'grant-opportunity': {
+    label: 'Federal grant notice',
+    singular: 'federal grant notice',
+    plural: 'federal grant notices',
+    shortNoun: 'this grant',
+    engineGroup: 'legal-policy',
+    Icon: HandCoins,
+    table: 'grants_opportunity_observations',
+    keyShape: /^\d{4,7}$/,
+    toKey: inLowerCase(/^(\d{4,7})$/),
+    needsHint: /opportunity_id|grants\.gov/i,
+    keyInUrl: /^https:\/\/www\.grants\.gov\/search-results-detail\/(\d+)$/i,
+    officialPage: (key) => ({ url: `https://www.grants.gov/search-results-detail/${encodeURIComponent(key)}`, publisher: 'Grants.gov' }),
+    searchRank: 48,
+    question: {
+      question: 'Who gets federal awards?',
+      href: '#/dashboard/awards-and-leases',
+      hint: 'Browse the largest recipients of federal money.',
+    },
+    sample: { key: '112354', label: 'Science of Organizations grant', titleIncludes: 'Science of Organizations' },
+  },
+  sanction: {
+    label: 'U.S. sanctions entry',
+    singular: 'U.S. sanctions entry',
+    plural: 'U.S. sanctions entries',
+    shortNoun: 'this entry',
+    engineGroup: 'legal-policy',
+    Icon: Ban,
+    table: 'ofac_entity_observations',
+    keyShape: /^\d{1,7}$/,
+    toKey: inLowerCase(/^(\d{1,7})$/),
+    needsHint: /ofac|sanction/i,
+    keyInUrl: /^https:\/\/sanctionssearch\.ofac\.treas\.gov\/Details\.aspx\?id=(\d+)$/i,
+    officialPage: (key) => ({ url: `https://sanctionssearch.ofac.treas.gov/Details.aspx?id=${encodeURIComponent(key)}`, publisher: 'Treasury.gov' }),
+    searchRank: 46,
+    question: {
+      question: 'Who lobbies here for foreign governments?',
+      href: '#/dashboard/foreign-agent-registrations',
+      hint: 'Browse registered foreign agents and their clients.',
+    },
+    sample: { key: '4633', label: 'Bank Maskan', titleIncludes: 'Bank Maskan' },
   },
 };
 

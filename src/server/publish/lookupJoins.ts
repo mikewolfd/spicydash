@@ -7,6 +7,7 @@ import { asNumber, asString as s, formatIsoDate } from '../../utils/civicPrimiti
 import { normalizeDisplayName, normalizeJudgeLookupName } from '../../utils/displayNormalization.ts';
 import { readFullTableColumns, scanReleaseTable } from '../core/parquetSlice.ts';
 import { isCommentingOrganization } from '../dossiers/definedRecords/docket.ts';
+import { isRecentGrant } from '../dossiers/definedRecords/grantOpportunity.ts';
 import { lawKeysOfCause } from '../dossiers/definedRecords/agencyLawsuit.ts';
 import { createApaDocketLookup } from '../explorers/datasets/loperBrightRiskExplorer.ts';
 import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
@@ -158,6 +159,7 @@ export const LOOKUP_JOINS: Readonly<Record<string, (manifest: CatalogManifestCac
   court_dockets: joinDockets,
   dockets: joinCommentCounts,
   comments: joinCommenters,
+  grants_opportunity_observations: async () => (row) => (isRecentGrant(row) ? row : undefined),
   table3_records: joinLawTitles,
   law_code_sections: joinLawTitles,
 };

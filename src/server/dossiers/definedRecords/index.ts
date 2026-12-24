@@ -8,11 +8,14 @@ import { AMENDMENT, AMENDMENT_LOOKUPS, AMENDMENT_VOTES, BILL_AMENDMENTS } from '
 import { CRS_LOOKUPS, CRS_REPORT } from './crsReport.ts';
 import { DOCKET, DOCKET_LOOKUPS } from './docket.ts';
 import { FCC_LOOKUPS, FCC_PROCEEDING } from './fccProceeding.ts';
+import { GAO_DECISION, GAO_DECISION_LOOKUPS } from './gaoDecision.ts';
 import { GAO_LOOKUPS, GAO_REPORT } from './gaoReport.ts';
+import { GRANT_LOOKUPS, GRANT_OPPORTUNITY } from './grantOpportunity.ts';
 import { LAW_CHANGE_LOOKUPS } from './lawChanges.ts';
 import { NOMINATION, NOMINATION_LOOKUPS } from './nomination.ts';
 import type { PageSpec } from './pageSpec.ts';
 import { NOMINATION_VOTES, ROLL_CALL_VOTE, VOTE_LOOKUPS, VOTE_POSITIONS } from './rollCallVote.ts';
+import { SANCTION, SANCTION_LOOKUPS } from './sanction.ts';
 import { US_CODE_LOOKUPS, US_CODE_SECTION } from './usCodeSection.ts';
 
 export const DEFINED_PAGES: Record<DefinedRecordType, PageSpec> = {
@@ -25,6 +28,9 @@ export const DEFINED_PAGES: Record<DefinedRecordType, PageSpec> = {
   'usc-section': US_CODE_SECTION,
   docket: DOCKET,
   amendment: AMENDMENT,
+  'gao-decision': GAO_DECISION,
+  'grant-opportunity': GRANT_OPPORTUNITY,
+  sanction: SANCTION,
 };
 
 export const DEFINED_LOOKUPS: readonly LookupTable[] = [
@@ -38,6 +44,9 @@ export const DEFINED_LOOKUPS: readonly LookupTable[] = [
   ...LAW_CHANGE_LOOKUPS,
   ...DOCKET_LOOKUPS,
   ...AMENDMENT_LOOKUPS,
+  ...GAO_DECISION_LOOKUPS,
+  ...GRANT_LOOKUPS,
+  ...SANCTION_LOOKUPS,
 ];
 
 export const DEFINED_FILED_TABLES: readonly FiledTable<unknown>[] = [NOMINATION_VOTES, LAWSUITS_BY_LAW, BILL_AMENDMENTS, AMENDMENT_VOTES];

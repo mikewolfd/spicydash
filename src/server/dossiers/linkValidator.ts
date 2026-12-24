@@ -94,6 +94,9 @@ function hasSameAgencyWords(a: string, b: string): boolean {
   return words(a) !== '' && words(a) === words(b);
 }
 
+/** "regulations.gov:FAA", for a code that is known to come from there, where each belongs to one agency. */
+const REGULATIONS_GOV_CODE = /^regulations\.gov:(.+)$/i;
+
 /**
  * Finds the agency a key means. An agency code alone is proof only for a top-level agency:
  * offices inside departments reuse codes (OST is the Transportation Secretary's office in
@@ -105,6 +108,11 @@ function findLinkedAgency(
   key: string,
   publishedName?: string
 ): RefspecAgencyRow | undefined {
+  const code = key.match(REGULATIONS_GOV_CODE)?.[1].toUpperCase();
+  if (code) {
+    const named = agencies.filter((candidate) => candidate.regulations_gov_codes.some((own) => own.toUpperCase() === code));
+    return named.length === 1 ? named[0] : undefined;
+  }
   const agency = findAgencyRecord(agencies, key);
   if (!agency) return undefined;
   const lower = key.toLowerCase();

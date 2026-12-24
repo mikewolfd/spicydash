@@ -474,6 +474,27 @@ const RECORD_CASES: TruthCase[] = [
     truth: async (source) => day((await source.rows('amendments', ['amendment_id', 'submitted_date'])).find((r) => r.amendment_id === sampleRecord('amendment').key)?.submitted_date),
   },
   {
+    covers: 'gao-decision',
+    what: 'Decided',
+    shown: recordFact('gao-decision', 'Decided', printedDay),
+    truth: async (source) => day((await source.rows('gao_decisions', ['b_numbers', 'decided_date'])).find((r) => Array.isArray(r.b_numbers) && r.b_numbers[0] === sampleRecord('gao-decision').key)?.decided_date),
+  },
+  {
+    covers: 'grant-opportunity',
+    what: 'Posted',
+    shown: recordFact('grant-opportunity', 'Posted', printedDay),
+    truth: async (source) => day((await source.rows('grants_opportunity_observations', ['opportunity_id', 'post_date'])).find((r) => asText(r.opportunity_id) === sampleRecord('grant-opportunity').key)?.post_date),
+  },
+  {
+    covers: 'sanction',
+    what: 'orders and laws',
+    shown: tableLength('sanction', 'sanction-authorities'),
+    truth: async (source) => {
+      const row = (await source.rows('ofac_entity_observations', ['entity_id', 'legal_authorities_json'])).find((r) => asText(r.entity_id) === sampleRecord('sanction').key);
+      return asText(row?.legal_authorities_json).match(/legalAuthority"/g)?.length ?? 0;
+    },
+  },
+  {
     covers: 'crs-report',
     what: 'Version',
     shown: recordFact('crs-report', 'Version'),
