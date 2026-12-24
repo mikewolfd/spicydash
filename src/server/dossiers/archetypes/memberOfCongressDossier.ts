@@ -29,6 +29,7 @@ import {
   foldName,
 } from '../sameNameChoices.ts';
 import { loadMemberTradeDisclosures, MEMBER_TERM_COLUMNS, type MemberTradeDisclosures } from './memberDisclosures.ts';
+import { addOfficeSpending, readOfficeSpending } from './memberOfficeSpending.ts';
 import {
   buildMemberCampaignMoney,
   principalCommitteeIds,
@@ -637,12 +638,13 @@ export async function buildMemberOfCongressDossier(
     readMemberScorecards(bioguideId),
   ]);
   const memberTerms = directoryTerms.length > 0 ? directoryTerms : terms.rows;
-  const [trades, campaignMoney] = await Promise.all([
+  const [trades, campaignMoney, officeSpending] = await Promise.all([
     loadMemberTradeDisclosures(bioguideId, terms.rows),
     loadCampaignMoney(matched.fec_ids),
+    readOfficeSpending(bioguideId),
   ]);
 
-  return transformMemberOfCongressDossier(
+  const dossier = transformMemberOfCongressDossier(
     spec,
     rollupMode,
     matched,
@@ -653,4 +655,5 @@ export async function buildMemberOfCongressDossier(
     trades,
     campaignMoney
   );
+  return addOfficeSpending(dossier, officeSpending);
 }

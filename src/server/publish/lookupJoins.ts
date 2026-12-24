@@ -2,15 +2,20 @@
  * What the build adds to the rows of a lookup from other tables. A page reads the rows of one
  * record, and finding these facts for it would take whole tables or the whole directory.
  */
+import { cfrKeyOf } from '../../data/cfrCitations.ts';
 import { toUsCodeKey, usCodeKeyOf } from '../../data/usCodeCitations.ts';
 import { asNumber, asString as s, formatIsoDate } from '../../utils/civicPrimitives.ts';
 import { normalizeDisplayName, normalizeJudgeLookupName } from '../../utils/displayNormalization.ts';
 import { readFullTableColumns, scanReleaseTable } from '../core/parquetSlice.ts';
+import { createOfficeOwnerLookup } from '../dossiers/archetypes/memberOfficeSpending.ts';
+import { cfrPartsOf, hasRulePage } from '../dossiers/archetypes/ruleDocuments.ts';
+import { partKeyOf, RULES_LISTED } from '../dossiers/definedRecords/cfrPart.ts';
 import { isCommentingOrganization } from '../dossiers/definedRecords/docket.ts';
 import { isRecentGrant } from '../dossiers/definedRecords/grantOpportunity.ts';
 import { lawKeysOfCause } from '../dossiers/definedRecords/agencyLawsuit.ts';
 import { createApaDocketLookup } from '../explorers/datasets/loperBrightRiskExplorer.ts';
 import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
+import { readRuleKind } from '../topicRules.ts';
 import type { CatalogManifestCache } from '../manifestService.ts';
 
 type Row = Record<string, unknown>;
@@ -152,6 +157,93 @@ const joinName = (idColumn: string, table: string, nameColumn: string, as: strin
   return (row) => ({ ...row, [as]: names.get(s(row[idColumn])) ?? '' });
 };
 
+interface PartRule {
+  number: string;
+  date: string;
+  name: string;
+  kind: string;
+}
+
+const rulesByRelease = new WeakMap<CatalogManifestCache, Promise<Map<string, PartRule[]>>>();
+
+/** The rules with a page here that name each part of the federal rule book, newest first. */
+function readRulesByPart(manifest: CatalogManifestCache): Promise<Map<string, PartRule[]>> {
+  const known = rulesByRelease.get(manifest);
+  if (known) return known;
+  const reading = (async () => {
+    const rules = new Map<string, PartRule>();
+    await scanReleaseTable(manifest, 'federal_register_documents', ['document_number', 'type', 'publication_date', 'title'], (rows) => {
+      for (const row of rows) {
+        const [number, date, kind] = [s(row.document_number).trim(), formatIsoDate(row.publication_date), s(row.type).trim()];
+        if (readRuleKind(kind) && hasRulePage(number, date)) rules.set(number, { number, date, name: s(row.title).trim(), kind });
+      }
+    });
+    const byPart = new Map<string, Map<string, PartRule>>();
+    await scanReleaseTable(manifest, 'federal_register_cfr_references', ['document_number', 'title', 'part'], (rows) => {
+      for (const row of rows) {
+        const [rule, part] = [rules.get(s(row.document_number).trim()), partKeyOf(row)];
+        if (rule && part) byPart.set(part, (byPart.get(part) ?? new Map<string, PartRule>()).set(rule.number, rule));
+      }
+    });
+    return new Map([...byPart].map(([part, own]) => [part, [...own.values()].sort((a, b) => b.date.localeCompare(a.date))]));
+  })();
+  rulesByRelease.set(manifest, reading);
+  return reading;
+}
+
+/** Keeps the newest edition of each part, since the table holds two. */
+async function joinRuleBook(manifest: CatalogManifestCache): Promise<LookupJoin> {
+  const rules = await readRulesByPart(manifest);
+  const editions = new Map<string, { edition: string; sections: number }>();
+  const { rows } = await readFullTableColumns<Row>(manifest, 'cfr_sections', ['title', 'part', 'section', 'edition_year']);
+  for (const row of rows) {
+    const [key, edition] = [partKeyOf(row), s(row.edition_year)];
+    const known = editions.get(key);
+    const newest = known && known.edition >= edition ? known : { edition, sections: 0 };
+    if (newest.edition === edition && s(row.section)) newest.sections += 1;
+    editions.set(key, newest);
+  }
+  return (row) => {
+    const own = editions.get(partKeyOf(row));
+    if (own?.edition !== s(row.edition_year)) return undefined;
+    const changes = rules.get(partKeyOf(row)) ?? [];
+    return { ...row, sections: own.sections, rules: changes.length, latest: changes[0]?.date ?? '' };
+  };
+}
+
+async function joinRulesOfParts(manifest: CatalogManifestCache): Promise<LookupJoin> {
+  const rules = await readRulesByPart(manifest);
+  const listed = new Map([...rules].map(([part, own]) => [part, new Map(own.slice(0, RULES_LISTED).map((rule) => [rule.number, rule]))]));
+  return (row) => {
+    const own = listed.get(partKeyOf(row));
+    const rule = own?.get(s(row.document_number).trim());
+    if (!rule) return undefined;
+    // A document can name the same part twice.
+    own?.delete(rule.number);
+    return { ...row, name: rule.name, kind: rule.kind };
+  };
+}
+
+/** Which of the parts that a rule names are in the rule book, so that only those open a page. */
+async function joinKnownParts(manifest: CatalogManifestCache): Promise<LookupJoin> {
+  const { rows } = await readFullTableColumns<Row>(manifest, 'cfr_sections', ['title', 'part', 'part_granule']);
+  const known = new Set(rows.filter((row) => row.part_granule === true).map(partKeyOf));
+  return (row) => ({ ...row, known_parts: cfrPartsOf(row).flatMap((part) => cfrKeyOf(part) ?? []).filter((key) => known.has(key)) });
+}
+
+/** The member whose House office an account belongs to. Accounts without one, such as committees, are left out. */
+async function joinOfficeOwners(manifest: CatalogManifestCache): Promise<LookupJoin> {
+  const [members, terms] = await Promise.all([
+    readFullTableColumns<Row>(manifest, 'members', ['bioguide_id', 'name_official_full', 'name_first', 'name_last', 'name_nickname']),
+    readFullTableColumns<Row>(manifest, 'member_terms', ['bioguide_id', 'term_type', 'term_start', 'term_end']),
+  ]);
+  const ownerOf = createOfficeOwnerLookup(members.rows, terms.rows);
+  return (row) => {
+    const owner = s(row.row_kind) === 'summary' && ownerOf(s(row.organization));
+    return owner ? { ...row, bioguide_id: owner } : undefined;
+  };
+}
+
 async function joinLawTitles(manifest: CatalogManifestCache): Promise<LookupJoin> {
   const { rows } = await readFullTableColumns<Row>(manifest, 'laws', ['law_number', 'law_type', 'title', 'approved_date']);
   const laws = new Map(rows.filter((row) => !/priv/i.test(s(row.law_type))).map((row) => [s(row.law_number), row]));
@@ -167,6 +259,10 @@ export const LOOKUP_JOINS: Readonly<Record<string, (manifest: CatalogManifestCac
   dockets: joinCommentCounts,
   comments: joinCommenters,
   grants_opportunity_observations: async () => (row) => (isRecentGrant(row) ? row : undefined),
+  cfr_sections: joinRuleBook,
+  federal_register_cfr_references: joinRulesOfParts,
+  federal_register_documents: joinKnownParts,
+  house_disbursements_summary: joinOfficeOwners,
   court_people_positions: joinName('court_id', 'court_courts', 'full_name', 'court_name'),
   court_people_educations: joinName('school_id', 'court_people_schools', 'name', 'school_name'),
   table3_records: joinLawTitles,

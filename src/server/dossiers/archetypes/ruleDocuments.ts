@@ -31,7 +31,7 @@ export function hasRulePage(documentNumber: string, publishedOn: string): boolea
 const agenciesOf = (row: RawDossierRow) => readTextList(row.agencies).flatMap(parseRegisterAgency);
 
 /** "49 CFR Part 232", the part of the federal rule book that a rule changes. */
-function cfrPartsOf(row: RawDossierRow): string[] {
+export function cfrPartsOf(row: RawDossierRow): string[] {
   const parts = readTextList(row.cfr_references).flatMap((raw) => {
     try {
       const { title, part } = JSON.parse(raw) as Record<string, unknown>;
@@ -65,7 +65,7 @@ export const RULE_DOCUMENTS: LookupTable = {
     return readRuleKind(row.type) && hasRulePage(number, formatIsoDate(row.publication_date)) ? [number] : [];
   },
   shape: {
-    columns: ['number', 'type', 'date', 'title', 'abstract', 'action', 'effective', 'commentsClose', 'url', 'rins', 'dockets', 'cfr', 'agency'],
+    columns: ['number', 'type', 'date', 'title', 'abstract', 'action', 'effective', 'commentsClose', 'url', 'rins', 'dockets', 'cfr', 'cfrPages', 'agency'],
     of: (row) => ({
       number: s(row.document_number).trim(),
       type: s(row.type).trim(),
@@ -79,6 +79,8 @@ export const RULE_DOCUMENTS: LookupTable = {
       rins: readTextList(row.regulation_id_numbers),
       dockets: readTextList(row.docket_ids),
       cfr: cfrPartsOf(row),
+      // The build knows which parts have a page (see publish/lookupJoins.ts).
+      cfrPages: readTextList(row.known_parts),
       agency: leadAgencyOf(agenciesOf(row))?.name ?? '',
     }),
   },
@@ -125,6 +127,8 @@ export interface RuleDocument extends RuleHistoryItem {
   rins: string[];
   dockets: string[];
   cfr: string[];
+  /** The parts among them that have a page here, by key. */
+  cfrPages: string[];
 }
 
 const readItem = (row: RawDossierRow): RuleHistoryItem => ({
@@ -150,6 +154,7 @@ export function readRuleDocument(rows: RawDossierRow[], number: string): RuleDoc
     rins: readTextList(row.rins),
     dockets: readTextList(row.dockets),
     cfr: readTextList(row.cfr),
+    cfrPages: readTextList(row.cfrPages),
   };
 }
 

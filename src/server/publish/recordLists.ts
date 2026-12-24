@@ -268,7 +268,8 @@ export async function buildRecordLists(manifest: CatalogManifestCache, data: Mul
     const joined = await joinTo(lookup.table, manifest, data);
     const rows: Row[] = [];
     await scanReleaseTable(manifest, lookup.table, lookup.columns, (read) => {
-      for (const row of joined(read)) rows.push(listedRow(DEFINED_PAGES[type], row));
+      // A row without keys belongs to another list of the same table.
+      for (const row of joined(read)) if (lookup.keysOf?.(row).length !== 0) rows.push(listedRow(DEFINED_PAGES[type], row));
     });
     lists.set(type, listDefined(DEFINED_PAGES[type], rows));
   }

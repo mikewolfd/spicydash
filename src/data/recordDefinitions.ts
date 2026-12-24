@@ -4,8 +4,9 @@
  * here, so nothing else has to name them. What a page shows is defined by the source tables'
  * columns, in `src/server/dossiers/definedRecords/`.
  */
-import { Ban, FilePenLine, FileSearch, FileStack, FolderOpen, Gavel, HandCoins, Scale, RadioTower, ScrollText, UserPlus, Vote, type LucideIcon } from 'lucide-react';
+import { Ban, BookOpenText, FilePenLine, FileSearch, FileStack, FolderOpen, Gavel, HandCoins, Scale, RadioTower, ScrollText, UserPlus, Vote, type LucideIcon } from 'lucide-react';
 import { DEFINED_RECORD_TYPES, type ArchetypeEngineGroup, type DefinedRecordType } from '../types/navigation.ts';
+import { CFR_KEY, cfrKeyOf } from './cfrCitations.ts';
 import { isRegulationsGovDocket } from './docketNumbers.ts';
 import { US_CODE_KEY, usCodeKeyOf } from './usCodeCitations.ts';
 
@@ -211,6 +212,28 @@ export const RECORD_DEFINITIONS: Record<DefinedRecordType, RecordDefinition> = {
       hint: 'Browse named laws and their citations.',
     },
     sample: { key: '5-usc-702', label: '5 U.S.C. 702', titleIncludes: 'Right of review' },
+  },
+  'cfr-part': {
+    label: 'Part of the federal rule book',
+    singular: 'part of the federal rule book',
+    plural: 'parts of the federal rule book',
+    shortNoun: 'this part',
+    engineGroup: 'legal-policy',
+    Icon: BookOpenText,
+    table: 'cfr_sections',
+    keyShape: CFR_KEY,
+    toKey: cfrKeyOf,
+    officialPage: (key) => {
+      const [, title, part] = key.match(/^(\d{1,2})-cfr-(.+)$/i) ?? [];
+      return title ? { url: `https://www.ecfr.gov/current/title-${title}/part-${encodeURIComponent(part)}`, publisher: 'eCFR.gov' } : undefined;
+    },
+    searchRank: 68,
+    question: {
+      question: 'Which rules can you comment on now?',
+      href: '#/dashboard/federal-rulemaking',
+      hint: 'Browse open comment periods and rules under review.',
+    },
+    sample: { key: '49-cfr-232', label: '49 CFR Part 232', titleIncludes: 'Brake System Safety' },
   },
   docket: {
     label: 'Regulation docket',
