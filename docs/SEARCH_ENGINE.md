@@ -93,4 +93,4 @@ Two lookups do not go through the engine. The connection tracer finds its two na
 
 ## The built-in search
 
-`src/utils/siteSearch.ts` is a stand-in. It knows official ID numbers, and the names in one published file: agencies, committees, members of Congress, judges, named laws and the best-linked organizations. It does not know bill titles, court case names, or other people and companies, and the results page says so.
+`src/utils/siteSearch.ts` is a stand-in. It knows official ID numbers, and the names in one published file: agencies, committees, members of Congress, judges, named laws, countries and the best-linked organizations. A second file holds the records that a page description marks with `inSearch`, such as unions and large nonprofits. It does not know bill titles, court case names, or other people and companies, and the results page says so.

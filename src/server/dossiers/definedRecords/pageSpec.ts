@@ -69,6 +69,8 @@ export interface ListSpec {
   detail?: Field[];
   /** Source columns that no title or detail needs and that are large to read. */
   without?: string[];
+  /** The records that search finds by name. Each adds about 60 bytes to a file that every search loads. */
+  inSearch?: (row: RawDossierRow) => boolean;
 }
 
 export interface PageSpec {

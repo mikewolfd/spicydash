@@ -10,6 +10,8 @@ import type { PageSpec } from './pageSpec.ts';
 
 /** Some parts, such as airworthiness directives, change several times a day. */
 export const RULES_LISTED = 100;
+/** Search finds the parts that agencies often change by name, and all of them by number. */
+const RULES_TO_BE_FOUND = 5;
 
 export const partKeyOf = (row: RawDossierRow): string => (s(row.title) && s(row.part) ? toCfrKey(s(row.title), s(row.part)) : '');
 /** The table lists each part, its subparts and its sections. A part in several volumes is there several times. */
@@ -122,5 +124,5 @@ export const CFR_PART: PageSpec = {
     },
   ],
   links: ({ row }) => [{ label: 'Read the current text on eCFR.gov', url: `https://www.ecfr.gov/current/title-${s(row.title)}/part-${encodeURIComponent(eCfrPart(row))}` }],
-  list: { order: 'Changed by the most rules since 2021 first', sortBy: 'rules', detail: [{ label: 'Title', value: titleOfPart }, { label: 'Rules', value: (row) => (n(row.rules) > 0 ? countOf(n(row.rules), 'rule') : '') }] },
+  list: { order: 'Changed by the most rules since 2021 first', sortBy: 'rules', inSearch: (row) => n(row.rules) >= RULES_TO_BE_FOUND, detail: [{ label: 'Title', value: titleOfPart }, { label: 'Rules', value: (row) => (n(row.rules) > 0 ? countOf(n(row.rules), 'rule') : '') }] },
 };

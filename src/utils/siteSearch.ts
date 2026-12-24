@@ -6,7 +6,9 @@
  */
 import { ALL_ARCHETYPES } from '../data/archetypeRegistry.ts';
 import { DASHBOARD_DIRECTORY_26 } from '../data/dashboardDirectory.ts';
-import type { EntityArchetypeId } from '../types/navigation.ts';
+import { RECORD_DEFINITIONS } from '../data/recordDefinitions.ts';
+import { DEFINED_RECORD_TYPES, type EntityArchetypeId } from '../types/navigation.ts';
+import type { RecordNames } from '../types/recordLists.ts';
 import type {
   CrsTopicsIndexPayload,
   MultiCatalogSearchResponse,
@@ -43,7 +45,7 @@ const CANDIDATE_LIMIT = 400;
 const RESULTS_BEFORE_REPRESENTATIVES = 12;
 
 export const SEARCH_COVERAGE_NOTE =
-  'Search covers states, agencies, committees, members of Congress, judges, named laws, the best-linked organizations, and official numbers such as H.R. 1. It doesn’t cover bill titles, court case names or other people and companies yet.';
+  'Search covers states, agencies, committees, members of Congress, judges, countries, named laws, unions, large nonprofits, the best-linked companies, and official numbers such as H.R. 1. It doesn’t cover bill titles, court case names or other people and companies yet.';
 
 /** One searchable record of the published name list. */
 export interface SearchName {
@@ -52,6 +54,22 @@ export interface SearchName {
   also?: string[];
   /** Official codes. A search for exactly this text is a search for this record. */
   codes?: string[];
+}
+
+const readNames = new WeakMap<RecordNames, SearchName[]>();
+
+/** The names in the file of record names, as search uses them. */
+export function namesOfRecords(file: RecordNames): SearchName[] {
+  const known = readNames.get(file);
+  if (known) return known;
+  const names = DEFINED_RECORD_TYPES.flatMap((archetype) => {
+    const { label, engineGroup } = RECORD_DEFINITIONS[archetype];
+    return (file[archetype] ?? []).map(([key, title, subtitle]): SearchName => ({
+      match: { key, archetype, archetypeLabel: label, engineGroup, title, subtitle, catalog: 'spicygov' },
+    }));
+  });
+  readNames.set(file, names);
+  return names;
 }
 
 type SitePages = Pick<MultiCatalogSearchResponse, 'topics' | 'dashboards'>;
@@ -250,10 +268,12 @@ export const siteSearch: SearchEngine = {
     if (guidanceMessage) {
       return { ...empty, guidanceMessage, suggestedExamples: [...VERIFIED_SEARCH_EXAMPLES] };
     }
-    const [names, topicsIndex] = await Promise.all([
+    const [listed, records, topicsIndex] = await Promise.all([
       loadSiteFile<SearchName[]>('names'),
+      loadSiteFile<RecordNames>('record-names'),
       loadSiteFile<CrsTopicsIndexPayload>('topics'),
     ]);
+    const names = [...listed, ...namesOfRecords(records)];
     const topics = topicsIndex.topics.map((t) => ({
       id: t.slug,
       name: t.name,
