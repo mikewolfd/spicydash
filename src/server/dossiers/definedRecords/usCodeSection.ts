@@ -9,6 +9,7 @@ import { readTextList } from '../../topicRules.ts';
 import { linkTo, type RawDossierRow } from '../dossierHelpers.ts';
 import { readFiledRows, readKeyedRows } from '../keyedReads.ts';
 import { LAWSUITS_BY_LAW } from './agencyLawsuit.ts';
+import { LAWS_OF_SECTION_TABLE, readLawsOfSection } from './lawChanges.ts';
 import type { PageSpec } from './pageSpec.ts';
 
 /** A few sections, such as the definitions of the Social Security Act, are as long as a book. */
@@ -73,6 +74,7 @@ export const US_CODE_SECTION: PageSpec = {
   role: 'The text of the U.S. Code',
   filterHint: (key) => `native_identifier = '/us/usc/t${key.replace('-usc-', '/s')}'`,
   related: {
+    changes: { table: 'table3_records', role: 'Which laws changed each section', read: (key) => readLawsOfSection(key) },
     lawsuits: { table: 'court_dockets', role: 'Federal court cases about agency decisions', read: (key) => readFiledRows(LAWSUITS_BY_LAW, [key]) },
   },
   title: ({ row }) => [citationOf(row), s(row.heading).replace(/\.$/, '')].filter(Boolean).join(': '),
@@ -115,6 +117,7 @@ export const US_CODE_SECTION: PageSpec = {
     more: { label: 'Read it all on uscode.house.gov', url: `https://uscode.house.gov/view.xhtml?req=granuleid:USC-prelim-title${s(row.native_identifier).replace('-usc-', '-section')}&num=0&edition=prelim` },
   }),
   tables: [
+    { ...LAWS_OF_SECTION_TABLE, rows: 'changes' },
     {
       id: 'us-code-laws',
       title: 'Named laws in this section',

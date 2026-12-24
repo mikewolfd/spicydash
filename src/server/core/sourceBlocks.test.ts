@@ -97,6 +97,8 @@ test('only a source in the order of a lower-case key, with small blocks, is read
   assert.equal(canReadFromSource([...PARTS].reverse()), false, 'files out of order');
   assert.equal(canReadFromSource(describe('name')), false, 'another order, and capitals');
   assert.equal(canReadFromSource([]), false);
+  const capitals = PARTS.map((part) => ({ ...part, blocks: part.blocks.map(([rows, first, last, ...places]): PublishedPart['blocks'][number] => [rows, first.toUpperCase(), last.toUpperCase(), ...places]) }));
+  assert.deepEqual([canReadFromSource(capitals), canReadFromSource(capitals, true)], [false, true], 'keys in capitals');
   const wide = PARTS.map((part) => ({ ...part, blocks: part.blocks.map(([rows, first, last, start]): PublishedPart['blocks'][number] => [rows, first, last, start, 900_000]) }));
   assert.equal(canReadFromSource(wide), false, 'large blocks');
   assert.deepEqual(describe('votes'), [], 'a key that is not text');

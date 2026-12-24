@@ -75,12 +75,12 @@ export function describeSourcePart(
 }
 
 /** Whether a key is in one block, or in a few neighbors, and a block is small enough for a page. */
-export function canReadFromSource(parts: readonly PublishedPart[]): boolean {
+export function canReadFromSource(parts: readonly PublishedPart[], keysAsWritten = false): boolean {
   const blocks = parts.flatMap((part) => part.blocks);
   if (blocks.length === 0) return false;
   const inOrder = blocks.every(([, first, last], i) => first <= last && (i === 0 || blocks[i - 1][2] <= first));
-  // Pages look keys up in lower case.
-  const lowerCase = blocks.every(([, first, last]) => first === first.toLowerCase() && last === last.toLowerCase());
+  // Most pages look keys up in lower case.
+  const lowerCase = keysAsWritten || blocks.every(([, first, last]) => first === first.toLowerCase() && last === last.toLowerCase());
   const bytes = blocks.reduce((sum, [, , , ...places]) => sum + places.reduce((all, n, i) => (i % 2 === 1 ? all + n : all), 0), 0);
   return inOrder && lowerCase && bytes / blocks.length <= MAX_BLOCK_BYTES;
 }

@@ -7,6 +7,7 @@ import type { DataTableRow, DataTableSection } from '../../../types/visualizatio
 import { asOptionalNumber, asString, formatIsoDate, formatUtcShortDate } from '../../../utils/civicPrimitives.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
+import type { KeyedRows } from '../keyedReads.ts';
 import { readPassage } from './passages.ts';
 import type { Field, PageRecord, PageSpec, TableField, TableSpec } from './pageSpec.ts';
 
@@ -61,6 +62,13 @@ function buildTable(spec: TableSpec, record: PageRecord, mainTable: string, sour
       rows: rows.map((row, i) => buildRow(spec.fields, row, `${spec.id}-${i}`)),
     },
   ];
+}
+
+/** A list for a page that is not made from a definition, such as a bill's. */
+export function buildRelatedTable(spec: Omit<TableSpec, 'rows'>, table: string, read: KeyedRows): DataTableSection[] {
+  return buildTable({ ...spec, rows: 'rows' }, { key: '', row: {}, related: { rows: read } }, table, {
+    rows: { table, role: '', read: async () => read },
+  });
 }
 
 function buildPassage(page: PageSpec, record: Pick<PageRecord, 'key' | 'row'>): RecordPassage | undefined {

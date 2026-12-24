@@ -52,6 +52,8 @@ export const DEFINED_RECORD_TYPES = [
   'fcc-proceeding',
   'crs-report',
   'usc-section',
+  'docket',
+  'amendment',
 ] as const;
 
 export type DefinedRecordType = (typeof DEFINED_RECORD_TYPES)[number];
