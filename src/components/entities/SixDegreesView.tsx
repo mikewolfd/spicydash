@@ -9,7 +9,6 @@ import {
 } from 'lucide-react';
 import { RELATIONSHIP_FAMILIES } from '../../data/spicyEntitiesMeta.ts';
 import type {
-  CsrGraphIndex,
   DirectoryEntityItem,
   EvidenceReceipt,
   PathHop,
@@ -18,14 +17,14 @@ import type {
   SixDegreesSearchResult,
 } from '../../types/spicyEntities.ts';
 import { isPlainLeftClick } from '../../utils/destinationModel.ts';
-import { loadCsrGraphShard, loadEdgeReceipts, searchEntityShards } from '../../utils/entities/dossier.ts';
+import { loadEdgeReceipts, searchEntityShards } from '../../utils/entities/dossier.ts';
 import {
   entitiesRouteHref,
   formatEntitiesErrorForReader,
   formatEntityRelLabel,
 } from '../../utils/entities/format.ts';
 import { buildEntitiesGraphWorkerUrl } from '../../utils/entities/graphCore.ts';
-import { findShortestPaths } from '../../utils/entities/graphPaths.ts';
+import { openGraphSession, type GraphSession } from '../../utils/entities/graphSession.ts';
 import { countOf } from '../../utils/joinNames.ts';
 import { isValidEntityId } from '../../utils/entities/transport.ts';
 import { createEntitiesWorkerClient, type EntitiesWorkerClient } from '../../utils/entities/workerBridge.ts';
@@ -540,7 +539,7 @@ export function SixDegreesView({
   const [result, setResult] = useState<SixDegreesSearchResult | null>(null);
 
   const workerClientRef = useRef<EntitiesWorkerClient | null>(null);
-  const fallbackGraphRef = useRef<{ key: string; graph: CsrGraphIndex } | null>(null);
+  const fallbackSessionRef = useRef<{ key: string; session: GraphSession } | null>(null);
   const reqSeqRef = useRef(0);
   const searchSeqRef = useRef(0);
 
@@ -637,16 +636,18 @@ export function SixDegreesView({
           }
         }
 
-        let graph: CsrGraphIndex;
-        if (fallbackGraphRef.current?.key === shardKey) {
-          graph = fallbackGraphRef.current.graph;
+        let session: GraphSession;
+        if (fallbackSessionRef.current?.key === shardKey) {
+          session = fallbackSessionRef.current.session;
         } else {
-          graph = await loadCsrGraphShard(manifest, shardFamily);
+          session = await openGraphSession(manifest, shardFamily);
           if (searchSeq !== searchSeqRef.current) return;
-          fallbackGraphRef.current = { key: shardKey, graph };
+          fallbackSessionRef.current = { key: shardKey, session };
         }
         if (searchSeq !== searchSeqRef.current) return;
-        setResult(findShortestPaths(graph, searchOptions));
+        const found = await session.findPaths(searchOptions);
+        if (searchSeq !== searchSeqRef.current) return;
+        setResult(found);
         setStatusNote(null);
       } catch (err) {
         if (searchSeq !== searchSeqRef.current) return;

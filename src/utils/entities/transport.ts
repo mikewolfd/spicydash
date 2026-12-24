@@ -1,4 +1,11 @@
-import { parquetMetadataAsync, parquetReadObjects, type AsyncBuffer, type FileMetaData } from 'hyparquet';
+import {
+  cachedAsyncBuffer,
+  parquetMetadataAsync,
+  parquetRead,
+  parquetReadObjects,
+  type AsyncBuffer,
+  type FileMetaData,
+} from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
 import { SPICYGOV_RAW_ARCHIVE_BASE } from '../../config/catalogUrls.ts';
 import { ENTITY_ID_RE } from '../../data/spicyEntitiesMeta.ts';
@@ -549,6 +556,59 @@ export async function readBoundedParquetRows(
     geoparquet: false,
   })) as Record<string, unknown>[];
   return { metadata, keyValueMetadata, rows, bytesRead: asyncBuf.bytesRead };
+}
+
+export interface RangeParquetFile {
+  readonly metadata: FileMetaData;
+  /** Column values over whole row groups, handed over in runs so no row objects are built. */
+  readRuns: (
+    columns: string[],
+    range: { rowStart: number; rowEnd: number },
+    onRun: (column: string, values: ArrayLike<unknown>, rowStart: number) => void
+  ) => Promise<void>;
+  /** One row, downloading only the pages that hold it. */
+  readRow: (row: number, columns: string[]) => Promise<Record<string, unknown> | undefined>;
+}
+
+/**
+ * Open a pinned Parquet artifact that is too large to download whole, for reads by byte range.
+ * Each opened file has its own byte budget, so open one per question asked of it.
+ */
+export async function openRangeParquet(
+  artifact: PublicationArtifactPin,
+  expectedOrigin: string,
+  options: Omit<BoundedRangeReadOptions, 'columns' | 'rowStart' | 'rowEnd'> & { metadata?: FileMetaData } = {}
+): Promise<RangeParquetFile> {
+  const file = cachedAsyncBuffer(createBoundedRangeAsyncBuffer(artifact, expectedOrigin, options), {
+    minSize: 0,
+  });
+  const metadata =
+    options.metadata ??
+    (await parquetMetadataAsync(file, { geoparquet: false, initialFetchSize: 64 * 1024 }));
+  if (Number(metadata.num_rows) !== artifact.rows) {
+    throw new SpicyEntitiesClientError(
+      `Parquet row count mismatch (expected ${artifact.rows}, footer reported ${metadata.num_rows})`
+    );
+  }
+  const base = { file, metadata, compressors, parsers: exactParsers, geoparquet: false };
+  return {
+    metadata,
+    readRuns: (columns, range, onRun) =>
+      parquetRead({
+        ...base,
+        columns,
+        ...range,
+        onChunk: (chunk) => onRun(chunk.columnName, chunk.columnData, chunk.rowStart),
+      }),
+    readRow: async (row, columns) =>
+      (await parquetReadObjects({
+        ...base,
+        columns,
+        rowStart: row,
+        rowEnd: row + 1,
+        useOffsetIndex: true,
+      }))[0],
+  };
 }
 
 export function parseRelTypeVocab(keyValueMetadata: Record<string, string>): string[] {

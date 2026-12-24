@@ -1,0 +1,329 @@
+/**
+ * Opens one kind of connection for searching. The file of names is larger than a browser should
+ * download, so when it is over the limit only the names a result shows are read from it.
+ */
+import type {
+  ClientRequestOptions,
+  CsrGraphIndex,
+  EgoNetworkOptions,
+  EgoNetworkResult,
+  GraphNodeRow,
+  GraphTopologyRow,
+  PublicationArtifactPin,
+  PublicationV2Manifest,
+  RelationshipFamily,
+  SixDegreesOptions,
+  SixDegreesSearchResult,
+} from '../../types/spicyEntities.ts';
+import { buildCsrGraph, connectGraphNodes, graphArrayBytes, MAX_GRAPH_RAM_BYTES } from './graphCore.ts';
+import { extractEgoNetwork } from './graphEgo.ts';
+import { findShortestPaths } from './graphPaths.ts';
+import {
+  entityKindFromId,
+  isTier2ReferenceId,
+  MAX_PARQUET_BYTES,
+  openRangeParquet,
+  parseRelTypeVocab,
+  readVerifiedParquet,
+  SpicyEntitiesClientError,
+  type RangeParquetFile,
+} from './transport.ts';
+
+export interface GraphSession {
+  readonly graph: CsrGraphIndex;
+  findPaths: (options: SixDegreesOptions) => Promise<SixDegreesSearchResult>;
+  egoNetwork: (options: EgoNetworkOptions) => Promise<EgoNetworkResult>;
+}
+
+type ShardFamily = RelationshipFamily | 'all';
+
+/** Room for one page of IDs and one of names for each name shown, about 100 KB a name. */
+const LABEL_BUDGET_BYTES = 16 * 1024 * 1024;
+const LABEL_READS_AT_ONCE = 8;
+
+function shardPins(
+  manifest: PublicationV2Manifest,
+  family: ShardFamily
+): { topology: PublicationArtifactPin; nodes: PublicationArtifactPin } {
+  const ga = manifest.graphArtifacts;
+  if (!ga) {
+    throw new SpicyEntitiesClientError('This publication does not include CSR graphArtifacts.');
+  }
+  const shard = family === 'all' ? undefined : ga.familyShards[family];
+  return { topology: shard?.topology ?? ga.topology, nodes: shard?.nodes ?? ga.nodes };
+}
+
+/** Whether a browser can hold this kind of connection. */
+export function fitsInBrowser(manifest: PublicationV2Manifest, family: ShardFamily): boolean {
+  const { topology, nodes } = shardPins(manifest, family);
+  return (
+    topology.bytes <= MAX_PARQUET_BYTES &&
+    graphArrayBytes(nodes.rows, topology.rows) <= MAX_GRAPH_RAM_BYTES
+  );
+}
+
+/** A graph whose names are all in memory. */
+export function sessionFromGraph(graph: CsrGraphIndex): GraphSession {
+  return {
+    graph,
+    findPaths: async (options) => findShortestPaths(graph, options),
+    egoNetwork: async (options) => extractEgoNetwork(graph, options),
+  };
+}
+
+export async function openGraphSession(
+  manifest: PublicationV2Manifest,
+  family: ShardFamily,
+  options: ClientRequestOptions = {}
+): Promise<GraphSession> {
+  const pins = shardPins(manifest, family);
+  if (!fitsInBrowser(manifest, family)) {
+    throw new SpicyEntitiesClientError(`graph(${family}): exceeds browser limit`);
+  }
+  const readTopology = async () => {
+    const decoded = await readVerifiedParquet(pins.topology, manifest.origin, {
+      ...options,
+      columns: ['edge_idx', 'src_idx', 'dst_idx', 'rel_type_id', 'flags'],
+      label: `graph_topology(${family})`,
+    });
+    return {
+      edges: decoded.rows as unknown as GraphTopologyRow[],
+      vocab: parseRelTypeVocab(decoded.keyValueMetadata),
+    };
+  };
+
+  if (pins.nodes.bytes <= (options.maxParquetBytes ?? MAX_PARQUET_BYTES)) {
+    const [nodes, { edges, vocab }] = await Promise.all([
+      readVerifiedParquet(pins.nodes, manifest.origin, {
+        ...options,
+        columns: ['node_idx', 'entity_id', 'entity_kind', 'canonical_name', 'strict_degree', 'link_degree'],
+        label: `graph_nodes(${family})`,
+      }),
+      readTopology(),
+    ]);
+    return sessionFromGraph(buildCsrGraph(nodes.rows as unknown as GraphNodeRow[], edges, vocab));
+  }
+
+  const names = await openNameFile(pins.nodes, manifest.origin, options);
+  const [degrees, { edges, vocab }] = await Promise.all([names.readDegrees(), readTopology()]);
+  return sessionWithoutNames(names, degrees, edges, vocab);
+}
+
+interface NodeLabel {
+  entityId: string;
+  canonicalName: string;
+}
+
+interface NameFile {
+  numNodes: number;
+  readDegrees: () => Promise<{ strictDegree: Int32Array; linkDegree: Int32Array }>;
+  /** Where these IDs stand in the graph. An ID that is not in it is left out. */
+  locate: (entityIds: readonly string[]) => Promise<Map<string, number>>;
+  readLabels: (indices: Iterable<number>) => Promise<Map<number, NodeLabel>>;
+}
+
+async function openNameFile(
+  pin: PublicationArtifactPin,
+  origin: string,
+  options: ClientRequestOptions
+): Promise<NameFile> {
+  const first = await openRangeParquet(pin, origin, { ...options, label: 'graph_nodes(range)' });
+  const { metadata } = first;
+  const open = (maxRangeBudgetBytes?: number): Promise<RangeParquetFile> =>
+    openRangeParquet(pin, origin, { ...options, metadata, maxRangeBudgetBytes, label: 'graph_nodes(range)' });
+
+  // The file is sorted by ID, so each block's first and last ID say which block to read.
+  const blocks: { rowStart: number; rowEnd: number; min: unknown; max: unknown }[] = [];
+  let nextRow = 0;
+  for (const group of metadata.row_groups) {
+    const rowStart = nextRow;
+    nextRow += Number(group.num_rows);
+    const stats = group.columns.find((c) => c.meta_data?.path_in_schema[0] === 'entity_id')?.meta_data?.statistics;
+    blocks.push({ rowStart, rowEnd: nextRow, min: stats?.min_value, max: stats?.max_value });
+  }
+  const mayHold = (block: (typeof blocks)[number], id: string) =>
+    typeof block.min !== 'string' || typeof block.max !== 'string' || (block.min <= id && id <= block.max);
+
+  return {
+    numNodes: pin.rows,
+    async readDegrees() {
+      const strictDegree = new Int32Array(pin.rows);
+      const linkDegree = new Int32Array(pin.rows);
+      await first.readRuns(['strict_degree', 'link_degree'], { rowStart: 0, rowEnd: pin.rows }, (column, values, rowStart) => {
+        const target = column === 'strict_degree' ? strictDegree : linkDegree;
+        for (let i = 0; i < values.length; i++) target[rowStart + i] = Number(values[i]);
+      });
+      return { strictDegree, linkDegree };
+    },
+    async locate(entityIds) {
+      const found = new Map<string, number>();
+      const wanted = new Set(entityIds);
+      const file = await open();
+      for (const block of blocks) {
+        if (![...wanted].some((id) => !found.has(id) && mayHold(block, id))) continue;
+        await file.readRuns(['entity_id'], block, (_column, values, rowStart) => {
+          for (let i = 0; i < values.length; i++) {
+            const id = String(values[i]);
+            if (wanted.has(id)) found.set(id, rowStart + i);
+          }
+        });
+      }
+      return found;
+    },
+    async readLabels(indices) {
+      const labels = new Map<number, NodeLabel>();
+      const file = await open(LABEL_BUDGET_BYTES);
+      const waiting = [...new Set(indices)].sort((a, b) => a - b);
+      const readNext = async (): Promise<void> => {
+        for (let idx = waiting.shift(); idx !== undefined; idx = waiting.shift()) {
+          const row = await file.readRow(idx, ['node_idx', 'entity_id', 'canonical_name']);
+          const entityId = String(row?.entity_id ?? '');
+          if (Number(row?.node_idx) !== idx || !entityId) {
+            throw new SpicyEntitiesClientError(`graph_nodes(range): row ${idx} does not hold node ${idx}`);
+          }
+          labels.set(idx, { entityId, canonicalName: String(row?.canonical_name ?? '') || entityId });
+        }
+      };
+      await Promise.all(Array.from({ length: LABEL_READS_AT_ONCE }, readNext));
+      return labels;
+    },
+  };
+}
+
+/** Stands in for an ID until the result is known and its names are read. */
+const placeholder = (idx: number): string => `#${idx}`;
+const placeholderIndex = (id: string): number => Number(id.slice(1));
+
+/** A list that gives each node's stand-in without storing a million of them. */
+function lazyList(length: number, valueAt: (idx: number) => string): readonly string[] {
+  return new Proxy([] as string[], {
+    get: (target, key) => {
+      if (key === 'length') return length;
+      const idx = typeof key === 'string' ? Number(key) : NaN;
+      return Number.isInteger(idx) ? valueAt(idx) : Reflect.get(target, key);
+    },
+  });
+}
+
+function sessionWithoutNames(
+  names: NameFile,
+  degrees: { strictDegree: Int32Array; linkDegree: Int32Array },
+  edges: readonly GraphTopologyRow[],
+  vocab: readonly string[]
+): GraphSession {
+  const { numNodes } = names;
+  const graph = connectGraphNodes(
+    {
+      numNodes,
+      ...degrees,
+      // An ID's prefix says what kind of name it is, so the result fills this in with the ID.
+      entityKinds: new Int8Array(numNodes).fill(1),
+      entityIds: lazyList(numNodes, placeholder),
+      canonicalNames: lazyList(numNodes, () => ''),
+      entityToIdx: new Map(),
+      stringBytes: 0,
+    },
+    edges,
+    vocab
+  );
+
+  const located = new Map<string, number>();
+  const graphKnowing = async (entityIds: readonly string[]): Promise<CsrGraphIndex> => {
+    const unknown = entityIds.filter((id) => !located.has(id));
+    if (unknown.length > 0) {
+      for (const [id, idx] of await names.locate(unknown)) located.set(id, idx);
+    }
+    return { ...graph, entityToIdx: located };
+  };
+
+  return {
+    graph,
+    async findPaths(options) {
+      const result = findShortestPaths(
+        await graphKnowing([options.srcEntityId, options.dstEntityId]),
+        options
+      );
+      const labels = await names.readLabels(
+        result.paths.filter((path) => path.hops > 0).flatMap((path) => path.nodeIndices)
+      );
+      return nameThePaths(result, labels);
+    },
+    async egoNetwork(options) {
+      const result = extractEgoNetwork(await graphKnowing([options.entityId]), options);
+      if (!result.found) return result;
+      const labels = await names.readLabels(
+        [
+          result.centerEntityId,
+          ...result.clusters.flatMap((cluster) => cluster.neighbors.map((nb) => nb.entityId)),
+          ...result.sharedPeers.flatMap((peer) => [
+            peer.entityId,
+            ...peer.sharedConnectors.map((conn) => conn.entityId),
+          ]),
+        ].map(placeholderIndex)
+      );
+      return nameTheNetwork(result, labels);
+    },
+  };
+}
+
+function labelFor(labels: ReadonlyMap<number, NodeLabel>, id: string): NodeLabel {
+  return labels.get(placeholderIndex(id)) ?? { entityId: id, canonicalName: id };
+}
+
+function nameThePaths(
+  result: SixDegreesSearchResult,
+  labels: ReadonlyMap<number, NodeLabel>
+): SixDegreesSearchResult {
+  return {
+    ...result,
+    paths: result.paths.map((path) =>
+      path.hops === 0
+        ? path
+        : {
+            ...path,
+            entityIds: path.entityIds.map((id) => labelFor(labels, id).entityId),
+            hopsDetail: path.hopsDetail.map((hop) => {
+              const from = labelFor(labels, hop.fromEntityId);
+              const to = labelFor(labels, hop.toEntityId);
+              return {
+                ...hop,
+                fromEntityId: from.entityId,
+                fromName: from.canonicalName,
+                toEntityId: to.entityId,
+                toName: to.canonicalName,
+              };
+            }),
+          }
+    ),
+  };
+}
+
+function nameTheNetwork(
+  result: EgoNetworkResult,
+  labels: ReadonlyMap<number, NodeLabel>
+): EgoNetworkResult {
+  const named = <T extends { entityId: string }>(item: T) => {
+    const label = labelFor(labels, item.entityId);
+    return {
+      ...item,
+      ...label,
+      entityKind: entityKindFromId(label.entityId),
+      isTier2Ref: isTier2ReferenceId(label.entityId),
+    };
+  };
+  const center = labelFor(labels, result.centerEntityId);
+  return {
+    ...result,
+    centerEntityId: center.entityId,
+    centerName: center.canonicalName,
+    centerKind: entityKindFromId(center.entityId),
+    clusters: result.clusters.map((cluster) => ({ ...cluster, neighbors: cluster.neighbors.map(named) })),
+    sharedPeers: result.sharedPeers.map((peer) => ({
+      ...named(peer),
+      sharedConnectors: peer.sharedConnectors.map((conn) => ({
+        ...labelFor(labels, conn.entityId),
+        degree: conn.degree,
+      })),
+    })),
+  };
+}
