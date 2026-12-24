@@ -25,7 +25,6 @@ import { Button } from '../ui/Button.tsx';
 import { Card } from '../ui/Card.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
-import { GlossaryText } from '../ui/TermDef.tsx';
 import { EgoNetworkPanel } from './EgoNetworkPanel.tsx';
 import {
   CrosswalkChipsBlock,
@@ -265,7 +264,9 @@ function EntityProfileArticle({
       <Card as="section" className="space-y-2">
         <p className="text-xs font-semibold text-ink-muted">What this data leaves out</p>
         <p className="text-sm text-ink-secondary leading-relaxed">
-          <GlossaryText text={dossier.provenance.statutoryNotice} />
+          This public copy leaves out private individuals and records that are still being checked. It also
+          leaves out campaign contributions and officials’ financial disclosures, because federal law
+          limits how those can be used.
         </p>
         <EvidenceReceiptList
           receipts={dossier.allReceipts}

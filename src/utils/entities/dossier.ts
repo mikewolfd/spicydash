@@ -1,21 +1,16 @@
 import { DIRECTORY_SOURCE_PRIORITY } from '../../data/spicyEntitiesMeta.ts';
 import type {
   ClientRequestOptions,
-  CsrGraphIndex,
   DerivedUltimateController,
   DirectoryEntityItem,
   DossierOwnershipEdge,
   DossierRelationship,
   EntityDossier,
   EvidenceReceipt,
-  GraphNodeRow,
-  GraphTopologyRow,
   LoadDirectoryOptions,
   LoadDossierOptions,
-  PublicationArtifactPin,
   PublicationPartPin,
   PublicationV2Manifest,
-  RelationshipFamily,
   SearchEntityShardsOptions,
 } from '../../types/spicyEntities.ts';
 import { TtlCache } from '../ttlCache.ts';
@@ -32,7 +27,6 @@ import {
   resolveEntityRedirectsAndSplits,
   type EpisodeSummary,
 } from './dossierHelpers.ts';
-import { buildCsrGraph } from './graphCore.ts';
 import {
   entityKindFromId,
   isPosSafeInt,
@@ -40,7 +34,6 @@ import {
   isValidEntityId,
   MAX_PARQUET_BYTES,
   parseEvidenceLocator,
-  parseRelTypeVocab,
   readBoundedParquetRows,
   readVerifiedParquet,
   SpicyEntitiesClientError,
@@ -300,51 +293,6 @@ export async function loadEntityDossier(
     warnings,
     provenance,
   };
-}
-
-/**
- * Load a browser-safe CSR graph shard (either a specific family shard or the full topology if <= 20 MiB).
- */
-export async function loadCsrGraphShard(
-  manifest: PublicationV2Manifest,
-  family: RelationshipFamily | 'all',
-  options: ClientRequestOptions = {}
-): Promise<CsrGraphIndex> {
-  const ga = manifest.graphArtifacts;
-  if (!ga) {
-    throw new SpicyEntitiesClientError('This publication does not include CSR graphArtifacts.');
-  }
-  let topoPin: PublicationArtifactPin;
-  let nodesPin: PublicationArtifactPin;
-  if (family !== 'all' && ga.familyShards[family]) {
-    const shard = ga.familyShards[family]!;
-    topoPin = shard.topology;
-    nodesPin = shard.nodes ?? ga.nodes;
-  } else {
-    topoPin = ga.topology;
-    nodesPin = ga.nodes;
-  }
-
-  const [nodesDecoded, topoDecoded] = await Promise.all([
-    readVerifiedParquet(nodesPin, manifest.origin, {
-      ...options,
-      columns: ['node_idx', 'entity_id', 'entity_kind', 'canonical_name', 'strict_degree', 'link_degree'],
-      label: `graph_nodes(${family})`,
-    }),
-    readVerifiedParquet(topoPin, manifest.origin, {
-      ...options,
-      columns: ['edge_idx', 'src_idx', 'dst_idx', 'rel_type_id', 'flags'],
-      label: `graph_topology(${family})`,
-    }),
-  ]);
-
-  const vocab = parseRelTypeVocab(topoDecoded.keyValueMetadata);
-  return buildCsrGraph(
-    nodesDecoded.rows as unknown as GraphNodeRow[],
-    topoDecoded.rows as unknown as GraphTopologyRow[],
-    vocab,
-    { strictValidation: true }
-  );
 }
 
 /**

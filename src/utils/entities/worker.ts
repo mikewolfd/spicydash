@@ -3,22 +3,19 @@
  * Keeps typed-array CSR decoding and BiBFS off the UI thread.
  */
 import type {
-  CsrGraphIndex,
   EntitiesWorkerRequest,
   EntitiesWorkerResponse,
   GraphNodeRow,
   GraphTopologyRow,
 } from '../../types/spicyEntities.ts';
 import { TtlCache } from '../ttlCache.ts';
-import { loadCsrGraphShard } from './dossier.ts';
 import { buildCsrGraph, searchEntityCsrNodes } from './graphCore.ts';
-import { extractEgoNetwork } from './graphEgo.ts';
-import { findShortestPaths } from './graphPaths.ts';
+import { openGraphSession, sessionFromGraph, type GraphSession } from './graphSession.ts';
 import { decodeParquetBuffer, parseRelTypeVocab } from './transport.ts';
 
 export type { EntitiesWorkerRequest, EntitiesWorkerResponse };
 
-const loadedShards = new TtlCache<CsrGraphIndex>({
+const loadedShards = new TtlCache<GraphSession>({
   ttlMs: 30 * 60 * 1000,
   maxEntries: 2,
 });
@@ -36,8 +33,9 @@ export async function handleWorkerRequest(
     }
     switch (request.type) {
       case 'load-manifest-shard': {
-        const graph = await loadCsrGraphShard(request.manifest, request.family);
-        loadedShards.set(request.shardKey, graph);
+        const session = await openGraphSession(request.manifest, request.family);
+        const { graph } = session;
+        loadedShards.set(request.shardKey, session);
         return {
           type: 'shard-ready',
           requestId,
@@ -63,7 +61,7 @@ export async function handleWorkerRequest(
           vocab,
           { strictValidation: true }
         );
-        loadedShards.set(request.shardKey, graph);
+        loadedShards.set(request.shardKey, sessionFromGraph(graph));
         return {
           type: 'shard-ready',
           requestId,
@@ -74,27 +72,27 @@ export async function handleWorkerRequest(
         };
       }
       case 'search-paths': {
-        const graph = loadedShards.get(request.shardKey);
-        if (!graph) throw new Error(`Graph shard "${request.shardKey}" is not loaded.`);
+        const session = loadedShards.get(request.shardKey);
+        if (!session) throw new Error(`Graph shard "${request.shardKey}" is not loaded.`);
         return {
           type: 'paths-result',
           requestId,
           shardKey: request.shardKey,
-          result: findShortestPaths(graph, request.options),
+          result: await session.findPaths(request.options),
         };
       }
       case 'ego-network': {
-        const graph = loadedShards.get(request.shardKey);
-        if (!graph) throw new Error(`Graph shard "${request.shardKey}" is not loaded.`);
+        const session = loadedShards.get(request.shardKey);
+        if (!session) throw new Error(`Graph shard "${request.shardKey}" is not loaded.`);
         return {
           type: 'ego-network-result',
           requestId,
           shardKey: request.shardKey,
-          result: extractEgoNetwork(graph, request.options),
+          result: await session.egoNetwork(request.options),
         };
       }
       case 'search-nodes': {
-        const graph = loadedShards.get(request.shardKey);
+        const graph = loadedShards.get(request.shardKey)?.graph;
         return {
           type: 'nodes-result',
           requestId,

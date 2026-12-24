@@ -2,21 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { Clock, GitFork, Network, Users } from 'lucide-react';
 import { RELATIONSHIP_FAMILIES } from '../../data/spicyEntitiesMeta.ts';
 import type {
-  CsrGraphIndex,
   EgoNetworkResult,
   PublicationV2Manifest,
   RelationshipFamily,
 } from '../../types/spicyEntities.ts';
 import { isPlainLeftClick } from '../../utils/destinationModel.ts';
-import { loadCsrGraphShard } from '../../utils/entities/dossier.ts';
 import {
   entitiesRouteHref,
   formatEntitiesErrorForReader,
   formatEntityRelLabel,
 } from '../../utils/entities/format.ts';
-import { extractEgoNetwork } from '../../utils/entities/graphEgo.ts';
+import { fitsInBrowser, openGraphSession, type GraphSession } from '../../utils/entities/graphSession.ts';
 import { countOf } from '../../utils/joinNames.ts';
-import { MAX_PARQUET_BYTES } from '../../utils/entities/transport.ts';
 import { createEntitiesWorkerClient, type EntitiesWorkerClient } from '../../utils/entities/workerBridge.ts';
 import { AsyncState } from '../ui/AsyncState.tsx';
 import { Button } from '../ui/Button.tsx';
@@ -41,17 +38,10 @@ const perspectiveOf = (direction: 'outgoing' | 'incoming' | 'both') =>
 function chooseDefaultShardFamily(manifest: PublicationV2Manifest): RelationshipFamily | 'all' {
   const ga = manifest.graphArtifacts;
   if (!ga) return 'all';
-  if (ga.topology.bytes <= MAX_PARQUET_BYTES && ga.nodes.bytes <= MAX_PARQUET_BYTES) {
-    return 'all';
-  }
-  for (const fam of RELATIONSHIP_FAMILIES) {
-    const shard = ga.familyShards[fam.id];
-    const nodesBytes = (shard?.nodes ?? ga.nodes).bytes;
-    if (shard && shard.topology.bytes <= MAX_PARQUET_BYTES && nodesBytes <= MAX_PARQUET_BYTES) {
-      return fam.id;
-    }
-  }
-  return 'all';
+  if (fitsInBrowser(manifest, 'all')) return 'all';
+  return (
+    RELATIONSHIP_FAMILIES.find((fam) => ga.familyShards[fam.id] && fitsInBrowser(manifest, fam.id))?.id ?? 'all'
+  );
 }
 
 function EgoClustersCard({
@@ -226,7 +216,7 @@ export function EgoNetworkPanel({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const workerClientRef = useRef<EntitiesWorkerClient | null>(null);
-  const fallbackGraphRef = useRef<{ key: string; graph: CsrGraphIndex } | null>(null);
+  const fallbackSessionRef = useRef<{ key: string; session: GraphSession } | null>(null);
   const reqSeqRef = useRef(0);
   const querySeqRef = useRef(0);
 
@@ -296,16 +286,18 @@ export function EgoNetworkPanel({
           }
         }
 
-        let graph: CsrGraphIndex;
-        if (fallbackGraphRef.current?.key === shardKey) {
-          graph = fallbackGraphRef.current.graph;
+        let session: GraphSession;
+        if (fallbackSessionRef.current?.key === shardKey) {
+          session = fallbackSessionRef.current.session;
         } else {
-          graph = await loadCsrGraphShard(manifest, shardFamily);
+          session = await openGraphSession(manifest, shardFamily);
           if (seq !== querySeqRef.current) return;
-          fallbackGraphRef.current = { key: shardKey, graph };
+          fallbackSessionRef.current = { key: shardKey, session };
         }
         if (seq !== querySeqRef.current) return;
-        setEgo(extractEgoNetwork(graph, egoOptions));
+        const found = await session.egoNetwork(egoOptions);
+        if (seq !== querySeqRef.current) return;
+        setEgo(found);
       } catch (err) {
         if (seq !== querySeqRef.current) return;
         workerClientRef.current?.setLoadedShardKey(null);

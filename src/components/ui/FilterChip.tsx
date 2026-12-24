@@ -63,7 +63,7 @@ export function FilterChip({
         <span
           className={`rounded-sm px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums ${countClass}`}
         >
-          {count}
+          {typeof count === 'number' ? count.toLocaleString('en-US') : count}
         </span>
       )}
     </button>
