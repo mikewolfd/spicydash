@@ -40,6 +40,7 @@ import { FARA_FILINGS, FARA_REGISTRANTS, FOREIGN_PRINCIPALS } from '../dossiers/
 import { INDUSTRY_PAYMENTS, MEDICARE_PROVIDERS } from '../dossiers/archetypes/healthcareProviderDossier.ts';
 import { HEARING_COMMITTEES, HEARINGS, TRANSCRIPTS } from '../dossiers/archetypes/hearingVideoDossier.ts';
 import { HOSPITAL_MEASURES, HOSPITAL_REPORTS } from '../dossiers/archetypes/hospitalResearchDossier.ts';
+import { JUDGE_CAREER_LOOKUPS } from '../dossiers/archetypes/judgeCareer.ts';
 import {
   COURT_PEOPLE,
   FJC_APPOINTMENTS,
@@ -111,6 +112,7 @@ export const LOOKUP_TABLES: readonly LookupTable[] = [
   MEDICARE_PROVIDERS,
   INDUSTRY_PAYMENTS,
   TRANSCRIPTS,
+  ...JUDGE_CAREER_LOOKUPS,
   ...DEFINED_LOOKUPS,
 ];
 

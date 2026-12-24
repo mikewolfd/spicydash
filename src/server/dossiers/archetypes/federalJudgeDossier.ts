@@ -22,6 +22,7 @@ import {
   requireReadableSource,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
+import { addJudgeCareer, readJudgeCareer } from './judgeCareer.ts';
 import {
   buildJudicialDisclosureStats,
   buildJudicialDisclosureTables,
@@ -459,10 +460,9 @@ export async function buildFederalJudgeDossier(
         `born:${birthKeyOf(fjcNameParts(judge).last, judge.birth_year_raw)}`,
       ]),
     ]);
-    const { reports, trips, gifts, coverages } = await readJudgeDisclosures(
-      s(findCourtPersonForFjcJudge(judge, people.rows)?.person_id)
-    );
-    return transformFjcJudgeDossier(
+    const personId = s(findCourtPersonForFjcJudge(judge, people.rows)?.person_id);
+    const { reports, trips, gifts, coverages } = await readJudgeDisclosures(personId);
+    const dossier = transformFjcJudgeDossier(
       spec,
       rollupMode,
       judge,
@@ -476,10 +476,11 @@ export async function buildFederalJudgeDossier(
       courts.rows,
       reports.summary
     );
+    return personId ? addJudgeCareer(dossier, await readJudgeCareer(personId, reports.rows)) : dossier;
   }
   if (courtPeople.length === 1) {
     const { reports, trips, gifts, coverages } = await readJudgeDisclosures(s(courtPeople[0].person_id));
-    return transformCourtPeopleDossier(
+    const dossier = transformCourtPeopleDossier(
       spec,
       rollupMode,
       courtPeople[0],
@@ -488,6 +489,7 @@ export async function buildFederalJudgeDossier(
       gifts.rows,
       coverages
     );
+    return addJudgeCareer(dossier, await readJudgeCareer(s(courtPeople[0].person_id), reports.rows));
   }
   return null;
 }
