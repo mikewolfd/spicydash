@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **781** (598 app/script, 183 tests) |
-| Total lines of code | **150,643** |
+| Total lines of code | **150,647** |
 | Total internal edges | **4397** (3418 runtime/side-effect/dynamic, 979 type-only, 76 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -22,13 +22,13 @@ flowchart TD
   L0_config["L0 config\n1 files · 63 lines"]
   L1_types["L1 types\n10 files · 2,286 lines"]
   L2_data["L2 data\n27 files · 4,761 lines"]
-  L3_utils["L3 utils\n154 files · 34,957 lines"]
+  L3_utils["L3 utils\n154 files · 34,961 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,559 lines"]
   L4_server_core["L4 server-core\n11 files · 1,963 lines"]
   L5_server_domain["L5 server-domain\n331 files · 60,121 lines"]
-  L5_ui_components["L5 ui-components\n174 files · 30,343 lines"]
-  L5_ui_styles["L5 ui-styles\n1 files · 255 lines"]
+  L5_ui_components["L5 ui-components\n174 files · 30,349 lines"]
+  L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 374 lines"]
   L7_root_config["L7 root-config\n1 files · 19 lines"]
   L7_test_helper["L7 test-helper\n4 files · 243 lines"]
@@ -1230,7 +1230,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/archetype/DossierRelationshipsSection.tsx`, `src/components/blocks/explorer/ExplorerFilterBar.tsx`, `src/components/search/SearchDirectoryMatchesSection.tsx`
 
 ### `src/components/ui/ClampedCell.tsx`
-- **Layer:** L5 ui-components · **Lines:** 48 · **Fan-out:** 0 · **Fan-in:** 3
+- **Layer:** L5 ui-components · **Lines:** 54 · **Fan-out:** 0 · **Fan-in:** 3
 - **Imports (internal):** *(none)*
 - **Imports (external):** `react`
 - **Imported by:** `src/components/archetype/RecordPassageSection.tsx`, `src/components/blocks/RecordList.tsx`, `src/components/ui/ResponsiveDataTable.tsx`
@@ -1679,7 +1679,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/archetype/DossierEvidenceTable.tsx`, `src/components/archetype/profileSections.test.tsx` *(dyn)*, `src/components/blocks/DataTableBlock.tsx`, `src/components/home/HomeDashboardsSection.tsx`, `src/hooks/useCivicRouter.ts`, `src/hooks/useConnectionTracer.ts`, `src/hooks/useUrlWidgetParams.test.tsx`
 
 ### `src/index.css`
-- **Layer:** L5 ui-styles · **Lines:** 255 · **Fan-out:** 0 · **Fan-in:** 1
+- **Layer:** L5 ui-styles · **Lines:** 249 · **Fan-out:** 0 · **Fan-in:** 1
 - **Imports (internal):** *(none)*
 - **Imports (external):** `tailwindcss`
 - **Imported by:** `src/main.tsx` *(fx)*
@@ -4349,13 +4349,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/blocks/visualizers/BubbleScatterVisual.tsx`, `src/utils/tableVisualizerGeometry.test.ts`
 
 ### `src/utils/titleParts.test.ts`
-- **Layer:** L3 utils · **Lines:** 49 · **Fan-out:** 1 · **Fan-in:** 0
+- **Layer:** L3 utils · **Lines:** 51 · **Fan-out:** 1 · **Fan-in:** 0
 - **Imports (internal):** `src/utils/titleParts.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/utils/titleParts.ts`
-- **Layer:** L3 utils · **Lines:** 59 · **Fan-out:** 1 · **Fan-in:** 3
+- **Layer:** L3 utils · **Lines:** 61 · **Fan-out:** 1 · **Fan-in:** 3
 - **Imports (internal):** `src/utils/civicPrimitives.ts`
 - **Imported by:** `src/components/ui/RecordHeading.tsx`, `src/components/ui/TitleText.tsx`, `src/utils/titleParts.test.ts`
 
