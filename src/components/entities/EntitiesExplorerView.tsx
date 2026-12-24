@@ -8,9 +8,10 @@ import type {
 } from '../../types/spicyEntities.ts';
 import { isPlainLeftClick } from '../../utils/destinationModel.ts';
 import { loadEntityDirectory } from '../../utils/entities/dossier.ts';
-import { entitiesRouteHref, formatEntitiesErrorForReader } from '../../utils/entities/format.ts';
+import { entitiesRouteHref, formatEntitiesErrorForReader, formatReleaseName } from '../../utils/entities/format.ts';
 import { fetchPublicationV2 } from '../../utils/entities/manifest.ts';
 import { withGeneralQuestions } from '../../utils/pageNextQuestions.ts';
+import { formatRecordDate } from '../../utils/recordDates.ts';
 import { PageToolbar, type PageSearchProps } from '../PageToolbar.tsx';
 import { Breadcrumb } from '../ui/Breadcrumb.tsx';
 import { NextQuestions } from '../ui/NextQuestions.tsx';
@@ -44,9 +45,9 @@ const EXPLORER_TABS: ReadonlyArray<{
   href: string;
   Icon: typeof FileSearch;
 }> = [
-  { id: 'dossier', label: 'Entity Profile', href: '#/entities', Icon: FileSearch },
-  { id: 'six-degrees', label: 'Six Degrees', href: '#/entities/six-degrees', Icon: Network },
-  { id: 'power-diff', label: 'Weekly Power-Diff', href: '#/entities/power-diff', Icon: GitCompareArrows },
+  { id: 'dossier', label: 'Look up a name', href: '#/entities', Icon: FileSearch },
+  { id: 'six-degrees', label: 'Find a connection', href: '#/entities/six-degrees', Icon: Network },
+  { id: 'power-diff', label: 'What changed', href: '#/entities/power-diff', Icon: GitCompareArrows },
 ];
 
 export function EntitiesExplorerView({
@@ -79,7 +80,7 @@ export function EntitiesExplorerView({
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
-          setManifestError(formatEntitiesErrorForReader(err, 'the public entity release'));
+          setManifestError(formatEntitiesErrorForReader(err, 'the public records'));
         }
       });
     return () => controller.abort();
@@ -123,7 +124,7 @@ export function EntitiesExplorerView({
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="space-y-1">
               <p className="text-xs font-semibold text-ink-muted">
-                SpicyEntities · Publishable Public Records
+                Who owns, runs and lobbies for whom, from public records
               </p>
               <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">
                 Entities
@@ -171,12 +172,12 @@ export function EntitiesExplorerView({
           {manifest && (
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-y border-line-subtle py-2.5 text-xs text-ink-secondary">
               <span>
-                Release <code className="font-mono text-ink">{manifest.releaseId}</code>
+                <span title={manifest.releaseId}>{formatReleaseName(manifest.releaseId)}</span> of the data
               </span>
               <span aria-hidden="true">·</span>
-              <span>Published {manifest.publishedAt.slice(0, 10)}</span>
+              <span>Published {formatRecordDate(manifest.publishedAt.slice(0, 10), 'exact_day')}</span>
               <span aria-hidden="true">·</span>
-              <StatusBadge tone="ok">Privacy audit passed · publishable only</StatusBadge>
+              <StatusBadge tone="ok">Private individuals are left out</StatusBadge>
             </div>
           )}
         </div>

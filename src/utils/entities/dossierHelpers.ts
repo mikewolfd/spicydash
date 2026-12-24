@@ -47,6 +47,21 @@ export interface EpisodeSummary {
   observedAt: string | null;
 }
 
+/** What a page may lack when a file of the table is too large to load in a browser. */
+const MISSING_WHEN_SKIPPED: Readonly<Record<string, string>> = {
+  organizations: 'basic facts',
+  people: 'basic facts',
+  entity_labels: 'other names',
+  entity_identifiers: 'ID numbers',
+  organization_crosswalk: 'ID numbers',
+  person_crosswalk: 'ID numbers',
+  projected_relationships: 'some connections, including companies owned',
+  relationship_episodes: 'some dates and filings',
+  entity_judgements: 'how ID numbers were matched',
+  entity_redirects: 'news of merged records',
+  entity_resolution: 'news of merged records',
+};
+
 export async function readPublishableTableRows(
   manifest: PublicationV2Manifest,
   tableName: string,
@@ -65,9 +80,8 @@ export async function readPublishableTableRows(
 
   for (const part of selectedParts) {
     if (part.bytes > maxBytes) {
-      options.warnings?.push(
-        `Skipped ${tableName}/${part.partId} (${(part.bytes / (1024 * 1024)).toFixed(1)} MiB exceeds browser shard cap).`
-      );
+      const missing = MISSING_WHEN_SKIPPED[tableName] ?? 'other details';
+      if (options.warnings && !options.warnings.includes(missing)) options.warnings.push(missing);
       continue;
     }
     const decoded = await readVerifiedParquet(part, manifest.origin, {

@@ -1,3 +1,4 @@
+import { countOf } from '../joinNames.ts';
 import { FLAG_ASSUMED_OPEN, RELATIONSHIP_FAMILY_IDS } from '../../data/spicyEntitiesMeta.ts';
 import type {
   CsrGraphIndex,
@@ -691,8 +692,8 @@ export function findShortestPaths(
       hubNodesSkipped: 0,
       hubCapExplanation:
         sIdx === undefined && tIdx === undefined
-          ? 'Neither endpoint appears in this shard.'
-          : `${sIdx === undefined ? options.srcEntityId : options.dstEntityId} does not appear in this shard.`,
+          ? 'Neither name has connections of the kinds you chose.'
+          : `The ${sIdx === undefined ? 'first' : 'second'} name has no connections of the kinds you chose.`,
       elapsedMs: performance.now() - t0,
       paths: [],
     };
@@ -705,7 +706,7 @@ export function findShortestPaths(
       tierUsed: 1,
       hubCapUsed: tier1HubCap,
       hubNodesSkipped: 0,
-      hubCapExplanation: 'Source and target refer to the same canonical entity (0 hops).',
+      hubCapExplanation: 'Both names are the same record.',
       elapsedMs: performance.now() - t0,
       paths: [
         {
@@ -729,7 +730,7 @@ export function findShortestPaths(
       tierUsed: null,
       hubCapUsed: null,
       hubNodesSkipped: 0,
-      hubCapExplanation: 'Maximum hop limit is 0.',
+      hubCapExplanation: 'The search was set to allow no steps.',
       elapsedMs: performance.now() - t0,
       paths: [],
     };
@@ -742,7 +743,7 @@ export function findShortestPaths(
   if (tier1.paths.length > 0) {
     const skippedNote =
       tier1.hubNodesSkipped > 0
-        ? ` Bypassed ${tier1.hubNodesSkipped} high-degree hub${tier1.hubNodesSkipped === 1 ? '' : 's'} (> ${tier1HubCap} links) to surface tighter institutional ties.`
+        ? ` It skipped ${countOf(tier1.hubNodesSkipped, 'name')} with more connections than that, because a link through them says little.`
         : '';
     return {
       ...baseResult,
@@ -750,7 +751,7 @@ export function findShortestPaths(
       tierUsed: 1,
       hubCapUsed: tier1HubCap,
       hubNodesSkipped: tier1.hubNodesSkipped,
-      hubCapExplanation: `Tier 1 strict institutional pass (intermediate hub cap ≤ ${tier1HubCap}).${skippedNote}`,
+      hubCapExplanation: `This search went only through names with up to ${tier1HubCap.toLocaleString('en-US')} connections.${skippedNote}`,
       elapsedMs: performance.now() - t0,
       paths: hydratePaths(graph, 1, tier1.paths),
     };
@@ -764,7 +765,7 @@ export function findShortestPaths(
       tierUsed: 2,
       hubCapUsed: tier2HubCap,
       hubNodesSkipped: tier1.hubNodesSkipped + tier2.hubNodesSkipped,
-      hubCapExplanation: `Tier 2 expanded pass (hub cap ≤ ${tier2HubCap}) used because no Tier 1 path (≤ ${tier1HubCap}) existed within ${maxHops} hops; ranked by lowest intermediate-node hub degree.`,
+      hubCapExplanation: `No route within ${countOf(maxHops, 'step')} goes only through names with up to ${tier1HubCap.toLocaleString('en-US')} connections, so this search also used names with up to ${tier2HubCap.toLocaleString('en-US')}. Routes through less connected names come first.`,
       elapsedMs: performance.now() - t0,
       paths: hydratePaths(graph, 2, tier2.paths),
     };
@@ -776,7 +777,7 @@ export function findShortestPaths(
     tierUsed: null,
     hubCapUsed: tier2HubCap,
     hubNodesSkipped: tier1.hubNodesSkipped + tier2.hubNodesSkipped,
-    hubCapExplanation: `No ${includeAssumedOpen ? 'current non-conflicted' : 'strict current'} path found within ${maxHops} hops (checked Tier 1 ≤ ${tier1HubCap} and Tier 2 ≤ ${tier2HubCap}).`,
+    hubCapExplanation: `We found no route within ${countOf(maxHops, 'step')}. The search skips names with more than ${tier2HubCap.toLocaleString('en-US')} connections.`,
     elapsedMs: performance.now() - t0,
     paths: [],
   };
