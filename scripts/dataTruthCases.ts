@@ -500,7 +500,7 @@ const RECORD_CASES: TruthCase[] = [
     shown: tableLength('cfr-part', 'cfr-sections'),
     truth: async (source) => {
       const [title, part] = sampleRecord('cfr-part').key.split('-cfr-');
-      const rows = (await source.rows('cfr_sections', ['title', 'part', 'section', 'edition_year'])).filter((r) => asText(r.title) === title && asText(r.part) === part);
+      const rows = await source.select('cfr_sections', ['title', 'part', 'section', 'edition_year'], (r) => asText(r.title) === title && asText(r.part) === part);
       const newest = rows.map((r) => asText(r.edition_year)).sort().at(-1);
       return rows.filter((r) => asText(r.edition_year) === newest && asText(r.section)).length;
     },
@@ -587,7 +587,7 @@ const DASHBOARD_CASES: TruthCase[] = [
   {
     covers: 'lobbying-and-outside-spending',
     what: 'in-house lobbying expenses in the latest full year',
-    shown: dashboardFigure('lobbying-and-outside-spending', /^\d{4} in-house expenses$/),
+    shown: dashboardFigure('lobbying-and-outside-spending', /^\d{4} in-house lobbying expenses$/),
     truth: async (source) => {
       const rows = (await source.rows('lobbying_quarterly_profiles', ['filing_year', 'filing_period', 'selection_status', 'expenses'])).filter((r) => r.selection_status === 'selected');
       const year = latestFullYear(rows);
