@@ -17,6 +17,7 @@ import { createApaDocketLookup } from '../explorers/datasets/loperBrightRiskExpl
 import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
 import { readRuleKind } from '../topicRules.ts';
 import type { CatalogManifestCache } from '../manifestService.ts';
+import { joinCountries } from './countryJoins.ts';
 import { joinNonprofits } from './nonprofitJoins.ts';
 
 type Row = Record<string, unknown>;
@@ -265,6 +266,7 @@ export const LOOKUP_JOINS: Readonly<Record<string, (manifest: CatalogManifestCac
   federal_register_documents: joinKnownParts,
   house_disbursements_summary: joinOfficeOwners,
   irs990_filings: joinNonprofits,
+  foreign_assistance_observations: joinCountries,
   court_people_positions: joinName('court_id', 'court_courts', 'full_name', 'court_name'),
   court_people_educations: joinName('school_id', 'court_people_schools', 'name', 'school_name'),
   table3_records: joinLawTitles,

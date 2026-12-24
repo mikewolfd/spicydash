@@ -137,7 +137,7 @@ export async function loadForeignFootprintExplorer(
       scannedRows: raw.length,
       columns: [
         { key: 'entity', label: 'Foreign entity' },
-        { key: 'country', label: 'Country' },
+        { key: 'country', label: 'Country', officialIdType: 'country' },
         { key: 'contribution', label: 'Contribution', align: 'right', mono: true },
         { key: 'ownership', label: 'Ownership share', align: 'right', mono: true },
         { key: 'filing', label: 'Senate filing' },
@@ -176,7 +176,7 @@ export async function loadForeignFootprintExplorer(
     scannedRows: fpRows.length,
     columns: [
       { key: 'principal', label: 'Foreign client' },
-      { key: 'country', label: 'Country' },
+      { key: 'country', label: 'Country', officialIdType: 'country' },
       { key: 'registrant', label: 'U.S. registrant' },
       { key: 'regNum', label: 'Registration number', mono: true },
       { key: 'registered', label: 'Registered', mono: true },

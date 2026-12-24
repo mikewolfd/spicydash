@@ -4,9 +4,10 @@
  * here, so nothing else has to name them. What a page shows is defined by the source tables'
  * columns, in `src/server/dossiers/definedRecords/`.
  */
-import { Ban, BookOpenText, FilePenLine, FileSearch, FileStack, FolderOpen, Gavel, HandCoins, HandHeart, Scale, RadioTower, ScrollText, UserPlus, Vote, type LucideIcon } from 'lucide-react';
+import { Ban, BookOpenText, Earth, FilePenLine, FileSearch, FileStack, FolderOpen, Gavel, HandCoins, HandHeart, Scale, RadioTower, ScrollText, UserPlus, Vote, type LucideIcon } from 'lucide-react';
 import { DEFINED_RECORD_TYPES, type ArchetypeEngineGroup, type DefinedRecordType } from '../types/navigation.ts';
 import { CFR_KEY, cfrKeyOf } from './cfrCitations.ts';
+import { COUNTRY_KEY, countryKeyOf } from './countries.ts';
 import { isRegulationsGovDocket } from './docketNumbers.ts';
 import { US_CODE_KEY, usCodeKeyOf } from './usCodeCitations.ts';
 
@@ -363,6 +364,26 @@ export const RECORD_DEFINITIONS: Record<DefinedRecordType, RecordDefinition> = {
       hint: 'Browse political groups and their money.',
     },
     sample: { key: '131788491', label: 'American Cancer Society', titleIncludes: 'American Cancer Society' },
+  },
+  country: {
+    label: 'Country',
+    singular: 'country',
+    plural: 'countries',
+    shortNoun: 'this country',
+    engineGroup: 'geography',
+    Icon: Earth,
+    table: 'foreign_assistance_observations',
+    keyShape: COUNTRY_KEY,
+    toKey: countryKeyOf,
+    needsHint: /^country$/i,
+    officialPage: () => ({ url: 'https://foreignassistance.gov/', publisher: 'ForeignAssistance.gov' }),
+    searchRank: 74,
+    question: {
+      question: 'Who lobbies here for foreign governments?',
+      href: '#/dashboard/foreign-agent-registrations',
+      hint: 'Browse registered foreign agents and their clients.',
+    },
+    sample: { key: 'egy', label: 'Egypt', titleIncludes: 'Egypt' },
   },
 };
 

@@ -4,6 +4,7 @@ import { ALL_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
 import { RECORD_DEFINITIONS } from '../../../data/recordDefinitions.ts';
 import { DEFINED_RECORD_TYPES, type DefinedRecordType } from '../../../types/navigation.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
+import { findSourceTable } from '../../../utils/sourceTableNames.ts';
 import type { KeyedRows } from '../keyedReads.ts';
 import { isOrganizationParty, lawKeysOfCause } from './agencyLawsuit.ts';
 import { transformDefinedRecord } from './buildDefinedRecord.ts';
@@ -43,6 +44,7 @@ describe('pages that come from a definition', () => {
       const { table, sample, keyShape, officialPage, toKey } = RECORD_DEFINITIONS[type];
       assert.equal(DEFINED_PAGES[type].source.table, table, type);
       assert.ok(filed.has(table), `${table} is filed by the build`);
+      for (const shown of [table, ...Object.values(DEFINED_PAGES[type].related ?? {}).map((related) => related.table)]) assert.ok(findSourceTable(shown), `${shown} has a name for readers`);
       assert.match(sample.key, keyShape);
       assert.equal(toKey(sample.key), sample.key);
       if (type !== 'roll-call-vote') assert.match(officialPage(sample.key)?.url ?? '', /^https:\/\//);

@@ -1,4 +1,6 @@
 /** The names that the search box knows, each with the result it gives. */
+import { listCountries, type Country } from '../../data/countries.ts';
+import { RECORD_DEFINITIONS } from '../../data/recordDefinitions.ts';
 import type { SearchName } from '../../utils/siteSearch.ts';
 import type { RankableSearchMatch } from '../../utils/searchRanking.ts';
 import { getAgencyNameVariants } from '../../utils/federalAgencyMatching.ts';
@@ -153,6 +155,14 @@ function lawNames(acts: RefspecPopularActRow[]): SearchName[] {
   }));
 }
 
+function countryMatch({ key, name, also }: Country): SearchName {
+  const { label, engineGroup } = RECORD_DEFINITIONS.country;
+  return {
+    match: { key, archetype: 'country', archetypeLabel: label, engineGroup, title: name, catalog: 'spicygov', subtitle: 'U.S. aid by year, and who lobbies here for it' },
+    ...(also.length > 0 ? { also } : {}),
+  };
+}
+
 export function listSearchNames(data: MultiCatalogDataCache): SearchName[] {
   const nameByIri = new Map(data.agencies.map((ag) => [ag.resource_iri, ag.name]));
   const organizations = [...data.orgMetaById.values()].filter(
@@ -170,5 +180,6 @@ export function listSearchNames(data: MultiCatalogDataCache): SearchName[] {
       also: labelsOf(data.names.byId.get(org.orgId), org.canonicalName),
     })),
     ...lawNames(data.popularActs),
+    ...listCountries().map(countryMatch),
   ];
 }
