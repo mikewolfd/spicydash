@@ -153,6 +153,22 @@ describe('dashboard tables', () => {
     })),
   };
 
+  it('lets the browser count the lines of a long text, so that the row stays short', async () => {
+    const { render, screen } = await import('@testing-library/react');
+    const { DataTableBlock } = await import('../DataTableBlock');
+    const title = 'The bureaus seek comment on the accessibility of advanced communications. '.repeat(4).trim();
+    const [first] = TESTIMONY_TABLE.columns;
+    const rows = [{ id: 'long', cells: { [first.key]: title } }];
+    render(<DataTableBlock section={{ ...TESTIMONY_TABLE, rows }} />);
+    const text = screen.getByText(title);
+    const cell = text.closest('[data-clamp-cell]');
+    assert.ok(cell);
+    // A flex box counts as one line, however tall, and is never cut.
+    for (let el: Element | null = text; el && el !== cell; el = el.parentElement) {
+      assert.doesNotMatch(el.className, /\b(?:inline-(?:block|flex|grid)|flex|grid)\b/);
+    }
+  });
+
   it('moves focus to the first row that a phone adds', async () => {
     const { render, fireEvent, screen } = await import('@testing-library/react');
     const { DataTableBlock } = await import('../DataTableBlock');

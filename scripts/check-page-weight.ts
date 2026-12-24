@@ -2,7 +2,8 @@
  * Page weight gate (`npx tsx scripts/check-page-weight.ts`).
  *
  * Opens one record of every type in a browser with an empty cache, and one list of matches for each
- * type that accepts part of a name. It adds up the data that each page downloads by itself. It fails when a type passes its limit, and when a page downloads a
+ * type that accepts part of a name. It adds up the data that each page downloads by itself, as if
+ * a newer release of the catalog had come out since the site was built. It fails when a type passes its limit, and when a page downloads a
  * large source table to find a few rows in it. Such a table needs a lookup or a small file from
  * the build (src/server/publish). Scripts and styles have their own gate, check-bundle.ts.
  *
@@ -61,6 +62,7 @@ export interface Download {
 
 const inKb = (bytes: number): string => `${Math.round(bytes / KB).toLocaleString('en-US')} KB`;
 const isSourceTable = (url: string): boolean => new URL(url).host === DDK_ALLOWED_CATALOG_HOST && url.includes('.parquet');
+const RELEASE_MANIFEST = /\/ddk-catalogs\/spicy-regs\/releases\/.*manifest\.json$/;
 export const isData = (url: string): boolean => new URL(url).host === DDK_ALLOWED_CATALOG_HOST || url.includes('/data/');
 
 /** What is wrong with one page, with the names of the files to look at first. */
@@ -74,7 +76,7 @@ export function findWeightProblems(
   const files = [...byUrl].sort(([, a], [, b]) => b - a);
   const total = files.reduce((sum, [, bytes]) => sum + bytes, 0);
   const problems = files
-    .filter(([url, bytes]) => isSourceTable(url) && bytes > MAX_SOURCE_TABLE_BYTES && !url.endsWith(`/${wholeTable}.parquet`))
+    .filter(([url, bytes]) => isSourceTable(url) && bytes > MAX_SOURCE_TABLE_BYTES && !new URL(url).pathname.endsWith(`/${wholeTable}.parquet`))
     .map(([url, bytes]) => `reads ${inKb(bytes)} of a source table: ${url}`);
   if (total === 0) problems.push('loaded no data, so nothing was measured');
   if (total > limit) {
@@ -87,6 +89,12 @@ export function findWeightProblems(
 async function measurePage(browser: Browser, baseUrl: string, record: WeightSample): Promise<{ downloads: Download[]; problem: string | null }> {
   const context = await browser.newContext();
   try {
+    // A new release often comes out between two builds, with new addresses for the tables that changed.
+    // Here every table did, so a page that looks for the newest release finds no lookup and gets heavy.
+    await context.route(RELEASE_MANIFEST, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: (await response.text()).replaceAll('.parquet"', '.parquet?newer"') });
+    });
     const page = await context.newPage();
     const sizes: Promise<Download>[] = [];
     page.on('requestfinished', (request) => {

@@ -1,7 +1,7 @@
 /**
  * Reads the rows that belong to one record. A page never needs the rest of a table, so these
- * read one small file from the build, and the source itself only when the build has none of its
- * current version. Tables read here must also be in LOOKUP_TABLES (src/server/publish).
+ * read one small file from the build, and the source itself only when there is none of the
+ * version that the page reads. Tables read here must also be in LOOKUP_TABLES (src/server/publish).
  */
 import type { CoverageState } from '../../types/coverage.ts';
 import { findLookup, lookupKeysOf, readLookupRows, type FiledTable, type LookupTable } from '../core/lookupFiles.ts';

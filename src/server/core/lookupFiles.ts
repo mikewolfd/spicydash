@@ -3,8 +3,10 @@
  * another order, so a browser would have to read most of a table to find a few rows. CI files
  * them again; a page then reads one small file per table.
  *
- * Each lookup names the source files it was made from. When the catalog has newer ones, pages
- * read the source itself until the next build, so an old copy is never shown as the current one.
+ * The build also publishes the table list of the release that it read. Pages read that release and
+ * not the newest one, so that lookups and source files agree, and the date on a page is right for
+ * both (see manifestService.ts). Each lookup names its source files. A browser that holds files of
+ * two builds, or a page that reads the newest release, uses the source where the names differ.
  */
 import type { CoverageState } from '../../types/coverage.ts';
 import { asString } from '../../utils/civicPrimitives.ts';
@@ -25,7 +27,7 @@ export interface LookupTable {
 }
 
 /**
- * A table small enough to be read whole when the build has no lookup of its current version.
+ * A table small enough to be read whole when there is no lookup of the version that the page reads.
  * Its keys are worked out from each row, and `keyColumn` only names the lookup.
  */
 export interface FiledTable<Summary = undefined> extends LookupTable {
@@ -89,19 +91,19 @@ export function useLookupFiles(): void {
   inUse = true;
 }
 
-/** The table list of the release that the last build read. Not always the current release. */
+/** The table list of the release that the last build read. Often not the newest release. */
 export async function loadBuiltCatalog<Catalog>(): Promise<Catalog | undefined> {
   if (!inUse) return undefined;
   try {
     return await loadSiteFile<Catalog>('catalog-tables');
   } catch (err) {
-    // Older builds do not have it. The manifest itself says the same.
+    // Without it, pages read the newest release.
     if (!isNotFound(err)) logDegradedRead('lookupFiles', 'catalog-tables', err);
     return undefined;
   }
 }
 
-/** The lookup that holds these columns of the current version of a table, if there is one. */
+/** The lookup that holds these columns of this version of a table, if there is one. */
 export async function findLookup(
   entry: TableSource | undefined,
   table: string,

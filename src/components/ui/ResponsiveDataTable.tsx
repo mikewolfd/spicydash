@@ -103,7 +103,7 @@ export function ResponsiveDataTable<T>({
                           </dt>
                           <dd className="mt-0.5">
                             <ClampedCell
-                              clampClass="line-clamp-2"
+                              clampClass="line-clamp-4"
                               className={`leading-snug ${
                                 col.mono
                                   ? 'font-mono text-xs tabular-nums civic-id-wrap text-ink'
