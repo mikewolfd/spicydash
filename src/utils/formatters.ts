@@ -336,6 +336,8 @@ function formatFilterPhrasePlural(phrase: string): string {
 export function formatAllFilterOptionLabel(filterLabel?: string | null): string {
   const trimmed = filterLabel?.trim();
   if (!trimmed) return 'All categories';
+  // A phrase such as "What the total covers" has no plural.
+  if (/,|\bor\b|\bcover/i.test(trimmed)) return 'All records';
   if (trimmed.includes('/')) {
     const parts = trimmed
       .split('/')
