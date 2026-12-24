@@ -1,26 +1,17 @@
 import { launchGateBrowser, waitUntilSettled } from './browserGate.ts';
 import { startSiteTarget } from './checkSite.ts';
-const HASHES = ['entity/federal-judge/1391841','entity/federal-judge/1385556','entity/docket/EPA-HQ-OAR-2023-0072','entity/amendment/117-hamdt-71','entity/bill-diff/pl-119-21','entity/bill-diff/111-hr-3590','entity/usc-section/42-usc-1395ww','records/docket','records/amendment','entity/sanction/4633','entity/sanction/22811','entity/grant-opportunity/112354','entity/gao-decision/B-424464','records/sanction','records/grant-opportunity','records/gao-decision'];
-const TYPES: string[] = [];
 const target = await startSiteTarget();
 const browser = await launchGateBrowser();
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
-for (const hash of HASHES) {
+for (const key of ['1391841', '1385556', '1393931', '1394151', 'courtlistener:8']) {
   await page.goto('about:blank');
-  await page.goto(`${target.baseUrl}/#/${hash}`);
+  await page.goto(`${target.baseUrl}/#/entity/federal-judge/${key}`);
   await waitUntilSettled(page);
-  const height = await page.evaluate(() => document.documentElement.scrollHeight);
-  await page.setViewportSize({ width: 390, height: Math.min(height, 2600) });
-  const shot = await page.screenshot({ type: 'jpeg', quality: 45 });
-  await page.setViewportSize({ width: 390, height: 844 });
-  console.log(`SHOT ${hash.replaceAll('/', '_')} ${height} ${shot.toString('base64')}`);
+  for (const id of ['judge-career', 'judge-education', 'judge-outside-posts']) {
+    const at = page.locator(`#${id}`).first();
+    console.log(`TEXT ${key} ${id}: ${(await at.count()) ? (await at.innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, 1500) : 'missing'}`);
+    if (key === '1391841' && (await at.count())) console.log(`SHOT ${id} 1 ${(await at.screenshot({ type: 'jpeg', quality: 50 })).toString('base64')}`);
+  }
+  console.log(`TEXT ${key} facts: ${(await page.locator('main').innerText()).match(/Judicial record[\s\S]{0,160}/)?.[0]?.replace(/\n+/g, ' | ')}`);
 }
-for (const type of TYPES) {
-  await page.goto('about:blank');
-  await page.goto(`${target.baseUrl}/#/records/${type}`);
-  await waitUntilSettled(page);
-  console.log(`TEXT ${type}: ${(await page.locator('main').innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, 520)}`);
-}
-await browser.close();
-await target.close();
-process.exit(0);
+await browser.close(); await target.close(); process.exit(0);

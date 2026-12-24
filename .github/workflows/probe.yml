@@ -15,3 +15,11 @@ jobs:
         with: { name: built-site, path: dist, run-id: 51612881488, github-token: '${{ github.token }}' }
       - run: npx playwright install --with-deps chromium > /dev/null
       - run: npx tsx scripts/probe.ts
+  data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --silent
+      - run: npx tsx scripts/probe-data.ts
