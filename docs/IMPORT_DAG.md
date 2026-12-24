@@ -7,8 +7,8 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **719** (546 app/script, 173 tests) |
-| Total lines of code | **134,410** |
-| Total internal edges | **3953** (3052 runtime/side-effect/dynamic, 901 type-only, 73 dynamic) |
+| Total lines of code | **134,419** |
+| Total internal edges | **3954** (3054 runtime/side-effect/dynamic, 900 type-only, 73 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -26,7 +26,7 @@ flowchart TD
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,509 lines"]
   L4_server_core["L4 server-core\n11 files · 1,955 lines"]
-  L5_server_domain["L5 server-domain\n314 files · 57,487 lines"]
+  L5_server_domain["L5 server-domain\n314 files · 57,496 lines"]
   L5_ui_components["L5 ui-components\n159 files · 26,418 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 255 lines"]
   L6_composition_root["L6 composition-root\n3 files · 365 lines"]
@@ -2128,18 +2128,18 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/server/dossiers/definedRecords/agencyLawsuit.ts`
-- **Layer:** L5 server-domain · **Lines:** 97 · **Fan-out:** 11 · **Fan-in:** 2
-- **Imports (internal):** `src/server/core/lookupFiles.ts` *(type)*, `src/server/courtCaseTypes.ts`, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/dossierHelpers.ts`, `src/server/reportedText.ts`, `src/server/topicRules.ts`, `src/utils/civicLabelFormatters.ts`, `src/utils/civicPrimitives.ts`, `src/utils/displayNormalization.ts`, `src/utils/joinNames.ts`
+- **Layer:** L5 server-domain · **Lines:** 99 · **Fan-out:** 12 · **Fan-in:** 2
+- **Imports (internal):** `src/server/core/lookupFiles.ts` *(type)*, `src/server/courtCaseTypes.ts`, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/keyedReads.ts`, `src/server/reportedText.ts`, `src/server/topicRules.ts`, `src/utils/civicLabelFormatters.ts`, `src/utils/civicPrimitives.ts`, `src/utils/displayNormalization.ts`, `src/utils/joinNames.ts`
 - **Imported by:** `src/server/dossiers/definedRecords/definedRecords.test.ts`, `src/server/dossiers/definedRecords/index.ts`
 
 ### `src/server/dossiers/definedRecords/buildDefinedRecord.ts`
-- **Layer:** L5 server-domain · **Lines:** 146 · **Fan-out:** 10 · **Fan-in:** 8
-- **Imports (internal):** `src/data/archetypeRegistry.ts` *(type)*, `src/data/recordDefinitions.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/keyedReads.ts`, `src/server/reportedText.ts`, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/civicPrimitives.ts`
+- **Layer:** L5 server-domain · **Lines:** 145 · **Fan-out:** 9 · **Fan-in:** 8
+- **Imports (internal):** `src/data/archetypeRegistry.ts` *(type)*, `src/data/recordDefinitions.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/dossierHelpers.ts`, `src/server/reportedText.ts`, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/civicPrimitives.ts`
 - **Imported by:** `src/server/dossiers/definedRecords/agencyLawsuit.ts`, `src/server/dossiers/definedRecords/crsReport.ts`, `src/server/dossiers/definedRecords/definedRecords.test.ts`, `src/server/dossiers/definedRecords/fccProceeding.ts`, `src/server/dossiers/definedRecords/gaoReport.ts`, `src/server/dossiers/definedRecords/index.ts`, `src/server/dossiers/definedRecords/nomination.ts`, `src/server/dossiers/definedRecords/rollCallVote.ts`
 
 ### `src/server/dossiers/definedRecords/crsReport.ts`
-- **Layer:** L5 server-domain · **Lines:** 49 · **Fan-out:** 4 · **Fan-in:** 1
-- **Imports (internal):** `src/server/core/lookupFiles.ts` *(type)*, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/utils/civicPrimitives.ts`
+- **Layer:** L5 server-domain · **Lines:** 51 · **Fan-out:** 5 · **Fan-in:** 1
+- **Imports (internal):** `src/server/core/lookupFiles.ts` *(type)*, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/keyedReads.ts`, `src/utils/civicPrimitives.ts`
 - **Imported by:** `src/server/dossiers/definedRecords/index.ts`
 
 ### `src/server/dossiers/definedRecords/definedRecords.test.ts`
@@ -2149,12 +2149,12 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/server/dossiers/definedRecords/fccProceeding.ts`
-- **Layer:** L5 server-domain · **Lines:** 92 · **Fan-out:** 9 · **Fan-in:** 1
+- **Layer:** L5 server-domain · **Lines:** 93 · **Fan-out:** 9 · **Fan-in:** 1
 - **Imports (internal):** `src/server/core/fccFilings.ts`, `src/server/core/lookupFiles.ts` *(type)*, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/keyedReads.ts`, `src/utils/civicPrimitives.ts`, `src/utils/joinNames.ts`, `src/utils/officialUrlComposer.ts`
 - **Imported by:** `src/server/dossiers/definedRecords/index.ts`
 
 ### `src/server/dossiers/definedRecords/gaoReport.ts`
-- **Layer:** L5 server-domain · **Lines:** 128 · **Fan-out:** 8 · **Fan-in:** 1
+- **Layer:** L5 server-domain · **Lines:** 129 · **Fan-out:** 8 · **Fan-in:** 1
 - **Imports (internal):** `src/server/core/lookupFiles.ts` *(type)*, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/keyedReads.ts`, `src/server/topicRules.ts`, `src/utils/civicPrimitives.ts`, `src/utils/joinNames.ts`
 - **Imported by:** `src/server/dossiers/definedRecords/index.ts`
 
@@ -2164,18 +2164,18 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-page-weight.ts`, `src/server/dossiers/definedRecords/definedRecords.test.ts`, `src/server/dossiers/registry.ts`, `src/server/publish/lookupTables.ts`
 
 ### `src/server/dossiers/definedRecords/nomination.ts`
-- **Layer:** L5 server-domain · **Lines:** 105 · **Fan-out:** 8 · **Fan-in:** 1
+- **Layer:** L5 server-domain · **Lines:** 106 · **Fan-out:** 8 · **Fan-in:** 1
 - **Imports (internal):** `src/server/core/lookupFiles.ts` *(type)*, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/definedRecords/rollCallVote.ts`, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/keyedReads.ts`, `src/server/dossiers/rollCallVotes.ts`, `src/utils/civicPrimitives.ts`
 - **Imported by:** `src/server/dossiers/definedRecords/index.ts`
 
 ### `src/server/dossiers/definedRecords/pageSpec.ts`
-- **Layer:** L5 server-domain · **Lines:** 81 · **Fan-out:** 5 · **Fan-in:** 8
+- **Layer:** L5 server-domain · **Lines:** 83 · **Fan-out:** 5 · **Fan-in:** 8
 - **Imports (internal):** `src/server/core/lookupFiles.ts` *(type)*, `src/server/dossiers/dossierHelpers.ts` *(type)*, `src/server/dossiers/keyedReads.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/types/visualizations.ts` *(type)*
 - **Imported by:** `src/server/dossiers/definedRecords/agencyLawsuit.ts` *(type)*, `src/server/dossiers/definedRecords/buildDefinedRecord.ts` *(type)*, `src/server/dossiers/definedRecords/crsReport.ts` *(type)*, `src/server/dossiers/definedRecords/fccProceeding.ts` *(type)*, `src/server/dossiers/definedRecords/gaoReport.ts` *(type)*, `src/server/dossiers/definedRecords/index.ts` *(type)*, `src/server/dossiers/definedRecords/nomination.ts` *(type)*, `src/server/dossiers/definedRecords/rollCallVote.ts` *(type)*
 
 ### `src/server/dossiers/definedRecords/rollCallVote.ts`
-- **Layer:** L5 server-domain · **Lines:** 175 · **Fan-out:** 15 · **Fan-in:** 3
-- **Imports (internal):** `src/server/core/lookupFiles.ts` *(type)*, `src/server/core/rowRuns.ts`, `src/server/dossiers/archetypes/billVotes.ts`, `src/server/dossiers/archetypes/memberVotes.ts`, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/keyedReads.ts` *(type)*, `src/server/dossiers/rollCallVotes.ts`, `src/server/logger.ts`, `src/server/manifestService.ts`, `src/types/visualizations.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/districtParser.ts`, `src/utils/joinNames.ts`
+- **Layer:** L5 server-domain · **Lines:** 176 · **Fan-out:** 15 · **Fan-in:** 3
+- **Imports (internal):** `src/server/core/lookupFiles.ts` *(type)*, `src/server/core/rowRuns.ts`, `src/server/dossiers/archetypes/billVotes.ts`, `src/server/dossiers/archetypes/memberVotes.ts`, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/keyedReads.ts`, `src/server/dossiers/rollCallVotes.ts`, `src/server/logger.ts`, `src/server/manifestService.ts`, `src/types/visualizations.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/districtParser.ts`, `src/utils/joinNames.ts`
 - **Imported by:** `src/server/dossiers/definedRecords/definedRecords.test.ts`, `src/server/dossiers/definedRecords/index.ts`, `src/server/dossiers/definedRecords/nomination.ts`
 
 ### `src/server/dossiers/dossierContext.ts`
@@ -2211,9 +2211,9 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/dossiers/archetypes/committeeActivity.ts`, `src/server/dossiers/archetypes/hearingVideoDossier.ts`, `src/server/dossiers/archetypes/memberDisclosures.ts`, `src/server/dossiers/archetypes/memberOfCongressDossier.ts`, `src/server/dossiers/archetypes/memberScorecards.ts`, `src/server/dossiers/archetypes/memberVotes.ts`, `src/server/dossiers/archetypes/nonprofit527Dossier.ts`
 
 ### `src/server/dossiers/keyedReads.ts`
-- **Layer:** L5 server-domain · **Lines:** 82 · **Fan-out:** 6 · **Fan-in:** 22
+- **Layer:** L5 server-domain · **Lines:** 82 · **Fan-out:** 6 · **Fan-in:** 23
 - **Imports (internal):** `src/server/core/lookupFiles.ts`, `src/server/core/parquetSlice.ts`, `src/server/dossiers/dossierHelpers.ts`, `src/server/logger.ts`, `src/server/manifestService.ts`, `src/types/coverage.ts` *(type)*
-- **Imported by:** `src/server/dossiers/archetypes/corporateFamilyEnricher.ts`, `src/server/dossiers/archetypes/courtCaseDossier.ts`, `src/server/dossiers/archetypes/courtJudgeStatus.ts`, `src/server/dossiers/archetypes/executiveOrderDossier.ts`, `src/server/dossiers/archetypes/federalJudgeDossier.ts`, `src/server/dossiers/archetypes/federalRuleDossier.ts`, `src/server/dossiers/archetypes/foreignPrincipalDossier.ts`, `src/server/dossiers/archetypes/healthcareProviderDossier.ts`, `src/server/dossiers/archetypes/hearingVideoDossier.ts`, `src/server/dossiers/archetypes/hospitalResearchDossier.ts`, `src/server/dossiers/archetypes/nonprofit527Dossier.ts`, `src/server/dossiers/archetypes/pacCommitteeDossier.ts`, `src/server/dossiers/archetypes/partDDrugDossier.ts`, `src/server/dossiers/archetypes/placeDistrictDossier.ts`, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/definedRecords.test.ts` *(type)*, `src/server/dossiers/definedRecords/fccProceeding.ts`, `src/server/dossiers/definedRecords/gaoReport.ts`, `src/server/dossiers/definedRecords/nomination.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/definedRecords/rollCallVote.ts` *(type)*, `src/server/publish/lookupTables.ts`
+- **Imported by:** `src/server/dossiers/archetypes/corporateFamilyEnricher.ts`, `src/server/dossiers/archetypes/courtCaseDossier.ts`, `src/server/dossiers/archetypes/courtJudgeStatus.ts`, `src/server/dossiers/archetypes/executiveOrderDossier.ts`, `src/server/dossiers/archetypes/federalJudgeDossier.ts`, `src/server/dossiers/archetypes/federalRuleDossier.ts`, `src/server/dossiers/archetypes/foreignPrincipalDossier.ts`, `src/server/dossiers/archetypes/healthcareProviderDossier.ts`, `src/server/dossiers/archetypes/hearingVideoDossier.ts`, `src/server/dossiers/archetypes/hospitalResearchDossier.ts`, `src/server/dossiers/archetypes/nonprofit527Dossier.ts`, `src/server/dossiers/archetypes/pacCommitteeDossier.ts`, `src/server/dossiers/archetypes/partDDrugDossier.ts`, `src/server/dossiers/archetypes/placeDistrictDossier.ts`, `src/server/dossiers/definedRecords/agencyLawsuit.ts`, `src/server/dossiers/definedRecords/crsReport.ts`, `src/server/dossiers/definedRecords/definedRecords.test.ts` *(type)*, `src/server/dossiers/definedRecords/fccProceeding.ts`, `src/server/dossiers/definedRecords/gaoReport.ts`, `src/server/dossiers/definedRecords/nomination.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/definedRecords/rollCallVote.ts`, `src/server/publish/lookupTables.ts`
 
 ### `src/server/dossiers/linkValidator.test.ts`
 - **Layer:** L5 server-domain · **Lines:** 531 · **Fan-out:** 8 · **Fan-in:** 0

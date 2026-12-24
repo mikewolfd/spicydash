@@ -7,7 +7,6 @@ import type { DataTableRow, DataTableSection } from '../../../types/visualizatio
 import { asOptionalNumber, asString, formatIsoDate, formatUtcShortDate } from '../../../utils/civicPrimitives.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
-import { readKeyedRows } from '../keyedReads.ts';
 import type { Field, PageRecord, PageSpec, TableField, TableSpec } from './pageSpec.ts';
 
 /** A date in words, or empty. */
@@ -127,7 +126,7 @@ export async function buildDefinedRecord(
   const { source, newestBy, related = {} } = page;
   const definition = RECORD_DEFINITIONS[type];
   if (!definition.keyShape.test(rawKey)) return null;
-  const read = await readKeyedRows(source, [rawKey]);
+  const read = await page.read(rawKey);
   requireReadableSource(read, definition.plural);
   const [row] = newestBy
     ? [...read.rows].sort((a, b) => formatIsoDateTime(b[newestBy]).localeCompare(formatIsoDateTime(a[newestBy])))

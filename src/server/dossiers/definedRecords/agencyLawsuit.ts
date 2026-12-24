@@ -7,6 +7,7 @@ import { describeCaseType } from '../../courtCaseTypes.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 import { readTextList } from '../../topicRules.ts';
 import { linkTo, type RawDossierRow } from '../dossierHelpers.ts';
+import { readKeyedRows } from '../keyedReads.ts';
 import { dayOf } from './buildDefinedRecord.ts';
 import type { PageSpec } from './pageSpec.ts';
 
@@ -55,6 +56,7 @@ const peopleOf = (row: RawDossierRow): number => Number(s(row.people)) || 0;
 
 export const AGENCY_LAWSUIT: PageSpec = {
   source: DOCKETS,
+  read: (key) => readKeyedRows(DOCKETS, [key]),
   role: 'Federal court cases about agency decisions, from CourtListener',
   title: ({ row }) => normalizeCaseName(s(row.case_name)) || `Case ${s(row.docket_number)}`,
   subtitle: [

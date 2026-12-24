@@ -41,6 +41,7 @@ const closingDay = (row: RawDossierRow): string => (/^(?:2099|9999)/.test(format
 
 export const FCC_PROCEEDING: PageSpec = {
   source: PROCEEDINGS,
+  read: (key) => readKeyedRows(PROCEEDINGS, [key]),
   role: 'Proceedings of the Federal Communications Commission',
   related: {
     filings: { table: 'fcc_filings', role: 'Comments and other papers filed with the FCC', read: (key) => readKeyedRows(FILINGS, [key]) },

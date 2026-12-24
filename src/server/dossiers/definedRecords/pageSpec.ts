@@ -56,6 +56,8 @@ export interface RelatedRows {
 
 export interface PageSpec {
   source: LookupTable;
+  /** Reads the record's rows. It stands beside the columns, where the schema check can see both. */
+  read: (key: string) => Promise<KeyedRows>;
   /** What the main table holds, for the list of sources. */
   role: string;
   /** For a source that keeps older copies of a record: the date column that tells the newest. */

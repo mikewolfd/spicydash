@@ -1,7 +1,7 @@
 import { asString as s, formatOrdinal, truncateText } from '../../../utils/civicPrimitives.ts';
 import type { LookupTable } from '../../core/lookupFiles.ts';
 import { linkTo, type RawDossierRow } from '../dossierHelpers.ts';
-import { readFiledRows } from '../keyedReads.ts';
+import { readKeyedRows, readFiledRows } from '../keyedReads.ts';
 import { describeVoteQuestion } from '../rollCallVotes.ts';
 import { dayOf } from './buildDefinedRecord.ts';
 import type { PageSpec } from './pageSpec.ts';
@@ -52,6 +52,7 @@ const congressLabel = (row: RawDossierRow): string => {
 
 export const NOMINATION: PageSpec = {
   source: NOMINATIONS,
+  read: (key) => readKeyedRows(NOMINATIONS, [key]),
   role: 'Nominations that the President sent to the Senate',
   newestBy: 'update_date',
   related: {

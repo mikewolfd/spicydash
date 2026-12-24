@@ -51,6 +51,7 @@ const numberOf = (row: RawDossierRow): string => (s(row.report_number) || s(row.
 
 export const GAO_REPORT: PageSpec = {
   source: REPORTS,
+  read: (key) => readKeyedRows(REPORTS, [key]),
   role: 'Reports and testimony by the Government Accountability Office',
   related: {
     advice: {

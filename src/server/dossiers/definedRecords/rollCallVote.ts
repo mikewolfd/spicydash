@@ -9,7 +9,7 @@ import { getLiveManifest } from '../../manifestService.ts';
 import { describeTieBreaker } from '../archetypes/billVotes.ts';
 import { describePosition } from '../archetypes/memberVotes.ts';
 import { linkTo, type RawDossierRow } from '../dossierHelpers.ts';
-import type { KeyedRows } from '../keyedReads.ts';
+import { readKeyedRows, type KeyedRows } from '../keyedReads.ts';
 import { describeVoteQuestion, officialVoteUrl, parseVoteId, ROLL_CALL_COLUMNS } from '../rollCallVotes.ts';
 import { dayOf } from './buildDefinedRecord.ts';
 import type { PageRecord, PageSpec } from './pageSpec.ts';
@@ -103,6 +103,7 @@ function describeStats({ row, related }: PageRecord): KeyStat[] {
 
 export const ROLL_CALL_VOTE: PageSpec = {
   source: VOTES,
+  read: (key) => readKeyedRows(VOTES, [key]),
   role: 'Roll-call votes in the House and Senate',
   related: {
     positions: { table: 'member_votes', role: 'How each member voted', read: (key) => readPositions(key) },

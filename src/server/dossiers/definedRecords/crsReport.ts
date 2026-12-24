@@ -1,5 +1,6 @@
 import { asString as s } from '../../../utils/civicPrimitives.ts';
 import type { LookupTable } from '../../core/lookupFiles.ts';
+import { readKeyedRows } from '../keyedReads.ts';
 import { dayOf } from './buildDefinedRecord.ts';
 import type { PageSpec } from './pageSpec.ts';
 
@@ -22,6 +23,7 @@ const KINDS: Record<string, string> = {
 
 export const CRS_REPORT: PageSpec = {
   source: REPORTS,
+  read: (key) => readKeyedRows(REPORTS, [key]),
   role: 'Reports by the Congressional Research Service',
   newestBy: 'update_date',
   title: ({ key, row }) => s(row.title) || `Congressional Research Service report ${key}`,
