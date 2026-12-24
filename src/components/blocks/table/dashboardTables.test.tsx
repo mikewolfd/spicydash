@@ -88,6 +88,15 @@ const TESTIMONY_TABLE: DataTableSection = {
   ],
 };
 
+/** Enough rows to get a filter, a sort menu and a download. */
+const TOOL_TABLE: DataTableSection = {
+  ...TESTIMONY_TABLE,
+  rows: [
+    ...TESTIMONY_TABLE.rows,
+    ...Array.from({ length: 10 }, (_, i) => ({ id: `more-${i}`, cells: { org: `Bureau ${i}`, appearances: String(i + 1) } })),
+  ],
+};
+
 const EXPLORER_DATA: DashboardExploreResponse = {
   insightId: 'federal-rulemaking',
   title: 'Search federal rules',
@@ -133,7 +142,7 @@ describe('dashboard tables', () => {
     const { render, fireEvent, screen } = await import('@testing-library/react');
     const { DataTableBlock } = await import('../DataTableBlock');
     setPhone(true);
-    const { container } = render(<DataTableBlock section={TESTIMONY_TABLE} />);
+    const { container } = render(<DataTableBlock section={TOOL_TABLE} />);
     const menus = screen.getAllByRole('combobox');
     assert.equal(menus.length, 1);
     fireEvent.change(menus[0], { target: { value: 'appearances:desc' } });
@@ -144,10 +153,24 @@ describe('dashboard tables', () => {
     assert.match(records[2], /Department of Energy/);
   });
 
+  it('shows a short list whole and without tools, with its dates in words', async () => {
+    const { render, screen } = await import('@testing-library/react');
+    const { DataTableBlock } = await import('../DataTableBlock');
+    setPhone(true);
+    const columns = [{ key: 'org', label: 'Organization' }, { key: 'day', label: 'Latest', mono: true }];
+    const rows = Array.from({ length: 12 }, (_, i) => ({ id: String(i), cells: { org: `Organization ${i}`, day: '2026-12-11' } }));
+    const { container } = render(<DataTableBlock section={{ ...TESTIMONY_TABLE, columns, rows }} />);
+    assert.equal(container.querySelectorAll('[data-phone-record]').length, 12);
+    assert.equal(screen.getAllByText('Dec 11, 2026').length, 12);
+    assert.ok(screen.queryByRole('combobox') === null);
+    assert.ok(screen.queryByRole('textbox') === null);
+    assert.ok(screen.queryByRole('button', { name: /CSV|Show/ }) === null);
+  });
+
   const LONG_TABLE: DataTableSection = {
     ...TESTIMONY_TABLE,
     totalMatches: 164016,
-    rows: Array.from({ length: 12 }, (_, i) => ({
+    rows: Array.from({ length: 14 }, (_, i) => ({
       id: String(i),
       cells: { org: `Organization ${i}`, appearances: String(i) },
     })),
@@ -174,19 +197,19 @@ describe('dashboard tables', () => {
     const { DataTableBlock } = await import('../DataTableBlock');
     setPhone(true);
     render(<DataTableBlock section={LONG_TABLE} />);
-    fireEvent.click(screen.getByRole('button', { name: /^Show 2 more rows in Organizations named/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Show 4 more rows in Organizations named/ }));
     assert.match(document.activeElement?.textContent ?? '', /^Organization 10/);
     fireEvent.click(screen.getByRole('button', { name: /^Show first 10 rows/ }));
-    assert.match(document.activeElement?.textContent ?? '', /^Show 2 more rows/);
+    assert.match(document.activeElement?.textContent ?? '', /^Show 4 more rows/);
   });
 
   it('never presents the loaded rows as all of them, with or without a filter', async () => {
     const { render, fireEvent, screen } = await import('@testing-library/react');
     const { DataTableBlock } = await import('../DataTableBlock');
     render(<DataTableBlock section={LONG_TABLE} />);
-    assert.ok(screen.getByText('Showing 12 of 12 loaded rows (164,016 in total)'));
+    assert.ok(screen.getByText('Showing 14 of 14 loaded rows (164,016 in total)'));
     fireEvent.change(screen.getByLabelText(`Filter ${LONG_TABLE.title}`), { target: { value: 'boeing' } });
-    assert.ok(screen.getByText(/^Showing matches from 12 of 164,016 rows\./));
+    assert.ok(screen.getByText(/^Showing matches from 14 of 164,016 rows\./));
   });
 
   it('shows the rows when a table arrives with a chart kind the page cannot draw', async () => {

@@ -134,9 +134,9 @@ export const RECORD_DEFINITIONS: Record<DefinedRecordType, RecordDefinition> = {
     },
     searchRank: 54,
     question: {
-      question: 'Which former officials now lobby the government?',
-      href: '#/dashboard/former-officials-and-data-flags',
-      hint: 'Browse past government work reported on lobbying filings.',
+      question: 'What has the Senate voted on lately?',
+      href: '#/records/roll-call-vote',
+      hint: 'Browse roll-call votes, including votes on nominees.',
     },
     sample: { key: '119-pn-129-10', label: 'Presidential nomination', titleIncludes: 'PN129-10' },
   },

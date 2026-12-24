@@ -1,10 +1,11 @@
+import { usCodeKeyOf } from '../../../data/usCodeCitations.ts';
 import { withoutThe } from '../../../utils/civicPrimitives.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type {
   EntityArchetypeId,
   RollupMode,
 } from '../../../types/navigation.ts';
-import type { LiveArchetypeDossier } from '../../../types/entities.ts';
+import type { LiveArchetypeDossier, RecordPassage } from '../../../types/entities.ts';
 import type { KeyStat } from '../../../types/visualizations.ts';
 import { findRecordPage } from '../../../utils/officialRecordLinks.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
@@ -12,6 +13,8 @@ import { loadPopularActs } from '../../graph/directoryReader.ts';
 import { formatStatutesAtLarge, formatUscCitation } from '../../graph/graphIndexBuilders.ts';
 import type { RefspecPopularActRow } from '../../graph/graphTypes.ts';
 import type { ArchetypeDossierContext } from '../dossierContext.ts';
+import { readPassage } from '../definedRecords/passages.ts';
+import { readSectionInForce } from '../definedRecords/usCodeSection.ts';
 import { buildSameNameChoicesDossier } from '../sameNameChoices.ts';
 import {
   describeEnactment,
@@ -307,14 +310,28 @@ export function assemblePopularActDossier(
   }
 }
 
+/** The opening section says what most laws are for, which a list of citations does not. */
+export function describeOpening(citation: string, section: { heading: string; text: string }): RecordPassage | undefined {
+  const read = readPassage(section.text);
+  if (read.paragraphs.length === 0) return undefined;
+  const link = composeOfficialSourceLink(citation, 'usc');
+  return {
+    id: 'law-opening',
+    title: section.heading ? `How the law begins: ${section.heading}` : 'How the law begins',
+    credit: `This is the text of ${citation}, where the official index says that the law starts.`,
+    ...read,
+    more: link ? { label: `Read all of ${citation}`, url: link.url } : undefined,
+  };
+}
+
 export async function buildPopularActDossier(
   ctx: ArchetypeDossierContext
 ): Promise<LiveArchetypeDossier> {
-  return assemblePopularActDossier(
-    ctx.spec,
-    ctx.archetype,
-    ctx.key,
-    ctx.rollupMode,
-    await loadPopularActs()
-  );
+  const acts = await loadPopularActs();
+  const dossier = assemblePopularActDossier(ctx.spec, ctx.archetype, ctx.key, ctx.rollupMode, acts);
+  const resolved = resolvePopularActMatches(acts, ctx.key);
+  const citation = resolved.kind === 'law' ? citeCode(resolved.matchingActs[0]) : '';
+  const sectionKey = usCodeKeyOf(citation);
+  const section = sectionKey && (await readSectionInForce(sectionKey));
+  return section ? { ...dossier, passage: describeOpening(citation, section) } : dossier;
 }

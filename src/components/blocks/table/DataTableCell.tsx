@@ -3,6 +3,7 @@ import { linkOfCell } from '../../../utils/officialRecordLinks';
 import { ActionDestination } from '../../ActionDestination';
 import { CivicLink } from '../../CivicLink';
 import { CellSourceToggle } from '../../ui/CellSourceToggle';
+import { readCellText } from './tableDisplay';
 
 const OFFICIAL_ID_COLUMN_RE =
   /^(?:rin|docket|usc|stat|cfr|plaw|table3|gaoReport|bill|cik|ein|bioguide|uei|npi|govinfo)$/i;
@@ -36,7 +37,7 @@ export function DataTableCell({
   rowNumber,
   linkKnownIdColumns = false,
 }: DataTableCellProps) {
-  const val = row.cells[col.key] ?? '';
+  const val = readCellText(row, col.key);
   const cellSubtext = row.cellSubtext?.[col.key];
   const { destination: cellDest, official: sourceLink } = linkOfCell(
     row,

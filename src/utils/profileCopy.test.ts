@@ -8,6 +8,7 @@ import type { DataTableSection, KeyStat } from '../types/visualizations.ts';
 import { buildProfileAtAGlance } from './profileAtAGlance.ts';
 import { buildRecordNextQuestions } from './recordNextQuestions.ts';
 import { GENERAL_QUESTIONS, TABLE_QUESTIONS } from './recordQuestionCatalog.ts';
+import { parseAppHashRoute } from './destinationModel.ts';
 
 /** Small builders for profile payloads shaped like the live API's. */
 function makeDossier(
@@ -460,10 +461,10 @@ test('the links on a bill page are credited to its sponsor', () => {
   ]);
 });
 
-test('every general question opens a dashboard or the topics, and names no record', () => {
+test('every general question opens a dashboard, the topics or a list of records, and names no record', () => {
   const slugs = new Set(DASHBOARD_CATALOG_26.map((d) => d.slug));
   for (const { href } of Object.values(GENERAL_QUESTIONS)) {
-    if (href === '#/topics') continue;
+    if (href === '#/topics' || parseAppHashRoute(href)?.kind === 'records') continue;
     const [, slug, query = ''] = href.match(/^#\/dashboard\/([a-z-]+)(\?.*)?$/) ?? [];
     assert.ok(slugs.has(slug), href);
     assert.doesNotMatch(query, /[?&]q=/, href);

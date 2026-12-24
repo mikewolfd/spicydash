@@ -10,50 +10,14 @@ import { AsyncState } from './ui/AsyncState';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { NextQuestions } from './ui/NextQuestions';
 
-const STREAMS: { key: FeedStream; label: string; noun: string; dashboardId?: string }[] = [
-  { key: 'all', label: 'All activity', noun: 'federal record' },
-  { key: 'legislation', label: 'Legislation', noun: 'legislative record', dashboardId: 'bill-version-changes' },
-  { key: 'rulemaking', label: 'Rules & orders', noun: 'rule or order', dashboardId: 'federal-rulemaking' },
-  { key: 'courts', label: 'Courts', noun: 'court record', dashboardId: 'supreme-court-cases' },
-  { key: 'money', label: 'Money & lobbying', noun: 'money or lobbying record', dashboardId: 'lobbying-and-outside-spending' },
-  { key: 'oversight', label: 'Oversight', noun: 'oversight record', dashboardId: 'gao-recommendations' },
+const STREAMS: { key: FeedStream; label: string; dashboardId?: string }[] = [
+  { key: 'all', label: 'All activity' },
+  { key: 'legislation', label: 'Legislation', dashboardId: 'bill-version-changes' },
+  { key: 'rulemaking', label: 'Rules & orders', dashboardId: 'federal-rulemaking' },
+  { key: 'courts', label: 'Courts', dashboardId: 'supreme-court-cases' },
+  { key: 'money', label: 'Money & lobbying', dashboardId: 'lobbying-and-outside-spending' },
+  { key: 'oversight', label: 'Oversight', dashboardId: 'gao-recommendations' },
 ];
-
-const RECORD_NOUNS: Record<string, string> = {
-  oira_reviews: 'White House rule review',
-  fcc_filings: 'FCC filing',
-  executive_order_observations: 'executive order',
-  administration_policy_statements: 'White House statement on a bill',
-  court_dockets: 'federal court case',
-  scdb_cases: 'Supreme Court decision',
-  senate_disclosure_transactions: 'Senate financial disclosure',
-  fec_legal_matters: 'election law case',
-  fara_foreign_principals: 'foreign agent registration',
-  gao_recommendations: 'GAO report',
-  house_activity_reports: 'committee report',
-};
-
-const LEAD_SENTENCE_COUNT = 3;
-
-function getRecordNoun(item: LiveActivityItem): string {
-  return (
-    RECORD_NOUNS[item.ddkTable] ??
-    STREAMS.find((s) => s.key === item.stream)?.noun ??
-    'federal record'
-  );
-}
-
-/** One plain sentence for the newest item of each kind of record, newest first. */
-function buildLeadSentences(items: LiveActivityItem[]): string[] {
-  const newestByNoun = new Map<string, LiveActivityItem>();
-  for (const item of [...items].sort((a, b) => b.date.localeCompare(a.date))) {
-    const noun = getRecordNoun(item);
-    if (item.date && !newestByNoun.has(noun)) newestByNoun.set(noun, item);
-  }
-  return [...newestByNoun]
-    .slice(0, LEAD_SENTENCE_COUNT)
-    .map(([noun, item]) => `The newest ${noun} here is “${item.title}”, dated ${formatReadableDate(item.date)}.`);
-}
 
 interface ActivityPageViewProps extends PageSearchProps {
   onGoHome: () => void;
@@ -169,24 +133,16 @@ function ActivityLead({
   feed: LiveActivityFeedPayload;
   items: LiveActivityItem[];
 }) {
-  const sentences = buildLeadSentences(items);
   const dates = items.map((item) => item.date).filter(Boolean).sort();
   const oldest = dates[0];
   const newest = dates[dates.length - 1];
   return (
-    <section aria-label="What is new" className="max-w-3xl space-y-2">
-      {sentences.map((sentence) => (
-        <p key={sentence} className="text-sm sm:text-base text-ink leading-relaxed">
-          {sentence}
-        </p>
-      ))}
-      <p className="text-xs text-ink-secondary leading-relaxed">
-        {newest && oldest !== newest
-          ? `Records below are dated ${formatReadableDate(oldest)} to ${formatReadableDate(newest)}. Each source publishes on its own schedule, so dates can be months apart. `
-          : ''}
-        {feed.sampledScopeNote || 'A selection of the latest records from federal sources, not all of them.'}
-      </p>
-    </section>
+    <p className="max-w-prose text-sm sm:text-base text-ink-secondary leading-relaxed">
+      {newest && oldest !== newest
+        ? `Records below are dated ${formatReadableDate(oldest)} to ${formatReadableDate(newest)}. Each source publishes on its own schedule, so dates can be months apart. `
+        : ''}
+      {feed.sampledScopeNote || 'A selection of the latest records from federal sources, not all of them.'}
+    </p>
   );
 }
 

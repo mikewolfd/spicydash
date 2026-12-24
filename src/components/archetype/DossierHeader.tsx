@@ -36,6 +36,7 @@ interface DossierHeaderProps {
 
 function renderDossierIdentifierRow(ident: RecordOpening['identifiers'][number], archetype: EntityArchetypeId) {
   const page = pageOfFact(ident, archetype);
+  const value = spellOutDates(ident.value);
   const official = ident.href
     ? {
         url: ident.href,
@@ -51,15 +52,15 @@ function renderDossierIdentifierRow(ident: RecordOpening['identifiers'][number],
       className="flex items-baseline justify-between gap-3 min-w-0"
     >
       <dt className="shrink-0 text-ink-secondary">{ident.label}</dt>
-      <dd className="flex min-w-0 items-center justify-end gap-1.5 text-right font-mono text-ink">
+      <dd className={`flex min-w-0 items-center justify-end gap-1.5 text-right text-ink ${ident.system && ident.system !== 'plain' ? 'font-mono' : 'font-medium'}`}>
         {page ? (
-          <CivicLink text={ident.value} destination={page} />
+          <CivicLink text={value} destination={page} />
         ) : official ? (
-          <SourceLink link={official} text={ident.value} />
+          <SourceLink link={official} text={value} />
         ) : ident.system === 'plain' ? (
-          <span className="min-w-0 civic-id-wrap">{ident.value}</span>
+          <span className="min-w-0 civic-id-wrap">{value}</span>
         ) : (
-          <CivicLink text={ident.value} colKey="identifier" accent />
+          <CivicLink text={value} colKey="identifier" accent />
         )}
       </dd>
     </div>
@@ -79,11 +80,10 @@ export function DossierLeadPlaceholder() {
       <p className="text-sm sm:text-base leading-relaxed text-ink-secondary">The rest of this page hasn’t loaded yet.</p>
       <span className={`${PLACEHOLDER_BAR} h-4 w-4/5`} />
       <ControlRow className="py-1 max-sm:*:grow">
-        {['w-44', 'w-40', 'w-44', 'w-36'].map((width, idx) => (
+        {['w-44', 'w-40'].map((width, idx) => (
           <span key={idx} className={`${PLACEHOLDER_BAR} h-11 sm:h-9 ${width}`} />
         ))}
       </ControlRow>
-      <span className={`${PLACEHOLDER_BAR} h-4 w-44`} />
     </div>
   );
 }
