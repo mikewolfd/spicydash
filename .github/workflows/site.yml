@@ -44,6 +44,7 @@ jobs:
           restore-keys: foreign-aid-${{ hashFiles('src/server/publish/aidDetails.ts') }}-
       - run: npm run data
       - run: npm run build
+      - run: npm run check:size
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

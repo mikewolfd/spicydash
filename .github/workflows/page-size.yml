@@ -46,5 +46,6 @@ jobs:
           restore-keys: foreign-aid-${{ hashFiles('src/server/publish/aidDetails.ts') }}-
       - run: npm run data
       - run: npm run build
+      - run: npm run check:size
       - run: npx playwright install --with-deps chromium
       - run: npm run check:weight
