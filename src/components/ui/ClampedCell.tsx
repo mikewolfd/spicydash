@@ -1,5 +1,11 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
+/**
+ * The tap area of a glossary word reaches up to 14px past its line. That is not cut text, and the
+ * smallest line of text is 16px.
+ */
+const OVERHANG_PX = 15;
+
 /** Table text cut after a few lines, with a button that shows the rest when something is cut. */
 export function ClampedCell({
   clampClass,
@@ -20,7 +26,7 @@ export function ClampedCell({
     const measure = () =>
       setIsCut(
         [element, ...element.querySelectorAll('a > span:first-child')].some(
-          ({ scrollHeight, clientHeight }) => scrollHeight > clientHeight + 1
+          ({ scrollHeight, clientHeight }) => scrollHeight > clientHeight + OVERHANG_PX
         )
       );
     measure();

@@ -13,6 +13,7 @@ import {
 } from '../../utils/homepageFormatting';
 import { ActionDestination } from '../ActionDestination';
 import { GlossaryText } from '../ui/TermDef';
+import { TitleText } from '../ui/TitleText';
 
 /** Sources often send titles in capitals; case names use the same format as case profiles. */
 function formatActivityTitle(item: LiveActivityItem): string {
@@ -93,7 +94,7 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
             text={title}
             className="text-left"
           >
-            <span className="text-base font-semibold leading-snug">{title}</span>
+            <span className="text-base font-semibold leading-snug">{primaryDest.kind === 'none' ? title : <TitleText text={title} />}</span>
           </ActionDestination>
         </h3>
 

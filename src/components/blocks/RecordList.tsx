@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { ClampedCell } from '../ui/ClampedCell';
 import { GlossaryText } from '../ui/TermDef';
 
 interface RecordField<T> {
@@ -49,7 +50,7 @@ export function RecordList<T extends { id: string }>({
                         : 'font-sans text-sm text-ink'
                     }`}
                   >
-                    {content}
+                    <ClampedCell clampClass="line-clamp-4">{content}</ClampedCell>
                   </dd>
                 </div>
               );
