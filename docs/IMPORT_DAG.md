@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **794** (605 app/script, 189 tests) |
-| Total lines of code | **151,664** |
+| Total lines of code | **151,695** |
 | Total internal edges | **4462** (3472 runtime/side-effect/dynamic, 990 type-only, 76 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -22,7 +22,7 @@ flowchart TD
   L0_config["L0 config\n1 files · 63 lines"]
   L1_types["L1 types\n10 files · 2,289 lines"]
   L2_data["L2 data\n30 files · 4,903 lines"]
-  L3_utils["L3 utils\n157 files · 35,175 lines"]
+  L3_utils["L3 utils\n157 files · 35,199 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,559 lines"]
   L4_server_core["L4 server-core\n11 files · 1,965 lines"]
@@ -30,7 +30,7 @@ flowchart TD
   L5_ui_components["L5 ui-components\n174 files · 30,299 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 374 lines"]
-  L7_root_config["L7 root-config\n1 files · 19 lines"]
+  L7_root_config["L7 root-config\n1 files · 26 lines"]
   L7_test_helper["L7 test-helper\n4 files · 243 lines"]
   L7_tooling_script["L7 tooling/script\n40 files · 10,681 lines"]
   L2_data -->|18| L1_types
@@ -137,7 +137,7 @@ None detected.
 
 - `index.html` (L6 composition-root, 56 lines)
 - `scripts/build-data.ts` (L7 tooling/script, 40 lines)
-- `vite.config.ts` (L7 root-config, 19 lines)
+- `vite.config.ts` (L7 root-config, 26 lines)
 
 ## Complete File-by-File Inventory
 
@@ -4327,13 +4327,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/directory.ts` *(type)*, `src/server/publish/searchNames.ts` *(type)*, `src/test/rankSearchFixtures.ts`, `src/utils/searchIntelligence.test.ts`, `src/utils/siteSearch.ts`, `src/utils/stateSearch.test.ts` *(type)*, `src/utils/stateSearch.ts` *(type)*
 
 ### `src/utils/siteData.test.ts`
-- **Layer:** L3 utils · **Lines:** 34 · **Fan-out:** 1 · **Fan-in:** 0
+- **Layer:** L3 utils · **Lines:** 48 · **Fan-out:** 1 · **Fan-in:** 0
 - **Imports (internal):** `src/utils/siteData.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/utils/siteData.ts`
-- **Layer:** L3 utils · **Lines:** 106 · **Fan-out:** 3 · **Fan-in:** 29
+- **Layer:** L3 utils · **Lines:** 116 · **Fan-out:** 3 · **Fan-in:** 29
 - **Imports (internal):** `src/utils/api.ts`, `src/utils/ttlCache.ts`, `src/utils/userSafeError.ts`
 - **Imported by:** `scripts/checkSite.ts`, `src/components/records/RecordTypeView.test.tsx`, `src/components/TopicLensView.test.tsx`, `src/server/core/lookupFiles.test.ts`, `src/server/core/lookupFiles.ts`, `src/server/core/rowRuns.ts`, `src/server/core/sourceBlocks.test.ts`, `src/server/dossiers/archetypes/agencyPage.ts`, `src/server/dossiers/archetypes/billDiffDossier.ts`, `src/server/dossiers/archetypes/committeeActivity.ts`, `src/server/dossiers/archetypes/companyLobbying.ts`, `src/server/dossiers/archetypes/memberDisclosures.ts`, `src/server/dossiers/archetypes/memberScorecards.ts`, `src/server/graph/directoryReader.ts`, `src/server/manifestService.test.ts`, `src/server/openCommentPeriods.ts`, `src/server/publish/billPageFiles.test.ts`, `src/server/publish/directoryFiles.test.ts`, `src/server/publish/directoryFiles.ts`, `src/server/publish/sitePages.ts`, `src/server/recordOpenings.test.ts`, `src/test/domSetup.ts`, `src/test/servedParts.ts`, `src/utils/connectionFile.ts`, `src/utils/connectionFinder.ts`, `src/utils/liveInsightsClient.ts`, `src/utils/multiCatalogClient.ts`, `src/utils/siteData.test.ts`, `src/utils/siteSearch.ts`
 
@@ -4458,7 +4458,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/checkSite.ts`, `src/components/blocks/explorer/ExplorerFilterBar.tsx`, `src/components/recordOpening.test.tsx`, `src/components/ui/AsyncState.tsx`, `src/hooks/useArchetypeDossier.ts`, `src/hooks/useCivicAppBootstrap.ts`, `src/hooks/useConnectionTracer.ts`, `src/hooks/useDdkDrawerState.ts`, `src/hooks/useLazyResource.ts`, `src/hooks/useLiveExplorer.ts`, `src/hooks/useSearchBarState.ts`, `src/hooks/useSearchResults.ts`, `src/hooks/useTopicBriefing.ts`, `src/utils/api.ts`, `src/utils/entities/format.ts`, `src/utils/multiCatalogClient.ts`, `src/utils/siteData.ts`, `src/utils/spicyEntitiesClient.test.ts`, `src/utils/userSafeError.test.ts`
 
 ### `vite.config.ts`
-- **Layer:** L7 root-config · **Lines:** 19 · **Fan-out:** 0 · **Fan-in:** 0
+- **Layer:** L7 root-config · **Lines:** 26 · **Fan-out:** 0 · **Fan-in:** 0
 - **Imports (internal):** *(none)*
 - **Imports (external):** `@tailwindcss/vite`, `@vitejs/plugin-react`, `vite`
 - **Imported by:** *(none)*
