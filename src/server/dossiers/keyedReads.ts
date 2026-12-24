@@ -23,9 +23,10 @@ export async function readKeyedRows(source: LookupTable, keys: string[]): Promis
   const { shape } = source;
   try {
     const manifest = await getLiveManifest();
-    const lookup = shape && (await findLookup(manifest.byTableName[source.table], source.table, source.keyColumn, shape.columns));
+    const published = shape?.columns ?? source.columns;
+    const lookup = shape || source.onlyFromLookup ? await findLookup(manifest.byTableName[source.table], source.table, source.keyColumn, published) : undefined;
     const wanted = new Set(keys.map((key) => key.trim().toLowerCase()).filter(Boolean));
-    const shaped = lookup && (await readLookupRows(lookup, wanted, shape.columns));
+    const shaped = lookup && (await readLookupRows(lookup, wanted, published));
     if (shaped) return { rows: shaped, coverage: { state: 'complete', count: shaped.length, totalRows: lookup.totalRows } };
     if (source.onlyFromLookup) {
       return { rows: [], coverage: { state: 'not_loaded', reason: 'This list is not in the current data release.' } };
