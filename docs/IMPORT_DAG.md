@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **809** (616 app/script, 193 tests) |
-| Total lines of code | **153,093** |
+| Total lines of code | **153,094** |
 | Total internal edges | **4546** (3544 runtime/side-effect/dynamic, 1002 type-only, 76 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -26,7 +26,7 @@ flowchart TD
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,559 lines"]
   L4_server_core["L4 server-core\n11 files · 1,965 lines"]
-  L5_server_domain["L5 server-domain\n344 files · 61,935 lines"]
+  L5_server_domain["L5 server-domain\n344 files · 61,936 lines"]
   L5_ui_components["L5 ui-components\n178 files · 30,473 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 374 lines"]
@@ -2242,7 +2242,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/dossiers/archetypes/rollCallVotePages.test.ts`, `src/server/dossiers/definedRecords/rollCallVote.ts`, `src/server/publish/sitePages.ts`
 
 ### `src/server/dossiers/archetypes/nonprofit527Dossier.ts`
-- **Layer:** L5 server-domain · **Lines:** 512 · **Fan-out:** 14 · **Fan-in:** 6
+- **Layer:** L5 server-domain · **Lines:** 513 · **Fan-out:** 14 · **Fan-in:** 6
 - **Imports (internal):** `src/data/archetypeRegistry.ts` *(type)*, `src/server/core/lookupFiles.ts`, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/keyedReads.ts`, `src/server/dossiers/reportedValues.ts`, `src/server/dossiers/sameNameChoices.ts`, `src/server/reportedText.ts`, `src/types/coverage.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/displayNormalization.ts`, `src/utils/formatters.ts`
 - **Imported by:** `src/server/dossiers/archetypes/placesMoneyAndLaws.test.ts`, `src/server/dossiers/dossierTransforms.test.ts`, `src/server/dossiers/registry.ts`, `src/server/dossiers/searchByWord.test.ts`, `src/server/dossiers/unreadableSources.test.ts`, `src/server/publish/lookupTables.ts`
 
