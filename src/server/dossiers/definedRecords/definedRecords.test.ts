@@ -91,10 +91,10 @@ describe('pages that come from a definition', () => {
   it('lists the organizations in a lawsuit and only counts the people', () => {
     const page = pageOf('agency-lawsuit', '1', {
       cl_docket_id: 1n, case_name: 'Doe v. Environmental Protection Agency', court: 'cand', docket_number: '4:12-cv-1', date_filed: '2012-02-08', date_terminated: null,
-      cause: '05:702 Administrative Procedure Act', parties: ['Jane Doe', 'Environmental Protection Agency', 'John Smith, in his capacity as Director of an Agency'],
+      cause: '05:702 Administrative Procedure Act', parties: ['Jane Doe', 'State of Maine', 'Environmental Protection Agency', 'John Smith, in his capacity as Director of an Agency'],
     });
     const parties = tableOf(page, 'lawsuit-parties')!;
-    assert.deepEqual(parties.rows.map((r) => r.cells.name), ['Environmental Protection Agency']);
+    assert.deepEqual(parties.rows.map((r) => [r.cells.name, Boolean(r.cellDestinations?.name)]), [['State of Maine', false], ['Environmental Protection Agency', true]]);
     assert.equal(parties.scopeNote, '2 other names, mostly of people, are left out.');
     assert.ok(!JSON.stringify(parties).includes('Smith'));
     assert.equal(factsOf(page)['Law cited'], 'Administrative Procedure Act (5 U.S.C. 702)');

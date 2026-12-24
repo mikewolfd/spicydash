@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **719** (546 app/script, 173 tests) |
-| Total lines of code | **134,419** |
+| Total lines of code | **134,422** |
 | Total internal edges | **3954** (3054 runtime/side-effect/dynamic, 900 type-only, 73 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -26,7 +26,7 @@ flowchart TD
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,509 lines"]
   L4_server_core["L4 server-core\n11 files · 1,955 lines"]
-  L5_server_domain["L5 server-domain\n314 files · 57,496 lines"]
+  L5_server_domain["L5 server-domain\n314 files · 57,499 lines"]
   L5_ui_components["L5 ui-components\n159 files · 26,418 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 255 lines"]
   L6_composition_root["L6 composition-root\n3 files · 365 lines"]
@@ -2128,7 +2128,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/server/dossiers/definedRecords/agencyLawsuit.ts`
-- **Layer:** L5 server-domain · **Lines:** 99 · **Fan-out:** 12 · **Fan-in:** 2
+- **Layer:** L5 server-domain · **Lines:** 102 · **Fan-out:** 12 · **Fan-in:** 2
 - **Imports (internal):** `src/server/core/lookupFiles.ts` *(type)*, `src/server/courtCaseTypes.ts`, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/keyedReads.ts`, `src/server/reportedText.ts`, `src/server/topicRules.ts`, `src/utils/civicLabelFormatters.ts`, `src/utils/civicPrimitives.ts`, `src/utils/displayNormalization.ts`, `src/utils/joinNames.ts`
 - **Imported by:** `src/server/dossiers/definedRecords/definedRecords.test.ts`, `src/server/dossiers/definedRecords/index.ts`
 

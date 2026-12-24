@@ -18,6 +18,9 @@ import type { PageSpec } from './pageSpec.ts';
 const ORGANIZATION_WORDS =
   /\b(?:agency|administration|alliance|association|authority|board|bureau|cent(?:er|re)|church|city|clinic|coalition|college|commission|committee|commonwealth|company|cooperative|corp(?:oration)?|council|county|department|district|federation|foundation|fund|group|health|hospital|inc(?:orporated)?|institute|international|l\.?l\.?c|l\.?l\.?p|l\.?p|law school|league|ltd|ministries|nation(?:al)?|network|office|organization|partners(?:hip)?|project|school|service|services|society|state of|tribe|trust|union|united states|university|u\.s\.)(?=\W|$)/i;
 
+/** Only a name with one of these is looked up among agencies: each lookup is a download, and a case can have dozens of parties. */
+const AGENCY_WORDS = /\b(?:administration|agency|bureau|commission|department|office|service)\b/i;
+
 /** Names that hold such a word and still are a person's: "John Smith, Secretary of the Department of Labor". */
 const PERSON_IN_OFFICE = /\b(?:secretary|director|commissioner|administrator|attorney general|warden|officers?|ranger|chair(?:man|woman|person)?|president|unknown|(?:john|jane|does?) does?|capacity|personally|estate of|on behalf of|individually)\b/i;
 
@@ -90,7 +93,7 @@ export const AGENCY_LAWSUIT: PageSpec = {
           key: 'name',
           label: 'Name',
           value: (row) => normalizeDisplayName(s(row.name)),
-          page: (row) => linkTo('federal-agency', s(row.name).replace(/^(?:the\s+)?(?:united states|u\.?s\.?)\s+(?=\w)/i, '')),
+          page: (row) => (AGENCY_WORDS.test(s(row.name)) ? linkTo('federal-agency', s(row.name).replace(/^(?:the\s+)?(?:united states|u\.?s\.?)\s+(?=\w)/i, '')) : undefined),
         },
       ],
     },
