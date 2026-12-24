@@ -30,4 +30,18 @@ describe('loading a published file', () => {
     await assert.rejects(loadSiteFile('topics'), isNotFound);
     assert.equal(fetched.mock.callCount(), 1);
   });
+
+  it('names the build of the page, so that no cache answers with a file of an earlier one', async () => {
+    const fetched = answerWith(200);
+    const holder = globalThis as { document?: unknown };
+    const before = holder.document;
+    holder.document = { querySelector: () => ({ content: 'abc1' }) };
+    try {
+      await loadSiteFile('topics');
+    } finally {
+      if (before === undefined) delete holder.document;
+      else holder.document = before;
+    }
+    assert.match(String(fetched.mock.calls[0].arguments[0]), /topics\.json\.gz\?build=abc1$/);
+  });
 });
