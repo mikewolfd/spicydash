@@ -66,6 +66,8 @@ export function transformCourtDocketActivityRows(
       stafferCitation: `Court: ${r.court} | Docket ${r.docket || 'N/A'} | Filed ${r.date}`,
       ddkTable: 'court_dockets',
       targetInsightId: 'agency-court-challenges',
+      targetArchetype: r.docketId ? 'agency-lawsuit' : undefined,
+      targetKey: r.docketId || undefined,
       externalUrl: r.docketId ? composeDocketUrl(r.docketId, r.caseName) : undefined,
       externalLabel: r.docketId ? 'CourtListener' : undefined,
     });

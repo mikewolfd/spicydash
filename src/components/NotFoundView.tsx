@@ -7,6 +7,7 @@ import { SearchBar } from './SearchBar';
 import { AsyncState } from './ui/AsyncState';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { Button } from './ui/Button';
+import { ExternalLink } from './ui/ExternalLink';
 import { NextQuestions } from './ui/NextQuestions';
 
 export interface NotFoundViewProps {
@@ -26,6 +27,8 @@ export interface NotFoundViewProps {
   insights?: InsightDashboard[];
   topics?: TopicLens[];
   omitShellHeading?: boolean;
+  /** Where the government publishes a record that we do not have. */
+  officialPage?: { url: string; label: string };
 }
 
 /**
@@ -48,6 +51,7 @@ export function NotFoundView({
   insights = [],
   topics = [],
   omitShellHeading = false,
+  officialPage,
 }: NotFoundViewProps) {
   const closeMatches = findCloseMatches(missingName, insights, topics);
   const card = (
@@ -69,6 +73,11 @@ export function NotFoundView({
         </>
       }
     >
+      {officialPage && (
+        <p className="mt-4">
+          <ExternalLink href={officialPage.url}>{officialPage.label}</ExternalLink>
+        </p>
+      )}
       <div className="mt-6 max-w-xl">
         <SearchBar
           value={searchQuery}

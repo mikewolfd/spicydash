@@ -1,4 +1,5 @@
 import { getDashboardCatalogEntry } from '../data/dashboardCatalog.ts';
+import { isDefinedRecordType, RECORD_DEFINITIONS } from '../data/recordDefinitions.ts';
 import type { LiveArchetypeDossier } from '../types/entities.ts';
 import { buildDestinationHref } from './destinationModel.ts';
 import { parseDistrictCode } from './districtParser.ts';
@@ -44,6 +45,9 @@ export const DASHBOARD_BY_SOURCE_TABLE: Readonly<Record<string, DashboardTarget 
   'atlas-concepts': null,
   bill_actions: null,
   bill_cosponsors: null,
+  crs_reports: null,
+  fcc_proceedings: null,
+  nominations: null,
   hearing_bill_links: null,
   committees: null,
   committee_meetings: null,
@@ -114,14 +118,15 @@ const MAX_TOPICS = 3;
 /** The link and its short label for one dashboard, opened on this profile's records where possible. */
 function openDashboard(target: DashboardTarget, dossier: LiveArchetypeDossier): { href: string; label: string } {
   const state = target.openWith === 'state' ? parseDistrictCode(dossier.key) : null;
-  const query = target.openWith === 'name' ? dossier.title.trim() : '';
+  const byNumber = isDefinedRecordType(dossier.archetype) && RECORD_DEFINITIONS[dossier.archetype].isListedByKey;
+  const query = target.openWith === 'name' ? (byNumber ? dossier.key : dossier.title).trim() : '';
   const hasSearchState = Boolean(state || query || target.tab);
   const href = buildDestinationHref({
     kind: 'dashboard',
     insightId: target.slug,
     explorer: hasSearchState ? { query, filter: state?.stateAbbr ?? 'all', tab: target.tab } : undefined,
   });
-  const label = state ? `See ${state.stateName}` : 'Search this name';
+  const label = state ? `See ${state.stateName}` : byNumber ? 'Search this number' : 'Search this name';
   return { href: href ?? `#/dashboard/${target.slug}`, label };
 }
 

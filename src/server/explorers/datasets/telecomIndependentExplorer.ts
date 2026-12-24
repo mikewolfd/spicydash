@@ -8,6 +8,7 @@ import {
   type ExplorerRow,
 } from '../explorerCore.ts';
 import { fccBureauName, parseFccFilingRow } from '../../core/fccFilings.ts';
+import { linkTo } from '../../dossiers/dossierHelpers.ts';
 import { readWholeTable, sortDescendingBy } from './explorerDatasetHelpers.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
@@ -63,6 +64,7 @@ export function transformFccFilingExplorerRows(raw: RawRow[]): ExplorerRow[] {
         ...(filers.length > 1 ? { filer: andMore(filers.length - 1, 'filer') } : {}),
         ...(otherBureaus.length > 0 ? { bureau: andMore(otherBureaus.length, 'bureau') } : {}),
       },
+      ...(dockets[0] ? { cellDestinations: { proceeding: linkTo('fcc-proceeding', dockets[0]) } } : {}),
       ...(subId
         ? {
             cellHrefs: {

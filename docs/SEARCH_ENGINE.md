@@ -68,6 +68,12 @@ The key is the part an engine is most likely to get wrong, because a wrong one o
 | `foreign-principal` | `<registration number>::<name as filed>` |
 | `hearing-video` | hearing package ID |
 | `atlas-concept` | the label of the concept |
+| `gao-report` | report number in lower case (`gao-26-107738`) |
+| `roll-call-vote` | `<Congress>-<house or senate>-<session>-<number>` (`119-house-1-145`) |
+| `agency-lawsuit` | CourtListener docket ID |
+| `nomination` | `<Congress>-pn-<number>` (`119-pn-12-2`) |
+| `fcc-proceeding` | docket number (`26-133`) or rulemaking number (`RM-11426`) |
+| `crs-report` | report number (`IF10590`) |
 
 ## Switching engines
 

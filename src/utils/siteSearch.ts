@@ -170,7 +170,7 @@ function matchOfficialId(rawQuery: string, names: readonly SearchName[]): Rankab
       matchOfficialId(`${c}-${parsed.billChamber}-${parsed.billNumber}`, names)
     );
   }
-  const archetype = ID_PAGES[parsed.kind];
+  const archetype = parsed.definedType ?? ID_PAGES[parsed.kind];
   const spec = ALL_ARCHETYPES.find((a) => a.id === archetype);
   const key = parsed.eoNumber ?? parsed.canonical ?? rawQuery.trim();
   if (!archetype || !spec || names.some(({ codes }) => codes?.some((c) => c.toLowerCase() === key.toLowerCase()))) {

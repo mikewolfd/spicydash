@@ -111,7 +111,7 @@ describe('samples and filings', () => {
     const [row] = transformFccFilingExplorerRows([
       { id_submission: '122', date_received: '2026-12-21T17:00:00.000Z', submission_type: 'COMMENT', filers: [{ name: 'Lumen' }, { name: 'Scott Wilson' }], proceedings: [{ name: '25-166' }], bureaus: [] },
     ]);
-    assert.equal(row.cellDestinations, undefined);
+    assert.deepEqual(row.cellDestinations, { proceeding: { kind: 'archetype', archetype: 'fcc-proceeding', key: '25-166' } });
     assert.deepEqual(Object.keys(row.cellHrefs ?? {}), ['received']);
     assert.equal(row.cellSubtext?.filer, 'and 1 more filer');
     assert.equal(filterSortPaginateExplorerRows([row], { query: 'scott wilson' }).totalRows, 1);

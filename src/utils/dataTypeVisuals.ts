@@ -24,6 +24,7 @@ import {
   Users,
   Video,
 } from 'lucide-react';
+import { fromDefinitions } from '../data/recordDefinitions.ts';
 import type {
   EntityArchetypeId,
   InsightPillar,
@@ -57,6 +58,7 @@ const ARCHETYPE_VISUALS: Record<EntityArchetypeId, DataTypeVisual> = {
   'healthcare-provider': { Icon: Stethoscope },
   'atlas-concept': { Icon: Compass },
   'place-district': { Icon: MapPin },
+  ...fromDefinitions(({ Icon }) => ({ Icon })),
 };
 
 export function getArchetypeVisual(

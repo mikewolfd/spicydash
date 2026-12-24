@@ -10,6 +10,8 @@ import { buildDestinationHref } from '../../utils/destinationModel';
 import { formatUsdCompact } from '../../utils/formatters';
 import { formatHumanSourceTableName, formatReadableDate } from '../../utils/homepageFormatting';
 import { countOf } from '../../utils/joinNames';
+import { findRecordPageAtUrl } from '../../utils/officialRecordLinks';
+import { CivicLink } from '../CivicLink';
 import { BarList } from '../blocks/charts/BarList';
 import { ColumnChart } from '../blocks/charts/ColumnChart';
 import { ExternalLink } from '../ui/ExternalLink';
@@ -66,6 +68,18 @@ function MissingNote({ children }: { children: ReactNode }) {
     <p className="rounded-lg border border-line bg-card px-4 py-3 text-sm text-ink-secondary">
       {children}
     </p>
+  );
+}
+
+/** Opens our page of a record that a source links to on its own site, when there is one. */
+function RecordLink({ url, compact, children }: { url: string; compact?: boolean; children: string }) {
+  const page = findRecordPageAtUrl(url);
+  return page ? (
+    <CivicLink text={children} destination={page} className={compact ? 'text-xs' : 'text-sm font-medium'} />
+  ) : (
+    <ExternalLink href={url} compact={compact} className="font-medium">
+      {children}
+    </ExternalLink>
   );
 }
 
@@ -269,9 +283,9 @@ export function TopicReports({ briefing }: SectionProps) {
                         .join(' · ')}
                     </p>
                     {advice.url && (
-                      <ExternalLink href={advice.url} compact>
+                      <RecordLink url={advice.url} compact>
                         {advice.reportTitle || 'Read the report'}
-                      </ExternalLink>
+                      </RecordLink>
                     )}
                   </li>
                 ))}
@@ -293,9 +307,9 @@ export function TopicReports({ briefing }: SectionProps) {
               {reports.latest.map((report) => (
                 <li key={report.id} className="py-3">
                   {report.url ? (
-                    <ExternalLink href={report.url} className="font-medium">
+                    <RecordLink url={report.url}>
                       {report.title || report.id}
-                    </ExternalLink>
+                    </RecordLink>
                   ) : (
                     <span className="text-sm font-medium text-ink">{report.title || report.id}</span>
                   )}

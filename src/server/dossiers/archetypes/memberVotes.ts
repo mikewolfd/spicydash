@@ -107,9 +107,10 @@ function buildVoteRow(vote: RawDossierRow): DataTableRow {
       position: describePosition(vote),
       bill: billId ? billWithCongress(billId) : '—',
     },
-    cellDestinations: billId
-      ? { bill: { kind: 'archetype', archetype: 'bill-diff', key: billId } }
-      : undefined,
+    cellDestinations: {
+      ...shared.cellDestinations,
+      ...(billId ? { bill: { kind: 'archetype', archetype: 'bill-diff', key: billId } } : {}),
+    },
   };
 }
 

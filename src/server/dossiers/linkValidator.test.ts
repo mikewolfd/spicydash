@@ -478,6 +478,7 @@ test('the lists alone settle a listed member, topic or law, but never an organiz
   };
   const settled: LinkedRecord[] = [
     { archetype: 'member-of-congress', key: 'P000197' },
+    { archetype: 'member-of-congress', key: 'X999999' },
     { archetype: 'atlas-concept', key: 'Taxation' },
     { archetype: 'atlas-concept', key: 'Patents' },
     { archetype: 'atlas-concept', key: 'Income tax' },
@@ -485,7 +486,7 @@ test('the lists alone settle a listed member, topic or law, but never an organiz
     { archetype: 'popular-act', key: 'Not A Real Act' },
   ];
   const open: LinkedRecord[] = [
-    { archetype: 'member-of-congress', key: 'X999999' },
+    { archetype: 'member-of-congress', key: 'person:6c6ab6a741ef4ab8' },
     { archetype: 'atlas-concept', key: 'Unlisted subject' },
     { archetype: 'court', key: 'org:6c6ab6a741ef4ab8' },
   ];
@@ -506,9 +507,11 @@ test('a listed name leads to its topic page, to the page of the term, or nowhere
 
 test('a link to a law asks for the index of laws, and is plain text without it', () => {
   const law = { kind: 'archetype', archetype: 'popular-act', key: 'Clean Water Act' } as const;
-  const records = linkedRecords([
+  const tables = [
     { id: 't', title: 'T', subtitle: '', columns: [], rows: [{ id: 'a', cells: { act: 'Clean Water Act' }, cellDestinations: { act: law } }] },
-  ]);
+  ];
+  const records = linkedRecords({ identifiers: [], tables });
+  assert.deepEqual(linkedRecords({ identifiers: [{ label: 'Law', value: law.key, destination: law }], tables: [] }), records);
   assert.deepEqual(listsForLinks(records), { withTopicNames: false, withPopularActs: true });
   assert.deepEqual(listsForLinks([]), { withTopicNames: false, withPopularActs: false });
   assert.deepEqual(validateArchetypeDestination(makeTestIndex(), 'popular-act', law.key), { kind: 'none' });
@@ -520,7 +523,7 @@ test('each linked record is listed once, with those that a cell only names by ID
     { id: 'a', cells: { name: 'Pelosi', company: 'org:0a84630e62b97cf8' }, cellDestinations: { name: member } },
     { id: 'b', cells: { name: 'Pelosi', company: '119-hr-1' }, rowDestination: member },
   ];
-  assert.deepEqual(linkedRecords([{ id: 't', title: 'T', subtitle: '', columns: [], rows }]), [
+  assert.deepEqual(linkedRecords({ identifiers: [], tables: [{ id: 't', title: 'T', subtitle: '', columns: [], rows }] }), [
     { archetype: 'member-of-congress', key: 'P000197' },
     { archetype: 'corporate-family', key: 'org:0a84630e62b97cf8' },
   ]);

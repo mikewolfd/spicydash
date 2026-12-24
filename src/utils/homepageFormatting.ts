@@ -312,6 +312,7 @@ const ACTIVITY_TYPE_BY_TABLE: Record<string, string> = {
   fara_foreign_principals: 'FARA filing',
   gao_recommendations: 'GAO report',
   house_activity_reports: 'Committee report',
+  crs_reports: 'Research report',
 };
 
 const ACTIVITY_TYPE_BY_STREAM: Record<Exclude<FeedStream, 'all'>, string> = {

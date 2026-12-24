@@ -191,7 +191,7 @@ test('a page with many subjects and cosponsors opens directory files only for na
   assert.equal(subjects.get(TERM_WITHOUT_TOPIC)?.kind, 'archetype', 'a term without a topic page still has a page of its own');
   assert.equal(subjects.get('Retired subject')?.kind ?? 'none', 'none');
   assert.deepEqual(cosponsors, [...numbers.map(() => 'archetype'), 'none'], 'an unknown member is plain text');
-  assert.equal(loadedFrom('directory/').length, 1, 'only the unknown member is looked up');
+  assert.deepEqual(loadedFrom('directory/'), [], 'the lists settle every name');
   assert.deepEqual(loadedFrom('popular-acts'), [], 'this page links to no law');
 });
 

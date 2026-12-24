@@ -93,8 +93,9 @@ export function transformFccActivityRows(
       stafferCitation: `FCC ECFS | Proceeding ${r.proc || 'N/A'} | ${r.subType}`,
       ddkTable: 'fcc_filings',
       targetInsightId: 'fcc-filings',
-      targetArchetype: 'federal-agency',
-      targetKey: 'Federal Communications Commission',
+      targetArchetype: r.proc ? 'fcc-proceeding' : 'federal-agency',
+      targetKey: r.proc || 'Federal Communications Commission',
+      ...(r.proc ? { relatedRecord: { archetype: 'federal-agency', key: 'Federal Communications Commission', label: 'Federal Communications Commission' } } : {}),
       externalUrl: filingUrl,
       externalLabel: r.submissionId
         ? 'FCC ECFS filing'

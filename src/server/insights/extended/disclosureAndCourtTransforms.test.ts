@@ -233,7 +233,7 @@ test("judges' trips name the judge, and repeated, blank and exempt lines are not
   assert.match(out.tables[0].subtitle, /1 repeated lines and 1 blank ones\. 1 entries do not say who paid/);
 });
 
-test('court cases link to their docket, and other suits are not counted as agency review', () => {
+test('court cases open their own page, and other suits are not counted as agency review', () => {
   const out = transformLoperBrightRisk(
     base('insight-loper-bright-risk'),
     'r1',
@@ -252,7 +252,7 @@ test('court cases link to their docket, and other suits are not counted as agenc
   assert.match(out.cardHeadline, /^We hold 1 court case that asks a judge to review a federal agency’s decision/);
   assert.deepEqual(values(out, ['agency-review-cases']), ['1']);
   const [row] = out.tables[0].rows;
-  assert.equal(row.cellHrefs?.caseName.url, 'https://www.courtlistener.com/docket/71234567/');
+  assert.deepEqual(row.cellDestinations?.caseName, { kind: 'archetype', archetype: 'agency-lawsuit', key: '71234567', label: 'Open City of Rochester v. Trump' });
   const [entries] = pickStats(out, ['cfr-entries']);
   assert.match(entries.scopeNote ?? '', /more than one yearly edition/);
 });

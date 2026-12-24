@@ -20,10 +20,14 @@ import {
 import {
   formatCoverageStatDisplay,
 } from '../../../utils/coverageDisplay.ts';
+import { publicLawOfKey } from '../../../utils/officialRecordLinks.ts';
+import { loadSiteFile } from '../../../utils/siteData.ts';
+import type { PublicLawFile } from '../../../utils/siteSearch.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import { formatCongressFilter, formatCongressSession } from '../../../utils/civicPrimitives.ts';
 import { billVersionLabel } from '../../billVersions.ts';
 import {
+  linkTo,
   requireReadableSource,
   stripDossierHtml,
   type RawDossierRow,
@@ -431,9 +435,9 @@ function describeBill(
     identifiers: [
       { label: 'Bill ID', value: billId, system: 'congress_gov', href: congressUrl },
       ...(sessionLabel ? [{ label: 'Congress', value: sessionLabel, system: 'plain' }] : []),
-      ...(sponsorName ? [{ label: 'Sponsor', value: sponsorName, system: 'plain' }] : []),
+      ...(sponsorName ? [{ label: 'Sponsor', value: sponsorName, system: 'plain', ...(sponsorBio ? { destination: linkTo('member-of-congress', sponsorBio) } : {}) }] : []),
       ...(sponsorBio ? [{ label: 'Sponsor Bioguide', value: sponsorBio, system: 'plain' }] : []),
-      ...(policyArea ? [{ label: 'Policy area', value: policyArea, system: 'plain' }] : []),
+      ...(policyArea ? [{ label: 'Policy area', value: policyArea, system: 'plain', destination: linkTo('atlas-concept', policyArea) }] : []),
     ],
   };
   return { opening, billCode, billCongressNum, sessionLabel, congressUrl };
@@ -629,12 +633,15 @@ export const BILL_DIFF_ITEM_COLUMNS = [
 export const BILL_SUBJECT_COLUMNS = ['bill_id', 'subjects'];
 export const BILL_COMMITTEE_COLUMNS = ['bill_id', 'system_code', 'name', 'chamber', 'parent_system_code'];
 
+/** Opens with the number of a bill, or of the public law it became. */
 export async function buildBillDiffDossier(
   spec: ArchetypeSpec,
-  key: string,
+  rawKey: string,
   rollupMode: RollupMode,
   showOpening?: ShowOpening
 ): Promise<LiveArchetypeDossier | null> {
+  const law = publicLawOfKey(rawKey);
+  const key = law ? ((await loadSiteFile<PublicLawFile>('public-laws'))[law]?.billId ?? '') : rawKey;
   const { billKey, congressNum } = parseBillKey(key);
   // Only a bill number identifies a bill. Words from a title belong in search.
   if (congressNum === null) return null;

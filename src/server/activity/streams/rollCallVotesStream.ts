@@ -1,5 +1,5 @@
 import type { LiveActivityItem } from '../../../types/entities.ts';
-import { asOptionalNumber, asString as str } from '../../../utils/civicPrimitives.ts';
+import { asOptionalNumber, asString as str, billWithCongress } from '../../../utils/civicPrimitives.ts';
 import {
   compareVotesNewestFirst,
   describeVoteQuestion,
@@ -73,8 +73,9 @@ export function transformRollCallActivityRows(
       plainDetail: [`${ref.chamber} vote`, detail ? question : ''].filter(Boolean).join(' · '),
       stafferCitation: `${ref.chamber} roll call ${ref.roll} | ${date}`,
       ddkTable: 'roll_call_votes',
-      targetArchetype: billId ? 'bill-diff' : undefined,
-      targetKey: billId || undefined,
+      targetArchetype: 'roll-call-vote',
+      targetKey: voteId,
+      ...(billId && !asOptionalNumber(vote.conflict_count) ? { relatedRecord: { archetype: 'bill-diff', key: billId, label: billWithCongress(billId) } } : {}),
       externalUrl: url ?? undefined,
       externalLabel: url ? `${ref.chamber} vote record` : undefined,
     });

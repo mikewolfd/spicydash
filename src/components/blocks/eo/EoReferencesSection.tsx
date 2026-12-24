@@ -5,6 +5,7 @@ import type {
   ExecutiveOrderReferenceItem,
 } from '../../../types/entities';
 import { splitExecutiveOrderReferences } from '../../../utils/executiveOrderParser';
+import { findRecordPage } from '../../../utils/officialRecordLinks';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer';
 import { CivicLink } from '../../CivicLink';
 import { Card } from '../../ui/Card';
@@ -179,7 +180,8 @@ export function EoReferencesSection({ content, orderNumber }: EoReferencesSectio
             </h3>
             <ul id={citationsId} className="mt-2.5 space-y-2">
               {visibleStatutes.map((cit) => {
-                const official = composeOfficialSourceLink(cit);
+                const page = findRecordPage(cit);
+                const official = page ? null : composeOfficialSourceLink(cit);
                 return (
                   <li key={cit}>
                     {official ? (
@@ -193,7 +195,7 @@ export function EoReferencesSection({ content, orderNumber }: EoReferencesSectio
                       </ExternalLink>
                     ) : (
                       <div className="rounded-md border border-line bg-paper px-3 py-2 text-xs font-mono text-ink">
-                        {cit}
+                        {page ? <CivicLink text={cit} destination={page} /> : cit}
                       </div>
                     )}
                   </li>

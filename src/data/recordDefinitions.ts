@@ -1,0 +1,223 @@
+/**
+ * What the site needs to know about each record type in `DEFINED_RECORD_TYPES`: its names, its
+ * official numbers, and its place in lists and search. Every list of record types takes these from
+ * here, so nothing else has to name them. What a page shows is defined by the source tables'
+ * columns, in `src/server/dossiers/definedRecords/`.
+ */
+import { FileSearch, FileStack, Gavel, RadioTower, UserPlus, Vote, type LucideIcon } from 'lucide-react';
+import { DEFINED_RECORD_TYPES, type ArchetypeEngineGroup, type DefinedRecordType } from '../types/navigation.ts';
+
+export interface RecordDefinition {
+  label: string;
+  singular: string;
+  plural: string;
+  /** Stands in for a title too long to repeat inside a question. */
+  shortNoun: string;
+  engineGroup: ArchetypeEngineGroup;
+  Icon: LucideIcon;
+  /** Main table of the page. */
+  table: string;
+  /** The shape of a page key. */
+  keyShape: RegExp;
+  /** Reads an official number as readers and sources write it. Undefined when it is not one of these. */
+  toKey: (value: string) => string | undefined;
+  /** For numbers that mean something else elsewhere: words that must be near one, such as a column name. */
+  needsHint?: RegExp;
+  /** Finds the key in an address of the official site, so a link to it can open our page instead. */
+  keyInUrl?: RegExp;
+  /** The official page of a record. */
+  officialPage: (key: string) => { url: string; publisher: string } | undefined;
+  /** Dashboards list these records by their number, so a search there uses it instead of the title. */
+  isListedByKey?: boolean;
+  /** Place in search results among equal matches, from 0 to 100. */
+  searchRank: number;
+  /** Offered on pages with little of their own to ask about. */
+  question: { question: string; href: string; hint: string };
+  /** A real record, opened by the checks that load pages. */
+  sample: { key: string; label: string; titleIncludes: string };
+}
+
+const inCapitals = (pattern: RegExp) => (value: string): string | undefined => value.trim().match(pattern)?.[1].toUpperCase();
+const inLowerCase = (pattern: RegExp) => (value: string): string | undefined => value.trim().match(pattern)?.[1].toLowerCase();
+
+/** Older nominations are not in the source, so links to them go to Congress.gov. */
+const FIRST_CONGRESS_WITH_NOMINATIONS = 108;
+
+const ordinal = (n: number): string => {
+  const ending = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th');
+  return `${n}${ending}`;
+};
+
+export const RECORD_DEFINITIONS: Record<DefinedRecordType, RecordDefinition> = {
+  'gao-report': {
+    label: 'GAO report',
+    singular: 'GAO report',
+    plural: 'GAO reports',
+    shortNoun: 'this report',
+    engineGroup: 'legal-policy',
+    Icon: FileSearch,
+    table: 'gao_reports',
+    keyShape: /^(?:[a-z]+(?:-[a-z]+)*-)?[a-z]?\d+(?:-\d+)*[a-z]{0,4}$/i,
+    toKey: inLowerCase(/^((?:T-)?(?:GAO|AFMD|AIMD|GGD|HEHS|HRD|IMTEC|NSIAD|OCG|OGC|OSI|PEMD|RCED)-\d{2}-\d{1,7}[A-Z]{0,4})$/i),
+    keyInUrl: /^https:\/\/www\.gao\.gov\/products\/([a-z0-9-]+)\/?$/i,
+    officialPage: (key) => ({ url: `https://www.gao.gov/products/${encodeURIComponent(key.toLowerCase())}`, publisher: 'GAO.gov' }),
+    isListedByKey: true,
+    searchRank: 74,
+    question: {
+      question: 'What has the GAO told agencies to fix?',
+      href: '#/dashboard/gao-recommendations',
+      hint: 'Browse recommendations that agencies have not carried out.',
+    },
+    sample: { key: 'gao-26-107738', label: 'GAO report on research publishing costs', titleIncludes: 'Publishing Cost Increases' },
+  },
+  'roll-call-vote': {
+    label: 'Roll-call vote',
+    singular: 'roll-call vote',
+    plural: 'roll-call votes',
+    shortNoun: 'this vote',
+    engineGroup: 'legal-policy',
+    Icon: Vote,
+    table: 'roll_call_votes',
+    keyShape: /^\d{1,3}-(?:house|senate)-\d-\d{1,4}$/i,
+    toKey: inLowerCase(/^(\d{1,3}-(?:house|senate)-\d-\d{1,4})$/i),
+    // The address of a House vote needs its year, which the page adds.
+    officialPage: () => undefined,
+    searchRank: 58,
+    question: {
+      question: 'How do advocacy groups rate members of Congress?',
+      href: '#/dashboard/scorecards-and-votes',
+      hint: 'Browse published scorecards.',
+    },
+    sample: { key: '119-house-1-145', label: 'House vote on H.R. 1', titleIncludes: 'House vote 145' },
+  },
+  'agency-lawsuit': {
+    label: 'Agency lawsuit',
+    singular: 'agency lawsuit',
+    plural: 'agency lawsuits',
+    shortNoun: 'this lawsuit',
+    engineGroup: 'legal-policy',
+    Icon: Gavel,
+    table: 'court_dockets',
+    keyShape: /^\d{1,10}$/,
+    toKey: inLowerCase(/^(\d{1,10})$/),
+    needsHint: /courtlistener|cl_docket/i,
+    officialPage: (key) => ({ url: `https://www.courtlistener.com/docket/${encodeURIComponent(key)}/case/`, publisher: 'CourtListener' }),
+    searchRank: 56,
+    question: {
+      question: 'Which agency rules have been challenged in federal court?',
+      href: '#/dashboard/agency-court-challenges',
+      hint: 'Browse court cases that challenge federal agencies.',
+    },
+    sample: { key: '71669995', label: 'Arizona v. EPA', titleIncludes: 'Arizona v. Environmental Protection Agency' },
+  },
+  nomination: {
+    label: 'Presidential nomination',
+    singular: 'presidential nomination',
+    plural: 'presidential nominations',
+    shortNoun: 'this nomination',
+    engineGroup: 'legal-policy',
+    Icon: UserPlus,
+    table: 'nominations',
+    keyShape: /^\d{2,3}-pn-\d{1,5}(?:-\d{1,3})?$/i,
+    toKey: (value) => {
+      const text = value.trim();
+      const spelled = text.match(/^(?:Presidential\s+Nomination\s+)?PN\s?(\d{1,5}(?:-\d{1,3})?)\s*\((\d{2,3})(?:st|nd|rd|th)(?:\s+Congress)?\)$/i);
+      const [, congress, number] = spelled ? [spelled[0], spelled[2], spelled[1]] : (text.match(/^(\d{2,3})-pn-([1-9]\d{0,4}(?:-\d{1,3})?)$/i) ?? []);
+      return Number(congress) >= FIRST_CONGRESS_WITH_NOMINATIONS ? `${congress}-pn-${number}` : undefined;
+    },
+    officialPage: (key) => {
+      const [congress, , number] = key.split('-');
+      return { url: `https://www.congress.gov/nomination/${ordinal(Number(congress))}-congress/${number}`, publisher: 'Congress.gov' };
+    },
+    searchRank: 54,
+    question: {
+      question: 'Which former officials now lobby the government?',
+      href: '#/dashboard/former-officials-and-data-flags',
+      hint: 'Browse past government work reported on lobbying filings.',
+    },
+    sample: { key: '119-pn-129-10', label: 'Presidential nomination', titleIncludes: 'PN129-10' },
+  },
+  'fcc-proceeding': {
+    label: 'FCC proceeding',
+    singular: 'FCC proceeding',
+    plural: 'FCC proceedings',
+    shortNoun: 'this proceeding',
+    engineGroup: 'legal-policy',
+    Icon: RadioTower,
+    table: 'fcc_proceedings',
+    keyShape: /^[a-z0-9]+(?:[-._ ][a-z0-9]+)*$/i,
+    // "FCC 17-166" numbers a document of the Commission, not a proceeding.
+    toKey: inCapitals(/^(?:FCC\s+(?=docket|proceeding|RM-))?(?:(?:WC|WT|GN|MB|MM|CG|CC|PS|ET|IB|EB|MD|CS)\s+)?(?:(?:docket|proceeding)\s+(?:no\.?\s*)?)?(\d{2}-\d{1,5}|RM-\d{4,6})$/i),
+    needsHint: /\bfcc|ecfs|^(?:WC|WT|GN|MB|MM|CG)\s+docket/i,
+    keyInUrl: /^https:\/\/www\.fcc\.gov\/ecfs\/search\/search-filings\/results\?q=\(proceedings\.name:\(%22([a-z0-9-]+)%22\)\)$/i,
+    officialPage: (key) => ({
+      url: `https://www.fcc.gov/ecfs/search/search-filings/results?q=(proceedings.name:(%22${encodeURIComponent(key)}%22))`,
+      publisher: 'FCC.gov',
+    }),
+    isListedByKey: true,
+    searchRank: 53,
+    question: {
+      question: 'Which rules are federal agencies working on now?',
+      href: '#/dashboard/federal-rulemaking',
+      hint: 'Browse rules under White House review.',
+    },
+    sample: { key: '26-133', label: 'FCC proceeding on children’s screens', titleIncludes: 'E-Rate-Funded Services' },
+  },
+  'crs-report': {
+    label: 'Congressional Research Service report',
+    singular: 'Congressional Research Service report',
+    plural: 'Congressional Research Service reports',
+    shortNoun: 'this report',
+    engineGroup: 'legal-policy',
+    Icon: FileStack,
+    table: 'crs_reports',
+    keyShape: /^(?:[a-z]{1,4}\d{3,6}|\d{2}-\d{3,4})[a-z]?$/i,
+    toKey: (value) => {
+      const text = value.trim();
+      return inCapitals(/^CRS[-\s]([A-Z]{1,4}\d{3,6})$/i)(text) ?? inCapitals(/^((?:R|RL|RS|IF|IN|LSB|IG|TE)\d{5})$/i)(text);
+    },
+    keyInUrl: /^https:\/\/www\.congress\.gov\/crs-product\/([a-z0-9-]+)\/?$/i,
+    officialPage: (key) => ({ url: `https://www.congress.gov/crs-product/${encodeURIComponent(key.toUpperCase())}`, publisher: 'Congress.gov' }),
+    searchRank: 73,
+    question: {
+      question: 'Which topics does Congress sort its bills into?',
+      href: '#/topics',
+      hint: 'Browse topics with their bills, rules and reports.',
+    },
+    sample: { key: 'IF10590', label: 'Congressional Research Service report on child welfare', titleIncludes: 'Child Welfare' },
+  },
+};
+
+export function isDefinedRecordType(type: string): type is DefinedRecordType {
+  return DEFINED_RECORD_TYPES.some((defined) => defined === type);
+}
+
+/** One entry per defined type, for a list that covers every record type. */
+export function fromDefinitions<T>(pick: (definition: RecordDefinition, type: DefinedRecordType) => T): Record<DefinedRecordType, T> {
+  return Object.fromEntries(DEFINED_RECORD_TYPES.map((type) => [type, pick(RECORD_DEFINITIONS[type], type)])) as Record<DefinedRecordType, T>;
+}
+
+export interface DefinedRecordKey {
+  archetype: DefinedRecordType;
+  key: string;
+}
+
+/** The record that an official number names. `hint` is what stands near it, such as a column name. */
+export function findDefinedRecord(value: string, hint = ''): DefinedRecordKey | undefined {
+  for (const archetype of DEFINED_RECORD_TYPES) {
+    const { toKey, needsHint } = RECORD_DEFINITIONS[archetype];
+    if (needsHint && !needsHint.test(hint)) continue;
+    const key = toKey(value);
+    if (key) return { archetype, key };
+  }
+  return undefined;
+}
+
+/** The record that an address on an official site shows. */
+export function findDefinedRecordAtUrl(url: string): DefinedRecordKey | undefined {
+  for (const archetype of DEFINED_RECORD_TYPES) {
+    const key = url.match(RECORD_DEFINITIONS[archetype].keyInUrl ?? /$^/)?.[1];
+    if (key) return { archetype, key };
+  }
+  return undefined;
+}

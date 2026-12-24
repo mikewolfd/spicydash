@@ -1,0 +1,82 @@
+/**
+ * How the page of a defined record type (`DEFINED_RECORD_TYPES`) is described: which source tables
+ * it reads and what each column means to a reader. `buildDefinedRecord.ts` turns a description and
+ * the rows of one record into a page, so no type has a page of its own in code.
+ */
+import type { CivicDestination } from '../../../types/navigation.ts';
+import type { DataTableColumn, KeyStat } from '../../../types/visualizations.ts';
+import type { LookupTable, FiledTable } from '../../core/lookupFiles.ts';
+import type { RawDossierRow } from '../dossierHelpers.ts';
+import type { KeyedRows } from '../keyedReads.ts';
+
+/** One value of a row. */
+export interface Field {
+  label: string;
+  /** The column that holds it, or how to work it out. Empty means that the source does not say. */
+  value: string | ((row: RawDossierRow) => string);
+  as?: 'date' | 'count';
+  /** Our page for the value. Links to records that we do not have are removed later. */
+  page?: (row: RawDossierRow) => CivicDestination | undefined;
+  /** The page for the value on an official site. */
+  url?: (row: RawDossierRow) => string | undefined;
+}
+
+export interface TableField extends Field, Pick<DataTableColumn, 'mono' | 'align' | 'fullWidth'> {
+  key: string;
+  /** A second line under the value. */
+  note?: (row: RawDossierRow) => string;
+}
+
+export interface PageRecord {
+  /** The key as the source writes it. */
+  key: string;
+  row: RawDossierRow;
+  /** Rows of other tables, by the names in `PageSpec.related`. */
+  related: Record<string, KeyedRows>;
+}
+
+export interface TableSpec {
+  id: string;
+  title: string;
+  subtitle: string | ((record: PageRecord) => string);
+  /** Where the rows come from: a name in `PageSpec.related`, or lists inside the record itself. */
+  rows: string | ((record: PageRecord) => RawDossierRow[]);
+  /** For rows of the record itself, the table they are from is the main one. */
+  fields: TableField[];
+  /** Said about the rows as a whole, such as what the list leaves out. */
+  scopeNote?: (record: PageRecord) => string | undefined;
+}
+
+export interface RelatedRows {
+  /** The catalog table, and what it holds. */
+  table: string;
+  role: string;
+  read: (key: string, row: RawDossierRow) => Promise<KeyedRows>;
+}
+
+export interface PageSpec {
+  source: LookupTable;
+  /** Reads the record's rows. It stands beside the columns, where the schema check can see both. */
+  read: (key: string) => Promise<KeyedRows>;
+  /** What the main table holds, for the list of sources. */
+  role: string;
+  /** For a source that keeps older copies of a record: the date column that tells the newest. */
+  newestBy?: string;
+  related?: Record<string, RelatedRows>;
+  title: (record: Pick<PageRecord, 'key' | 'row'>) => string;
+  /** Shown under the title. Empty values are left out. */
+  subtitle: Field[];
+  summary: (record: PageRecord) => string;
+  factsHeading: string;
+  facts: Field[];
+  stats?: (record: PageRecord) => KeyStat[];
+  /** Official pages. Without this, the page in the record's definition. */
+  links?: (record: PageRecord) => { label: string; url: string }[];
+  tables: TableSpec[];
+}
+
+/** Every table that the build has to file for a page. */
+export interface PageLookups {
+  lookups: LookupTable[];
+  filed?: FiledTable<unknown>[];
+}

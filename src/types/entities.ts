@@ -203,7 +203,8 @@ export interface LiveArchetypeDossier {
   plainSummary: string;
   whyItMatters: string;
   identifiersHeading?: string;
-  identifiers: { label: string; value: string; system?: string; href?: string }[];
+  /** `destination` is our own page for the value. It wins over `href`, a page on an official site. */
+  identifiers: { label: string; value: string; system?: string; href?: string; destination?: CivicDestination }[];
   externalLinks?: { label: string; url: string }[];
   documentContent?: ExecutiveOrderDocumentContent;
   stats: KeyStat[];
@@ -270,6 +271,8 @@ export interface LiveActivityItem {
   targetExplorer?: Partial<ExplorerRequest>;
   targetArchetype?: EntityArchetypeId;
   targetKey?: string;
+  /** Another record that the item is about, such as the bill of a vote. */
+  relatedRecord?: { archetype: EntityArchetypeId; key: string; label: string };
   /** Direct substantiated official record URL (never a generic directory browser) */
   externalUrl?: string;
   externalLabel?: string;

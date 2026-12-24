@@ -4,7 +4,8 @@ import type {
   LiveArchetypeDossier,
 } from '../../types/entities.ts';
 import type { CivicDestination, EntityArchetypeId } from '../../types/navigation.ts';
-import type { ComparisonChartSection, DataTableSection } from '../../types/visualizations.ts';
+import type { ComparisonChartSection } from '../../types/visualizations.ts';
+import { fromDefinitions } from '../../data/recordDefinitions.ts';
 import { parseDistrictCode } from '../../utils/districtParser.ts';
 import {
   findAgencyRecord,
@@ -18,6 +19,7 @@ import type {
   RefspecAgencyRow,
 } from '../graph/graphTypes.ts';
 import type { LinkLists } from '../graph/recordDirectory.ts';
+import { linkTo } from './dossierHelpers.ts';
 import { resolveExactEntityId } from './exactEntityIds.ts';
 
 export type LinkValidationIndex = Pick<
@@ -72,10 +74,6 @@ function resolveValidatedOrg(
 }
 
 const NO_LINK: CivicDestination = { kind: 'none' };
-
-function linkTo(archetype: EntityArchetypeId, key: string, label?: string): CivicDestination {
-  return { kind: 'archetype', archetype, key, ...(label ? { label } : {}) };
-}
 
 /** Same words in any order: "Administration for Children and Families" is one agency's two spellings. */
 function hasSameAgencyWords(a: string, b: string): boolean {
@@ -157,7 +155,7 @@ function isKnownPopularAct(
  * of a real identifier only; a well-formed ID can still lead to a "not found" page.
  */
 const ID_SHAPES: Partial<Record<EntityArchetypeId, RegExp>> = {
-  'bill-diff': /^(?:\d{1,3}-(?:hr|s|[hs]jres|[hs]conres|[hs]res)-\d+|(?:hr|s|[hs]jres|[hs]conres|[hs]res)\d+-\d{1,3})$/i,
+  'bill-diff': /^(?:pl-\d{3}-\d{1,3}|\d{1,3}-(?:hr|s|[hs]jres|[hs]conres|[hs]res)-\d+|(?:hr|s|[hs]jres|[hs]conres|[hs]res)\d+-\d{1,3})$/i,
   'federal-rule': /^(?:\d{4}-[a-z0-9]{2,4}|(?:[a-z]\d-)?\d{4}-\d{1,5})$/i,
   'court-case': /^\d{4}-\d{3}(?:-\d{2})?$/,
   'healthcare-provider': /^\d{10}$/,
@@ -167,6 +165,7 @@ const ID_SHAPES: Partial<Record<EntityArchetypeId, RegExp>> = {
   'pac-committee': /^C\d{8}$/i,
   'nonprofit-527': /^\d{2}-?\d{7}$/,
   'hospital-research': /^\d{2}[0-9a-z]\d{3}$/i,
+  ...fromDefinitions(({ keyShape }) => keyShape),
 };
 
 const ORGANIZATION_ARCHETYPES: ReadonlySet<EntityArchetypeId> = new Set([
@@ -357,12 +356,13 @@ const needsDirectory = (archetype: EntityArchetypeId): boolean =>
   ORGANIZATION_ARCHETYPES.has(archetype) || PERSON_ARCHETYPES.has(archetype) || LAW_ARCHETYPES.has(archetype) ||
   archetype === 'atlas-concept' || archetype === 'federal-agency' || archetype === 'congressional-committee';
 
-/** Every record in these tables that must exist before it can be a link. */
-export function linkedRecords(tables: readonly DataTableSection[]): LinkedRecord[] {
+/** Every record that a page names and that must exist before it can be a link. */
+export function linkedRecords({ tables, identifiers }: Pick<LiveArchetypeDossier, 'tables' | 'identifiers'>): LinkedRecord[] {
   const records = new Map<string, LinkedRecord>();
   const add = ({ archetype, key }: LinkedRecord) => {
     if (needsDirectory(archetype)) records.set(`${archetype}/${key}`, { archetype, key });
   };
+  for (const { destination } of identifiers) if (destination?.kind === 'archetype') add(destination);
   for (const row of tables.flatMap((table) => table.rows)) {
     for (const link of [row.rowDestination, ...Object.values(row.cellDestinations ?? {})]) {
       if (link?.kind === 'archetype') add(link);
@@ -389,6 +389,8 @@ export function isSettledByLists(lists: LinkValidationIndex, { archetype, key }:
   if (ORGANIZATION_ARCHETYPES.has(archetype)) return false;
   // No other file knows more laws, or more about a listed term.
   if (LAW_ARCHETYPES.has(archetype)) return true;
+  // The list of members is whole, and one old vote can name hundreds who are not on it.
+  if (archetype === 'member-of-congress' && lists.memberIds && /^[a-z]\d{6}$/i.test(key)) return true;
   if (archetype === 'atlas-concept' && lists.topicNames?.has(key.toLowerCase())) return true;
   return validateArchetypeDestination(lists, archetype, key).kind !== 'none';
 }
@@ -399,6 +401,11 @@ export function validateDossierDestinations(
 ): LiveArchetypeDossier {
   if (dossier.notFound) return dossier;
 
+  const identifiers = dossier.identifiers.map((identifier) =>
+    identifier.destination
+      ? { ...identifier, destination: stripDeadDest(data, identifier.destination, identifier.value) }
+      : identifier
+  );
   let tablesChanged = false;
   const tables = dossier.tables.map((table) => {
     let rowsChanged = false;
@@ -428,16 +435,16 @@ export function validateDossierDestinations(
     return { ...table, rows };
   });
 
-  if (!tablesChanged) return dossier;
-  return { ...dossier, tables };
+  return { ...dossier, identifiers, ...(tablesChanged ? { tables } : {}) };
 }
 
 function stripDeadDest(
   data: LinkValidationIndex,
-  dest: CivicDestination | undefined
+  dest: CivicDestination | undefined,
+  publishedName?: string
 ): CivicDestination | undefined {
   if (!dest) return undefined;
-  const validated = validateCivicDestination(data, dest);
+  const validated = validateCivicDestination(data, dest, publishedName);
   return validated && validated.kind !== 'none' ? validated : undefined;
 }
 
@@ -478,7 +485,13 @@ export function validateActivityDestinations(
   data: LinkValidationIndex,
   items: LiveActivityItem[]
 ): LiveActivityItem[] {
-  return items.map((item) => {
+  return items.map((rawItem) => {
+    const { relatedRecord, ...rest } = rawItem;
+    const related = relatedRecord && validateArchetypeDestination(data, relatedRecord.archetype, relatedRecord.key);
+    const item: LiveActivityItem =
+      relatedRecord && related?.kind === 'archetype'
+        ? { ...rest, relatedRecord: { archetype: related.archetype, key: related.key, label: relatedRecord.label } }
+        : rest;
     if (!item.targetArchetype || !item.targetKey) return item;
     const validated = validateArchetypeDestination(
       data,

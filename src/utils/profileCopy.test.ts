@@ -460,9 +460,10 @@ test('the links on a bill page are credited to its sponsor', () => {
   ]);
 });
 
-test('every general question opens a dashboard and names no record', () => {
+test('every general question opens a dashboard or the topics, and names no record', () => {
   const slugs = new Set(DASHBOARD_CATALOG_26.map((d) => d.slug));
   for (const { href } of Object.values(GENERAL_QUESTIONS)) {
+    if (href === '#/topics') continue;
     const [, slug, query = ''] = href.match(/^#\/dashboard\/([a-z-]+)(\?.*)?$/) ?? [];
     assert.ok(slugs.has(slug), href);
     assert.doesNotMatch(query, /[?&]q=/, href);

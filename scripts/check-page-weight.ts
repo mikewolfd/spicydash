@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import type { Browser } from 'playwright';
 import { DDK_ALLOWED_CATALOG_HOST } from '../src/config/catalogUrls.ts';
 import { MAX_BLOCK_BYTES } from '../src/server/core/sourceBlocks.ts';
+import { DEFINED_RUN_TABLES } from '../src/server/dossiers/definedRecords/index.ts';
 import { LOOKUP_TABLES } from '../src/server/publish/lookupTables.ts';
 import type { EntityArchetypeId } from '../src/types/navigation.ts';
 import { finishGate, launchGateBrowser, waitUntilSettled, type GateFailure } from './browserGate.ts';
@@ -41,7 +42,7 @@ export const MAX_SOURCE_TABLE_BYTES = 50 * KB;
  * average at most MAX_BLOCK_BYTES, but they differ in size: Medicare's average 138 KB, and the sample's takes 229 KB.
  */
 const MAX_DIRECT_READ_BYTES = 2 * MAX_BLOCK_BYTES;
-const DIRECT_TABLES = new Set(LOOKUP_TABLES.filter(({ inKeyOrder }) => inKeyOrder).map(({ table }) => table));
+const DIRECT_TABLES = new Set([...LOOKUP_TABLES.filter(({ inKeyOrder }) => inKeyOrder), ...DEFINED_RUN_TABLES].map(({ table }) => table));
 
 export interface WeightSample extends Omit<SampleRecord, 'label'> {
   limit: number;

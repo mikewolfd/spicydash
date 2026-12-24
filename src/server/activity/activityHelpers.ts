@@ -13,7 +13,8 @@ export type ActivityStreamId =
   | 'gao-recommendations'
   | 'committee-reports'
   | 'new-laws'
-  | 'roll-call-votes';
+  | 'roll-call-votes'
+  | 'crs-reports';
 
 export interface ActivityStreamDefinition {
   readonly id: ActivityStreamId;

@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { ALL_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
+import { RECORD_DEFINITIONS } from '../../../data/recordDefinitions.ts';
+import { DEFINED_RECORD_TYPES, type DefinedRecordType } from '../../../types/navigation.ts';
+import type { LiveArchetypeDossier } from '../../../types/entities.ts';
+import type { KeyedRows } from '../keyedReads.ts';
+import { isOrganizationParty } from './agencyLawsuit.ts';
+import { transformDefinedRecord } from './buildDefinedRecord.ts';
+import { DEFINED_FILED_TABLES, DEFINED_LOOKUPS, DEFINED_PAGES } from './index.ts';
+import { splitByParty } from './rollCallVote.ts';
+
+type Row = Record<string, unknown>;
+const complete = (rows: Row[]): KeyedRows => ({ rows, coverage: { state: 'complete', count: rows.length } });
+const FAILED: KeyedRows = { rows: [], coverage: { state: 'failed', reason: 'This source could not be read right now.' } };
+
+/** The page of a source row, shaped as the build shapes it. */
+function pageOf(type: DefinedRecordType, key: string, source: Row, related: Record<string, KeyedRows> = {}): LiveArchetypeDossier {
+  const page = DEFINED_PAGES[type];
+  const row = page.source.shape?.of(source) ?? source;
+  return transformDefinedRecord(type, page, ALL_ARCHETYPES.find(({ id }) => id === type)!, { key, row, related }, 'parent');
+}
+const factsOf = (page: LiveArchetypeDossier) => Object.fromEntries(page.identifiers.map(({ label, value }) => [label, value]));
+const tableOf = (page: LiveArchetypeDossier, id: string) => page.tables.find((table) => table.id === id);
+
+const REPORT = {
+  report_id: 'gao-26-1', report_number: 'GAO-26-1', title: 'Audit of a Program', report_type: 'Report', page_count: 1200n,
+  published_date: new Date('2026-05-21'), abstract: '<p>What GAO found.</p>', agencies: ['Department of Defense'], topics: ['Taxation'], major_rule_rins: ['2060-AV09'],
+  url: 'https://www.gao.gov/products/gao-26-1',
+};
+const VOTE = {
+  vote_id: '119-house-1-145', bill_id: '119-hr-1', vote_day: '2025-05-22', question: 'On Passage', result: 'Passed',
+  yea: 215n, nay: 214n, not_voting: 2n, conflict_count: 0n, tally_kind: 'yea_nay', majority_requirement: '1/2',
+};
+const cast = (party: string, position: string, member_name = 'Doe', bioguide_id: string | null = 'D000001') =>
+  ({ party, position, position_normalized: position, member_name, bioguide_id, state: 'NC' });
+
+describe('pages that come from a definition', () => {
+  it('every type names its own main table, has a sample its links accept, and files its tables', () => {
+    const filed = new Set(DEFINED_LOOKUPS.map(({ table }) => table));
+    for (const type of DEFINED_RECORD_TYPES) {
+      const { table, sample, keyShape, officialPage, toKey } = RECORD_DEFINITIONS[type];
+      assert.equal(DEFINED_PAGES[type].source.table, table, type);
+      assert.ok(filed.has(table), `${table} is filed by the build`);
+      assert.match(sample.key, keyShape);
+      assert.equal(toKey(sample.key), sample.key);
+      if (type !== 'roll-call-vote') assert.match(officialPage(sample.key)?.url ?? '', /^https:\/\//);
+    }
+  });
+
+  it('lists a report’s open advice, links what it names, and leaves out what is empty', () => {
+    const advice = complete([{ agency: 'Department of Defense', recommendation: 'Fix it.', status: 'Open--Partially Addressed', priority: true, comments: null }]);
+    const page = pageOf('gao-report', 'gao-26-1', REPORT, { advice });
+    assert.equal(page.plainSummary, 'The Government Accountability Office, which audits the government for Congress, published this report on May 21, 2026. It still lists 1 open recommendation from it.');
+    assert.equal(factsOf(page).Pages, '1,200');
+    const [row] = tableOf(page, 'gao-report-recommendations')!.rows;
+    assert.deepEqual([row.cells.status, row.cellSubtext?.status, row.cells.progress], ['Open, partly addressed', 'GAO calls this a priority', 'Not reported']);
+    assert.deepEqual(tableOf(page, 'gao-report-scope')!.rows.map((r) => (r.cellDestinations?.name as { archetype: string }).archetype), ['federal-agency', 'atlas-concept', 'federal-rule']);
+
+    const without = pageOf('gao-report', 'gao-26-1', REPORT, { advice: complete([]) });
+    assert.equal(tableOf(without, 'gao-report-recommendations'), undefined);
+    assert.match(without.plainSummary ?? '', /It lists no open recommendations from it\.$/);
+  });
+
+  it('says that a list could not be read, and claims nothing about it', () => {
+    const page = pageOf('gao-report', 'gao-26-1', REPORT, { advice: FAILED });
+    assert.equal(tableOf(page, 'gao-report-recommendations')?.coverage?.state, 'failed');
+    assert.doesNotMatch(page.plainSummary ?? '', /recommendation/);
+  });
+
+  it('shows a vote with its split by party, its bill and every member', () => {
+    const positions = complete([cast('R', 'yea', 'Moore (NC)'), cast('R', 'nay'), cast('D', 'nay', 'Roe', null), cast('D', 'not_voting')]);
+    const page = pageOf('roll-call-vote', VOTE.vote_id, VOTE, { positions });
+    assert.equal(page.title, 'House vote 145: On Passage, H.R. 1');
+    assert.equal(page.plainSummary, 'The House voted 215 to 214 on May 22, 2025. The result: passed. By party, yes to no: Republicans 1 to 1 and Democrats 0 to 1.');
+    assert.deepEqual(page.identifiers.find(({ label }) => label === 'Bill')?.destination, { kind: 'archetype', archetype: 'bill-diff', key: '119-hr-1' });
+    const [moore, , roe] = tableOf(page, 'vote-members')!.rows;
+    assert.deepEqual([moore.cells.member, moore.cells.state], ['Moore', 'North Carolina']);
+    assert.equal(roe.cellDestinations?.member, undefined, 'a member without an ID is plain text');
+  });
+
+  it('names no bill when the sources disagree on it, and no yes or no when members chose a person', () => {
+    assert.equal(factsOf(pageOf('roll-call-vote', VOTE.vote_id, { ...VOTE, conflict_count: 1n }, { positions: complete([]) })).Bill, undefined);
+    const speaker = { ...VOTE, bill_id: null, question: 'Election of the Speaker', result: 'McCarthy', tally_kind: 'candidates', tallies: [{ choice: 'Jeffries', count: 212n }, { choice: 'McCarthy', count: 216n }] };
+    const page = pageOf('roll-call-vote', '118-house-1-20', speaker, { positions: complete([]) });
+    assert.deepEqual(page.stats, []);
+    assert.deepEqual(tableOf(page, 'vote-candidates')!.rows.map((r) => r.cells.choice), ['McCarthy', 'Jeffries']);
+    assert.equal(splitByParty([]), '');
+  });
+
+  it('lists the organizations in a lawsuit and only counts the people', () => {
+    const page = pageOf('agency-lawsuit', '1', {
+      cl_docket_id: 1n, case_name: 'Doe v. Environmental Protection Agency', court: 'cand', docket_number: '4:12-cv-1', date_filed: '2012-02-08', date_terminated: null,
+      cause: '05:702 Administrative Procedure Act', parties: ['Jane Doe', 'State of Maine', 'Environmental Protection Agency', 'John Smith, in his capacity as Director of an Agency'],
+    });
+    const parties = tableOf(page, 'lawsuit-parties')!;
+    assert.deepEqual(parties.rows.map((r) => [r.cells.name, Boolean(r.cellDestinations?.name)]), [['State of Maine', false], ['Environmental Protection Agency', true]]);
+    assert.equal(parties.scopeNote, '2 other names, mostly of people, are left out.');
+    assert.ok(!JSON.stringify(parties).includes('Smith'));
+    assert.equal(factsOf(page)['Law cited'], 'Administrative Procedure Act (5 U.S.C. 702)');
+    assert.match(page.plainSummary ?? '', /filed on Feb 8, 2012\. The data has no closing date for it\.$/);
+  });
+
+  it('takes a party for an organization only when its name says so and names no person', () => {
+    for (const name of ['Sierra Club Foundation', 'UNITED STATES DEPARTMENT OF STATE', 'Acme Inc.', 'State of Maine']) assert.ok(isOrganizationParty(name), name);
+    for (const name of [
+      'Jane Doe', 'Heidi Roe, personally and in her capacity as a member of the United States Air Force Academy Board of Visitors',
+      'Estate of J. Roe, National City', 'Unknown Officers and Employees of the Department of the Army', 'John Roe, President of the University',
+    ]) assert.ok(!isOrganizationParty(name), name);
+  });
+
+  it('reads a nomination without the person it replaces, and an FCC proceeding without a stand-in closing date', () => {
+    const nomination = pageOf('nomination', '119-pn-1', {
+      nomination_id: '119-pn-1', citation: 'PN1', description: 'Jane Roe, of Ohio, to be Under Secretary of State, vice John Doe, resigned.', organization: 'Department of State',
+      received_date: '2025-01-20', latest_action_date: '2025-03-25', latest_action_text: 'Confirmed by the Senate by Voice Vote.',
+    }, { votes: complete([]) });
+    assert.equal(nomination.title, 'PN1: Jane Roe, of Ohio, to be Under Secretary of State');
+    assert.equal(nomination.plainSummary, 'The Senate received this nomination on Jan 20, 2025. Latest action, Mar 25, 2025: Confirmed by the Senate by Voice Vote.');
+
+    const proceeding = (date_closed: string) => pageOf('fcc-proceeding', '26-133', { name: '26-133', description: 'Screens', rulemaking_or_docket: 'D', date_created: '2026-06-04', date_closed }, { filings: complete([]) });
+    assert.equal(factsOf(proceeding('2099-12-31')).Closed, undefined);
+    assert.equal(proceeding('2026-07-01').plainSummary, 'The Federal Communications Commission opened this docket on Jun 4, 2026 and closed it on Jul 1, 2026.');
+  });
+
+  it('files a Senate vote under each nomination it decided', () => {
+    const [votes] = DEFINED_FILED_TABLES;
+    assert.deepEqual(votes.keysOf?.({ documents: [{ nomination_id: '119-pn-1' }, { nomination_id: '119-pn-2' }] })?.filter(Boolean), ['119-pn-1', '119-pn-2']);
+  });
+});

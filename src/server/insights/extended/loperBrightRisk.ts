@@ -6,6 +6,7 @@ import {
   formatIsoDate,
 } from '../../../utils/civicPrimitives.ts';
 import { AGENCY_REVIEW_CASE_TYPE, describeCaseType } from '../../courtCaseTypes.ts';
+import { linkTo } from '../../dossiers/dossierHelpers.ts';
 import { countStat } from '../insightStats.ts';
 import { cfrTitleLabel } from './cfrTitles.ts';
 import {
@@ -21,13 +22,7 @@ import {
 function toDocketRow(row: Record<string, unknown>, idx: number): DataTableRow {
   const docketId = str(row.cl_docket_id);
   const caseName = str(row.case_name, 'Case name not reported');
-  const link = /^\d+$/.test(docketId)
-    ? {
-        url: `https://www.courtlistener.com/docket/${docketId}/`,
-        label: `Open ${caseName} on CourtListener`,
-        external: true,
-      }
-    : null;
+  const page = /^\d+$/.test(docketId) ? linkTo('agency-lawsuit', docketId, `Open ${caseName}`) : undefined;
   return {
     id: `agency-case-${docketId || idx}`,
     cells: {
@@ -38,7 +33,7 @@ function toDocketRow(row: Record<string, unknown>, idx: number): DataTableRow {
       suit: describeCaseType(row.nature_of_suit),
     },
     sortValues: { filed: formatIsoDate(row.date_filed) },
-    cellHrefs: link ? { caseName: link, docket: link } : undefined,
+    cellDestinations: page ? { caseName: page } : undefined,
   };
 }
 

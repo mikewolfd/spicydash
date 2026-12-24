@@ -39,7 +39,24 @@ export type InsightPillar =
 
 export type RollupMode = 'legal' | 'parent';
 
+/**
+ * Record types whose pages come from one definition each (`src/data/recordDefinitions.ts` and
+ * `src/server/dossiers/definedRecords/`). To add a type, add its name here: the compiler then
+ * asks for both parts, and links, search, labels and page checks follow from them.
+ */
+export const DEFINED_RECORD_TYPES = [
+  'gao-report',
+  'roll-call-vote',
+  'agency-lawsuit',
+  'nomination',
+  'fcc-proceeding',
+  'crs-report',
+] as const;
+
+export type DefinedRecordType = (typeof DEFINED_RECORD_TYPES)[number];
+
 export type EntityArchetypeId =
+  | DefinedRecordType
   | 'member-of-congress'
   | 'federal-judge'
   | 'executive-official'

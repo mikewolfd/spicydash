@@ -14,6 +14,7 @@ import {
   type ArchetypeDossierBuilder,
   type ArchetypeDossierContext,
 } from './dossierContext.ts';
+import { DEFINED_BUILDERS } from './definedRecords/index.ts';
 import type { SpecializedDossierBuilder } from './dossierHelpers.ts';
 import { isSettledByLists, linkedRecords, listsForLinks, validateDossierDestinations } from './linkValidator.ts';
 import { buildAtlasConceptDossier } from './archetypes/atlasConceptDossier.ts';
@@ -73,6 +74,7 @@ export const STANDALONE_RECORDS = {
   'court-case': buildCourtCaseDossier,
   'hearing-video': buildHearingVideoDossier,
   'place-district': buildPlaceDistrictDossier,
+  ...DEFINED_BUILDERS,
 } satisfies Partial<Record<EntityArchetypeId, SpecializedDossierBuilder>>;
 
 type StandaloneRecordType = keyof typeof STANDALONE_RECORDS;
@@ -116,7 +118,7 @@ export const DIRECTORY_RECORDS: Record<Exclude<EntityArchetypeId, StandaloneReco
  * the rest costs two files of about 20 KB, and a bill can name 900 subjects and cosponsors.
  */
 async function validateLinks(dossier: LiveArchetypeDossier): Promise<LiveArchetypeDossier> {
-  const records = linkedRecords(dossier.tables);
+  const records = linkedRecords(dossier);
   const needed = listsForLinks(records);
   const lists = await loadDirectory(needed);
   const linked = records.filter((record) => !isSettledByLists(lists, record)).map(({ key }) => key);
