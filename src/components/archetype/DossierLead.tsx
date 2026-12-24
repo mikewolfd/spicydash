@@ -5,6 +5,7 @@ import { buildProfileAtAGlance } from '../../utils/atAGlanceSummary';
 import { citedSourceOfTable } from '../../utils/citation';
 import { formatDisplayRecordTitle } from '../../utils/dataTypeVisuals';
 import { jumpToSectionById } from '../../utils/destinationModel';
+import { formatCatalogUpdatedLabel } from '../../utils/formatters';
 import { isSourceSearch } from '../../utils/officialUrlComposer';
 import { ActionDestination, SourceLink } from '../ActionDestination';
 import { CopyCitation } from '../CopyCitation';
@@ -40,6 +41,9 @@ export function DossierLead({
   const hasGraphPrimary = !hasJumpPrimary && Boolean(dossier.inConnectionGraph);
   const hasDrawerPrimary =
     !hasJumpPrimary && !hasGraphPrimary && Boolean(onOpenCatalogDrawer && dossier.ddkTables.length > 0);
+
+  // Saved data has a date of its own, which the banner above gives
+  const dataDateLabel = dossier.staleData ? undefined : formatCatalogUpdatedLabel(dossier.dataDate);
 
   return (
     <>
@@ -107,9 +111,11 @@ export function DossierLead({
         )}
         <CopyCitation
           source={citedSourceOfTable(dossier.servingTable) ?? citedSourceOfTable(dossier.ddkTables[0]?.tableName)}
+          coverage={dataDateLabel && `site data refreshed ${dossier.dataDate}`}
           title={formatDisplayRecordTitle(dossier.title)}
         />
       </ControlRow>
+      {dataDateLabel && <p className="text-xs text-ink-muted">{dataDateLabel}</p>}
       {deferredSummaryText && (
         <p className="text-sm leading-relaxed text-ink-secondary">
           <strong className="font-semibold text-ink">What it does, from Congress’s research service (CRS):</strong>{' '}

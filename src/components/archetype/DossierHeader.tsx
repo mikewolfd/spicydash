@@ -78,6 +78,7 @@ export function DossierLeadPlaceholder() {
           <span key={idx} className={`${PLACEHOLDER_BAR} h-11 sm:h-9 ${width}`} />
         ))}
       </ControlRow>
+      <span className={`${PLACEHOLDER_BAR} h-4 w-44`} />
     </div>
   );
 }

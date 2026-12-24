@@ -185,6 +185,22 @@ describe('header, history and tiles', () => {
     assert.doesNotMatch(container.textContent ?? '', /0 linked/);
   });
 
+  it('says what day the data is from, unless a banner gives the date of saved data', async () => {
+    const { DossierLead } = await import('./DossierLead');
+    const lead = async (facts: Partial<LiveArchetypeDossier>) => {
+      const { container, unmount } = await renderNode(
+        <DossierLead archetype="corporate-family" dossier={{ ...COMPANY, ...facts }} />
+      );
+      const text = container.textContent ?? '';
+      unmount();
+      return text;
+    };
+    assert.match(await lead({ dataDate: 'Dec 20, 2026' }), /Site data refreshed Dec 20, 2026/);
+    assert.doesNotMatch(await lead({}), /Site data refreshed/);
+    const staleData = { stale: true as const, asOf: '2026-12-19', sources: ['Companies'] };
+    assert.doesNotMatch(await lead({ dataDate: 'Dec 20, 2026', staleData }), /Site data refreshed/);
+  });
+
   it('labels only the latest reorganization as current', async () => {
     const { DossierLineageSection } = await import('./DossierLineageAndPaths');
     const { screen } = await renderNode(

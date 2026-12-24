@@ -4,7 +4,8 @@ import { getCatalogTablePreview } from './catalogPreviewService.ts';
 import { useLookupFiles } from './core/lookupFiles.ts';
 import { getBillPublisherSummary } from './dossiers/archetypes/billDiffDossier.ts';
 import { getArchetypeDossier } from './dossiers/registry.ts';
-import { watchFailedReads } from './logger.ts';
+import { warnNull, watchFailedReads } from './logger.ts';
+import { getLiveManifest } from './manifestService.ts';
 import { getEntityRelationshipSet } from './graph/entityRelationships.ts';
 
 const PREVIEW_ROWS = 20;
@@ -17,7 +18,12 @@ export const recordPages: RecordPages = {
     try {
       const dossier = await getArchetypeDossier(archetype, key, 'legal', showOpening);
       const unreadTables = stopWatching();
-      return unreadTables.length > 0 ? { ...dossier, unreadTables } : dossier;
+      const release = await getLiveManifest().catch(warnNull('recordPages', 'catalog-tables'));
+      return {
+        ...dossier,
+        ...(release?.updatedDate ? { dataDate: release.updatedDate } : {}),
+        ...(unreadTables.length > 0 ? { unreadTables } : {}),
+      };
     } finally {
       stopWatching();
     }

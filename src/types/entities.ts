@@ -221,6 +221,8 @@ export interface LiveArchetypeDossier {
   notableTwoHopPaths?: NotableTwoHopPath[];
   /** True when no verified record matched the requested key (never falls back to another entity) */
   notFound?: boolean;
+  /** Date of the data release that the page was built from. */
+  dataDate?: string;
   /** Catalog tables that failed to load while the page was built. */
   unreadTables?: string[];
   /** Intentional search term offered when a requested profile key was not found */
