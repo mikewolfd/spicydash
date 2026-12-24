@@ -151,7 +151,7 @@ function getProfilePrimaryJump(
   dossier: LiveArchetypeDossier | null,
   primaryTables: LiveArchetypeDossier['tables']
 ): { targetId: string | null; label: string | null } {
-  const table = primaryTables.find((t) => !NAME_TABLE_IDS.has(t.id));
+  const table = primaryTables.find((t) => t.rows.length > 0 && !NAME_TABLE_IDS.has(t.id));
   if (table) {
     return { targetId: table.id, label: formatActionHeadingLabel('View', table.title) };
   }

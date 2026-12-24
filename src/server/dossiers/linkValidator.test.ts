@@ -251,7 +251,7 @@ test('validateDossierDestinations strips dead cellDestinations cleanly', () => {
     conflictCount: 0,
     plainSummary: 'Sample summary.',
     whyItMatters: '',
-    identifiers: [],
+    identifiers: [{ label: 'Agency', value: 'EPA', system: 'plain', destination: { kind: 'archetype', archetype: 'federal-agency', key: 'regulations.gov:EPA' } }],
     stats: [],
     relationships: [],
     ddkTables: [],
@@ -282,6 +282,7 @@ test('validateDossierDestinations strips dead cellDestinations cleanly', () => {
   assert.deepEqual(out.tables[0].rows[0].cellDestinations, {
     live: { kind: 'topic', topicId: 'health' },
   });
+  assert.equal(out.identifiers[0].value, 'Environmental Protection Agency (EPA)');
 });
 
 test('a dead link is taken off the bars of every chart of a dashboard', () => {

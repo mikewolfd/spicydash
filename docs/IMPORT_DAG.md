@@ -7,8 +7,8 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **782** (598 app/script, 184 tests) |
-| Total lines of code | **150,773** |
-| Total internal edges | **4405** (3424 runtime/side-effect/dynamic, 981 type-only, 76 dynamic) |
+| Total lines of code | **150,826** |
+| Total internal edges | **4406** (3425 runtime/side-effect/dynamic, 981 type-only, 76 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -26,7 +26,7 @@ flowchart TD
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,559 lines"]
   L4_server_core["L4 server-core\n11 files · 1,963 lines"]
-  L5_server_domain["L5 server-domain\n331 files · 60,133 lines"]
+  L5_server_domain["L5 server-domain\n331 files · 60,186 lines"]
   L5_ui_components["L5 ui-components\n174 files · 30,299 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 374 lines"]
@@ -2299,8 +2299,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/dossiers/definedRecords/definedRecords.test.ts`, `src/server/dossiers/definedRecords/docket.ts`, `src/server/dossiers/definedRecords/index.ts`, `src/server/dossiers/definedRecords/usCodeSection.ts`, `src/server/publish/lookupJoins.ts`
 
 ### `src/server/dossiers/definedRecords/amendment.ts`
-- **Layer:** L5 server-domain · **Lines:** 137 · **Fan-out:** 7 · **Fan-in:** 5
-- **Imports (internal):** `src/server/core/lookupFiles.ts` *(type)*, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/keyedReads.ts`, `src/server/dossiers/rollCallVotes.ts`, `src/utils/civicPrimitives.ts`
+- **Layer:** L5 server-domain · **Lines:** 139 · **Fan-out:** 8 · **Fan-in:** 5
+- **Imports (internal):** `src/server/core/lookupFiles.ts` *(type)*, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/keyedReads.ts`, `src/server/dossiers/rollCallVotes.ts`, `src/server/sponsorNames.ts`, `src/utils/civicPrimitives.ts`
 - **Imported by:** `src/server/dossiers/archetypes/billDiffDossier.ts`, `src/server/dossiers/definedRecords/index.ts`, `src/server/dossiers/definedRecords/rollCallVote.ts`, `src/server/dossiers/definedRecords/rulesAndLaws.test.ts`, `src/server/publish/billPageFiles.test.ts`
 
 ### `src/server/dossiers/definedRecords/buildDefinedRecord.ts`
@@ -2345,7 +2345,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/dossiers/definedRecords/index.ts`
 
 ### `src/server/dossiers/definedRecords/grantOpportunity.ts`
-- **Layer:** L5 server-domain · **Lines:** 90 · **Fan-out:** 8 · **Fan-in:** 3
+- **Layer:** L5 server-domain · **Lines:** 93 · **Fan-out:** 8 · **Fan-in:** 3
 - **Imports (internal):** `src/server/core/lookupFiles.ts` *(type)*, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/keyedReads.ts`, `src/server/reportedText.ts`, `src/server/topicRules.ts`, `src/utils/civicPrimitives.ts`
 - **Imported by:** `src/server/dossiers/definedRecords/index.ts`, `src/server/dossiers/definedRecords/rulesAndLaws.test.ts`, `src/server/publish/lookupJoins.ts`
 
@@ -2370,7 +2370,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/dossiers/definedRecords/agencyLawsuit.ts` *(type)*, `src/server/dossiers/definedRecords/amendment.ts` *(type)*, `src/server/dossiers/definedRecords/buildDefinedRecord.ts` *(type)*, `src/server/dossiers/definedRecords/cfrPart.ts` *(type)*, `src/server/dossiers/definedRecords/crsReport.ts` *(type)*, `src/server/dossiers/definedRecords/docket.ts` *(type)*, `src/server/dossiers/definedRecords/fccProceeding.ts` *(type)*, `src/server/dossiers/definedRecords/gaoDecision.ts` *(type)*, `src/server/dossiers/definedRecords/gaoReport.ts` *(type)*, `src/server/dossiers/definedRecords/grantOpportunity.ts` *(type)*, `src/server/dossiers/definedRecords/index.ts` *(type)*, `src/server/dossiers/definedRecords/lawChanges.ts` *(type)*, `src/server/dossiers/definedRecords/nomination.ts` *(type)*, `src/server/dossiers/definedRecords/rollCallVote.ts` *(type)*, `src/server/dossiers/definedRecords/sanction.ts` *(type)*, `src/server/dossiers/definedRecords/usCodeSection.ts` *(type)*, `src/server/publish/recordLists.ts` *(type)*
 
 ### `src/server/dossiers/definedRecords/passages.ts`
-- **Layer:** L5 server-domain · **Lines:** 27 · **Fan-out:** 2 · **Fan-in:** 4
+- **Layer:** L5 server-domain · **Lines:** 38 · **Fan-out:** 2 · **Fan-in:** 4
 - **Imports (internal):** `src/server/dossiers/dossierHelpers.ts`, `src/types/entities.ts` *(type)*
 - **Imported by:** `src/server/dossiers/archetypes/popularActDossier.ts`, `src/server/dossiers/archetypes/ruleAgenda.ts`, `src/server/dossiers/archetypes/ruleDocuments.ts`, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`
 
@@ -2380,13 +2380,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/dossiers/definedRecords/definedRecords.test.ts`, `src/server/dossiers/definedRecords/index.ts`, `src/server/dossiers/definedRecords/nomination.ts`
 
 ### `src/server/dossiers/definedRecords/rulesAndLaws.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 137 · **Fan-out:** 10 · **Fan-in:** 0
+- **Layer:** L5 server-domain · **Lines:** 156 · **Fan-out:** 10 · **Fan-in:** 0
 - **Imports (internal):** `src/data/archetypeRegistry.ts`, `src/data/docketNumbers.ts`, `src/server/dossiers/definedRecords/amendment.ts`, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/docket.ts`, `src/server/dossiers/definedRecords/grantOpportunity.ts`, `src/server/dossiers/definedRecords/index.ts`, `src/server/dossiers/definedRecords/lawChanges.ts`, `src/server/dossiers/keyedReads.ts` *(type)*, `src/types/navigation.ts` *(type)*
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/server/dossiers/definedRecords/sanction.ts`
-- **Layer:** L5 server-domain · **Lines:** 174 · **Fan-out:** 9 · **Fan-in:** 1
+- **Layer:** L5 server-domain · **Lines:** 184 · **Fan-out:** 9 · **Fan-in:** 1
 - **Imports (internal):** `src/server/core/lookupFiles.ts` *(type)*, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/keyedReads.ts`, `src/server/topicRules.ts`, `src/utils/civicPrimitives.ts`, `src/utils/displayNormalization.ts`, `src/utils/joinNames.ts`
 - **Imported by:** `src/server/dossiers/definedRecords/index.ts`
 
@@ -2433,13 +2433,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/dossiers/archetypes/billDiffDossier.ts`, `src/server/dossiers/archetypes/corporateFamilyEnricher.ts`, `src/server/dossiers/archetypes/courtCaseDossier.ts`, `src/server/dossiers/archetypes/courtJudgeStatus.ts`, `src/server/dossiers/archetypes/executiveOrderDossier.ts`, `src/server/dossiers/archetypes/federalJudgeDossier.ts`, `src/server/dossiers/archetypes/federalRuleDossier.ts`, `src/server/dossiers/archetypes/foreignPrincipalDossier.ts`, `src/server/dossiers/archetypes/healthcareProviderDossier.ts`, `src/server/dossiers/archetypes/hearingVideoDossier.ts`, `src/server/dossiers/archetypes/hospitalResearchDossier.ts`, `src/server/dossiers/archetypes/judgeCareer.ts`, `src/server/dossiers/archetypes/memberOfficeSpending.ts`, `src/server/dossiers/archetypes/nonprofit527Dossier.ts`, `src/server/dossiers/archetypes/pacCommitteeDossier.ts`, `src/server/dossiers/archetypes/partDDrugDossier.ts`, `src/server/dossiers/archetypes/placeDistrictDossier.ts`, `src/server/dossiers/definedRecords/agencyLawsuit.ts`, `src/server/dossiers/definedRecords/amendment.ts`, `src/server/dossiers/definedRecords/buildDefinedRecord.ts` *(type)*, `src/server/dossiers/definedRecords/cfrPart.ts`, `src/server/dossiers/definedRecords/crsReport.ts`, `src/server/dossiers/definedRecords/definedRecords.test.ts` *(type)*, `src/server/dossiers/definedRecords/docket.ts`, `src/server/dossiers/definedRecords/fccProceeding.ts`, `src/server/dossiers/definedRecords/gaoDecision.ts`, `src/server/dossiers/definedRecords/gaoReport.ts`, `src/server/dossiers/definedRecords/grantOpportunity.ts`, `src/server/dossiers/definedRecords/lawChanges.ts`, `src/server/dossiers/definedRecords/nomination.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/definedRecords/rollCallVote.ts`, `src/server/dossiers/definedRecords/rulesAndLaws.test.ts` *(type)*, `src/server/dossiers/definedRecords/sanction.ts`, `src/server/dossiers/definedRecords/usCodeSection.ts`, `src/server/publish/lookupTables.ts`
 
 ### `src/server/dossiers/linkValidator.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 543 · **Fan-out:** 8 · **Fan-in:** 0
+- **Layer:** L5 server-domain · **Lines:** 544 · **Fan-out:** 8 · **Fan-in:** 0
 - **Imports (internal):** `src/data/dashboardDirectory.ts`, `src/server/directory.ts`, `src/server/dossiers/linkValidator.ts`, `src/server/graph/graphTypes.ts` *(type)*, `src/server/topicDirectory.ts`, `src/types/entities.ts` *(type)*, `src/utils/districtParser.ts`, `src/utils/graphKernel.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/server/dossiers/linkValidator.ts`
-- **Layer:** L5 server-domain · **Lines:** 523 · **Fan-out:** 12 · **Fan-in:** 8
+- **Layer:** L5 server-domain · **Lines:** 530 · **Fan-out:** 12 · **Fan-in:** 8
 - **Imports (internal):** `src/data/recordDefinitions.ts`, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/exactEntityIds.ts`, `src/server/graph/graphIndexBuilders.ts`, `src/server/graph/graphTypes.ts` *(type)*, `src/server/graph/recordDirectory.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/districtParser.ts`, `src/utils/federalAgencyMatching.ts`
 - **Imported by:** `src/server/activity/feedService.ts`, `src/server/dossiers/linkValidator.test.ts`, `src/server/dossiers/registry.ts`, `src/server/explorers/datasets/revolvingDoorExplorer.ts`, `src/server/explorers/explorerEntityLinking.ts`, `src/server/explorers/explorerService.ts`, `src/server/liveInsightsService.ts`, `src/server/publish/sitePages.ts`
 
@@ -3416,9 +3416,9 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/sources/sourceCoverage.test.ts`, `src/server/sources/sourceCoverageService.ts`
 
 ### `src/server/sponsorNames.ts`
-- **Layer:** L5 server-domain · **Lines:** 17 · **Fan-out:** 0 · **Fan-in:** 4
+- **Layer:** L5 server-domain · **Lines:** 17 · **Fan-out:** 0 · **Fan-in:** 5
 - **Imports (internal):** *(none)*
-- **Imported by:** `src/server/crsTopicQuestions.ts`, `src/server/crsTopics.test.ts`, `src/server/crsTopicTables.ts`, `src/server/topicBriefing.ts`
+- **Imported by:** `src/server/crsTopicQuestions.ts`, `src/server/crsTopics.test.ts`, `src/server/crsTopicTables.ts`, `src/server/dossiers/definedRecords/amendment.ts`, `src/server/topicBriefing.ts`
 
 ### `src/server/staleFallback.test.ts`
 - **Layer:** L5 server-domain · **Lines:** 94 · **Fan-out:** 1 · **Fan-in:** 0
