@@ -6,9 +6,9 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 
 | Metric | Value |
 | --- | --- |
-| Total source files scanned | **809** (616 app/script, 193 tests) |
-| Total lines of code | **153,094** |
-| Total internal edges | **4546** (3544 runtime/side-effect/dynamic, 1002 type-only, 76 dynamic) |
+| Total source files scanned | **810** (616 app/script, 194 tests) |
+| Total lines of code | **153,123** |
+| Total internal edges | **4548** (3546 runtime/side-effect/dynamic, 1002 type-only, 76 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -27,12 +27,12 @@ flowchart TD
   L4_hooks["L4 hooks\n23 files · 4,559 lines"]
   L4_server_core["L4 server-core\n11 files · 1,965 lines"]
   L5_server_domain["L5 server-domain\n344 files · 61,936 lines"]
-  L5_ui_components["L5 ui-components\n178 files · 30,473 lines"]
+  L5_ui_components["L5 ui-components\n178 files · 30,474 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 374 lines"]
   L7_root_config["L7 root-config\n1 files · 26 lines"]
   L7_test_helper["L7 test-helper\n4 files · 243 lines"]
-  L7_tooling_script["L7 tooling/script\n40 files · 10,738 lines"]
+  L7_tooling_script["L7 tooling/script\n41 files · 10,766 lines"]
   L2_data -->|18| L1_types
   L3_utils -->|8| L0_config
   L3_utils -->|131| L1_types
@@ -58,7 +58,7 @@ flowchart TD
   L5_ui_components -->|4| L0_config
   L5_ui_components -->|149| L1_types
   L5_ui_components -->|38| L2_data
-  L5_ui_components -->|223| L3_utils
+  L5_ui_components -->|224| L3_utils
   L5_ui_components -->|3| L4_context
   L5_ui_components -->|36| L4_hooks
   L5_ui_components -->|1| L6_composition_root
@@ -76,7 +76,7 @@ flowchart TD
   L7_tooling_script -->|5| L0_config
   L7_tooling_script -->|15| L1_types
   L7_tooling_script -->|14| L2_data
-  L7_tooling_script -->|21| L3_utils
+  L7_tooling_script -->|22| L3_utils
   L7_tooling_script -->|4| L4_server_core
   L7_tooling_script -->|7| L5_server_domain
 ```
@@ -109,8 +109,8 @@ None detected.
 | `src/server/core/lookupFiles.ts` | L4 server-core | 209 | 53 |
 | `src/server/reportedText.ts` | L5 server-domain | 42 | 53 |
 | `src/server/graph/graphTypes.ts` | L5 server-domain | 306 | 50 |
+| `src/utils/destinationModel.ts` | L3 utils | 490 | 50 |
 | `src/data/archetypeRegistry.ts` | L2 data | 294 | 49 |
-| `src/utils/destinationModel.ts` | L3 utils | 490 | 48 |
 | `src/server/explorers/explorerCore.ts` | L5 server-domain | 239 | 47 |
 
 ### Top 15 Highest Fan-Out Modules (Most Internal Imports)
@@ -317,6 +317,12 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Layer:** L7 tooling/script · **Lines:** 297 · **Fan-out:** 2 · **Fan-in:** 2
 - **Imports (internal):** `scripts/browserGate.ts` *(type)*, `src/data/siteName.ts`
 - **Imported by:** `scripts/browserGates.test.ts`, `scripts/check-ia.ts`
+
+### `scripts/internalLinks.test.ts`
+- **Layer:** L7 tooling/script · **Lines:** 28 · **Fan-out:** 1 · **Fan-in:** 0
+- **Imports (internal):** `src/utils/destinationModel.ts`
+- **Imports (external):** `node:assert/strict`, `node:fs`, `node:path`, `node:test`
+- **Imported by:** *(none)*
 
 ### `scripts/liveGates.test.ts`
 - **Layer:** L7 tooling/script · **Lines:** 286 · **Fan-out:** 12 · **Fan-in:** 0
@@ -1365,8 +1371,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/components/ui/SourceLine.tsx`
-- **Layer:** L5 ui-components · **Lines:** 31 · **Fan-out:** 2 · **Fan-in:** 4
-- **Imports (internal):** `src/data/sourceRegistry.ts`, `src/utils/homepageFormatting.ts`
+- **Layer:** L5 ui-components · **Lines:** 32 · **Fan-out:** 3 · **Fan-in:** 4
+- **Imports (internal):** `src/data/sourceRegistry.ts`, `src/utils/destinationModel.ts`, `src/utils/homepageFormatting.ts`
 - **Imported by:** `src/components/archetype/DossierEvidenceTable.tsx`, `src/components/archetype/RecordCharts.tsx`, `src/components/blocks/DataTableBlock.tsx`, `src/components/ui/SourceLine.test.tsx`
 
 ### `src/components/ui/StaleDataBanner.tsx`
@@ -3890,9 +3896,9 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/utils/destinationModel.ts`
-- **Layer:** L3 utils · **Lines:** 490 · **Fan-out:** 2 · **Fan-in:** 48
+- **Layer:** L3 utils · **Lines:** 490 · **Fan-out:** 2 · **Fan-in:** 50
 - **Imports (internal):** `src/types/navigation.ts`, `src/types/spicyEntities.ts` *(type)*
-- **Imported by:** `scripts/check-ia.ts`, `scripts/check-visual.ts`, `src/App.tsx`, `src/components/ActionDestination.tsx`, `src/components/AppMainRouter.tsx`, `src/components/archetype/DossierLead.tsx`, `src/components/archetype/DossierStatsStrip.tsx`, `src/components/blocks/DashboardShell.tsx`, `src/components/blocks/eo/EoDocumentBodySection.tsx`, `src/components/blocks/explorer/ExplorerFilterBar.tsx` *(type)*, `src/components/blocks/table/dashboardTables.test.tsx` *(type)*, `src/components/blocks/UnifiedLiveExplorerBlock.tsx` *(type)*, `src/components/DashboardsIndexView.tsx`, `src/components/entities/EgoNetworkPanel.tsx`, `src/components/entities/EntitiesExplorerView.tsx`, `src/components/entities/EntityDossierParts.tsx`, `src/components/entities/EntityDossierView.tsx`, `src/components/entities/PowerDiffView.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/components/Header.tsx`, `src/components/home/HomeDashboardCard.tsx`, `src/components/home/HomeHeroSection.tsx`, `src/components/InsightDashboardView.tsx`, `src/components/LiveArchetypeView.tsx`, `src/components/records/RecordTypeView.tsx`, `src/components/search/SearchDashboardsSection.tsx`, `src/components/search/SearchDirectoryMatchesSection.tsx`, `src/components/search/SearchStart.tsx`, `src/components/search/SearchSuggestionRow.tsx`, `src/components/topic/TopicSections.tsx`, `src/components/ui/Breadcrumb.tsx`, `src/components/ui/CollapsedTableCard.tsx`, `src/hooks/routeHistory.ts` *(type)*, `src/hooks/routeLabels.ts` *(type)*, `src/hooks/useArchetypeDossier.ts` *(type)*, `src/hooks/useCivicAppBootstrap.ts` *(type)*, `src/hooks/useCivicRouter.ts`, `src/hooks/useLiveExplorer.ts` *(type)*, `src/server/crsTopicQuestions.ts`, `src/server/dossiers/registry.test.ts`, `src/server/topicBriefing.ts`, `src/utils/dashboardNextQuestions.test.ts`, `src/utils/destinationModel.test.ts`, `src/utils/dossierAppearsIn.ts`, `src/utils/entityLinkResolver.ts`, `src/utils/pageNextQuestions.ts`, `src/utils/profileCopy.test.ts`, `src/utils/recordNextQuestions.ts`
+- **Imported by:** `scripts/check-ia.ts`, `scripts/check-visual.ts`, `scripts/internalLinks.test.ts`, `src/App.tsx`, `src/components/ActionDestination.tsx`, `src/components/AppMainRouter.tsx`, `src/components/archetype/DossierLead.tsx`, `src/components/archetype/DossierStatsStrip.tsx`, `src/components/blocks/DashboardShell.tsx`, `src/components/blocks/eo/EoDocumentBodySection.tsx`, `src/components/blocks/explorer/ExplorerFilterBar.tsx` *(type)*, `src/components/blocks/table/dashboardTables.test.tsx` *(type)*, `src/components/blocks/UnifiedLiveExplorerBlock.tsx` *(type)*, `src/components/DashboardsIndexView.tsx`, `src/components/entities/EgoNetworkPanel.tsx`, `src/components/entities/EntitiesExplorerView.tsx`, `src/components/entities/EntityDossierParts.tsx`, `src/components/entities/EntityDossierView.tsx`, `src/components/entities/PowerDiffView.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/components/Header.tsx`, `src/components/home/HomeDashboardCard.tsx`, `src/components/home/HomeHeroSection.tsx`, `src/components/InsightDashboardView.tsx`, `src/components/LiveArchetypeView.tsx`, `src/components/records/RecordTypeView.tsx`, `src/components/search/SearchDashboardsSection.tsx`, `src/components/search/SearchDirectoryMatchesSection.tsx`, `src/components/search/SearchStart.tsx`, `src/components/search/SearchSuggestionRow.tsx`, `src/components/topic/TopicSections.tsx`, `src/components/ui/Breadcrumb.tsx`, `src/components/ui/CollapsedTableCard.tsx`, `src/components/ui/SourceLine.tsx`, `src/hooks/routeHistory.ts` *(type)*, `src/hooks/routeLabels.ts` *(type)*, `src/hooks/useArchetypeDossier.ts` *(type)*, `src/hooks/useCivicAppBootstrap.ts` *(type)*, `src/hooks/useCivicRouter.ts`, `src/hooks/useLiveExplorer.ts` *(type)*, `src/server/crsTopicQuestions.ts`, `src/server/dossiers/registry.test.ts`, `src/server/topicBriefing.ts`, `src/utils/dashboardNextQuestions.test.ts`, `src/utils/destinationModel.test.ts`, `src/utils/dossierAppearsIn.ts`, `src/utils/entityLinkResolver.ts`, `src/utils/pageNextQuestions.ts`, `src/utils/profileCopy.test.ts`, `src/utils/recordNextQuestions.ts`
 
 ### `src/utils/displayNormalization.test.ts`
 - **Layer:** L3 utils · **Lines:** 334 · **Fan-out:** 3 · **Fan-in:** 0

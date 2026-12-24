@@ -1,4 +1,5 @@
 import { findSourceGuideForTable } from '../../data/sourceRegistry';
+import { buildAppRouteHash } from '../../utils/destinationModel';
 import { formatSourceAttributionLine } from '../../utils/homepageFormatting';
 
 export interface SourceLineProps {
@@ -19,8 +20,8 @@ export function SourceLine({ className = 'mt-1', ...source }: SourceLineProps) {
       {attribution}
       {guide && (
         <>
-          {' · '}
-          <a href={`#/sources/${guide.id}`} className="font-semibold text-link underline-offset-2 hover:underline">
+          {' '}
+          <a href={buildAppRouteHash({ kind: 'source', sourceId: guide.id })} className="whitespace-nowrap font-semibold text-link underline-offset-2 hover:underline">
             About this source
           </a>
         </>
