@@ -26,6 +26,9 @@ export async function readKeyedRows(source: LookupTable, keys: string[]): Promis
     const wanted = new Set(keys.map((key) => key.trim().toLowerCase()).filter(Boolean));
     const shaped = lookup && (await readLookupRows(lookup, wanted, shape.columns));
     if (shaped) return { rows: shaped, coverage: { state: 'complete', count: shaped.length, totalRows: lookup.totalRows } };
+    if (source.onlyFromLookup) {
+      return { rows: [], coverage: { state: 'not_loaded', reason: 'This list is not in the current data release.' } };
+    }
     const { rows, coverage } = await readRowsByRowGroupKey<RawDossierRow>(
       manifest,
       source.table,

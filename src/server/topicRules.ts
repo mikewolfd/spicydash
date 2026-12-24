@@ -40,7 +40,7 @@ export interface RegisterRuleIndex {
   subjectNames: string[];
 }
 
-function readKind(type: unknown): RuleKind | null {
+export function readRuleKind(type: unknown): RuleKind | null {
   const text = asString(type).trim();
   if (text === 'Proposed Rule') return 'proposed';
   return text === 'Rule' ? 'final' : null;
@@ -56,7 +56,7 @@ export function readTextList(raw: unknown): string[] {
   });
 }
 
-function parseAgency(raw: string): RegisterRule['agencies'][number][] {
+export function parseRegisterAgency(raw: string): RegisterRule['agencies'][number][] {
   try {
     const { id, name, parent_id: parentId } = JSON.parse(raw) as Record<string, unknown>;
     return asString(id) && asString(name)
@@ -66,6 +66,12 @@ function parseAgency(raw: string): RegisterRule['agencies'][number][] {
     // Expected: an agency the Register names only in print has no directory entry.
     return [];
   }
+}
+
+/** The most specific agency: the FAA rather than the Transportation Department. */
+export function leadAgencyOf(agencies: RegisterRule['agencies']): RegisterRule['agencies'][number] | undefined {
+  const parents = new Set(agencies.map((a) => a.parentId).filter(Boolean));
+  return agencies.find((a) => !parents.has(a.id)) ?? agencies[0];
 }
 
 /** Collects rules as the file is read, so the million-row table is never held whole. */
@@ -91,7 +97,7 @@ export function createRuleIndexBuilder(detailFrom: string) {
   }
 
   function add(row: Record<string, unknown>): void {
-    const kind = readKind(row.type);
+    const kind = readRuleKind(row.type);
     const date = formatIsoDate(row.publication_date);
     if (!kind || !date) return;
     if (date > newest) newest = date;
@@ -112,7 +118,7 @@ export function createRuleIndexBuilder(detailFrom: string) {
       commentsClose: formatIsoDate(row.comments_close_on),
       url: sanitizeExternalUrl(asString(row.html_url)) ?? '',
       rin: readTextList(row.regulation_id_numbers)[0] ?? '',
-      agencies: readTextList(row.agencies).flatMap(parseAgency),
+      agencies: readTextList(row.agencies).flatMap(parseRegisterAgency),
       subjects,
     });
   }

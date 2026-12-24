@@ -76,7 +76,14 @@ function ItemList({ children }: { children: ReactNode }) {
 function RuleRow({ rule }: { rule: TopicRuleItem }) {
   return (
     <li className="py-3">
-      {rule.url ? (
+      {rule.hasPage ? (
+        <a
+          href={buildDestinationHref({ kind: 'archetype', archetype: 'federal-rule', key: rule.id })}
+          className={RECORD_LINK}
+        >
+          {rule.title}
+        </a>
+      ) : rule.url ? (
         <ExternalLink href={rule.url} className="font-medium">
           {rule.title}
         </ExternalLink>

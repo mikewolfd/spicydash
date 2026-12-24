@@ -12,18 +12,15 @@ import { normalizeDisplayName } from '../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../utils/formatters.ts';
 import type { TopicBill } from './crsTopicData.ts';
 import type { TopicEvidenceSet, TopicLobbyingEvidence } from './crsTopicEvidence.ts';
+import { hasRulePage, rulePageLink } from './dossiers/archetypes/ruleDocuments.ts';
 import { formatSponsorName } from './sponsorNames.ts';
 import type { GaoRecommendation, GaoReport } from './topicReports.ts';
-import type { RegisterRule } from './topicRules.ts';
+import { leadAgencyOf, type RegisterRule } from './topicRules.ts';
 import { formatBillStage } from './topicStages.ts';
 
 const ROWS_LISTED = 50;
 
-/** The most specific agency: the FAA rather than the Transportation Department. */
-function ruleAgency({ agencies }: RegisterRule): string {
-  const parents = new Set(agencies.map((a) => a.parentId).filter(Boolean));
-  return agencies.find((a) => !parents.has(a.id))?.name ?? agencies[0]?.name ?? 'Agency not reported';
-}
+const ruleAgency = ({ agencies }: RegisterRule): string => leadAgencyOf(agencies)?.name ?? 'Agency not reported';
 
 export function toRuleItem(rule: RegisterRule, today: string): TopicRuleItem {
   return {
@@ -34,6 +31,7 @@ export function toRuleItem(rule: RegisterRule, today: string): TopicRuleItem {
     ...(rule.commentsClose >= today ? { commentsClose: rule.commentsClose } : {}),
     agency: ruleAgency(rule),
     url: rule.url,
+    hasPage: hasRulePage(rule.documentNumber, rule.date),
   };
 }
 
@@ -86,19 +84,23 @@ function buildRulesTable(topicName: string, rules: RegisterRule[], today: string
       { key: 'date', label: 'Published', align: 'right' },
       { key: 'comments', label: 'Comments close', align: 'right' },
     ],
-    rows: listed.map((rule) => ({
-      id: rule.documentNumber,
-      cells: {
-        title: truncateText(rule.title, 140, '…') || 'Title not reported',
-        kind: rule.kind === 'proposed' ? 'Proposed' : 'Final',
-        agency: ruleAgency(rule),
-        date: rule.date,
-        comments: rule.commentsClose >= today ? rule.commentsClose : rule.commentsClose ? 'Closed' : 'None listed',
-      },
-      cellHrefs: rule.url
-        ? { title: { url: rule.url, label: `Read “${truncateText(rule.title, 60, '…')}” in the Federal Register`, external: true } }
-        : undefined,
-    })),
+    rows: listed.map((rule) => {
+      const page = rulePageLink(rule.documentNumber, rule.date, rule.title);
+      return {
+        id: rule.documentNumber,
+        cells: {
+          title: truncateText(rule.title, 140, '…') || 'Title not reported',
+          kind: rule.kind === 'proposed' ? 'Proposed' : 'Final',
+          agency: ruleAgency(rule),
+          date: rule.date,
+          comments: rule.commentsClose >= today ? rule.commentsClose : rule.commentsClose ? 'Closed' : 'None listed',
+        },
+        ...(page ? { cellDestinations: { title: page } } : {}),
+        cellHrefs: rule.url && !page
+          ? { title: { url: rule.url, label: `Read “${truncateText(rule.title, 60, '…')}” in the Federal Register`, external: true } }
+          : undefined,
+      };
+    }),
   };
 }
 

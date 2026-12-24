@@ -25,6 +25,12 @@ export interface LookupTable {
   shape?: { columns: string[]; of: (row: Row) => Row };
   /** For a source in the order of its key: pages read it directly while it stays so (see sourceBlocks.ts). */
   inKeyOrder?: boolean;
+  /** For rows with other keys than the value of `keyColumn`, such as a list. A row without keys is left out. */
+  keysOf?: (row: Row) => string[];
+  /** Keeps the first rows of a key that has more. */
+  mostRowsPerKey?: number;
+  /** For a source too large to search from a page when there is no lookup. */
+  onlyFromLookup?: boolean;
   /** For a key that brings a page rows from many files, which then have to be small. */
   rowsPerFile?: number;
 }
@@ -164,7 +170,7 @@ export const kindKey = (kind: string, value: string): string => (value ? `${kind
 
 /** The keys that a row is filed under, each once and in lower case. */
 export function lookupKeysOf(lookup: LookupTable | FiledTable<unknown>, row: Row): Set<string> {
-  const keys = 'keysOf' in lookup ? lookup.keysOf(row) : [asString(row[lookup.keyColumn])];
+  const keys = lookup.keysOf ? lookup.keysOf(row) : [asString(row[lookup.keyColumn])];
   return new Set(keys.filter(Boolean).map((key) => key.toLowerCase()));
 }
 
@@ -184,7 +190,8 @@ export function createLookupFiler(lookup: LookupTable | FiledTable<unknown>, fil
           const name = lookupFileOf({ ...lookup, files }, key);
           const file = contents.get(name) ?? {};
           contents.set(name, file);
-          (file[key] ??= []).push(values);
+          const rowsOfKey = (file[key] ??= []);
+          if (rowsOfKey.length < (lookup.mostRowsPerKey ?? Infinity)) rowsOfKey.push(values);
         }
       }
     },

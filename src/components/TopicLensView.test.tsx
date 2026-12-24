@@ -255,10 +255,12 @@ describe('TopicLensView states', () => {
       parentTopics: [{ slug: 'health', name: 'Health' }],
       rules: {
         openForComment: [
-          { id: 'r1', title: 'Hospital payment rates', kind: 'proposed', date: '2026-12-01', commentsClose: '2027-01-30', agency: 'Centers for Medicare & Medicaid Services', url: 'https://www.federalregister.gov/d/r1' },
+          { id: '2026-00001', hasPage: true, title: 'Hospital payment rates', kind: 'proposed', date: '2026-12-01', commentsClose: '2027-01-30', agency: 'Centers for Medicare & Medicaid Services', url: 'https://www.federalregister.gov/d/r1' },
         ],
         openCount: 1,
-        latest: [],
+        latest: [
+          { id: 'r2', title: 'Older rule', kind: 'final', date: '2019-12-01', agency: 'Centers for Medicare & Medicaid Services', url: 'https://www.federalregister.gov/d/r2' },
+        ],
         proposedPastYear: 1,
         finalPastYear: 0,
         total: 1,
@@ -276,7 +278,9 @@ describe('TopicLensView states', () => {
       limits: { rules: 'Some rules on Medicare are missing here.' },
     });
     const rule = await screen.findByRole('link', { name: /Hospital payment rates/ });
-    assert.equal(rule.getAttribute('href'), 'https://www.federalregister.gov/d/r1');
+    assert.equal(rule.getAttribute('href'), '#/entity/federal-rule/2026-00001');
+    const older = screen.getByRole('link', { name: /Older rule/ });
+    assert.equal(older.getAttribute('href'), 'https://www.federalregister.gov/d/r2');
     assert.ok(screen.getByText('Comments close Jan 30, 2027'));
     assert.equal(screen.getByRole('link', { name: 'H.R. 9: Medicare Card Act' }).getAttribute('href'), '#/entity/bill-diff/119-hr-9');
     assert.ok(screen.getByText('GAO priority'));

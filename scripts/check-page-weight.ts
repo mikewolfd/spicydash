@@ -58,6 +58,8 @@ const MORE_SAMPLES: readonly WeightSample[] = [
   { archetype: 'nonprofit-527', key: 'Grocers', titleIncludes: 'matching “Grocers”', limit: 4_700 * KB, wholeTable: 'irs527_form8871' },
   { archetype: 'hearing-video', key: 'AI-Ready', titleIncludes: 'matching “AI-Ready”', limit: 3_800 * KB, wholeTable: 'hearing_transcripts' },
   { archetype: 'popular-act', key: 'Clean Water', titleIncludes: 'matching “Clean Water”', limit: 850 * KB },
+  // One published rule, opened by its document number and not by the number of the rulemaking
+  { archetype: 'federal-rule', key: '2026-25227', titleIncludes: 'Brake System Safety', limit: DEFAULT_LIMIT },
   // Drugs share a record type with official terms, and are built from another source
   { archetype: 'atlas-concept', key: 'Eliquis', titleIncludes: 'Eliquis', limit: DEFAULT_LIMIT },
 ];

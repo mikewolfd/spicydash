@@ -417,7 +417,10 @@ export interface TopicRuleItem {
   /** Last day to comment, when it has not passed. */
   commentsClose?: string;
   agency: string;
+  /** The rule in the Federal Register. */
   url: string;
+  /** Whether the rule's document number opens a page of its own here. */
+  hasPage?: boolean;
 }
 
 export interface TopicBillItem {
