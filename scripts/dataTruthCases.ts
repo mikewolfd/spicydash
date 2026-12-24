@@ -495,6 +495,17 @@ const RECORD_CASES: TruthCase[] = [
     truth: async (source) => day((await source.rows('grants_opportunity_observations', ['opportunity_id', 'post_date'])).find((r) => asText(r.opportunity_id) === sampleRecord('grant-opportunity').key)?.post_date),
   },
   {
+    covers: 'cfr-part',
+    what: 'sections in the part',
+    shown: tableLength('cfr-part', 'cfr-sections'),
+    truth: async (source) => {
+      const [title, part] = sampleRecord('cfr-part').key.split('-cfr-');
+      const rows = (await source.rows('cfr_sections', ['title', 'part', 'section', 'edition_year'])).filter((r) => asText(r.title) === title && asText(r.part) === part);
+      const newest = rows.map((r) => asText(r.edition_year)).sort().at(-1);
+      return rows.filter((r) => asText(r.edition_year) === newest && asText(r.section)).length;
+    },
+  },
+  {
     covers: 'sanction',
     what: 'orders and laws',
     shown: tableLength('sanction', 'sanction-authorities'),

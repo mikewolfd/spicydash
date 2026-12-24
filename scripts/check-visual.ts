@@ -65,6 +65,7 @@ const SCREENSHOT_LABELS = [
   'Record: docket',
   'Record: amendment',
   'Record: sanction',
+  'Record: cfr-part',
   'Record: grant-opportunity',
   'Records: gao-report',
   'Records: usc-section',

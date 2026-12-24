@@ -32,6 +32,7 @@ import {
   SPONSORED_BILL_COLUMNS,
 } from '../dossiers/archetypes/memberOfCongressDossier.ts';
 import { MEMBER_TERM_COLUMNS } from '../dossiers/archetypes/memberDisclosures.ts';
+import { OFFICE_SPENDING_LOOKUPS } from '../dossiers/archetypes/memberOfficeSpending.ts';
 import { FEC_PROFILE_COLUMNS } from '../dossiers/archetypes/fecProfiles.ts';
 import { SEC_FILINGS } from '../dossiers/archetypes/corporateFamilyEnricher.ts';
 import { JUSTICE_VOTES, SUPREME_COURT_CASES } from '../dossiers/archetypes/courtCaseDossier.ts';
@@ -113,6 +114,7 @@ export const LOOKUP_TABLES: readonly LookupTable[] = [
   INDUSTRY_PAYMENTS,
   TRANSCRIPTS,
   ...JUDGE_CAREER_LOOKUPS,
+  ...OFFICE_SPENDING_LOOKUPS,
   ...DEFINED_LOOKUPS,
 ];
 

@@ -19,7 +19,7 @@ test('detectQueryIntent recognizes every ID format and its normalized form', () 
     ['119-HR-4182', 'bill_key', '119-hr-4182'],
     ['Executive Order No. 14110', 'eo', 'EO 14110'],
     ['E.O. 12866', 'eo', 'EO 12866'],
-    ['40 CFR 63', 'cfr', '40 CFR 63'],
+    ['40 CFR 63', 'defined_record', '40-cfr-63'],
     ['42 U.S.C. 7401', 'usc', '42 U.S.C. 7401'],
     ['CIK 0001092481', 'cik', 'CIK 0001092481'],
     ['k9l4m2n8p1q6', 'uei', 'K9L4M2N8P1Q6'],
