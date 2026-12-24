@@ -173,7 +173,9 @@ export async function buildSitePages(
     [
       'record lists',
       async () => {
-        for (const [type, list] of await buildRecordLists(await getLiveManifest(), data)) await page(`records/${type}`, async () => list);
+        const { lists, names } = await buildRecordLists(await getLiveManifest(), data);
+        for (const [type, list] of lists) await page(`records/${type}`, async () => list);
+        await page('record-names', async () => names);
       },
     ],
     [

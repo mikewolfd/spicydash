@@ -1,3 +1,5 @@
+import type { DefinedRecordType } from './navigation.ts';
+
 export interface ListedRecord {
   key: string;
   title: string;
@@ -14,3 +16,6 @@ export interface RecordList {
   /** Set when the source has more records than the list and nobody counted them. */
   hasMore?: boolean;
 }
+
+/** The key, title and detail of the records that search finds by name, by type. */
+export type RecordNames = Partial<Record<DefinedRecordType, [key: string, title: string, detail: string][]>>;
