@@ -12,7 +12,8 @@ import {
 import { formatIsoDate } from '../../utils/civicPrimitives.ts';
 import { TtlCache } from '../../utils/ttlCache.ts';
 import { logDegradedRead } from '../logger.ts';
-import { findLookup, readLookupRows } from './lookupFiles.ts';
+import { findLookup, loadSourceBlocks, readLookupRows, type PublishedLookup } from './lookupFiles.ts';
+import { sourcePartMeta } from './sourceBlocks.ts';
 
 export interface ExtendedManifestPart {
   url: string;
@@ -154,17 +155,26 @@ export function rowGroupCouldContainKey(min: unknown, max: unknown, key: string)
   );
 }
 
+async function fetchPart(
+  tableName: string,
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  timeoutMs: number
+): Promise<Response> {
+  const res = await resilientParquetFetch(input, init, { retries: 3, timeoutMs });
+  if (res.status === 404) throw new MissingFileError(`HTTP 404 fetching ${tableName}`);
+  return res;
+}
+
+const openByRange = (tableName: string, { url, byteLength }: { url: string; byteLength?: number }) =>
+  asyncBufferFromUrl({ url, byteLength, fetch: (input, init) => fetchPart(tableName, input, init, 30_000) });
+
 /** Opens one data file and checks it against its published row count. */
 export async function openTablePart(
   tableName: string,
   part: ExtendedManifestPart
 ): Promise<OpenedReleaseTable> {
   assertAllowedParquetUrl(part.url);
-  const fetchPart = async (input: RequestInfo | URL, init: RequestInit | undefined, timeoutMs: number) => {
-    const res = await resilientParquetFetch(input, init, { retries: 3, timeoutMs });
-    if (res.status === 404) throw new MissingFileError(`HTTP 404 fetching ${tableName}`);
-    return res;
-  };
   const canBufferDirectly =
     typeof part.byteLength === 'number' &&
     part.byteLength > 0 &&
@@ -172,17 +182,13 @@ export async function openTablePart(
 
   let file: OpenedReleaseTable['file'];
   if (canBufferDirectly) {
-    const res = await fetchPart(part.url, { redirect: 'error' }, 35_000);
+    const res = await fetchPart(tableName, part.url, { redirect: 'error' }, 35_000);
     if (!res.ok) {
       throw new Error(`HTTP ${res.status} fetching ${tableName}`);
     }
     file = await res.arrayBuffer();
   } else {
-    file = await asyncBufferFromUrl({
-      url: part.url,
-      byteLength: part.byteLength,
-      fetch: (input, init) => fetchPart(input, init, 30_000),
-    });
+    file = await openByRange(tableName, part);
   }
   const meta = await parquetMetadataAsync(file);
   if (Number(meta.num_rows) !== part.rowCount) {
@@ -220,6 +226,17 @@ async function openAllParts(manifest: ExtendedManifestView, tableName: string): 
     throw new Error('Inconsistent release count ' + tableName);
   }
   return opened;
+}
+
+/** Opens a table with the build's list of its blocks, which is far smaller than the index in the file. */
+async function openListedSource(lookup: PublishedLookup): Promise<OpenedReleaseTable[] | undefined> {
+  const parts = await loadSourceBlocks(lookup);
+  return parts && Promise.all(
+    parts.map(async (part) => {
+      assertAllowedParquetUrl(part.url);
+      return { file: await openByRange(lookup.table, part), meta: sourcePartMeta(part, lookup.keyColumn) };
+    })
+  );
 }
 
 /** Opens a table stored in a single file. Use `openReleaseTableParts` for split tables. */
@@ -449,13 +466,7 @@ export async function readRowsByRowGroupKey<T extends Record<string, unknown>>(
   const cacheKey = `${manifest.releaseId}::${tableName}::${keyColumn}::${stripNonDigits ? 'digits' : 'exact'}::${[...cleanKeys].sort().join('|')}::${columns.join(',')}`;
   const concurrency = Math.max(1, Math.min(8, options?.concurrency ?? 5));
 
-  const res = await ROW_GROUP_KEY_CACHE.getOrLoad(cacheKey, async () => {
-    const lookup = stripNonDigits
-      ? undefined
-      : await findLookup(manifest.byTableName[tableName], tableName, keyColumn, columns);
-    const filed = lookup && (await readLookupRows(lookup, normalizedKeys, columns));
-    if (filed) return { rows: filed, totalRows: lookup.totalRows, rowGroupsRead: 0, totalRowGroups: 0 };
-    const parts = await openReleaseTableParts(manifest, tableName);
+  const readMatchingGroups = async (parts: OpenedReleaseTable[]) => {
     const totalRows = parts.reduce((sum, p) => sum + Number(p.meta.num_rows), 0);
     const rowGroups = parts.flatMap((p) => p.meta.row_groups ?? []);
 
@@ -520,6 +531,24 @@ export async function readRowsByRowGroupKey<T extends Record<string, unknown>>(
       rowGroupsRead: targetRgs.length,
       totalRowGroups: rowGroups.length,
     };
+  };
+
+  const res = await ROW_GROUP_KEY_CACHE.getOrLoad(cacheKey, async () => {
+    const lookup = stripNonDigits
+      ? undefined
+      : await findLookup(manifest.byTableName[tableName], tableName, keyColumn, columns);
+    if (lookup?.files === 0) {
+      try {
+        const listed = await openListedSource(lookup);
+        if (listed) return await readMatchingGroups(listed);
+      } catch (err) {
+        // The catalog has deleted this version of the table, so the newest one has to do.
+        if (!(err instanceof MissingFileError)) throw err;
+      }
+    }
+    const filed = lookup?.files ? await readLookupRows(lookup, normalizedKeys, columns) : undefined;
+    if (filed) return { rows: filed, totalRows: lookup!.totalRows, rowGroupsRead: 0, totalRowGroups: 0 };
+    return readMatchingGroups(await openReleaseTableParts(manifest, tableName));
   });
 
   const coverage: Extract<CoverageState, { state: 'complete' | 'confirmed_empty' }> =

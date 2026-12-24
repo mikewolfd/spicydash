@@ -19,6 +19,7 @@ import { fmtReportedUsd, reportedAmounts } from '../../reportedText.ts';
 export const MEDICARE_PROVIDERS: LookupTable = {
   table: 'cms_medicare_provider',
   keyColumn: 'npi',
+  inKeyOrder: true,
   columns: [
     'npi', 'last_or_organization_name', 'first_name', 'specialty', 'city', 'state',
     'beneficiaries', 'services', 'medicare_payment_usd', 'benefit_year',
@@ -27,6 +28,7 @@ export const MEDICARE_PROVIDERS: LookupTable = {
 export const INDUSTRY_PAYMENTS: LookupTable = {
   table: 'cms_open_payments_summaries',
   keyColumn: 'npi',
+  inKeyOrder: true,
   columns: [
     'npi', 'program_year', 'name', 'recipient_type', 'state',
     'general_amount_usd', 'research_amount_usd', 'associated_research_amount_usd',

@@ -33,6 +33,9 @@ test('page weight gate: a page over its limit names its largest files, and a who
   assert.match(findWeightProblems([table, table], 200_000).join(), /reads 100 KB of a source table: .*members\.parquet/);
   assert.deepEqual(findWeightProblems([table, table], 200_000, 'members'), []);
   assert.match(findWeightProblems([table, table], 200_000, 'judges').join(), /members\.parquet/);
+  const block = (bytes: number) => [{ url: `https://${DDK_ALLOWED_CATALOG_HOST}/tables/bill_cosponsors.parquet`, bytes }];
+  assert.deepEqual(findWeightProblems(block(200_000), 600_000), [], 'a page reads one block of a table in the order of its key');
+  assert.match(findWeightProblems(block(400_000), 600_000).join(), /reads 400 KB of a source table/);
   assert.match(findWeightProblems([], 200_000).join(), /loaded no data/);
 });
 

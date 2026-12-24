@@ -12,6 +12,7 @@ import type { CoverageState } from '../../types/coverage.ts';
 import { asString } from '../../utils/civicPrimitives.ts';
 import { isNotFound, loadSiteFile, shardOf } from '../../utils/siteData.ts';
 import { logDegradedRead } from '../logger.ts';
+import type { PublishedPart } from './sourceBlocks.ts';
 
 type Row = Record<string, unknown>;
 
@@ -22,6 +23,8 @@ export interface LookupTable {
   columns: string[];
   /** For rows that are too large to publish: what a page needs from each one. */
   shape?: { columns: string[]; of: (row: Row) => Row };
+  /** For a source in the order of its key: pages read it directly while it stays so (see sourceBlocks.ts). */
+  inKeyOrder?: boolean;
   /** For a key that brings a page rows from many files, which then have to be small. */
   rowsPerFile?: number;
 }
@@ -42,6 +45,7 @@ export interface PublishedLookup extends Pick<LookupTable, 'table' | 'keyColumn'
   /** Addresses of the source files. A new version of a table has new ones. */
   sources: string[];
   totalRows: number;
+  /** 0 when pages read the source itself, from the blocks listed in `blocksFileOf`. */
   files: number;
   congressRange: { minCongress: number; maxCongress: number } | null;
   /** How much of the table was read, and its summary. Only for a `FiledTable`. */
@@ -63,6 +67,16 @@ export const sourcesOf = (entry: TableSource): string[] =>
 
 export const lookupFileOf = ({ table, keyColumn, files }: Pick<PublishedLookup, 'table' | 'keyColumn' | 'files'>, key: string): string =>
   `lookups/${table}-by-${keyColumn}/${shardOf(key, files)}`;
+
+/** The list of a source's blocks, for a table that pages read directly. */
+export const blocksFileOf = ({ table, keyColumn }: Pick<PublishedLookup, 'table' | 'keyColumn'>): string =>
+  `source-blocks/${table}-by-${keyColumn}`;
+
+/** Undefined when a browser still has the index or the list of another build. */
+export async function loadSourceBlocks(lookup: PublishedLookup): Promise<PublishedPart[] | undefined> {
+  const parts = await loadSiteFile<PublishedPart[]>(blocksFileOf(lookup));
+  return parts.map(({ url }) => url).join() === lookup.sources.join() ? parts : undefined;
+}
 
 const DATE_MARK = '$date';
 
