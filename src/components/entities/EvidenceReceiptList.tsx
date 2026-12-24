@@ -10,6 +10,7 @@ import {
 import { countOf } from '../../utils/joinNames.ts';
 import { parseEvidenceLocator } from '../../utils/entities/transport.ts';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
+import { useLoadOnOpen } from './useLoadOnOpen.ts';
 
 export { isSafeHttpsHref };
 
@@ -20,6 +21,8 @@ export interface EvidenceReceiptListProps {
   defaultOpen?: boolean;
   emptyLabel?: string;
   summaryLabel?: string;
+  /** Finds the filings when the reader opens the list. */
+  load?: () => Promise<readonly EvidenceReceipt[]>;
 }
 
 export function EvidenceReceiptList({
@@ -29,13 +32,15 @@ export function EvidenceReceiptList({
   defaultOpen = false,
   emptyLabel = 'We could not find the filing in the data loaded here.',
   summaryLabel,
+  load,
 }: EvidenceReceiptListProps) {
-  const [open, setOpen] = useState(defaultOpen);
+  const { open, loaded, status, toggle } = useLoadOnOpen(load, null, defaultOpen);
   const [copiedLocator, setCopiedLocator] = useState<string | null>(null);
 
+  const known = loaded ?? receipts;
   const rawItems: EvidenceReceipt[] =
-    receipts && receipts.length > 0
-      ? [...receipts]
+    known && known.length > 0
+      ? [...known]
       : (locators ?? [])
           .filter((loc) => typeof loc === 'string' && loc.trim().length > 0)
           .map((loc) => parseEvidenceLocator(loc));
@@ -51,7 +56,9 @@ export function EvidenceReceiptList({
   const count = items.length;
   const label =
     summaryLabel ??
-    (count === 0 ? 'No filings' : countOf(count, 'filing'));
+    (count > 0 ? countOf(count, 'filing') : load && loaded === null ? 'See the filings' : 'No filings');
+  const emptyText =
+    status === 'loading' ? 'Finding the filings…' : status === 'failed' ? 'The filings did not load. Open this again to retry.' : emptyLabel;
 
   async function copyLocator(raw: string) {
     try {
@@ -71,7 +78,7 @@ export function EvidenceReceiptList({
         type="button"
         className="inline-flex min-h-9 flex-wrap items-center gap-1.5 rounded-sm text-xs font-medium text-ink-secondary hover:text-link cursor-pointer"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => void toggle()}
       >
         {open ? (
           <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -88,7 +95,7 @@ export function EvidenceReceiptList({
       {open && (
         <div className="mt-2 rounded-md border border-line-subtle bg-subtle p-3">
           {count === 0 ? (
-            <p className="text-xs text-ink-secondary">{emptyLabel}</p>
+            <p className="text-xs text-ink-secondary" role="status">{emptyText}</p>
           ) : (
             <ul className="space-y-2">
               {items.map((item) => {

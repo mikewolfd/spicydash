@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -17,7 +17,7 @@ import type {
   SixDegreesSearchResult,
 } from '../../types/spicyEntities.ts';
 import { isPlainLeftClick } from '../../utils/destinationModel.ts';
-import { loadEdgeReceipts, searchEntityShards } from '../../utils/entities/dossier.ts';
+import { loadEdgeReceipts } from '../../utils/entities/dossier.ts';
 import {
   entitiesRouteHref,
   formatEntitiesErrorForReader,
@@ -37,13 +37,14 @@ import { Notice } from '../ui/Notice.tsx';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
 import { GlossaryText } from '../ui/TermDef.tsx';
 import { EvidenceReceiptList } from './EvidenceReceiptList.tsx';
+import { useEntitySearch } from './useEntitySearch.ts';
 
 export interface SixDegreesViewProps {
   manifest: PublicationV2Manifest | null;
   manifestError: string | null;
   srcEntityId: string;
   dstEntityId: string;
-  directory: readonly DirectoryEntityItem[];
+  examples: readonly DirectoryEntityItem[];
   remoteWorkerUrl?: string;
   onUpdateQuery: (src: string, dst: string) => void;
   onNavigateEntity: (entityId: string) => void;
@@ -54,70 +55,19 @@ function EntityPicker({
   label,
   value,
   placeholder,
-  directory,
-  manifest,
+  examples,
   onChange,
 }: {
   id: string;
   label: string;
   value: string;
   placeholder: string;
-  directory: readonly DirectoryEntityItem[];
-  manifest: PublicationV2Manifest | null;
+  examples: readonly DirectoryEntityItem[];
   onChange: (next: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [shardHits, setShardHits] = useState<DirectoryEntityItem[]>([]);
-
-  const localHits = useMemo(() => {
-    const q = value.trim().toLowerCase();
-    if (!q) return directory.slice(0, 6);
-    const out: DirectoryEntityItem[] = [];
-    for (const item of directory) {
-      if (item.entityId.toLowerCase().includes(q) || item.canonicalName.toLowerCase().includes(q)) {
-        out.push(item);
-        if (out.length >= 8) break;
-      }
-    }
-    return out;
-  }, [directory, value]);
-
-  useEffect(() => {
-    const q = value.trim();
-    if (!open || !manifest?.searchEntities || q.length < 3 || localHits.length >= 6) {
-      setShardHits([]);
-      return;
-    }
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      searchEntityShards(manifest, q, { signal: controller.signal, limit: 8 })
-        .then((res) => {
-          if (!controller.signal.aborted) setShardHits(res);
-        })
-        .catch(() => {
-          // Expected: autocomplete shard search is optional enhancement.
-          if (!controller.signal.aborted) setShardHits([]);
-        });
-    }, 240);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [open, manifest, value, localHits.length]);
-
-  const hits = useMemo(() => {
-    if (shardHits.length === 0) return localHits;
-    const seen = new Set(localHits.map((h) => h.entityId));
-    const merged = [...localHits];
-    for (const h of shardHits) {
-      if (!seen.has(h.entityId)) {
-        seen.add(h.entityId);
-        merged.push(h);
-      }
-      if (merged.length >= 10) break;
-    }
-    return merged;
-  }, [localHits, shardHits]);
+  const { hits: found } = useEntitySearch(open && !isValidEntityId(value) ? value : '');
+  const hits = value.trim() ? found : examples;
 
   return (
     <div className="relative flex-1 min-w-0 space-y-1">
@@ -377,8 +327,7 @@ function SixDegreesSearchForm({
   includeAssumedOpen,
   maxHops,
   loading,
-  directory,
-  manifest,
+  examples,
   onSrcChange,
   onDstChange,
   onSwap,
@@ -393,8 +342,7 @@ function SixDegreesSearchForm({
   includeAssumedOpen: boolean;
   maxHops: number;
   loading: boolean;
-  directory: readonly DirectoryEntityItem[];
-  manifest: PublicationV2Manifest | null;
+  examples: readonly DirectoryEntityItem[];
   onSrcChange: (next: string) => void;
   onDstChange: (next: string) => void;
   onSwap: () => void;
@@ -426,8 +374,7 @@ function SixDegreesSearchForm({
             label="First name"
             value={srcInput}
             placeholder="Type a company, agency or person"
-            directory={directory}
-            manifest={manifest}
+            examples={examples}
             onChange={onSrcChange}
           />
           <Button
@@ -444,8 +391,7 @@ function SixDegreesSearchForm({
             label="Second name"
             value={dstInput}
             placeholder="Type a company, agency or person"
-            directory={directory}
-            manifest={manifest}
+            examples={examples}
             onChange={onDstChange}
           />
         </div>
@@ -522,7 +468,7 @@ export function SixDegreesView({
   manifestError,
   srcEntityId,
   dstEntityId,
-  directory,
+  examples,
   remoteWorkerUrl,
   onUpdateQuery,
   onNavigateEntity,
@@ -697,8 +643,7 @@ export function SixDegreesView({
         includeAssumedOpen={includeAssumedOpen}
         maxHops={maxHops}
         loading={loading}
-        directory={directory}
-        manifest={manifest}
+        examples={examples}
         onSrcChange={setSrcInput}
         onDstChange={setDstInput}
         onSwap={() => {

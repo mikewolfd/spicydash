@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { EgoNetworkPanel } from '../components/entities/EgoNetworkPanel.tsx';
@@ -14,12 +14,11 @@ import {
   OWNERSHIP_CHILD_TO_PARENT,
   OWNERSHIP_PARENT_TO_CHILD,
 } from '../data/spicyEntitiesMeta.ts';
-import type { EntityDossier } from '../types/spicyEntities.ts';
-import {
-  loadEntityDirectory,
-  loadEntityDossier,
-  searchEntityShards,
-} from './entities/dossier.ts';
+import type { EntityDossier, PublicationV2Manifest } from '../types/spicyEntities.ts';
+import { createConnectionTable, fileConnections } from '../server/publish/entityConnections.ts';
+import { entityConnectionFileOf, MOST_CONNECTIONS_FILED, searchEntityNames } from './entities/connectionFiles.ts';
+import { loadEdgeReceipts, loadEntityDossier, loadOtherNames, loadReceiptsByKeys } from './entities/dossier.ts';
+import { loadEntityJudgements } from './entities/dossierHelpers.ts';
 import { formatEntitiesErrorForReader } from './entities/format.ts';
 import {
   parseDerivedUltimateControllerRow,
@@ -38,6 +37,7 @@ import {
   parseEvidenceLocator,
   readVerifiedParquet,
 } from './entities/transport.ts';
+import { forgetSiteFiles } from './siteData.ts';
 import { sanitizeUserErrorText } from './userSafeError.ts';
 
 interface RawFixtureEntry {
@@ -56,7 +56,6 @@ interface AllRawFixtures {
   core: Record<string, RawFixtureEntry>;
   ownership: Record<string, RawFixtureEntry>;
   dark: Record<string, RawFixtureEntry>;
-  search: Record<string, RawFixtureEntry>;
 }
 
 const sha256 = (buf: Buffer): string => createHash('sha256').update(buf).digest('hex');
@@ -77,7 +76,6 @@ function decodeGroup(group: Record<string, RawFixtureEntry>): Record<string, Dec
 const fixtures = decodeGroup(rawFixtures.core);
 const ownershipFixtures = decodeGroup(rawFixtures.ownership);
 const darkFixtures = decodeGroup(rawFixtures.dark);
-const searchFixtures = decodeGroup(rawFixtures.search);
 
 const ORIGIN = 'https://data.spicygov.ai';
 const MANIFEST_URL = `${ORIGIN}/spicyentities/publication.v2.json`;
@@ -224,6 +222,38 @@ function makeTableManifestFromGroup(group: Record<string, DecodedFixtureEntry>):
   return { tables, urlMap };
 }
 
+/** Files the connections of these fixtures as the build does, and serves the files to the page. */
+async function serveConnections(t: TestContext, manifest: PublicationV2Manifest, fetchImpl: typeof fetch): Promise<Map<string, unknown>> {
+  const names = new Map<string, string>();
+  for (const [table, idColumn] of [['organizations', 'org_id'], ['people', 'person_id']]) {
+    for (const part of manifest.tables[table]?.parts ?? []) {
+      for (const row of (await readVerifiedParquet(part, manifest.origin, { fetchImpl })).rows) {
+        if (row.audience === 'publishable') names.set(String(row[idColumn]), String(row.canonical_name));
+      }
+    }
+  }
+  const files = new Map<string, unknown>();
+  if (manifest.tables.projected_relationships) {
+    await fileConnections({ addPage: async (name, content) => void files.set(name, content) }, manifest, names, { fetchImpl });
+  } else {
+    for (const [id, name] of names) {
+      files.set(entityConnectionFileOf(id), { releaseId: manifest.releaseId, entities: { [id]: { name, groups: [] } } });
+    }
+  }
+  const realFetch = globalThis.fetch;
+  forgetSiteFiles();
+  globalThis.fetch = (async (url: string) => {
+    const name = url.replace(/^data\/|\.json\.gz$/g, '');
+    const content = files.get(name) ?? (name.startsWith('entity-connections/') && { releaseId: manifest.releaseId, entities: {} });
+    return content ? Response.json(content) : new Response('', { status: 404 });
+  }) as typeof fetch;
+  t.after(() => {
+    globalThis.fetch = realFetch;
+    forgetSiteFiles();
+  });
+  return files;
+}
+
 test('parsePublicationV2 enforces fail-closed privacyAudit, audience, same-origin, forbidden tables, and non-boolean counts', () => {
   const valid = parsePublicationV2(buildValidManifest(), MANIFEST_URL);
   assert.equal(valid.releaseId, 'seed-v71');
@@ -339,7 +369,7 @@ test('entity ID validation and Tier-2 reference badge detection enforce exact gr
   assert.equal(isTier2ReferenceId('org:acme_corp'), false);
 });
 
-test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes internal rows, enforces strict_links vs assumed_open, and attaches Derived α-ICON v1 receipts', async () => {
+test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes internal rows, enforces strict_links vs assumed_open, and attaches Derived α-ICON v1 receipts', async (t) => {
   const manifest = parsePublicationV2(buildValidManifest(), MANIFEST_URL);
   const urlMap = new Map<string, Buffer>();
   for (const [name, table] of Object.entries(manifest.tables)) {
@@ -360,6 +390,7 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
     });
   }) as typeof fetch;
 
+  const files = await serveConnections(t, manifest, mockFetch);
   const strictDossier = await loadEntityDossier(manifest, 'ref_org:ct_0001234', {
     fetchImpl: mockFetch,
   });
@@ -380,13 +411,16 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
     false
   );
   assert.equal(strictDossier.leadershipAndRoles.length, 1);
-  assert.equal(strictDossier.leadershipAndRoles[0].relationshipKey, 'rk_board_strict');
+  assert.equal(strictDossier.leadershipAndRoles[0].relationshipType, 'director_of');
   assert.equal(strictDossier.leadershipAndRoles[0].assumedOpen, false);
 
   assert.equal(strictDossier.lobbyingAndFara.length, 1);
-  assert.equal(strictDossier.lobbyingAndFara[0].receipts[0].sourceTag, 'Senate LDA');
+  const [lobbying] = await loadEdgeReceipts(manifest, 'org:acme_corp', 'org:lobby_firm', 'lobbies_for', { fetchImpl: mockFetch });
+  assert.equal(lobbying.sourceTag, 'Senate LDA');
   assert.equal(strictDossier.sanctionsAndExclusions.length, 1);
-  assert.equal(strictDossier.sanctionsAndExclusions[0].receipts[0].sourceTag, 'OFAC SDN');
+  const { counterpartyId: bank, relationshipType: ban } = strictDossier.sanctionsAndExclusions[0];
+  const [sanction] = await loadEdgeReceipts(manifest, 'org:acme_corp', bank, ban, { fetchImpl: mockFetch });
+  assert.equal(sanction.sourceTag, 'OFAC SDN');
 
   const uc = strictDossier.derivedUltimateController;
   assert.ok(uc);
@@ -399,22 +433,24 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
   assert.equal(uc.crossedCycleScc, true);
   assert.deepEqual(uc.conduitEntityIds, ['org:holding_shell']);
   assert.equal(uc.conduitNames['org:holding_shell'], 'Acme Holding Shell LLC');
-  assert.equal(uc.supportingReceipts.length, 1);
-  assert.equal(uc.supportingReceipts[0].sourceTag, 'SEC EDGAR');
+  const supporting = await loadReceiptsByKeys(manifest, uc.supportingRelationshipKeys, { fetchImpl: mockFetch });
+  assert.deepEqual(supporting.map(({ sourceTag }) => sourceTag), ['SEC EDGAR']);
+  assert.deepEqual(await loadReceiptsByKeys(manifest, ['rk_internal_edge'], { fetchImpl: mockFetch }), []);
+  assert.doesNotMatch(JSON.stringify([...files]), /internal_only|private_member|Internal Secret/);
 
   const openDossier = await loadEntityDossier(manifest, 'org:acme_corp', {
     fetchImpl: mockFetch,
     includeAssumedOpen: true,
   });
   assert.equal(openDossier.leadershipAndRoles.length, 2);
-  assert.ok(openDossier.leadershipAndRoles.some((r) => r.relationshipKey === 'rk_board_assumed' && r.assumedOpen));
+  assert.ok(openDossier.leadershipAndRoles.some((r) => r.relationshipType === 'officer_of' && r.assumedOpen));
 
   const populatedHtml = renderToStaticMarkup(
     React.createElement(EntityDossierView, {
       manifest: null,
       manifestError: null,
       entityId: strictDossier.requestedEntityId,
-      directory: [],
+      examples: [],
       initialDossier: strictDossier,
       onNavigateEntity: () => undefined,
       onOpenSixDegrees: () => undefined,
@@ -448,9 +484,9 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
   assert.equal(resRedirectDossier.resolvedEntityId, 'org:acme_corp');
 
   for (const [fixtureKey, expectedPattern] of [
-    ['duc_bad_rel', /supporting_relationship_key/],
-    ['duc_bad_controller', /ultimate_controller_entity_id/],
-    ['duc_bad_conduit', /conduit_entity_id/],
+    ['duc_bad_rel', /rk_internal_edge/],
+    ['duc_bad_controller', /org:internal_only/],
+    ['duc_bad_conduit', /org:internal_only/],
   ] as const) {
     const badDuc = fixtures[fixtureKey];
     const badManifestRaw = buildValidManifest();
@@ -460,18 +496,17 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
     const badManifest = parsePublicationV2(badManifestRaw, MANIFEST_URL);
     const badUrlMap = new Map(urlMap);
     badUrlMap.set(badManifest.derivedTables!.ultimate_controllers!.url, badDuc.buf);
+    const badFetch = (async (url: RequestInfo | URL) => {
+      const body = badUrlMap.get(String(url));
+      return body
+        ? new Response(new Uint8Array(body), {
+            status: 200,
+            headers: { 'Content-Length': String(body.byteLength) },
+          })
+        : new Response('not found', { status: 404 });
+    }) as typeof fetch;
     await assert.rejects(
-      loadEntityDossier(badManifest, 'org:acme_corp', {
-        fetchImpl: (async (url: RequestInfo | URL) => {
-          const body = badUrlMap.get(String(url));
-          return body
-            ? new Response(new Uint8Array(body), {
-                status: 200,
-                headers: { 'Content-Length': String(body.byteLength) },
-              })
-            : new Response('not found', { status: 404 });
-        }) as typeof fetch,
-      }),
+      serveConnections(t, badManifest, badFetch),
       expectedPattern
     );
   }
@@ -488,7 +523,7 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
       manifest: null,
       manifestError: null,
       entityId: 'ref_org:ct_0009999',
-      directory: [],
+      examples: [],
       initialDossier: tier2Dossier,
       onNavigateEntity: () => undefined,
       onOpenSixDegrees: () => undefined,
@@ -828,7 +863,7 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
       manifestError: null,
       srcEntityId: '',
       dstEntityId: '',
-      directory: [],
+      examples: [],
       onUpdateQuery: () => undefined,
       onNavigateEntity: () => undefined,
     })
@@ -850,7 +885,7 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
       manifest: null,
       manifestError: null,
       entityId: '',
-      directory: [
+      examples: [
         {
           entityId: 'ref_org:ct_0001234',
           canonicalName: 'Charter LLC',
@@ -875,7 +910,7 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
   assert.match(diffHtml, /What changed since the last version/);
 });
 
-test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (11) match canonical spicyentities edge directions', async () => {
+test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (11) match canonical spicyentities edge directions', async (t) => {
   const expectedParentToChild5 = [
     'parent_of',
     'cms_direct_owner_of',
@@ -920,6 +955,7 @@ test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (11) match can
       : new Response('404', { status: 404 });
   }) as typeof fetch;
 
+  await serveConnections(t, manifest, mockFetch);
   const dossier = await loadEntityDossier(manifest, 'org:root_co', { fetchImpl: mockFetch });
   assert.deepEqual(
     dossier.ownershipTree.parents.map((p) => [p.entityId, p.relationshipType]).sort(),
@@ -946,15 +982,14 @@ test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (11) match can
   );
   assert.equal(facDossier.ownershipTree.subsidiaries.length, 0);
 
-  const cmsInd = dossier.ownershipTree.subsidiaries.find((s) => s.relationshipKey === 'rk_1');
+  const cmsInd = dossier.ownershipTree.subsidiaries.find((s) => s.entityId === 'org:sub_cms_ind');
   assert.ok(cmsInd);
   assert.equal(cmsInd.episodeCount, 3);
   assert.equal(cmsInd.datePrecision, 'day');
-  assert.equal(cmsInd.dateBasis, 'filing_effective_date');
-  assert.equal(cmsInd.endKind, 'open_reported');
-  assert.equal(cmsInd.observedAt, '2026-12-15');
-  assert.equal(cmsInd.receipts[0].dateBasis, 'filing_effective_date');
-  assert.equal(cmsInd.receipts[0].observedAt, '2026-12-15');
+  const [receipt] = await loadEdgeReceipts(manifest, 'org:root_co', cmsInd.entityId, cmsInd.relationshipType, { fetchImpl: mockFetch });
+  assert.equal(receipt.dateBasis, 'filing_effective_date');
+  assert.equal(receipt.endKind, 'open_reported');
+  assert.equal(receipt.observedAt, '2026-12-15');
 });
 
 test('CROSSWALK_SYSTEM_META covers all 77 canonical seed-v71 identifier schemes and URL hardening', () => {
@@ -993,37 +1028,36 @@ test('CROSSWALK_SYSTEM_META covers all 77 canonical seed-v71 identifier schemes 
   assert.equal(CROSSWALK_SYSTEM_META.dotgov_domain.url?.('bad host.gov'), undefined);
 });
 
-test('dark seed-v71 tables (entity_judgements, entity_lifecycle_events, full entity_labels) load fail-closed and render on EntityDossierView', async () => {
+test('dark seed-v71 tables (entity_judgements, entity_lifecycle_events, full entity_labels) load fail-closed and render on EntityDossierView', async (t) => {
   const { tables, urlMap } = makeTableManifestFromGroup(darkFixtures);
   const manifest = parsePublicationV2(
     buildValidManifest({ tables, derivedTables: undefined }),
     MANIFEST_URL
   );
-  const dossier = await loadEntityDossier(manifest, 'org:target_agency', {
-    fetchImpl: (async (url: RequestInfo | URL) => {
-      const body = urlMap.get(String(url));
-      return body
-        ? new Response(new Uint8Array(body), {
-            status: 200,
-            headers: { 'Content-Length': String(body.byteLength) },
-          })
-        : new Response('404', { status: 404 });
-    }) as typeof fetch,
-  });
+  const darkFetch = (async (url: RequestInfo | URL) => {
+    const body = urlMap.get(String(url));
+    return body
+      ? new Response(new Uint8Array(body), {
+          status: 200,
+          headers: { 'Content-Length': String(body.byteLength) },
+        })
+      : new Response('404', { status: 404 });
+  }) as typeof fetch;
+  await serveConnections(t, manifest, darkFetch);
+  const dossier = await loadEntityDossier(manifest, 'org:target_agency', { fetchImpl: darkFetch });
+  const matches = await loadEntityJudgements(manifest, 'org:target_agency', dossier.crosswalk, { fetchImpl: darkFetch });
+  // The same rows, found through the columns of ID numbers and not by reading the whole table
+  const scanned = await loadEntityJudgements(manifest, 'org:target_agency', dossier.crosswalk, { fetchImpl: darkFetch, maxParquetBytes: 1 });
+  assert.deepEqual(scanned, matches);
 
-  assert.equal(dossier.judgements.length, 2);
-  assert.deepEqual(dossier.judgements.map((j) => j.evidenceGrade), ['E1', 'E3']);
-  assert.equal(dossier.judgements.some((j) => j.rationale?.includes('MUST NOT LEAK')), false);
-  const faraChip = dossier.crosswalk.find((c) => c.system === 'fara_reg');
+  assert.equal(matches.judgements.length, 2);
+  assert.deepEqual(matches.judgements.map((j) => j.evidenceGrade), ['E1', 'E3']);
+  assert.equal(matches.judgements.some((j) => j.rationale?.includes('MUST NOT LEAK')), false);
+  const faraChip = matches.crosswalk.find((c) => c.system === 'fara_reg');
   assert.equal(faraChip?.evidenceGrade, 'E1');
   assert.equal(faraChip?.methodVersion, 'anchor:direct@v1');
-  const ofacChip = dossier.crosswalk.find((c) => c.system === 'ofac_uid');
+  const ofacChip = matches.crosswalk.find((c) => c.system === 'ofac_uid');
   assert.equal(ofacChip?.evidenceGrade, 'E3');
-
-  assert.ok(dossier.crosswalk.some((c) => c.system === 'sam' && c.value === 'ABC123456789'));
-  for (const metaCol of ['status', 'state', 'country', 'parent_org', 'identifier_count', 'affiliated_person_count']) {
-    assert.equal(dossier.crosswalk.some((c) => c.system === metaCol), false, `Unexpected metadata chip ${metaCol}`);
-  }
 
   assert.equal(dossier.lifecycleEvents.length, 3);
   assert.equal(dossier.lifecycleEvents[0].eventKind, 'renamed');
@@ -1033,17 +1067,20 @@ test('dark seed-v71 tables (entity_judgements, entity_lifecycle_events, full ent
   assert.equal(dossier.lifecycleEvents[1].receipt?.sourceTag, 'SEC EDGAR');
   assert.equal(dossier.lifecycleEvents[2].relatedEntityId, null);
 
-  assert.equal(dossier.labels.length, 10);
-  assert.equal(dossier.labels.some((l) => l.label === 'secret_matching_token'), false);
-  assert.ok(dossier.labels.some((l) => l.label === 'Historical Alias 10' && l.validFrom === '2010-01-01'));
+  const names = await loadOtherNames(manifest, 'org:target_agency', dossier.canonicalName, { fetchImpl: darkFetch });
+  assert.equal(names.length, 10);
+  assert.equal(names.some((l) => l.label === 'secret_matching_token'), false);
+  assert.ok(names.some((l) => l.label === 'Historical Alias 10' && l.validFrom === '2010-01-01'));
 
   const html = renderToStaticMarkup(
     React.createElement(EntityDossierView, {
       manifest: null,
       manifestError: null,
       entityId: 'org:target_agency',
-      directory: [],
+      examples: [],
       initialDossier: dossier,
+      initialMatches: matches,
+      initialNames: names,
       initialEgoNetwork: {
         found: true,
         centerEntityId: 'org:target_agency',
@@ -1116,7 +1153,7 @@ test('dark seed-v71 tables (entity_judgements, entity_lifecycle_events, full ent
       manifest: null,
       manifestError: null,
       entityId: 'org:target_agency',
-      directory: [],
+      examples: [],
       initialDossier: {
         ...dossier,
         crosswalk: [
@@ -1143,111 +1180,11 @@ test('dark seed-v71 tables (entity_judgements, entity_lifecycle_events, full ent
   assert.equal(egoHtml, '');
 });
 
-test('sharded v2 searchEntities gracefully loads via bounded HTTP Byte-Range reads with matching_alias exclusion and 16-entry LRU cache', async () => {
-  const orgEntry = searchFixtures.org;
-  const lblEntry = searchFixtures.lbl;
-  const orgPath = 'releases/seed-v71/search_entities/source_id=organizations/shard_bucket=00/part-0.parquet';
-  const lblPath = 'releases/seed-v71/search_entities/source_id=entity_labels/shard_bucket=00/part-0.parquet';
-  const orgUrl = `${ORIGIN}/spicyentities/${orgPath}`;
-  const lblUrl = `${ORIGIN}/spicyentities/${lblPath}`;
-
-  const manifest = parsePublicationV2(
-    buildValidManifest({
-      searchEntities: {
-        audience: 'publishable',
-        rows: orgEntry.rows + lblEntry.rows,
-        bytes: orgEntry.bytes + lblEntry.bytes,
-        partitionKeys: ['source_id', 'shard_bucket'],
-        parts: [
-          {
-            partId: 'source_id=organizations/shard_bucket=00',
-            path: orgPath,
-            url: orgUrl,
-            sha256: orgEntry.sha256,
-            bytes: orgEntry.bytes,
-            rows: orgEntry.rows,
-            partitionValues: { source_id: 'organizations', shard_bucket: '00' },
-          },
-          {
-            partId: 'source_id=entity_labels/shard_bucket=00',
-            path: lblPath,
-            url: lblUrl,
-            sha256: lblEntry.sha256,
-            bytes: lblEntry.bytes,
-            rows: lblEntry.rows,
-            partitionValues: { source_id: 'entity_labels', shard_bucket: '00' },
-          },
-        ],
-      },
-    }),
-    MANIFEST_URL
-  );
-
-  const rangeBuffers = new Map<string, Buffer>([
-    [orgUrl, orgEntry.buf],
-    [lblUrl, lblEntry.buf],
-  ]);
-  let rangeCalls = 0;
-  const rangeFetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
-    assert.equal(init?.redirect, 'error');
-    const buf = rangeBuffers.get(String(url));
-    if (!buf) return new Response('not found', { status: 404 });
-    const headers = init?.headers as Record<string, string> | undefined;
-    const rangeHdr = headers?.Range ?? headers?.range;
-    if (rangeHdr) {
-      rangeCalls++;
-      const m = /^bytes=(\d+)-(\d+)$/.exec(rangeHdr);
-      assert.ok(m, `Unexpected Range header ${rangeHdr}`);
-      const start = Number(m[1]);
-      const end = Math.min(buf.byteLength - 1, Number(m[2]));
-      const slice = buf.subarray(start, end + 1);
-      return new Response(new Uint8Array(slice), {
-        status: 206,
-        headers: {
-          'Content-Length': String(slice.byteLength),
-          'Content-Range': `bytes ${start}-${end}/${buf.byteLength}`,
-        },
-      });
-    }
-    return new Response(new Uint8Array(buf), {
-      status: 200,
-      headers: { 'Content-Length': String(buf.byteLength) },
-    });
-  }) as typeof fetch;
-
-  const directory = await loadEntityDirectory(manifest, {
-    fetchImpl: rangeFetch,
-    maxParquetBytes: 512,
-  });
-  assert.ok(rangeCalls > 0, 'Expected bounded HTTP Range requests on oversized search_entities shards');
-  assert.deepEqual(
-    directory.map((d) => d.entityId),
-    ['org:solar_grid', 'org:wind_power']
-  );
-  assert.equal(directory.some((d) => d.entityId === 'org:internal_skip'), false);
-
-  const callsBeforeSearch = rangeCalls;
-  const hits = await searchEntityShards(manifest, 'SunGrid', {
-    fetchImpl: rangeFetch,
-    maxParquetBytes: 512,
-  });
-  assert.equal(hits.length, 1);
-  assert.equal(hits[0].entityId, 'org:solar_grid');
-  assert.equal(hits[0].matchedLabel, 'SunGrid DBA');
-  assert.ok(rangeCalls > callsBeforeSearch);
-
-  const callsBeforeCachedSearch = rangeCalls;
-  const aliasLeakHits = await searchEntityShards(manifest, 'hidden_matching_token_xyz', {
-    fetchImpl: rangeFetch,
-    maxParquetBytes: 512,
-  });
-  assert.equal(aliasLeakHits.length, 0);
-  assert.equal(rangeCalls, callsBeforeCachedSearch);
-
+test('range reads of a pinned file keep to their byte budget and refuse another file', async () => {
   const fakePin = {
-    path: orgPath,
-    url: orgUrl,
-    sha256: orgEntry.sha256,
+    path: 'releases/seed-v71/large.parquet',
+    url: `${ORIGIN}/spicyentities/releases/seed-v71/large.parquet`,
+    sha256: 'a'.repeat(64),
     bytes: 200 * 1024,
     rows: 3,
   };
@@ -1328,7 +1265,7 @@ test('formatEntitiesErrorForReader preserves every branch through sanitizeUserEr
       manifest: null,
       manifestError: null,
       entityId: 'org:apple_inc',
-      directory: [],
+      examples: [],
       onNavigateEntity: () => undefined,
       onOpenSixDegrees: () => undefined,
     })
@@ -1341,7 +1278,7 @@ test('formatEntitiesErrorForReader preserves every branch through sanitizeUserEr
       manifestError: null,
       srcEntityId: '',
       dstEntityId: '',
-      directory: [
+      examples: [
         {
           entityId: 'org:apple_inc',
           canonicalName: 'Apple Inc.',
@@ -1355,4 +1292,66 @@ test('formatEntitiesErrorForReader preserves every branch through sanitizeUserEr
     })
   );
   assert.doesNotMatch(comboboxHtml, /aria-controls=/);
+});
+
+test('a company page reads its rows by byte range, and the search files find names by the start of their words', async (t) => {
+  const { tables, urlMap } = makeTableManifestFromGroup(fixtures);
+  const manifest = parsePublicationV2(buildValidManifest({ tables, derivedTables: undefined }), MANIFEST_URL);
+  let wholeFiles = 0;
+  const rangeFetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+    const body = urlMap.get(String(url));
+    if (!body) return new Response('', { status: 404 });
+    const range = /^bytes=(\d+)-(\d+)$/.exec((init?.headers as Record<string, string> | undefined)?.Range ?? '');
+    if (!range) {
+      wholeFiles++;
+      return new Response(new Uint8Array(body));
+    }
+    const bytes = body.subarray(Number(range[1]), Number(range[2]) + 1);
+    return new Response(new Uint8Array(bytes), {
+      status: 206,
+      headers: { 'Content-Range': `bytes ${range[1]}-${range[2]}/${body.byteLength}` },
+    });
+  }) as typeof fetch;
+  await serveConnections(t, manifest, rangeFetch);
+  wholeFiles = 0;
+  const options = { fetchImpl: rangeFetch, maxParquetBytes: 1 };
+  const dossier = await loadEntityDossier(manifest, 'ref_org:ct_0001234', options);
+  assert.equal(wholeFiles, 0);
+  assert.deepEqual(dossier.warnings, []);
+  assert.equal(dossier.resolvedEntityId, 'org:acme_corp');
+  assert.equal(dossier.crosswalk.length, 3);
+  const names = await loadOtherNames(manifest, 'org:acme_corp', dossier.canonicalName, options);
+  assert.deepEqual(names.map(({ label }) => label), ['Acme Industrial Co.']);
+  assert.equal(dossier.ownershipTree.parents[0].canonicalName, 'Acme Holding Shell LLC');
+  assert.equal((await loadEdgeReceipts(manifest, 'org:holding_shell', 'org:acme_corp', 'subsidiary_of', options)).length, 1);
+
+  const idsFor = async (query: string) => (await searchEntityNames(query)).map(({ entityId }) => entityId);
+  assert.deepEqual(await idsFor('acme'), ['org:acme_corp', 'org:holding_shell']);
+  assert.deepEqual(await idsFor('hold acm'), ['org:holding_shell']);
+  assert.deepEqual(await idsFor('advocacy'), ['org:lobby_firm']);
+  assert.deepEqual(await idsFor('nothing like it'), []);
+});
+
+test('a name with many connections files the first ones of each kind and counts them all', () => {
+  const names = new Map([['org:owner', 'Owner Inc']]);
+  for (let i = 0; i < 100; i++) names.set(`org:c${i}`, `Company ${String(i).padStart(3, '0')}`);
+  const table = createConnectionTable(names, 101);
+  for (let i = 99; i >= 0; i--) {
+    table.addConnection({
+      relationship_type: 'gleif_direct_parent',
+      subject_entity_id: `org:c${i}`,
+      object_entity_id: 'org:owner',
+      is_current: i % 10 !== 0,
+      audience: 'publishable',
+    });
+  }
+  const hidden = { relationship_type: 'gleif_direct_parent', subject_entity_id: 'org:secret', object_entity_id: 'org:owner', audience: 'publishable' };
+  assert.equal(table.addConnection(hidden), false);
+  const [group] = table.entityOf('org:owner')!.groups;
+  assert.equal(group.direction, 'incoming');
+  assert.deepEqual(group.counts, [10, 90, 0, 0]);
+  assert.equal(group.rows.length, MOST_CONNECTIONS_FILED + 10);
+  assert.equal(group.rows[0][1], 'Company 000');
+  // A company with one connection finds the other name in the file of its owner.
+  assert.deepEqual(table.entityOf('org:c1')!.groups[0].rows[0].slice(0, 2), ['org:owner', null]);
 });

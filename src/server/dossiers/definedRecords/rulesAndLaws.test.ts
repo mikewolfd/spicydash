@@ -36,6 +36,7 @@ describe('dockets, amendments and changes to the U.S. Code', () => {
     });
     assert.equal(page.stats[0].value, '1,234');
     assert.match(page.stats[0].plainNote ?? '', /Most in August 2023\./);
+    assert.match(page.plainSummary ?? '', /^The agency proposed a rule in this docket on May 23, 2023 and published a final one on May 9, 2024\./);
     assert.match(page.plainSummary ?? '', /You can comment on it until Jan 4, 2027\. Our data has 1,234 public comments on it\./);
     const documents = page.tables.find(({ id }) => id === 'docket-documents')!;
     assert.deepEqual(documents.rows.map((row) => [row.cells.title, Boolean(row.cellDestinations?.title), Boolean(row.cellHrefs?.title)]), [

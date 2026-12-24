@@ -7,7 +7,7 @@ import type {
   PublicationV2Manifest,
 } from '../../types/spicyEntities.ts';
 import { isPlainLeftClick } from '../../utils/destinationModel.ts';
-import { loadEntityDirectory } from '../../utils/entities/dossier.ts';
+import { loadExampleNames } from '../../utils/entities/connectionFiles.ts';
 import { entitiesRouteHref, formatEntitiesErrorForReader, formatReleaseName } from '../../utils/entities/format.ts';
 import { fetchPublicationV2 } from '../../utils/entities/manifest.ts';
 import { withGeneralQuestions } from '../../utils/pageNextQuestions.ts';
@@ -61,7 +61,7 @@ export function EntitiesExplorerView({
 }: EntitiesExplorerViewProps) {
   const [manifest, setManifest] = useState<PublicationV2Manifest | null>(null);
   const [manifestError, setManifestError] = useState<string | null>(null);
-  const [directory, setDirectory] = useState<DirectoryEntityItem[]>([]);
+  const [examples, setExamples] = useState<DirectoryEntityItem[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -70,19 +70,20 @@ export function EntitiesExplorerView({
         if (controller.signal.aborted) return;
         setManifest(pub);
         setManifestError(null);
-        return loadEntityDirectory(pub, { signal: controller.signal })
-          .then((items) => {
-            if (!controller.signal.aborted) setDirectory(items);
-          })
-          .catch(() => {
-            // Expected: autocomplete directory is optional; direct entity ID lookups remain available.
-          });
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
           setManifestError(formatEntitiesErrorForReader(err, 'the public records'));
         }
       });
+    loadExampleNames(controller.signal).then(
+      (items) => {
+        if (!controller.signal.aborted) setExamples(items);
+      },
+      () => {
+        // Expected: the page works without examples.
+      }
+    );
     return () => controller.abort();
   }, []);
 
@@ -187,7 +188,7 @@ export function EntitiesExplorerView({
             manifest={manifest}
             manifestError={manifestError}
             entityId={entityId}
-            directory={directory}
+            examples={examples}
             onNavigateEntity={navigateEntity}
             onOpenSixDegrees={openSixDegreesFrom}
             onOpenSixDegreesPair={openSixDegreesPair}
@@ -200,7 +201,7 @@ export function EntitiesExplorerView({
             manifestError={manifestError}
             srcEntityId={src}
             dstEntityId={dst}
-            directory={directory}
+            examples={examples}
             remoteWorkerUrl={REMOTE_WORKER_URL}
             onUpdateQuery={updateSixDegreesQuery}
             onNavigateEntity={navigateEntity}

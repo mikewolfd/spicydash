@@ -212,6 +212,8 @@ export function EgoNetworkPanel({
   const selectedFamily: RelationshipFamily | 'all' =
     userSelectedFamily ?? (manifest ? chooseDefaultShardFamily(manifest) : 'all');
   const [ego, setEgo] = useState<EgoNetworkResult | null>(initialEgoNetwork);
+  /** This reads several times more data than the rest of the page, so it waits until the reader asks. */
+  const [isAsked, setIsAsked] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -236,7 +238,7 @@ export function EgoNetworkPanel({
   }, []);
 
   useEffect(() => {
-    if (!manifest?.graphArtifacts || !entityId) return;
+    if (!isAsked || !manifest?.graphArtifacts || !entityId) return;
     const seq = ++querySeqRef.current;
     const shardFamily: RelationshipFamily | 'all' =
       selectedFamily !== 'all' && manifest.graphArtifacts.familyShards[selectedFamily]
@@ -309,7 +311,7 @@ export function EgoNetworkPanel({
     };
 
     void run();
-  }, [manifest, entityId, selectedFamily, includeAssumedOpen]);
+  }, [isAsked, manifest, entityId, selectedFamily, includeAssumedOpen]);
 
   if (!manifest?.graphArtifacts && !ego) return null;
 
@@ -333,19 +335,31 @@ export function EgoNetworkPanel({
         )}
       </header>
 
-      {manifest?.graphArtifacts && (
+      {!isAsked && !ego && (
+        <div className="space-y-3">
+          <p className="text-sm text-ink-secondary">
+            See which names share an owner, a director or a client with this one.
+          </p>
+          <Button variant="secondary" onClick={() => setIsAsked(true)}>
+            <Network className="h-4 w-4" aria-hidden="true" />
+            <span>Find shared connections</span>
+          </Button>
+        </div>
+      )}
+
+      {manifest?.graphArtifacts && (isAsked || ego) && (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by kind of connection">
           <FilterChip
             label="All kinds"
             selected={selectedFamily === 'all'}
-            onClick={() => setUserSelectedFamily('all')}
+            onClick={() => { setIsAsked(true); setUserSelectedFamily('all'); }}
           />
           {RELATIONSHIP_FAMILIES.map((fam) => (
             <FilterChip
               key={fam.id}
               label={fam.shortLabel}
               selected={selectedFamily === fam.id}
-              onClick={() => setUserSelectedFamily(fam.id)}
+              onClick={() => { setIsAsked(true); setUserSelectedFamily(fam.id); }}
             />
           ))}
         </div>

@@ -22,7 +22,7 @@ Record pages read the data in the reader's browser, so every visitor downloads w
 
 - A page that knows its record's ID or exact name reads a lookup: a `LookupTable` or `FiledTable` (`src/server/core/lookupFiles.ts`), listed in `src/server/publish/lookupTables.ts`.
 - A table marked `inKeyOrder` there is read from its source, one block at a time, as long as the source stays in that order and its blocks average at most 150 KB. Otherwise the build copies its rows like the others, so a change in the source cannot break a page.
-- `npm run check:weight` fails when a sample page reads more than 50 KB of a source table, or 300 KB of one marked `inKeyOrder`. A search by part of a name still has to read all names; `scripts/check-page-weight.ts` lists those tables and what they take.
+- `npm run check:weight` fails when a sample page reads more than 50 KB of a source table, or 300 KB of one marked `inKeyOrder`. No page may take more than 1 MB. A search by part of a name reads the files of its words (`readRowsByWord`).
 
 ## What is checked, and what is not
 

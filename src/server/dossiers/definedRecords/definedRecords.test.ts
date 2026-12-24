@@ -124,7 +124,10 @@ describe('pages that come from a definition', () => {
     assert.equal(parties.scopeNote, '2 other names, mostly of people, are left out.');
     assert.ok(!JSON.stringify(parties).includes('Smith'));
     assert.equal(factsOf(page)['Law cited'], 'Administrative Procedure Act (5 U.S.C. 702)');
-    assert.match(page.plainSummary ?? '', /filed on Feb 8, 2012\. The data has no closing date for it\.$/);
+    assert.match(page.plainSummary ?? '', /filed on Feb 8, 2012\. Doe brought it against Environmental Protection Agency\. The data has no closing date for it\.$/);
+    // On appeal the names can swap places
+    const appeal = pageOf('agency-lawsuit', '2', { cl_docket_id: 2n, case_name: 'Doe v. EPA', court: 'ca9', parties: [] });
+    assert.doesNotMatch(appeal.plainSummary ?? '', /brought/);
   });
 
   it('takes a party for an organization only when its name says so and names no person', () => {

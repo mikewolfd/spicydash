@@ -1,5 +1,6 @@
 import { asString as s } from '../../../utils/civicPrimitives.ts';
 import { formatCourtName } from '../../../utils/civicLabelFormatters.ts';
+import { endSentence } from '../../../utils/readerText.ts';
 import { countOf } from '../../../utils/joinNames.ts';
 import { isOrganizationParty } from '../../../utils/organizationNames.ts';
 import { normalizeCaseName, normalizeDisplayName } from '../../../utils/displayNormalization.ts';
@@ -69,6 +70,18 @@ const typeOf = (row: RawDossierRow): string => {
   const type = describeCaseType(row.nature_of_suit);
   return type === NOT_REPORTED ? '' : type;
 };
+/** The courts' own codes: "cand" is the Northern District of California, and "ca9" is an appeals court. */
+const DISTRICT_COURT = /^[a-z]{2,4}d$/;
+
+/**
+ * The two sides in the name of a case, "Doe v. EPA". In a district court the first one brought the
+ * case. On appeal the order can turn, so other courts' cases say nothing here.
+ */
+function sidesOf(row: RawDossierRow): { brought: string; against: string } | undefined {
+  if (!DISTRICT_COURT.test(s(row.court))) return undefined;
+  const [brought, against, more] = normalizeCaseName(s(row.case_name)).split(/\s+vs?\.?\s+/i).map((side) => side.trim());
+  return brought && against && !more ? { brought, against } : undefined;
+}
 const peopleOf = (row: RawDossierRow): number => Number(s(row.people)) || 0;
 
 export const AGENCY_LAWSUIT: PageSpec = {
@@ -83,7 +96,9 @@ export const AGENCY_LAWSUIT: PageSpec = {
   summary: ({ row }) => {
     const [filed, ended] = [dayOf(row.date_filed), dayOf(row.date_terminated)];
     const start = `This federal court case${filed ? ` was filed on ${filed}` : ' has no filing date in the source'}`;
-    return `${start}${ended ? ` and closed on ${ended}` : ''}.${ended ? ' The data does not say who won.' : ' The data has no closing date for it.'}`;
+    const sides = sidesOf(row);
+    const who = sides ? ` ${sides.brought} brought it against ${endSentence(sides.against)}` : '';
+    return `${start}${ended ? ` and closed on ${ended}` : ''}.${who}${ended ? ' The data does not say who won.' : ' The data has no closing date for it.'}`;
   },
   factsHeading: 'Case facts',
   facts: [
@@ -99,7 +114,7 @@ export const AGENCY_LAWSUIT: PageSpec = {
     {
       id: 'lawsuit-parties',
       title: 'Agencies and organizations in the case',
-      subtitle: 'On either side, as the court lists them. The data does not say which side each is on.',
+      subtitle: 'On either side, as the court lists them. The data does not say which side each one is on.',
       rows: ({ row }) => readTextList(row.organizations).map((name) => ({ name })),
       scopeNote: ({ row }) => (peopleOf(row) > 0 ? `${countOf(peopleOf(row), 'other name')}, mostly of people, ${peopleOf(row) === 1 ? 'is' : 'are'} left out.` : undefined),
       fields: [

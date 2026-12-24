@@ -153,5 +153,7 @@ export async function getArchetypeDossier(
   }
   // Every record can show its heading while the links are checked. A topic opens another page.
   if (!dossier.notFound && !dossier.topicSlug) showOpening?.(dossier);
+  // The build has checked the links of the profiles that it writes, with the whole directory at hand.
+  if (archetype === 'federal-agency') return dossier;
   return validateLinks(dossier);
 }

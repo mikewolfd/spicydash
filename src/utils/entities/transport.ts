@@ -566,8 +566,15 @@ export interface RangeParquetFile {
     range: { rowStart: number; rowEnd: number },
     onRun: (column: string, values: ArrayLike<unknown>, rowStart: number) => void
   ) => Promise<void>;
+  /** Whole rows. No columns means all of them. */
+  readRows: (
+    columns: string[],
+    range: { rowStart: number; rowEnd: number }
+  ) => Promise<Record<string, unknown>[]>;
+  /** Rows whose column holds one of these values, downloading only the pages that can hold them. */
+  findRows: (column: string, values: readonly string[], columns: string[]) => Promise<Record<string, unknown>[]>;
   /** One row, downloading only the pages that hold it. */
-  readRow: (row: number, columns: string[]) => Promise<Record<string, unknown> | undefined>;
+  readRow: (row: number, columns?: string[]) => Promise<Record<string, unknown> | undefined>;
 }
 
 /**
@@ -599,6 +606,17 @@ export async function openRangeParquet(
         columns,
         ...range,
         onChunk: (chunk) => onRun(chunk.columnName, chunk.columnData, chunk.rowStart),
+      }),
+    readRows: (columns, range) =>
+      parquetReadObjects({ ...base, columns: intersectSchemaColumns(metadata, columns), ...range }),
+    findRows: (column, values, columns) =>
+      parquetReadObjects({
+        ...base,
+        columns: intersectSchemaColumns(metadata, columns),
+        filter: { [column]: { $in: [...values] } },
+        // Reads the few pages that can hold the values, and not the whole column of a block.
+        useOffsetIndex: true,
+        usePageIndex: true,
       }),
     readRow: async (row, columns) =>
       (await parquetReadObjects({

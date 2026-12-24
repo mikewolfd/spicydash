@@ -12,6 +12,7 @@ import type { EntityArchetypeId } from '../src/types/navigation.ts';
 import type { KeyStat } from '../src/types/visualizations.ts';
 import { DASHBOARD_CATALOG_26 } from '../src/data/dashboardCatalog.ts';
 import { TOPIC_SUBJECTS } from '../src/server/topicSubjects.ts';
+import { isChamberOfCongress } from '../src/utils/organizationNames.ts';
 import type { Shown, Truth } from './dataTruth.ts';
 import { sampleRecord } from './sampleRecords.ts';
 import type { SourceCatalogName, SourceRow } from './sourceTables.ts';
@@ -690,7 +691,14 @@ const DASHBOARD_CASES: TruthCase[] = [
     shown: dashboardFigure('supreme-court-cases', 'Altered precedent'),
     truth: async (source) => (await source.rows('scdb_cases', ['precedent_alteration'])).filter((r) => Number(r.precedent_alteration) === 1).length,
   },
-  { covers: 'agency-history', what: 'Agency records', shown: dashboardFigure('agency-history', 'Agency records'), truth: rowTotal('agency-registry-organizations', 'fr_id', 'refspec') },
+  {
+    covers: 'agency-history',
+    what: 'Agency records',
+    shown: dashboardFigure('agency-history', 'Agency records'),
+    // The Federal Register's list also has the House, which is not an agency.
+    truth: async (source) =>
+      (await source.rows('agency-registry-organizations', ['name'], 'refspec')).filter((r) => !isChamberOfCongress(asText(r.name))).length,
+  },
   { covers: 'policy-topic-vocabularies', what: 'Relationships', shown: dashboardFigure('policy-topic-vocabularies', 'Relationships'), truth: rowTotal('atlas-relations', 'statement_id', 'refspec') },
   {
     covers: 'topic health',

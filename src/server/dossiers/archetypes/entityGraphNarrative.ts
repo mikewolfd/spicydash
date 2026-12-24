@@ -16,6 +16,31 @@ function nameAFew(names: string[]): string {
   return joinNames(hidden > 0 ? [...names.slice(0, MAX_NAMES), countOf(hidden, 'other')] : names);
 }
 
+/** Words that start the names of unrelated firms. */
+const COMMON_FIRST_WORDS = new Set(['the', 'american', 'bank', 'capital', 'first', 'general', 'global', 'international', 'national', 'new', 'united', 'western']);
+const FEWEST_IN_FAMILY = 3;
+
+/** The most common first word of organizations' names, such as "Elliott", when several share one. */
+export function sharedFirstWord(parties: readonly { id: string; name: string }[]): { word: string; count: number } | undefined {
+  const counts = new Map<string, { word: string; count: number }>();
+  for (const { id, name } of parties) {
+    const word = id.startsWith('person:') ? '' : (normalizeDisplayName(name).match(/^[\p{L}\p{N}&'’-]{3,}/u)?.[0] ?? '');
+    const key = word.toLowerCase();
+    if (!key || COMMON_FIRST_WORDS.has(key)) continue;
+    counts.set(key, { word, count: (counts.get(key)?.count ?? 0) + 1 });
+  }
+  const [most] = [...counts.values()].sort((a, b) => b.count - a.count);
+  return most && most.count >= FEWEST_IN_FAMILY ? most : undefined;
+}
+
+/** Funds of one manager file separately. Counting them as separate owners would mislead. */
+function nameOwners(owners: { id: string; name: string }[]): string {
+  const family = owners.length > MAX_NAMES ? sharedFirstWord(owners) : undefined;
+  if (!family) return nameAFew(owners.map(({ name }) => name));
+  const rest = owners.length - family.count;
+  return joinNames([`${family.count} owners whose names start with “${family.word}”`, ...(rest > 0 ? [countOf(rest, 'other')] : [])]);
+}
+
 /** The records on the far side of one relationship, each listed once. */
 export function relatedParties(
   resolved: ResolvedEntityGraphRecord,
@@ -50,9 +75,9 @@ function collectSentences(resolved: ResolvedEntityGraphRecord): Sentence[] {
     relatedParties(resolved, type, side).map((p) => p.name);
   const sentences: Sentence[] = [];
 
-  const owners = names('ten_percent_owner_of', 'object');
+  const owners = relatedParties(resolved, 'ten_percent_owner_of', 'object');
   if (owners.length > 0) {
-    sentences.push((it) => `${nameAFew(owners)} reported owning 10% or more of ${it}`);
+    sentences.push((it) => `${nameOwners(owners)} reported owning 10% or more of ${it}`);
   }
   const holdings = names('ten_percent_owner_of', 'subject');
   if (holdings.length > 0) {
@@ -216,7 +241,7 @@ const DIRECTIONAL_STATS: Record<
     asObject: {
       label: 'Owners of 10% or more',
       unit: ['owner', 'owners'],
-      note: 'Owners that reported holding 10% or more.',
+      note: 'Owners that reported holding 10% or more. Funds of one manager can each count as an owner.',
       source: 'SEC ownership reports',
       distinct: true,
     },

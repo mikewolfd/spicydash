@@ -56,6 +56,45 @@ export interface SearchName {
   codes?: string[];
 }
 
+/**
+ * Former members of Congress and named laws are most of the names, so a search does not load them
+ * all. They are filed by the first two letters of each of their words.
+ */
+const isFiledByWord = ({ match }: SearchName): boolean =>
+  match.archetype === 'popular-act' || (match.archetype === 'member-of-congress' && !match.rank?.currentlyServing);
+
+/** Every way that a word can begin, in the letters that `normalizeSearchText` keeps. */
+const FIRST_LETTERS = [...'abcdefghijklmnopqrstuvwxyz0123456789'].flatMap((letter, _, letters) => [letter, ...letters.map((next) => letter + next)]);
+
+const wordFileOf = (word: string): string => `name-words/${word.slice(0, 2)}`;
+
+const wordsOfNames = (names: readonly string[]): string[] => names.flatMap((name) => normalizeSearchText(name).split(' ')).filter(Boolean);
+
+/** What the build publishes: the names that every search loads, and the others by word. */
+export function fileSearchNames(all: readonly SearchName[]): { always: SearchName[]; byWord: Map<string, SearchName[]> } {
+  // An empty list says that no name has such a word. A missing file would be an error on the page.
+  const byWord = new Map<string, SearchName[]>(FIRST_LETTERS.map((letters) => [wordFileOf(letters), []]));
+  for (const name of all.filter(isFiledByWord)) {
+    const { match, also = [], codes = [] } = name;
+    for (const file of new Set(wordsOfNames([match.title, ...also, ...codes]).map(wordFileOf))) {
+      byWord.get(file)!.push(name);
+    }
+  }
+  return { always: all.filter((name) => !isFiledByWord(name)), byWord };
+}
+
+/** The files with every name that can answer a query. A match holds all the words, so the longest one is enough. */
+export function wordFilesFor(query: string): string[] {
+  const titles = (lookupSearchAlias(query)?.targets ?? []).map((target) => target.preferredTitle);
+  const longest = [query, ...titles].flatMap((text) => wordsOfNames([text]).sort((a, b) => b.length - a.length).slice(0, 1));
+  return [...new Set(longest.map(wordFileOf))];
+}
+
+async function loadNamesByWord(query: string): Promise<SearchName[]> {
+  const lists = await Promise.all(wordFilesFor(query).map((file) => loadSiteFile<SearchName[]>(file)));
+  return [...new Map(lists.flat().map((name) => [searchRecordKey(name.match), name])).values()];
+}
+
 const readNames = new WeakMap<RecordNames, SearchName[]>();
 
 /** The names in the file of record names, as search uses them. */
@@ -268,12 +307,13 @@ export const siteSearch: SearchEngine = {
     if (guidanceMessage) {
       return { ...empty, guidanceMessage, suggestedExamples: [...VERIFIED_SEARCH_EXAMPLES] };
     }
-    const [listed, records, topicsIndex] = await Promise.all([
+    const [listed, filed, records, topicsIndex] = await Promise.all([
       loadSiteFile<SearchName[]>('names'),
+      loadNamesByWord(query),
       loadSiteFile<RecordNames>('record-names'),
       loadSiteFile<CrsTopicsIndexPayload>('topics'),
     ]);
-    const names = [...listed, ...namesOfRecords(records)];
+    const names = [...listed, ...filed, ...namesOfRecords(records)];
     const topics = topicsIndex.topics.map((t) => ({
       id: t.slug,
       name: t.name,

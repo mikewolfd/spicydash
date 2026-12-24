@@ -8,6 +8,7 @@ import type { ListedRecord, RecordList, RecordNames } from '../../types/recordLi
 import { asString as s, billWithCongress, formatIsoDate } from '../../utils/civicPrimitives.ts';
 import { normalizeCaseName, normalizeDisplayName, normalizeHearingTitle } from '../../utils/displayNormalization.ts';
 import { countOf } from '../../utils/joinNames.ts';
+import { isChamberOfCongress } from '../../utils/organizationNames.ts';
 import { US_STATE_BY_ABBR } from '../../utils/districtParser.ts';
 import { readHearingDate } from '../../utils/hearingDate.ts';
 import { scanReleaseTable } from '../core/parquetSlice.ts';
@@ -34,7 +35,6 @@ const NEWEST_FIRST = 'Newest first';
 const LARGE_MEDICARE_PAYMENT = 5_000_000;
 /** More than any record has links. */
 const SEC_COMPANIES_FIRST = 1_000_000;
-const CHAMBER_OF_CONGRESS = /^(?:(?:U\.S\.|United States) )?(?:House of Representatives|House|Senate)$/i;
 const MOST_CONNECTED = 'Most connections to other records first';
 
 const join = (...parts: string[]): string => parts.filter(Boolean).join(' · ');
@@ -209,8 +209,7 @@ export function listDirectory(data: MultiCatalogDataCache): Map<EntityArchetypeI
   for (const { match } of listSearchNames(data)) {
     const { archetype, key, subtitle, rank } = match;
     if (match.engineGroup === 'people' || rank?.historical) continue;
-    // The registry of agencies also holds the two chambers of Congress.
-    if (archetype === 'federal-agency' && CHAMBER_OF_CONGRESS.test(match.title)) continue;
+    if (isChamberOfCongress(match.title)) continue;
     const isLaw = archetype === 'popular-act';
     const title = isLaw ? match.title : normalizeDisplayName(match.title);
     const [congress, number] = (rank?.publicLaw ?? '').split('-').map(Number);
