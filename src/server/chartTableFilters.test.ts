@@ -152,7 +152,7 @@ test('stock trades open by ticker, and one sponsor of judges is one bar however 
     reimbursement_id: String(i), financial_disclosure_id: 'd1', source, location: 'Arlington', purpose: `Seminar ${i}`,
   }));
   const judges = transformJudicialRecusal(
-    base('insight-judicial-recusal'), 'r', 'd', table([{ financial_disclosure_id: 'd1', year: '2023' }]), table(trips), table([]), 0
+    base('insight-judicial-recusal'), 'r', 'd', table([{ financial_disclosure_id: 'd1', year: '2023' }]), table(trips), table([])
   );
   const records = transformJudicialReimbursementRows(trips, [], []);
   assert.deepEqual(recordsBehindBars(judges, records, 'reimbursements', OFFICIAL_DISCLOSURES_TABS), {
@@ -185,7 +185,7 @@ test('bills, executive orders, House budgets and FCC filings open the records of
     label: `Member ${i}`, state_literal: 'TX', district_literal: String(i + 1), allowance_year,
     value_name: 'allowance_amount', value_decimal: 1_900_000 + i, report_period_end: `${allowance_year}-12-31`,
   }));
-  const offices = transformOfficeSpending(base('insight-office-spending'), 'r', 'd', table([]), table([]), 0, budgets);
+  const offices = transformOfficeSpending(base('insight-office-spending'), 'r', 'd', table([]), budgets);
   const allowances = transformHouseAllowanceRows(budgets);
   assert.deepEqual(recordsBehindBars(offices, allowances, 'allowances', OFFICE_SPENDING_TABS), { 2024: 1, 2025: 2 });
 
@@ -193,6 +193,6 @@ test('bills, executive orders, House budgets and FCC filings open the records of
     { id_submission: '1', date_received: '2026-12-01', proceedings: [{ name: '17-108', bureau_name: 'Office Of Engineering & Technology' }] },
     { id_submission: '2', date_received: '2026-12-02' },
   ];
-  const fcc = transformTelecomIndependent(base('insight-telecom-independent'), 'r', 'd', table(filings), 0);
+  const fcc = transformTelecomIndependent(base('insight-telecom-independent'), 'r', 'd', table(filings));
   assert.deepEqual(Object.values(recordsBehindBars(fcc, transformFccFilingExplorerRows(filings))), [1]);
 });

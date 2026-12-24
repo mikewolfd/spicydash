@@ -81,7 +81,7 @@ export async function loadJudiciaryPrecedentExplorer(
   const allRows = transformScdbCaseExplorerRows(raw);
   const rows = activeTab === 'altered' ? allRows.filter((r) => r.cells.precedent === ALTERED) : allRows;
   return {
-    title: 'Explore Supreme Court decisions and precedent alterations',
+    title: 'Supreme Court decisions',
     subtitle:
       activeTab === 'altered'
         ? 'Rulings that the Supreme Court Database marks as formally altering an earlier precedent.'

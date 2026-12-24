@@ -23,13 +23,16 @@ function formatActivityTitle(item: LiveActivityItem): string {
 /** Pages about people and organizations say who acted. The other pages are the item itself. */
 const ACTOR_PAGES = new Set(ALL_ARCHETYPES.filter(({ engineGroup }) => engineGroup !== 'legal-policy').map(({ id }) => id));
 
-/** Our own page of the item comes first, then its official page, then the page of who acted. */
+/** Our own page of the item or its subject comes first, then its official page, then the page of who acted. */
 function resolveActivityDestination(item: LiveActivityItem, title: string): CivicDestination {
   const page: CivicDestination =
     item.targetArchetype && item.targetKey
       ? { kind: 'archetype', archetype: item.targetArchetype, key: item.targetKey, label: title }
       : { kind: 'none' };
   if (item.targetArchetype && !ACTOR_PAGES.has(item.targetArchetype)) return page;
+  if (item.relatedRecord && !ACTOR_PAGES.has(item.relatedRecord.archetype)) {
+    return { kind: 'archetype', ...item.relatedRecord };
+  }
   if (item.externalUrl) {
     return {
       kind: 'external',
@@ -124,7 +127,7 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
               />
             )}
 
-            {item.relatedRecord && (
+            {item.relatedRecord && !(primaryDest.kind === 'archetype' && primaryDest.key === item.relatedRecord.key) && (
               <ActionDestination
                 destination={{ kind: 'archetype', ...item.relatedRecord }}
                 text={item.relatedRecord.label}

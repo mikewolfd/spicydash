@@ -164,7 +164,7 @@ export async function loadLoperBrightRiskExplorer(
   const rows = transformApaCourtDocketRows(raw, createApaDocketLookup(multi));
   const agencyReviews = rows.filter((r) => r.cells.suit === AGENCY_REVIEW_CASE_TYPE).length;
   return {
-    title: 'Explore administrative law court challenges (APA)',
+    title: 'Court cases against agency decisions',
     subtitle: 'Federal court cases, most of them asking a judge to review a decision by a federal agency. Each case links to its docket on CourtListener.',
     searchPlaceholder: 'Search case name, agency defendant (e.g. EPA, HHS, SEC), court, or docket…',
     sourceTable: 'court_dockets',

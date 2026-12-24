@@ -170,22 +170,8 @@ export function hydrateCatalogIntegrityInsight(
         stafferNote: 'spicyentities.entity_lifecycle_events',
         targetSectionId: base.tables[0]?.id,
       }),
-      countStat({
-        key: 'identifier-formats',
-        label: 'Identifier formats',
-        value: data.identifierDefinitions.length,
-        plainNote: 'Official ID formats, such as bill numbers and company registration numbers',
-        stafferNote: 'refspec.identifier-definitions',
-      }),
       ...(fed
         ? [
-            countStat({
-              key: 'archives',
-              label: 'Connected public archives',
-              value: fed.catalogs.length,
-              plainNote: 'Collections of federal records that link to each other',
-              stafferNote: 'ddk-federation-v1',
-            }),
             countStat({
               key: 'datasets',
               label: 'Indexed public datasets',

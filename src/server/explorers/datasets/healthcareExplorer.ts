@@ -189,7 +189,7 @@ export async function loadHealthcareExplorer(
     const rows = transformHospitalCostReportRows(reports, measures);
     const years = [...new Set(reports.map((r) => s(r.cohort_year)).filter(Boolean))].sort();
     return {
-      title: 'Explore Medicare and Medicaid drug spending and hospital reports',
+      title: 'Drug spending and hospital reports',
       subtitle: `What hospitals told Medicare they cost to run${years.length ? ` for reporting year ${years.join(', ')}` : ''}, highest total cost first.`,
       searchPlaceholder: 'Search by state or Medicare hospital number (CCN)…',
       sourceTable: 'hospital_cost_reports',
@@ -223,7 +223,7 @@ export async function loadHealthcareExplorer(
     );
     const rows = transformPartBExplorerRows(raw);
     return {
-      title: 'Explore Medicare and Medicaid drug spending and hospital reports',
+      title: 'Drug spending and hospital reports',
       subtitle: 'Physician-administered biologics and clinic drugs billed under Medicare Part B.',
       searchPlaceholder: 'Search drug name, generic name, or HCPCS code (e.g. Keytruda, Eylea)…',
       sourceTable: 'cms_part_b_drug_spending',
@@ -262,7 +262,7 @@ export async function loadHealthcareExplorer(
       lookup: getExplorerEntityLookup(multi),
     });
     return {
-      title: 'Explore Medicare and Medicaid drug spending and hospital reports',
+      title: 'Drug spending and hospital reports',
       subtitle: isTotals
         ? 'Gross Medicaid spending on each drug, all manufacturers together, before rebates. Switch to “Medicaid drugs (by manufacturer)” for company-level rows.'
         : 'Gross Medicaid spending on each drug by manufacturer, before rebates. Switch to “Medicaid drugs (all manufacturers)” for combined drug totals.',
@@ -303,7 +303,7 @@ export async function loadHealthcareExplorer(
     lookup: getExplorerEntityLookup(multi),
   });
   return {
-    title: 'Explore Medicare and Medicaid drug spending and hospital reports',
+    title: 'Drug spending and hospital reports',
     subtitle: isTotals
       ? 'All-manufacturer combined Medicare Part D totals for each brand drug. Switch to “Medicare Part D (by manufacturer)” for company-level rows.'
       : 'Gross Medicare Part D spending broken out by manufacturer before rebates. Switch to “Medicare Part D (all manufacturers)” for combined drug totals.',

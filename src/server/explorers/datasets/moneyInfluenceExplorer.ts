@@ -205,7 +205,7 @@ async function loadOutsideSpendersTab(ctx: ExplorerLoaderContext): Promise<Explo
   const rows = transformFecOutsideSpenderExplorerRows(totals);
   const cycleText = cycles.join(', ');
   return {
-    title: 'Explore lobbying spending and FEC outside spenders',
+    title: 'Lobbying and outside campaign spending',
     subtitle: `Money that groups told the FEC they spent on their own to support or oppose federal candidates (independent expenditures). Covers the ${cycleText} election cycle${cycles.length === 1 ? '' : 's'}; replaced reports are not counted twice.`,
     searchPlaceholder: 'Search PAC or committee name, candidate, or FEC ID…',
     sourceTable: 'fec_independent_expenditures',
@@ -248,7 +248,7 @@ async function loadLobbyingIssuesTab(ctx: ExplorerLoaderContext): Promise<Explor
     vocabularyLabelsByCode(multi.atlasConcepts, LDA_ISSUE_SCHEME)
   );
   return {
-    title: 'Explore lobbying spending and FEC outside spenders',
+    title: 'Lobbying and outside campaign spending',
     subtitle:
       'What lobbying firms earned, and what organizations spent on their own lobbying, on filings that list each issue. A client’s own expenses can include the fees it paid to firms.',
     searchPlaceholder: 'Search policy issue or code (e.g. Health, Energy, TAX, HCR)…',

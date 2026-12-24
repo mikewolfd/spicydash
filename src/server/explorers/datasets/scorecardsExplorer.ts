@@ -356,7 +356,7 @@ export async function loadScorecardsExplorer(
   const publishers = new Set(rows.map((r) => r.cells.publisher)).size;
   const coverage = congresses.map((congress) => formatCongressFilter(congress)).join(' and ');
   return {
-    title: 'Explore lawmaker advocacy scorecard ratings',
+    title: 'How advocacy groups rate lawmakers',
     subtitle: `How ${publishers.toLocaleString('en-US')} advocacy groups scored each lawmaker. Every group sets its own scale, so compare scores only within one scorecard.`,
     searchPlaceholder: 'Search lawmaker name, state, or advocacy group…',
     sourceTable: SCORECARDS_TABLE,

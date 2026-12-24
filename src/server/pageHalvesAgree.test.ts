@@ -70,7 +70,7 @@ test('agency lawsuits: both halves count the same cases and name them the same w
   }));
   // One docket in the source has no case name. It is still a case.
   dockets[1].case_name = '';
-  const summary = transformLoperBrightRisk(base('insight-loper-bright-risk'), 'r1', 'Dec 22, 2026', table([]), 0, table(dockets));
+  const summary = transformLoperBrightRisk(base('insight-loper-bright-risk'), 'r1', 'Dec 22, 2026', table([]), table(dockets));
   const label = 'Review of a federal agency decision';
   const inTable = transformApaCourtDocketRows(dockets).filter((r) => r.cells.suit === label).length;
   assert.equal(inTable, 2);
@@ -116,7 +116,7 @@ test('FCC filings: a bar counts the filings that its bureau filter lists', () =>
     { id_submission: '1', date_received: '2026-12-01', proceedings: [{ name: '1', bureau_name: 'Office of Engineering & Technology' }, { name: '2', bureau_name: 'Wireline Competition Bureau' }] },
     { id_submission: '2', date_received: '2026-12-02', proceedings: [{ name: '3', bureau_name: 'Office of Engineering and Technology' }] },
   ];
-  const summary = transformTelecomIndependent(base('insight-telecom-independent'), 'r', 'd', table(rows), 0);
+  const summary = transformTelecomIndependent(base('insight-telecom-independent'), 'r', 'd', table(rows));
   const records = transformFccFilingExplorerRows(rows);
   for (const bar of summary.comparisonChart.points) {
     assert.equal(filterSortPaginateExplorerRows(records, { filter: bar.label }).totalRows, bar.primaryValue, bar.label);
