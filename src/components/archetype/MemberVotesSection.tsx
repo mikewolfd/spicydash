@@ -7,6 +7,7 @@ import { Card } from '../ui/Card';
 import { StatGrid } from '../ui/StatGrid';
 import { StatTile } from '../ui/StatTile';
 import { DossierEvidenceTable } from './DossierEvidenceTable';
+import { GlossaryText } from '../ui/TermDef';
 
 export const MEMBER_VOTES_SECTION_ID = 'member-votes';
 
@@ -80,7 +81,7 @@ export function MemberVotesSection({ bioguideId }: { bioguideId: string }) {
         <Card>
           <h2 className="font-editorial text-xl font-semibold text-ink">How they voted</h2>
           <p className="mt-1 max-w-prose text-sm text-ink-secondary">
-            Every roll call on file.
+            <GlossaryText text="Every roll call on file." />
             {hasOtherVotes(positions, total) &&
               ' “Other” is a vote of present, or for a named person such as a Speaker.'}
           </p>

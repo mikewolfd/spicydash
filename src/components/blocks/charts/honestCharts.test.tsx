@@ -345,7 +345,6 @@ describe('cards and tiles', () => {
       <DashboardShell
         kickerText="Ethics"
         metaItems={[]}
-        title="Former officials"
         subtitle="Two lines of summary."
         layoutMode="full-width"
         onOpenCatalogDrawer={() => undefined}
@@ -359,7 +358,7 @@ describe('cards and tiles', () => {
 
   it('states the page date once and a tile date only when it differs', async () => {
     const { container } = await renderShell();
-    const tiles = [...container.querySelectorAll('[aria-label="Key figures"] .rounded-lg')];
+    const tiles = [...container.querySelectorAll('[aria-label="Key figures"] .bg-card')];
     assert.equal((container.textContent ?? '').split('Dec 16, 2026').length - 1, 1);
     assert.doesNotMatch(tiles[0].textContent ?? '', /Site data refreshed/);
     assert.match(tiles[1].textContent ?? '', /As of Dec 15, 2026/);

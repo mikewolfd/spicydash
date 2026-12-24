@@ -82,7 +82,7 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
           ·
         </span>
         <span className="text-ink-secondary font-medium whitespace-nowrap">
-          {rowType}
+          <GlossaryText text={rowType} />
         </span>
       </div>
 

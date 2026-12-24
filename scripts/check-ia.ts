@@ -42,7 +42,7 @@ import {
 import { recordTypeHref } from '../src/utils/destinationModel.ts';
 import { LISTED_TYPES, recordHash, SAMPLE_RECORDS } from './sampleRecords.ts';
 
-const RESERVED_SLUGS = new Set(['home', 'search', 'dashboards', 'dashboard', 'topics', 'topic', 'activity', 'entity', 'about', 'sources', 'source', 'api']);
+const RESERVED_SLUGS = new Set(['home', 'search', 'dashboards', 'dashboard', 'topics', 'topic', 'activity', 'entity', 'about', 'glossary', 'sources', 'source', 'api']);
 
 /** One source with dates, one without, and one too large to count by year. */
 const SAMPLE_SOURCE_IDS = ['federal-register', 'scorecards', 'bankruptcy-dockets'];
@@ -93,6 +93,7 @@ export function buildIaRoutes(topicSlugs: readonly string[]): IaRoute[] {
     ...SAMPLE_RECORDS.map((r): IaRoute => ({ id: `record-${r.archetype}`, label: `Record ${r.archetype}`, hash: recordHash(r), expectedNav: 'none' })),
     ...LISTED_TYPES.map((type): IaRoute => ({ id: `records-${type}`, label: `Records ${type}`, hash: recordTypeHref(type), expectedNav: 'none', checkTitle: true })),
     { id: 'about', label: 'About page', hash: '#/about', expectedNav: 'none', checkTitle: true },
+    { id: 'glossary', label: 'Glossary page', hash: '#/glossary', expectedNav: 'none', checkTitle: true },
     { id: 'sources', label: 'Sources index', hash: '#/sources', expectedNav: 'none', checkTitle: true },
     ...SAMPLE_SOURCE_IDS.map((id): IaRoute => ({ id: `source-${id}`, label: `Source ${id}`, hash: `#/source/${id}`, expectedNav: 'none', checkTitle: true })),
     { id: 'not-found', label: 'Not found page', hash: '#/no-such-page', expectedNav: 'none', isNotFoundPage: true },

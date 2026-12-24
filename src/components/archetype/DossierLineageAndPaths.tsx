@@ -1,6 +1,7 @@
 import { Layers } from 'lucide-react';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import { Card } from '../ui/Card';
+import { GlossaryText } from '../ui/TermDef';
 
 type LineageStage = NonNullable<LiveArchetypeDossier['lineageStages']>[number];
 
@@ -35,11 +36,11 @@ export function DossierLineageSection({
             >
               <div>
                 <div className="text-sm font-semibold text-ink">
-                  {stage.label}
+                  <GlossaryText text={stage.label} as="label" />
                 </div>
                 {stage.detail && (
                   <div className="text-xs text-ink-secondary mt-0.5">
-                    {stage.detail}
+                    <GlossaryText text={stage.detail} />
                   </div>
                 )}
               </div>

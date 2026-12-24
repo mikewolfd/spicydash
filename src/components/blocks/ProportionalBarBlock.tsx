@@ -9,6 +9,7 @@ import {
   isInteractiveChild,
 } from '../ui/ChartFrame';
 import { computeBarDomain, NegativeBarNote, SignedBar } from './charts/SignedBar';
+import { GlossaryText } from '../ui/TermDef';
 
 interface ProportionalBarBlockProps {
   title: string;
@@ -79,9 +80,9 @@ export function ProportionalBarBlock({
     <Card as="section">
       <div>
         <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
-          {title}
+          <GlossaryText text={title} as="label" />
         </h2>
-        <p className="mt-1 text-sm text-ink-secondary">{note}</p>
+        <p className="mt-1 text-sm text-ink-secondary"><GlossaryText text={note} /></p>
       </div>
 
       <ChartFrame
@@ -166,7 +167,7 @@ export function ProportionalBarBlock({
                   />
                 </button>
                 <div className="mt-0.5 text-xs text-ink-muted">
-                  {item.sourceLabel}
+                  <GlossaryText text={item.sourceLabel} />
                 </div>
               </div>
             );

@@ -20,6 +20,7 @@ import { Button } from '../ui/Button.tsx';
 import { Card } from '../ui/Card.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
+import { GlossaryText } from '../ui/TermDef.tsx';
 import { EgoNetworkPanel } from './EgoNetworkPanel.tsx';
 import {
   CrosswalkChipsBlock,
@@ -117,7 +118,7 @@ function EntityProfileArticle({
             {dossier.labels.length > 0 && (
               <div className="pt-2 space-y-1.5">
                 <span className="text-xs font-semibold text-ink-muted">
-                  Names, DBAs &amp; Former Names ({dossier.labels.length})
+                  <GlossaryText text={`Names, DBAs & Former Names (${dossier.labels.length})`} as="label" />
                 </span>
                 <ul className="flex flex-wrap gap-1.5">
                   {dossier.labels.map((item, idx) => (
@@ -265,7 +266,7 @@ function EntityProfileArticle({
       <Card as="section" className="space-y-2">
         <p className="text-xs font-semibold text-ink-muted">Release Provenance &amp; Privacy Boundary</p>
         <p className="text-sm text-ink-secondary leading-relaxed">
-          {dossier.provenance.statutoryNotice}
+          <GlossaryText text={dossier.provenance.statutoryNotice} />
         </p>
         <EvidenceReceiptList
           receipts={dossier.allReceipts}
@@ -301,7 +302,7 @@ function EntityOwnershipSection({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="space-y-2.5">
           <h3 className="text-sm font-semibold text-ink-secondary">
-            Direct Parents ({dossier.ownershipTree.parents.length})
+            <GlossaryText text={`Direct Parents (${dossier.ownershipTree.parents.length})`} as="label" />
           </h3>
           {dossier.ownershipTree.parents.length === 0 ? (
             <p className="text-sm text-ink-secondary">No direct parent filings in this view.</p>
@@ -320,7 +321,7 @@ function EntityOwnershipSection({
 
         <div className="space-y-2.5">
           <h3 className="text-sm font-semibold text-ink-secondary">
-            Subsidiaries ({dossier.ownershipTree.subsidiaries.length})
+            <GlossaryText text={`Subsidiaries (${dossier.ownershipTree.subsidiaries.length})`} as="label" />
           </h3>
           {dossier.ownershipTree.subsidiaries.length === 0 ? (
             <p className="text-sm text-ink-secondary">No subsidiary filings in this view.</p>
@@ -405,7 +406,7 @@ function EntityLookupHero({
                 >
                   <span className="flex items-center gap-2 font-medium text-ink">
                     <span>{hit.canonicalName}</span>
-                    {hit.isTier2Ref && <StatusBadge tone="warn">Tier-2</StatusBadge>}
+                    {hit.isTier2Ref && <StatusBadge tone="warn" inControl>Tier-2</StatusBadge>}
                   </span>
                   <code className="font-mono text-xs text-ink-muted">{hit.entityId}</code>
                 </button>
@@ -433,10 +434,7 @@ function EntityLookupHero({
               Inspect verified public entities, ownership trees, and primary filings
             </h2>
             <p className="max-w-3xl text-sm text-ink-secondary leading-relaxed">
-              Enter an organization, public official, government unit, or Tier-2 state charter ID to
-              inspect crosswalk identifiers, direct ownership trees, derived α-ICON ultimate
-              controllers, boards, lobbying and FARA ties, and sanctions records — with expandable
-              primary-source filing receipts on every claim.
+              <GlossaryText text="Enter an organization, public official, government unit, or Tier-2 state charter ID to inspect crosswalk identifiers, direct ownership trees, derived α-ICON ultimate controllers, boards, lobbying and FARA ties, and sanctions records — with expandable primary-source filing receipts on every claim." />
             </p>
           </div>
           {directory.length > 0 && (

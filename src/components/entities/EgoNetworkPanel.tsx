@@ -22,6 +22,7 @@ import { Button } from '../ui/Button.tsx';
 import { Card } from '../ui/Card.tsx';
 import { FilterChip } from '../ui/FilterChip.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { GlossaryText } from '../ui/TermDef.tsx';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
 
 export interface EgoNetworkPanelProps {
@@ -61,7 +62,7 @@ function EgoClustersCard({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle pb-2.5">
         <h3 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
           <GitFork className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
-          <span>1-Hop Neighborhood Clusters</span>
+          <span><GlossaryText text="1-Hop Neighborhood Clusters" as="label" /></span>
         </h3>
         <span className="text-xs text-ink-muted tabular-nums">
           {ego.totalDirectNeighbors} verified neighbors
@@ -77,7 +78,7 @@ function EgoClustersCard({
           {ego.clusters.map((cluster) => (
             <div key={cluster.family} className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <strong className="text-xs font-semibold text-ink-secondary">{cluster.label}</strong>
+                <strong className="text-xs font-semibold text-ink-secondary"><GlossaryText text={cluster.label} as="label" /></strong>
                 <StatusBadge tone="neutral">{cluster.totalCount}</StatusBadge>
               </div>
               <ul className="space-y-1.5">
@@ -102,7 +103,7 @@ function EgoClustersCard({
                       {nb.assumedOpenOnly && <StatusBadge tone="warn">Assumed open</StatusBadge>}
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-secondary">
-                      <span>{nb.relationshipTypes.map(formatEntityRelLabel).join(', ')}</span>
+                      <span><GlossaryText text={nb.relationshipTypes.map(formatEntityRelLabel).join(', ')} /></span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono tabular-nums">deg {nb.degree}</span>
                     </div>
@@ -134,7 +135,7 @@ function EgoSharedPeersCard({
           <span>Top Shared Connections</span>
         </h3>
         <span className="text-xs text-ink-muted">
-          Hub cap ≤ {ego.hubCap}
+          <GlossaryText text={`Hub cap ≤ ${ego.hubCap}`} as="label" />
           {ego.hubNeighborsSkippedForShared > 0
             ? ` (${ego.hubNeighborsSkippedForShared} hub${ego.hubNeighborsSkippedForShared === 1 ? '' : 's'} skipped)`
             : ''}

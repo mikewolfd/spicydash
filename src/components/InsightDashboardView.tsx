@@ -242,7 +242,6 @@ export function InsightDashboardView({
         dataAsOfLabel={dataDateLabel}
         defaultSourceTable={primarySourceTable}
         layoutMode="full-width"
-        title={stableTitle}
         subtitle={resolvedSubtitle}
         leadInsight={leadInsight}
         atAGlance={pageSummary}

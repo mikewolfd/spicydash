@@ -34,6 +34,7 @@ import {
 } from '../../utils/entities/format.ts';
 import { Card } from '../ui/Card.tsx';
 import { StatusBadge, type StatusTone } from '../ui/StatusBadge.tsx';
+import { GlossaryText, TermDef } from '../ui/TermDef.tsx';
 import { EvidenceReceiptList } from './EvidenceReceiptList.tsx';
 
 function gradeTone(grade: EvidenceGrade): StatusTone {
@@ -47,10 +48,12 @@ export function EvidenceGradeBadge({
   grade,
   methodVersion,
   rationale,
+  inControl = false,
 }: {
   grade: EvidenceGrade;
   methodVersion?: string | null;
   rationale?: string | null;
+  inControl?: boolean;
 }) {
   const meta = EVIDENCE_GRADE_META[grade];
   const titleParts = [`${grade} (${meta.shortLabel})`];
@@ -59,7 +62,7 @@ export function EvidenceGradeBadge({
   return (
     <span data-evidence-grade={grade.toLowerCase()}>
       <StatusBadge tone={gradeTone(grade)} title={titleParts.join(' · ')}>
-        {grade}
+        {inControl ? grade : <TermDef term={grade}>{grade}</TermDef>}
       </StatusBadge>
     </span>
   );
@@ -92,10 +95,7 @@ export function EntityKindBadge({
         {label}
       </StatusBadge>
       {isTier2Ref && (
-        <StatusBadge
-          tone="warn"
-          title="Tier-2 reference identity (such as an uncorroborated state corporate charter) kept separate from the Tier-1 federal spine."
-        >
+        <StatusBadge tone="warn">
           Tier-2 Reference
         </StatusBadge>
       )}
@@ -116,14 +116,16 @@ export function CrosswalkChipsBlock({
   return (
     <div className="mt-5 border-t border-line-subtle pt-4 space-y-3">
       <p className="text-xs font-semibold text-ink-muted">
-        Crosswalk identifiers ({crosswalk.length})
+        <GlossaryText text={`Crosswalk identifiers (${crosswalk.length})`} as="label" />
       </p>
       <ul className="flex flex-wrap gap-2">
         {crosswalk.map((chip) => {
           const safeHref = isSafeHttpsHref(chip.href) ? chip.href : undefined;
           const inner = (
             <>
-              <span className="text-xs font-medium text-ink-secondary">{chip.label}</span>
+              <span className="text-xs font-medium text-ink-secondary">
+                <GlossaryText text={chip.label} as="label" inControl={Boolean(safeHref)} />
+              </span>
               <code className="font-mono text-xs font-semibold text-ink civic-id-wrap">
                 {chip.value}
               </code>
@@ -132,6 +134,7 @@ export function CrosswalkChipsBlock({
                   grade={chip.evidenceGrade}
                   methodVersion={chip.methodVersion}
                   rationale={chip.rationale}
+                  inControl={Boolean(safeHref)}
                 />
               )}
               {safeHref && <ArrowUpRight className="h-3 w-3 shrink-0 text-link" aria-hidden="true" />}
@@ -242,7 +245,7 @@ export function DerivedControllerCard({
             )}
           </div>
           <h2 id="se-derived-heading" className="font-editorial font-normal text-xl sm:text-2xl text-ink">
-            Computed Ultimate Controller
+            <GlossaryText text="Computed Ultimate Controller" as="label" />
           </h2>
         </div>
         <div className="rounded-md border border-info-line bg-card px-4 py-2.5 text-left sm:text-right shrink-0">
@@ -250,7 +253,7 @@ export function DerivedControllerCard({
             {formatEntitySharePct(controller.integratedOwnershipShare)}
           </div>
           <div className="text-xs text-ink-secondary tabular-nums">
-            Integrated share (α = {Math.round(controller.alphaThreshold * 100)}%)
+            <GlossaryText text={`Integrated share (α = ${Math.round(controller.alphaThreshold * 100)}%)`} as="label" />
           </div>
         </div>
       </header>
@@ -262,7 +265,7 @@ export function DerivedControllerCard({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="rounded-md border border-line-subtle bg-card p-3.5 space-y-1">
-          <span className="text-xs font-semibold text-ink-muted">Ultimate controller</span>
+          <span className="text-xs font-semibold text-ink-muted"><GlossaryText text="Ultimate controller" as="label" /></span>
           {controller.ultimateControllerEntityId ? (
             <a
               href={entitiesRouteHref({ entityId: controller.ultimateControllerEntityId })}
@@ -280,7 +283,7 @@ export function DerivedControllerCard({
             </a>
           ) : (
             <p className="text-sm text-ink-secondary">
-              No external controller meets the α-ICON threshold.
+              <GlossaryText text="No external controller meets the α-ICON threshold." />
             </p>
           )}
         </div>
@@ -288,18 +291,18 @@ export function DerivedControllerCard({
         <div className="rounded-md border border-line-subtle bg-card p-3.5 space-y-1">
           <span className="text-xs font-semibold text-ink-muted">Control status</span>
           <p className="text-sm text-ink">
-            <strong>{statusInfo.label}</strong>{' '}
+            <strong><GlossaryText text={statusInfo.label} as="label" /></strong>{' '}
             <span className="text-ink-secondary tabular-nums">
-              ({controller.hopCount} {controller.hopCount === 1 ? 'hop' : 'hops'})
+              <GlossaryText text={`(${controller.hopCount} ${controller.hopCount === 1 ? 'hop' : 'hops'})`} as="label" />
             </span>
           </p>
-          <p className="text-xs text-ink-secondary leading-relaxed">{statusInfo.detail}</p>
+          <p className="text-xs text-ink-secondary leading-relaxed"><GlossaryText text={statusInfo.detail} /></p>
         </div>
       </div>
 
       {controller.conduitEntityIds.length > 0 && (
         <div className="space-y-1.5">
-          <span className="text-xs font-semibold text-info-ink">Intermediate holding conduits</span>
+          <span className="text-xs font-semibold text-info-ink"><GlossaryText text="Intermediate holding conduits" as="label" /></span>
           <ol className="flex flex-wrap gap-2">
             {controller.conduitEntityIds.map((cid) => (
               <li key={cid}>
@@ -370,7 +373,7 @@ export function OwnershipEdgeCard({
         </div>
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-secondary">
-        <span className="font-medium text-ink">{formatEntityRelLabel(edge.relationshipType)}</span>
+        <span className="font-medium text-ink"><GlossaryText text={formatEntityRelLabel(edge.relationshipType)} /></span>
         <span aria-hidden="true">·</span>
         <code className="font-mono text-ink-muted">{edge.entityId}</code>
         <span aria-hidden="true">·</span>
@@ -405,15 +408,15 @@ export function RelationshipSection({
     <section className="space-y-3 border-t border-line pt-6">
       <header className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <p className="text-xs font-semibold text-ink-muted">{eyebrow}</p>
-          <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">{title}</h2>
+          <p className="text-xs font-semibold text-ink-muted"><GlossaryText text={eyebrow} /></p>
+          <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink"><GlossaryText text={title} /></h2>
         </div>
         <StatusBadge tone={tone === 'destructive' && items.length > 0 ? 'err' : 'neutral'}>
           {items.length}
         </StatusBadge>
       </header>
       {items.length === 0 ? (
-        <p className="text-sm text-ink-secondary">{emptyText}</p>
+        <p className="text-sm text-ink-secondary"><GlossaryText text={emptyText} /></p>
       ) : (
         <ul className="space-y-2.5">
           {items.map((rel) => {
@@ -428,7 +431,7 @@ export function RelationshipSection({
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5 text-sm">
                     <span className="font-medium text-ink-secondary">
-                      {formatEntityRelLabel(rel.relationshipType)}
+                      <GlossaryText text={formatEntityRelLabel(rel.relationshipType)} />
                     </span>
                     <ArrowRight className="h-3.5 w-3.5 text-ink-muted shrink-0" aria-hidden="true" />
                     <a
@@ -454,7 +457,7 @@ export function RelationshipSection({
                       </StatusBadge>
                     )}
                     {rel.assumedOpen && (
-                      <StatusBadge tone="warn" title="E5 inferred-open SEC insider tenure">
+                      <StatusBadge tone="warn">
                         Assumed open
                       </StatusBadge>
                     )}
@@ -467,7 +470,7 @@ export function RelationshipSection({
                   {rel.roleDetail && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span>{rel.roleDetail}</span>
+                      <span><GlossaryText text={rel.roleDetail} /></span>
                     </>
                   )}
                   <span aria-hidden="true">·</span>
@@ -544,7 +547,7 @@ export function LifecycleTimelineSection({
                 </span>
               </div>
               {ev.evidence && !ev.receipt && (
-                <p className="text-xs text-ink-secondary">{ev.evidence}</p>
+                <p className="text-xs text-ink-secondary"><GlossaryText text={ev.evidence} /></p>
               )}
               {ev.receipt && <EvidenceReceiptList receipts={[ev.receipt]} basis="primary" />}
             </Card>

@@ -10,8 +10,8 @@ function SplitRows({ rows }: { rows: SplitRow[] }) {
     <ul className="mt-4 space-y-4">
       {rows.map((row) => (
         <li key={row.id}>
-          <p className="text-sm font-semibold leading-snug text-ink">{row.label}</p>
-          {row.sublabel && <p className="mt-0.5 text-xs text-ink-secondary">{row.sublabel}</p>}
+          <p className="text-sm font-semibold leading-snug text-ink"><GlossaryText text={row.label} /></p>
+          {row.sublabel && <p className="mt-0.5 text-xs text-ink-secondary"><GlossaryText text={row.sublabel} /></p>}
           <div className="mt-1.5">
             <SplitBar segments={row.segments} />
           </div>
@@ -26,7 +26,7 @@ function RecordChartCard({ chart, compact }: { chart: RecordChart; compact: bool
   return (
     <Card className="h-full" id={chart.id}>
       <h2 id={headingId} className="font-editorial text-xl font-semibold text-ink">
-        {chart.title}
+        <GlossaryText text={chart.title} as="label" />
       </h2>
       <p className="mt-1 max-w-prose text-sm text-ink-secondary">
         <GlossaryText text={chart.finding} />

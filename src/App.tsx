@@ -2,6 +2,7 @@ import { REPORT_MISTAKE_URL, SITE_INDEPENDENCE_NOTE, SITE_NAME } from './data/si
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { Header, type HeaderSection, type NavigableHeaderSection } from './components/Header';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { GlossaryPageProvider } from './components/ui/TermDef';
 import { AppMainRouter } from './components/AppMainRouter';
 import { ExternalLink } from './components/ui/ExternalLink';
 import { CivicNavigationProvider } from './context/CivicNavigationContext';
@@ -98,6 +99,7 @@ function getHeaderSection(view: ParsedAppRoute): HeaderSection {
     case 'results':
       return 'search';
     case 'about':
+    case 'glossary':
     case 'sources':
     case 'source':
     case 'records':
@@ -176,22 +178,24 @@ export default function App() {
             onReset={router.handleGoHome}
             resetLabel="Go to home"
           >
-            <AppMainRouter
-              router={router}
-              data={data}
-              activeInsight={activeInsight}
-              activeTopic={activeTopic}
-              onOpenCatalogDrawer={(tableName, trailId) =>
-                setEtlDrawer({ open: true, tableName, trailId })
-              }
-              onOpenArchetypeDrawer={({ title, ddkTables }) =>
-                setEtlDrawer({
-                  open: true,
-                  tableName: ddkTables[0]?.tableName,
-                  record: { title, tables: ddkTables },
-                })
-              }
-            />
+            <GlossaryPageProvider resetKey={buildAppRouteHash(view).split('?')[0]}>
+              <AppMainRouter
+                router={router}
+                data={data}
+                activeInsight={activeInsight}
+                activeTopic={activeTopic}
+                onOpenCatalogDrawer={(tableName, trailId) =>
+                  setEtlDrawer({ open: true, tableName, trailId })
+                }
+                onOpenArchetypeDrawer={({ title, ddkTables }) =>
+                  setEtlDrawer({
+                    open: true,
+                    tableName: ddkTables[0]?.tableName,
+                    record: { title, tables: ddkTables },
+                  })
+                }
+              />
+            </GlossaryPageProvider>
           </ErrorBoundary>
         </div>
 
@@ -248,6 +252,7 @@ const FOOTER_NAV_ITEMS: Array<{
   { label: 'Activity', href: '#/activity', section: 'activity' },
   { label: 'Search', href: '#/search', section: 'search' },
   { label: 'Sources', href: '#/sources' },
+  { label: 'Glossary', href: '#/glossary' },
   { label: 'About', href: '#/about' },
 ];
 

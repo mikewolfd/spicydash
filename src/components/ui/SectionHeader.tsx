@@ -45,7 +45,7 @@ export function SectionHeader({
           </div>
         )}
         <Heading className={headingClass}>
-          <GlossaryText text={title} />
+          <GlossaryText text={title} as="label" />
         </Heading>
         {subtitle && (
           <p className="mt-1 font-sans text-sm text-ink-secondary max-w-prose">
