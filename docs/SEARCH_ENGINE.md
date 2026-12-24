@@ -78,6 +78,7 @@ The key is the part an engine is most likely to get wrong, because a wrong one o
 | `amendment` | `<Congress>-<hamdt or samdt>-<number>` (`117-hamdt-71`) |
 | `gao-decision` | first number of the decision (`B-424464`) |
 | `grant-opportunity` | opportunity ID at Grants.gov (`112354`) |
+| `cfr-part` | title and part of the Code of Federal Regulations (`49-cfr-232`) |
 | `sanction` | ID on the Treasury's sanctions lists (`4633`) |
 
 ## Switching engines

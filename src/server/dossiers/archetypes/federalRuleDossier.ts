@@ -1,3 +1,4 @@
+import { cfrKeyOf } from '../../../data/cfrCitations.ts';
 import { countOf } from '../../../utils/joinNames.ts';
 import { findDocketNumbers } from '../../../data/docketNumbers.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
@@ -274,7 +275,7 @@ export function transformFederalRuleDossier(
       ...(document
         ? [
             { label: 'Document number', value: document.number, system: 'federal_register', href: document.url || undefined },
-            ...describeCfrParts(document.cfr),
+            ...describeCfrParts(document),
             ...describeDockets(document.dockets),
           ]
         : []),
@@ -354,19 +355,23 @@ const RIN_SHAPE = /^\d{4}-[a-z]{2}\d{2}$/i;
 const CFR_PARTS_NAMED = 3;
 const DOCKETS_NAMED = 2;
 
-function describeCfrParts(parts: string[]): LiveArchetypeDossier['identifiers'] {
-  if (parts.length === 0) return [];
-  const [title, part] = parts[0].split(' CFR Part ');
-  const more = parts.length - CFR_PARTS_NAMED;
+/** Each part opens our page for it, or the official text when it is no longer in the rule book. */
+function describeCfrParts({ cfr, cfrPages }: Pick<RuleDocument, 'cfr' | 'cfrPages'>): LiveArchetypeDossier['identifiers'] {
+  const more = cfr.length - CFR_PARTS_NAMED;
   return [
-    {
-      label: 'Regulations affected',
-      value: `${parts.slice(0, CFR_PARTS_NAMED).join(', ')}${more > 0 ? ` and ${more} more` : ''}`,
-      system: 'plain',
-      ...(parts.length === 1
-        ? { href: `https://www.ecfr.gov/current/title-${encodeURIComponent(title)}/part-${encodeURIComponent(part)}` }
-        : {}),
-    },
+    ...cfr.slice(0, CFR_PARTS_NAMED).map((value) => {
+      const [title, part] = value.split(' CFR Part ');
+      const key = cfrKeyOf(value);
+      return {
+        label: 'Regulation changed',
+        value,
+        system: 'plain' as const,
+        ...(key && cfrPages.includes(key)
+          ? { destination: linkTo('cfr-part', key) }
+          : { href: `https://www.ecfr.gov/current/title-${encodeURIComponent(title)}/part-${encodeURIComponent(part)}` }),
+      };
+    }),
+    ...(more > 0 ? [{ label: 'Also changed', value: `${more} more ${more === 1 ? 'part' : 'parts'}`, system: 'plain' as const }] : []),
   ];
 }
 
