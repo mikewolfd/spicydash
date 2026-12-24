@@ -57,6 +57,7 @@ export const DEFINED_RECORD_TYPES = [
   'gao-decision',
   'grant-opportunity',
   'sanction',
+  'cfr-part',
 ] as const;
 
 export type DefinedRecordType = (typeof DEFINED_RECORD_TYPES)[number];

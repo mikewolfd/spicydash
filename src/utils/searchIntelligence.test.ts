@@ -335,7 +335,7 @@ test('U.S. Code sections keep their letter case and accept section signs and sub
   assert.deepEqual(section('42 U.S.C. 1396a'), ['usc', '42', '1396a']);
   assert.deepEqual(section('42 USC 1395(a)'), ['usc', '42', '1395']);
   assert.deepEqual(section('42 USC § 1395ww(d)(5)'), ['usc', '42', '1395ww']);
-  assert.equal(parseStructuredQuery('40 CFR § 60.5').canonical, '40 CFR 60.5');
+  assert.equal(parseStructuredQuery('40 CFR § 60.5').canonical, '40-cfr-60');
 });
 
 test('a tax ID is told apart from other nine-digit numbers', () => {

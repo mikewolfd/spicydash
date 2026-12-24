@@ -117,3 +117,20 @@ describe('GAO decisions, grants and sanctions', () => {
     assert.ok(!JSON.stringify(page).includes('1952'));
   });
 });
+
+describe('parts of the federal rule book', () => {
+  it('lists the rules that change a part and its sections', () => {
+    const { source } = DEFINED_PAGES['cfr-part'];
+    const row = { title: '49', part: '232', part_granule: true, heading: 'BRAKE SYSTEM SAFETY STANDARDS', edition_year: '2025', sections: 60, rules: 1, latest: '2026-12-11' };
+    assert.deepEqual(source.keysOf!(row), ['49-cfr-232']);
+    assert.deepEqual(source.keysOf!({ ...row, part_granule: false, section: '5' }), []);
+    const page = pageOf('cfr-part', '49-cfr-232', source.shape!.of(row), {
+      rules: complete([{ key: '49-cfr-232', number: '2026-25227', date: '2026-12-11', name: 'Brake rule', kind: 'Rule' }]),
+      sections: complete([{ key: '49-cfr-232', number: '232.5', heading: 'Definitions' }]),
+    });
+    assert.equal(page.title, '49 CFR Part 232: Brake System Safety Standards');
+    const [rules, sections] = page.tables;
+    assert.deepEqual([rules.rows[0].cells.kind, rules.rows[0].cellDestinations?.name], ['Final rule', { kind: 'archetype', archetype: 'federal-rule', key: '2026-25227' }]);
+    assert.equal(sections.rows[0].cellHrefs?.number.url, 'https://www.ecfr.gov/current/title-49/section-232.5');
+  });
+});

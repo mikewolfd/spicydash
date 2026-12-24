@@ -81,7 +81,7 @@ describe('pages of published rules', () => {
     assert.equal(old.cellDestinations, undefined);
     assert.equal(old.cellHrefs?.title.url, 'https://www.federalregister.gov/d/2019-01002');
     assert.equal(page.externalLinks?.[0].url, source().html_url);
-    assert.equal(page.identifiers.find((i) => i.label === 'Regulations affected')?.href, 'https://www.ecfr.gov/current/title-49/part-232');
+    assert.equal(page.identifiers.find((i) => i.label === 'Regulation changed')?.href, 'https://www.ecfr.gov/current/title-49/part-232');
     // It was never reviewed, so the page does not count reviews or meetings.
     assert.deepEqual(page.stats, []);
   });
