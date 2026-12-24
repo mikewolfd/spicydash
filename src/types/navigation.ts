@@ -52,6 +52,11 @@ export const DEFINED_RECORD_TYPES = [
   'fcc-proceeding',
   'crs-report',
   'usc-section',
+  'docket',
+  'amendment',
+  'gao-decision',
+  'grant-opportunity',
+  'sanction',
 ] as const;
 
 export type DefinedRecordType = (typeof DEFINED_RECORD_TYPES)[number];

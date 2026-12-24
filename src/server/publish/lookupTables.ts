@@ -40,6 +40,7 @@ import { FARA_FILINGS, FARA_REGISTRANTS, FOREIGN_PRINCIPALS } from '../dossiers/
 import { INDUSTRY_PAYMENTS, MEDICARE_PROVIDERS } from '../dossiers/archetypes/healthcareProviderDossier.ts';
 import { HEARING_COMMITTEES, HEARINGS, TRANSCRIPTS } from '../dossiers/archetypes/hearingVideoDossier.ts';
 import { HOSPITAL_MEASURES, HOSPITAL_REPORTS } from '../dossiers/archetypes/hospitalResearchDossier.ts';
+import { JUDGE_CAREER_LOOKUPS } from '../dossiers/archetypes/judgeCareer.ts';
 import {
   COURT_PEOPLE,
   FJC_APPOINTMENTS,
@@ -111,6 +112,7 @@ export const LOOKUP_TABLES: readonly LookupTable[] = [
   MEDICARE_PROVIDERS,
   INDUSTRY_PAYMENTS,
   TRANSCRIPTS,
+  ...JUDGE_CAREER_LOOKUPS,
   ...DEFINED_LOOKUPS,
 ];
 
@@ -163,13 +165,13 @@ async function addLookup(files: SiteFiles, lookup: LookupTable, count: number, f
 }
 
 /** The blocks of a source that pages can read directly, or undefined when its rows have to be copied. */
-async function listSourceBlocks(manifest: CatalogManifestCache, { table, keyColumn, columns }: LookupTable): Promise<PublishedPart[] | undefined> {
+async function listSourceBlocks(manifest: CatalogManifestCache, { table, keyColumn, columns, keysAsWritten }: LookupTable): Promise<PublishedPart[] | undefined> {
   const entry = manifest.byTableName[table];
   const urls = sourcesOf(entry);
   const opened = await openReleaseTableParts(manifest, table);
   const parts = opened.flatMap(({ file, meta }, i) => describeSourcePart({ url: urls[i], byteLength: file.byteLength }, meta, keyColumn, columns) ?? []);
-  if (parts.length === opened.length && canReadFromSource(parts)) return parts;
-  console.log(`[publish] ${table} is not in the order of ${keyColumn}, or its blocks are too large, so its rows are copied`);
+  if (parts.length === opened.length && canReadFromSource(parts, keysAsWritten)) return parts;
+  console.log(`[publish] ${table} is not in the order of ${keyColumn}, or its blocks are too large, so pages cannot read it by a list of its blocks`);
   return undefined;
 }
 
@@ -192,6 +194,7 @@ export async function buildLookupFiles(files: SiteFiles, directory: JoinSource):
   for (const lookup of LOOKUP_TABLES) {
     const description = describe(lookup);
     const blocks = lookup.inKeyOrder ? await listSourceBlocks(manifest, lookup) : undefined;
+    if (!blocks && lookup.neverCopied) continue;
     let count = 0;
     if (blocks) await files.addPage(blocksFileOf(lookup), blocks);
     else {

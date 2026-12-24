@@ -20,6 +20,7 @@ import { getLiveManifest } from '../manifestService.ts';
 import { recordPages } from '../recordPages.ts';
 import { getTopicDirectory } from '../topicDirectory.ts';
 import { buildDirectoryFiles } from './directoryFiles.ts';
+import { BILL_AMENDMENTS } from '../dossiers/definedRecords/amendment.ts';
 import { LOOKUP_TABLES } from './lookupTables.ts';
 import { SiteFiles } from './siteFiles.ts';
 import { listTopicNames } from './topicNames.ts';
@@ -39,6 +40,7 @@ const ROWS: Record<string, Record<string, unknown>[]> = {
   bill_cosponsors: [...numbers.map(memberOf), 'X999999'].map((bioguide_id, i) => ({
     bill_id: BILL, cosponsor_index: i, bioguide_id, full_name: `Rep. Member, No ${i} [D-VA-7]`, party: 'D', state: 'VA', district: '7',
   })),
+  amendments: [{ amendment_id: '118-hamdt-5', amended_bill_id: BILL, purpose: 'To shorten it.', sponsor_full_name: 'Rep. Doe' }],
   cbo_cost_estimates: [
     { bill_id: BILL, publication_id: 60001, pub_date: '2023-03-24', title: 'H.R. 1' },
     { bill_id: '118-hr-2', publication_id: 60002, pub_date: '2023-05-11', title: 'H.R. 2' },
@@ -97,6 +99,7 @@ function fullDirectory(): MultiCatalogDataCache {
   return data as MultiCatalogDataCache;
 }
 
+const FILED = [...LOOKUP_TABLES, BILL_AMENDMENTS];
 const sourceOf = (table: string) => `https://${DDK_ALLOWED_CATALOG_HOST}/${table}.parquet`;
 
 async function publish(files: SiteFiles): Promise<void> {
@@ -107,7 +110,7 @@ async function publish(files: SiteFiles): Promise<void> {
   await files.addPage(`house-trades/${shardOf(SENATOR, MEMBER_TRADE_FILES)}`, {});
   const rating = { scorecardId: 'a', scorecardTitle: 'A scorecard', publisher: 'A group', year: '2020', score: '80%', scale: 'percent', url: '' };
   await files.addPage(`member-scorecards/${shardOf(SENATOR, MEMBER_SCORECARD_FILES)}`, { [SENATOR]: [rating] });
-  for (const lookup of LOOKUP_TABLES) {
+  for (const lookup of FILED) {
     const filer = createLookupFiler(lookup, FILES_PER_LOOKUP);
     filer.add(ROWS[lookup.table] ?? []);
     for (let n = 0; n < FILES_PER_LOOKUP; n++) {
@@ -117,8 +120,9 @@ async function publish(files: SiteFiles): Promise<void> {
   }
   await files.addPage(
     'lookups',
-    LOOKUP_TABLES.map((lookup) => ({
+    FILED.map((lookup) => ({
       ...lookup,
+      coverage: { state: 'complete', count: 1 },
       sources: [sourceOf(lookup.table)],
       totalRows: ROWS[lookup.table]?.length ?? 0,
       files: FILES_PER_LOOKUP,
@@ -147,7 +151,7 @@ before(async () => {
       return Response.json({
         release_id: `visit-${visits}`,
         published_at: '2026-12-20T06:00:00Z',
-        logical_tables: [...new Set(LOOKUP_TABLES.map(({ table }) => table))].map((table_name) => ({
+        logical_tables: [...new Set(FILED.map(({ table }) => table))].map((table_name) => ({
           table_name,
           members: [{ url: sourceOf(table_name), size: 100, rows: ROWS[table_name]?.length ?? 0 }],
         })),
@@ -227,6 +231,7 @@ test('reviews of a bill are read by ID, and only for this bill', async () => {
   const page = await openBill();
   assert.deepEqual(rowsOf(page, 'bill-cost-estimates').map((row) => row.id), ['cbo-60001']);
   assert.deepEqual(rowsOf(page, 'bill-white-house').map((row) => row.cells.statement), ['On this bill']);
+  assert.deepEqual(rowsOf(page, 'bill-amendments').map((row) => row.cells.amendment), ['House Amendment 5']);
   assert.equal(page.unreadTables, undefined);
 });
 

@@ -9,7 +9,7 @@ test('detectQueryIntent recognizes every ID format and its normalized form', () 
     ['oh-09', 'district', 'OH-09'],
     ['RIN 2040-AG12', 'rin', '2040-AG12'],
     ['FERC-2026-0148', 'docket', 'FERC-2026-0148'],
-    ['EPA-HQ-OW-2026-0042', 'docket', 'EPA-HQ-OW-2026-0042'],
+    ['EPA-HQ-OW-2026-0042', 'defined_record', 'EPA-HQ-OW-2026-0042'],
     ['C00419822', 'fec_committee', 'C00419822'],
     ['S6OH00284', 'fec_candidate', 'S6OH00284'],
     ['V000142', 'bioguide', 'V000142'],

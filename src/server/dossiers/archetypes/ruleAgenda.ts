@@ -1,13 +1,15 @@
 import type { CoverageState } from '../../../types/coverage.ts';
+import type { RecordPassage } from '../../../types/entities.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
-import { asString as s, sanitizeExternalUrl, truncateText } from '../../../utils/civicPrimitives.ts';
+import { asRawString, asString as s, sanitizeExternalUrl } from '../../../utils/civicPrimitives.ts';
 import type { FiledTable, LookupTable } from '../../core/lookupFiles.ts';
 import {
-  buildDocumentAbstractTable,
   buildRuleHistoryTable,
+  readDocumentPassage,
   type RuleDocument,
   type RuleHistoryItem,
 } from './ruleDocuments.ts';
+import { readPassage } from '../definedRecords/passages.ts';
 import { dossierIsoDay, stripDossierHtml, type RawDossierRow } from '../dossierHelpers.ts';
 
 /** The agenda lists each rule once per edition, so a rule has at most a few dozen rows of 240,000. */
@@ -24,8 +26,6 @@ export const MAJOR_RULE_REPORTS: FiledTable = {
   columns: ['report_id', 'title', 'published_date', 'url', 'major_rule_rins'],
   keysOf: (row) => (Array.isArray(row.major_rule_rins) ? row.major_rule_rins.map((rin) => s(rin)) : []),
 };
-
-const ABSTRACT_LENGTH = 1500;
 
 export interface RuleBackground {
   agenda: { rows: RawDossierRow[]; coverage: CoverageState };
@@ -44,23 +44,18 @@ export function agendaEditionLabel(edition: string): string {
 }
 
 /** What the agency says the rule does, in its own words, from the newest agenda that describes it. */
-function buildAbstractTable(rows: RawDossierRow[], rin: string): DataTableSection[] {
+function readAgendaPassage(rows: RawDossierRow[], rin: string): RecordPassage | undefined {
   const [newest] = rows
     .filter((r) => s(r.rin).toUpperCase() === rin && stripDossierHtml(s(r.abstract)))
     .sort((a, b) => s(b.agenda_edition).localeCompare(s(a.agenda_edition)));
-  if (!newest) return [];
+  if (!newest) return undefined;
   const edition = agendaEditionLabel(s(newest.agenda_edition));
-  return [
-    {
-      id: 'rule-abstract',
-      title: 'What the agency says it does',
-      subtitle: `The agency’s own description, from the government’s ${edition ? `${edition} ` : ''}agenda of planned rules. The published rule may differ.`,
-      sourceTable: 'unified_agenda',
-      coverage: { state: 'complete', count: 1 },
-      columns: [{ key: 'text', label: 'Description', fullWidth: true }],
-      rows: [{ id: 'abstract-1', cells: { text: truncateText(stripDossierHtml(s(newest.abstract)), ABSTRACT_LENGTH) } }],
-    },
-  ];
+  return {
+    id: 'rule-abstract',
+    title: 'What the agency says it does',
+    credit: `This is the agency’s own description, from the government’s ${edition ? `${edition} ` : ''}agenda of planned rules. The published rule may differ.`,
+    ...readPassage(asRawString(newest.abstract)),
+  };
 }
 
 function buildMajorRuleTable(rows: RawDossierRow[], rin: string): DataTableSection[] {
@@ -95,18 +90,15 @@ function buildMajorRuleTable(rows: RawDossierRow[], rin: string): DataTableSecti
   ];
 }
 
-export function buildRuleBackgroundTables(
+export function buildRuleBackground(
   rin: string,
   background: RuleBackground | undefined
-): { first: DataTableSection[]; last: DataTableSection[] } {
+): { passage?: RecordPassage; first: DataTableSection[]; last: DataTableSection[] } {
   if (!background) return { first: [], last: [] };
   const { document, history = [] } = background;
-  const published = document ? buildDocumentAbstractTable(document) : [];
   return {
-    first: [
-      ...(published.length > 0 ? published : buildAbstractTable(background.agenda.rows, rin)),
-      ...buildRuleHistoryTable(history, document),
-    ],
+    passage: (document && readDocumentPassage(document)) ?? readAgendaPassage(background.agenda.rows, rin),
+    first: buildRuleHistoryTable(history, document),
     last: buildMajorRuleTable(background.gaoReports.rows, rin),
   };
 }

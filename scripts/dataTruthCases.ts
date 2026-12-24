@@ -210,6 +210,15 @@ const RECORD_CASES: TruthCase[] = [
   },
   {
     covers: 'federal-judge',
+    what: 'schools',
+    shown: tableLength('federal-judge', 'judge-education'),
+    truth: async (source) => {
+      const person = (await source.rows('court_people', ['person_id', 'fjc_id'])).find((r) => asText(r.fjc_id) === sampleRecord('federal-judge').key);
+      return (await source.rows('court_people_educations', ['person_id', 'school_id'])).filter((r) => r.school_id && asText(r.person_id) === asText(person?.person_id)).length;
+    },
+  },
+  {
+    covers: 'federal-judge',
     what: 'link to the official biography',
     shown: recordLinks('federal-judge', 'https://www.fjc.gov/'),
     truth: async (source) =>
@@ -453,6 +462,46 @@ const RECORD_CASES: TruthCase[] = [
     shown: recordFact('fcc-proceeding', 'Opened', printedDay),
     truth: async (source) =>
       day((await source.rows('fcc_proceedings', ['name', 'date_created'])).find((r) => asText(r.name) === sampleRecord('fcc-proceeding').key)?.date_created),
+  },
+  {
+    covers: 'docket',
+    what: 'public comments',
+    shown: recordFigure('docket', 'Public comments'),
+    truth: async (source) =>
+      (await source.rows('comments_index', ['docket_id', 'row_count'])).filter((r) => r.docket_id === sampleRecord('docket').key).reduce((sum, r) => sum + Number(r.row_count), 0),
+  },
+  {
+    covers: 'docket',
+    what: 'documents in the Federal Register',
+    shown: tableLength('docket', 'docket-documents'),
+    truth: async (source) => (await source.select('fr_docket_links', ['docket_id'], (r) => r.docket_id === sampleRecord('docket').key)).length,
+  },
+  {
+    covers: 'amendment',
+    what: 'Submitted',
+    shown: recordFact('amendment', 'Submitted', printedDay),
+    truth: async (source) => day((await source.rows('amendments', ['amendment_id', 'submitted_date'])).find((r) => r.amendment_id === sampleRecord('amendment').key)?.submitted_date),
+  },
+  {
+    covers: 'gao-decision',
+    what: 'Decided',
+    shown: recordFact('gao-decision', 'Decided', printedDay),
+    truth: async (source) => day((await source.rows('gao_decisions', ['b_numbers', 'decided_date'])).find((r) => Array.isArray(r.b_numbers) && r.b_numbers[0] === sampleRecord('gao-decision').key)?.decided_date),
+  },
+  {
+    covers: 'grant-opportunity',
+    what: 'Posted',
+    shown: recordFact('grant-opportunity', 'Posted', printedDay),
+    truth: async (source) => day((await source.rows('grants_opportunity_observations', ['opportunity_id', 'post_date'])).find((r) => asText(r.opportunity_id) === sampleRecord('grant-opportunity').key)?.post_date),
+  },
+  {
+    covers: 'sanction',
+    what: 'orders and laws',
+    shown: tableLength('sanction', 'sanction-authorities'),
+    truth: async (source) => {
+      const row = (await source.rows('ofac_entity_observations', ['entity_id', 'legal_authorities_json'])).find((r) => asText(r.entity_id) === sampleRecord('sanction').key);
+      return asText(row?.legal_authorities_json).match(/legalAuthority"/g)?.length ?? 0;
+    },
   },
   {
     covers: 'crs-report',

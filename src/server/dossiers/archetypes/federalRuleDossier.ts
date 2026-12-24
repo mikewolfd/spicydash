@@ -1,4 +1,5 @@
 import { countOf } from '../../../utils/joinNames.ts';
+import { findDocketNumbers } from '../../../data/docketNumbers.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
 import type { RollupMode } from '../../../types/navigation.ts';
@@ -26,7 +27,7 @@ import { docketUrl, loadPublishedOpenDockets, OPEN_COMMENT_SOURCES, openDocketOf
 import { readFiledRows, readKeyedRows } from '../keyedReads.ts';
 import { findMeetingLogSpan, OIRA_MEETINGS, type MeetingLogSpan } from './oiraMeetings.ts';
 import {
-  buildRuleBackgroundTables,
+  buildRuleBackground,
   MAJOR_RULE_REPORTS,
   RULE_AGENDA,
   type RuleBackground,
@@ -233,7 +234,7 @@ export function transformFederalRuleDossier(
         ? ` Our log of outside meetings covers ${describeLogYears(meetingSpan)} only, so it cannot show any for this rule.`
         : '';
 
-  const { first, last } = buildRuleBackgroundTables(rin, background);
+  const { passage, first, last } = buildRuleBackground(rin, background);
   const tables = [...first, ...(hasReviews ? [buildReviewsTable(matchedReviews, effReviewsCoverage)] : [])];
   if (matchedMeetings.length > 0) {
     tables.push(buildMeetingsTable(matchedMeetings, effMeetingsCoverage));
@@ -261,6 +262,7 @@ export function transformFederalRuleDossier(
     precomputedTrails: [],
     conflictCount: 0,
     plainSummary: summary,
+    passage,
     whyItMatters: '',
     externalLinks: [
       ...(openDocket ? [{ label: 'Comment on this rule at Regulations.gov', url: docketUrl(openDocket.id) }] : []),
@@ -273,6 +275,7 @@ export function transformFederalRuleDossier(
         ? [
             { label: 'Document number', value: document.number, system: 'federal_register', href: document.url || undefined },
             ...describeCfrParts(document.cfr),
+            ...describeDockets(document.dockets),
           ]
         : []),
       ...(rin ? [{ label: 'Rule RIN', value: rin, system: 'federal_register', href: registerLink?.url }] : []),
@@ -349,6 +352,7 @@ export function transformFederalRuleDossier(
 
 const RIN_SHAPE = /^\d{4}-[a-z]{2}\d{2}$/i;
 const CFR_PARTS_NAMED = 3;
+const DOCKETS_NAMED = 2;
 
 function describeCfrParts(parts: string[]): LiveArchetypeDossier['identifiers'] {
   if (parts.length === 0) return [];
@@ -364,6 +368,14 @@ function describeCfrParts(parts: string[]): LiveArchetypeDossier['identifiers'] 
         : {}),
     },
   ];
+}
+
+/** Only dockets on Regulations.gov have a page here. */
+function describeDockets(dockets: string[]): LiveArchetypeDossier['identifiers'] {
+  return dockets
+    .flatMap(findDocketNumbers)
+    .slice(0, DOCKETS_NAMED)
+    .map((id) => ({ label: 'Docket', value: id, system: 'plain', destination: linkTo('docket', id) }));
 }
 
 async function readDocument(number: string): Promise<RuleDocument | undefined> {

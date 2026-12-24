@@ -62,6 +62,10 @@ const SCREENSHOT_LABELS = [
   'Record: agency-lawsuit',
   'Record: usc-section',
   'Record: fcc-proceeding',
+  'Record: docket',
+  'Record: amendment',
+  'Record: sanction',
+  'Record: grant-opportunity',
   'Records: gao-report',
   'Records: usc-section',
 ];

@@ -11,6 +11,7 @@ import { describePosition } from '../archetypes/memberVotes.ts';
 import { linkTo, type RawDossierRow } from '../dossierHelpers.ts';
 import { readKeyedRows, type KeyedRows } from '../keyedReads.ts';
 import { describeVoteQuestion, officialVoteUrl, parseVoteId, ROLL_CALL_COLUMNS } from '../rollCallVotes.ts';
+import { amendmentIdOf } from './amendment.ts';
 import { dayOf } from './buildDefinedRecord.ts';
 import type { PageRecord, PageSpec } from './pageSpec.ts';
 
@@ -150,7 +151,7 @@ export const ROLL_CALL_VOTE: PageSpec = {
     { label: 'About', value: (row) => (nominationOf(row) || billOf(row) ? '' : describeVoteQuestion(row).detail || s(row.legis_num)) },
     { label: 'Bill', value: (row) => (billOf(row) ? billWithCongress(billOf(row)) : ''), page: (row) => linkTo('bill-diff', billOf(row)) },
     { label: 'Nomination', value: (row) => s(nominationOf(row)?.title) || s(nominationOf(row)?.name), page: (row) => linkTo('nomination', s(nominationOf(row)?.nomination_id)) },
-    { label: 'Amendment', value: amendmentOf },
+    { label: 'Amendment', value: amendmentOf, page: (row) => linkTo('amendment', amendmentIdOf(s(row.vote_id).split('-')[0], readAmendment(row)?.number)) },
     { label: 'Votes needed', value: (row) => MAJORITIES[s(row.majority_requirement)] ?? '' },
     { label: 'Result', value: 'result' },
     { label: 'Date', value: 'vote_day', as: 'date' },
