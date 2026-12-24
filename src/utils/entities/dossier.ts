@@ -2,6 +2,7 @@
 import { OWNERSHIP_CHILD_TO_PARENT, OWNERSHIP_PARENT_TO_CHILD } from '../../data/spicyEntitiesMeta.ts';
 import type {
   ClientRequestOptions,
+  DossierLabel,
   DossierList,
   DossierOwnershipEdge,
   DossierRelationship,
@@ -11,7 +12,7 @@ import type {
   PublicationPartPin,
   PublicationV2Manifest,
 } from '../../types/spicyEntities.ts';
-import { ASSUMED_OPEN, CONFLICT, CURRENT, loadFiledEntity, type FiledEntity } from './connectionFiles.ts';
+import { ASSUMED_OPEN, CONFLICT, CURRENT, loadFiledEntity, loadFiledName, type FiledEntity } from './connectionFiles.ts';
 import {
   followMerge,
   lookUpMissingEntity,
@@ -78,13 +79,13 @@ function listConnections(
         datePrecision,
       };
       if (list === 'parents' || list === 'subsidiaries') {
-        owners[list].push({ ...shared, entityId: id, canonicalName: name });
+        owners[list].push({ ...shared, entityId: id, canonicalName: name ?? id });
       } else {
         others[list].push({
           ...shared,
           family,
           counterpartyId: id,
-          counterpartyName: name,
+          counterpartyName: name ?? id,
           counterpartyKind: entityKindFromId(id),
           roleDetail,
           assertedBy,
@@ -106,14 +107,27 @@ function listConnections(
 async function readOfficialName(
   manifest: PublicationV2Manifest,
   entityId: string,
-  labels: EntityDossier['labels'],
   options: ClientRequestOptions
 ): Promise<string | undefined> {
-  if (entityKindFromId(entityId) === 'government_unit') {
+  const kind = entityKindFromId(entityId);
+  if (kind === 'government_unit') {
     const [unit] = await readRowsOfEntity(manifest, 'government_units', entityId, ['gov_unit_id'], options);
     return trimmedText(unit?.canonical_name) ?? undefined;
   }
-  return (labels.find(({ kind }) => kind === 'canonical') ?? labels[0])?.label;
+  const labels = await readEntityLabels(manifest, entityId, kind, options);
+  return (labels.find((item) => item.kind === 'canonical') ?? labels[0])?.label;
+}
+
+/** Other and former names. They are in a large table, so the page reads them when someone asks. */
+export async function loadOtherNames(
+  manifest: PublicationV2Manifest,
+  entityId: string,
+  officialName: string,
+  options: ClientRequestOptions = {}
+): Promise<DossierLabel[]> {
+  const labels = await readEntityLabels(manifest, entityId, entityKindFromId(entityId), options);
+  // The page already has the official name as its title.
+  return labels.filter(({ kind, label }) => kind !== 'canonical' || label !== officialName);
 }
 
 export async function loadEntityDossier(
@@ -139,15 +153,11 @@ export async function loadEntityDossier(
       return otherwise;
     }
   };
-  const loadFiled = (id: string) => loadFiledEntity(id, options.signal);
   const readParts = async (id: string) => {
     const kind = entityKindFromId(id);
-    const [filed, labels] = await Promise.all([
-      orWarn('connections', loadFiled(id), undefined),
-      orWarn('other names', readEntityLabels(manifest, id, kind, options), []),
-    ]);
-    const name = filed?.entity?.name ?? (await readOfficialName(manifest, id, labels, options));
-    return { id, kind, filed, labels, name };
+    const filed = await orWarn('connections', loadFiledEntity(id, options.signal), undefined);
+    const name = filed?.entity?.name ?? (await orWarn('its name', readOfficialName(manifest, id, options), undefined));
+    return { id, kind, filed, name };
   };
 
   let resolution = await followMerge(manifest, requestedId, options);
@@ -156,9 +166,9 @@ export async function loadEntityDossier(
     resolution = await lookUpMissingEntity(manifest, resolution, options);
     if (resolution.resolutionStatus === 'redirected') parts = await readParts(resolution.resolvedId);
   }
-  const { id, kind, filed, labels, name } = parts;
+  const { id, kind, filed, name } = parts;
   const found = name !== undefined;
-  const nameOf = async (relatedId: string) => (await loadFiled(relatedId)).entity?.name;
+  const nameOf = (relatedId: string) => loadFiledName(relatedId, options.signal);
   const [crosswalk, lifecycleEvents] = found
     ? await Promise.all([
         orWarn('ID numbers', readCrosswalk(manifest, id, kind, options), []),
@@ -182,8 +192,6 @@ export async function loadEntityDossier(
     },
     crosswalk,
     lifecycleEvents,
-    // The page already has the official name as its title.
-    labels: labels.filter(({ kind: labelKind, label }) => labelKind !== 'canonical' || label !== name),
     derivedUltimateController: controller ? { subjectEntityId: id, ...controller } : null,
     ...listConnections(filed?.entity, options),
     connectionsReleaseId: filed && filed.releaseId !== manifest.releaseId ? filed.releaseId : null,

@@ -614,7 +614,9 @@ export async function openRangeParquet(
         ...base,
         columns: intersectSchemaColumns(metadata, columns),
         filter: { [column]: { $in: [...values] } },
+        // Reads the few pages that can hold the values, and not the whole column of a block.
         useOffsetIndex: true,
+        usePageIndex: true,
       }),
     readRow: async (row, columns) =>
       (await parquetReadObjects({

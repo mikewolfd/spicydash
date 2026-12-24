@@ -33,7 +33,7 @@ import {
   type RankableSearchMatch,
 } from './searchRanking.ts';
 import { billWithCongress } from './civicPrimitives.ts';
-import { isNotFound, loadSiteFile } from './siteData.ts';
+import { loadSiteFile } from './siteData.ts';
 import { matchState, parseStateSearch } from './stateSearch.ts';
 
 const MIN_QUERY_CHARS = 2;
@@ -63,19 +63,21 @@ export interface SearchName {
 const isFiledByWord = ({ match }: SearchName): boolean =>
   match.archetype === 'popular-act' || (match.archetype === 'member-of-congress' && !match.rank?.currentlyServing);
 
+/** Every way that a word can begin, in the letters that `normalizeSearchText` keeps. */
+const FIRST_LETTERS = [...'abcdefghijklmnopqrstuvwxyz0123456789'].flatMap((letter, _, letters) => [letter, ...letters.map((next) => letter + next)]);
+
 const wordFileOf = (word: string): string => `name-words/${word.slice(0, 2)}`;
 
 const wordsOfNames = (names: readonly string[]): string[] => names.flatMap((name) => normalizeSearchText(name).split(' ')).filter(Boolean);
 
 /** What the build publishes: the names that every search loads, and the others by word. */
 export function fileSearchNames(all: readonly SearchName[]): { always: SearchName[]; byWord: Map<string, SearchName[]> } {
-  const byWord = new Map<string, SearchName[]>();
+  // An empty list says that no name has such a word. A missing file would be an error on the page.
+  const byWord = new Map<string, SearchName[]>(FIRST_LETTERS.map((letters) => [wordFileOf(letters), []]));
   for (const name of all.filter(isFiledByWord)) {
     const { match, also = [], codes = [] } = name;
     for (const file of new Set(wordsOfNames([match.title, ...also, ...codes]).map(wordFileOf))) {
-      const names = byWord.get(file);
-      if (names) names.push(name);
-      else byWord.set(file, [name]);
+      byWord.get(file)!.push(name);
     }
   }
   return { always: all.filter((name) => !isFiledByWord(name)), byWord };
@@ -89,15 +91,7 @@ export function wordFilesFor(query: string): string[] {
 }
 
 async function loadNamesByWord(query: string): Promise<SearchName[]> {
-  const lists = await Promise.all(
-    wordFilesFor(query).map((file) =>
-      loadSiteFile<SearchName[]>(file).catch((err: unknown): SearchName[] => {
-        // No name has a word that begins like this.
-        if (isNotFound(err)) return [];
-        throw err;
-      })
-    )
-  );
+  const lists = await Promise.all(wordFilesFor(query).map((file) => loadSiteFile<SearchName[]>(file)));
   return [...new Map(lists.flat().map((name) => [searchRecordKey(name.match), name])).values()];
 }
 

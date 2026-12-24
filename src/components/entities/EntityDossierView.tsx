@@ -2,19 +2,18 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowRight, GitBranch, Network, Search } from 'lucide-react';
 import type {
   DirectoryEntityItem,
+  DossierLabel,
   EgoNetworkResult,
   EntityDossier,
   PublicationV2Manifest,
 } from '../../types/spicyEntities.ts';
 import { isPlainLeftClick } from '../../utils/destinationModel.ts';
 import { searchEntityNames } from '../../utils/entities/connectionFiles.ts';
-import { loadEntityDossier, loadEdgeReceipts, loadReceiptsByKeys } from '../../utils/entities/dossier.ts';
+import { loadEntityDossier, loadEdgeReceipts, loadOtherNames, loadReceiptsByKeys } from '../../utils/entities/dossier.ts';
 import { loadEntityJudgements } from '../../utils/entities/dossierHelpers.ts';
 import {
   entitiesRouteHref,
   formatEntitiesErrorForReader,
-  formatEntityDateSpan,
-  formatEntityLabelKind,
   formatMergeReason,
   formatReleaseName,
 } from '../../utils/entities/format.ts';
@@ -33,6 +32,7 @@ import {
   DerivedControllerCard,
   EntityKindBadge,
   LifecycleTimelineSection,
+  OtherNamesBlock,
   OwnershipEdgeCard,
   RelationshipSection,
   ShownOfTotal,
@@ -49,6 +49,7 @@ export interface EntityDossierViewProps {
   examples: readonly DirectoryEntityItem[];
   initialDossier?: EntityDossier | null;
   initialMatches?: IdentifierMatches | null;
+  initialNames?: readonly DossierLabel[] | null;
   initialEgoNetwork?: EgoNetworkResult | null;
   onNavigateEntity: (entityId: string) => void;
   onOpenSixDegrees: (srcEntityId: string) => void;
@@ -62,6 +63,7 @@ function EntityProfileArticle({
   includeHistorical,
   initialEgoNetwork,
   initialMatches,
+  initialNames,
   onToggleAssumedOpen,
   onToggleHistorical,
   onNavigateEntity,
@@ -74,6 +76,7 @@ function EntityProfileArticle({
   includeHistorical: boolean;
   initialEgoNetwork: EgoNetworkResult | null;
   initialMatches: IdentifierMatches | null;
+  initialNames: readonly DossierLabel[] | null;
   onToggleAssumedOpen: (checked: boolean) => void;
   onToggleHistorical: (checked: boolean) => void;
   onNavigateEntity: (entityId: string) => void;
@@ -129,31 +132,11 @@ function EntityProfileArticle({
               <span title={dossier.provenance.releaseId}>{formatReleaseName(dossier.provenance.releaseId)} of the data</span>
             </div>
 
-            {dossier.labels.length > 0 && (
-              <div className="pt-2 space-y-1.5">
-                <span className="text-xs font-semibold text-ink-muted">
-                  Other and former names ({dossier.labels.length})
-                </span>
-                <ul className="flex flex-wrap gap-1.5">
-                  {dossier.labels.map((item, idx) => (
-                    <li
-                      key={`${item.kind ?? 'alias'}-${item.label}-${item.tenure ?? idx}-${item.validFrom ?? ''}-${item.validThrough ?? ''}`}
-                      className="inline-flex flex-wrap items-center gap-1.5 rounded-sm border border-line-subtle bg-subtle px-2 py-1 text-xs"
-                    >
-                      <span className="font-semibold text-ink-muted">
-                        {formatEntityLabelKind(item.kind)}
-                      </span>
-                      <span className="text-ink">{item.label}</span>
-                      {(item.validFrom || item.validThrough) && (
-                        <span className="font-mono text-ink-muted">
-                          {formatEntityDateSpan(item.validFrom, item.validThrough, true)}
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+            <OtherNamesBlock
+              key={id}
+              initialNames={initialNames}
+              loadNames={manifest ? () => loadOtherNames(manifest, id, dossier.canonicalName) : undefined}
+            />
           </div>
 
           <div className="shrink-0">
@@ -511,6 +494,7 @@ export function EntityDossierView({
   initialDossier = null,
   initialEgoNetwork = null,
   initialMatches = null,
+  initialNames = null,
   onNavigateEntity,
   onOpenSixDegrees,
   onOpenSixDegreesPair,
@@ -667,6 +651,7 @@ export function EntityDossierView({
           includeHistorical={includeHistorical}
           initialEgoNetwork={initialEgoNetwork}
           initialMatches={initialMatches}
+          initialNames={initialNames}
           onToggleAssumedOpen={setIncludeAssumedOpen}
           onToggleHistorical={setIncludeHistorical}
           onNavigateEntity={onNavigateEntity}

@@ -6,6 +6,7 @@ import {
   CURRENT,
   ENTITY_CONNECTION_FILES,
   EXAMPLE_NAMES_FILE,
+  FEW_CONNECTIONS,
   entityConnectionFileAt,
   entityConnectionFileOf,
   MOST_CONNECTIONS_FILED,
@@ -98,10 +99,10 @@ export function createConnectionTable(names: ReadonlyMap<string, string>, mostRo
   const nameAt = (position: number): string => names.get(ids[position])!;
   const textAt = (number: number): string | null => (number === NOTHING ? null : texts.texts[number]);
 
-  function connectionAt(row: number, other: number): FiledConnection {
+  function connectionAt(row: number, other: number, isNamed: boolean): FiledConnection {
     return [
       ids[other],
-      nameAt(other),
+      isNamed ? nameAt(other) : null,
       states[row],
       textAt(froms[row]),
       textAt(throughs[row]),
@@ -131,7 +132,7 @@ export function createConnectionTable(names: ReadonlyMap<string, string>, mostRo
         type: types.texts[kind],
         direction,
         counts,
-        rows: kept.map(({ row, other }) => connectionAt(row, other)),
+        rows: kept.map(({ row, other }) => connectionAt(row, other, degrees[position] > FEW_CONNECTIONS)),
       };
     });
   }

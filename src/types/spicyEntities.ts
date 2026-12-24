@@ -258,7 +258,6 @@ export interface EntityDossier {
   };
   crosswalk: CrosswalkChip[];
   lifecycleEvents: DossierLifecycleEvent[];
-  labels: DossierLabel[];
   ownershipTree: {
     parents: DossierOwnershipEdge[];
     subsidiaries: DossierOwnershipEdge[];

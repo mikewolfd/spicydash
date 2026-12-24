@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -17,6 +16,7 @@ import type {
   CrosswalkChip,
   DerivedUltimateController,
   DossierJudgement,
+  DossierLabel,
   DossierLifecycleEvent,
   DossierOwnershipEdge,
   DossierRelationship,
@@ -29,6 +29,7 @@ import {
   entitiesRouteHref,
   formatEntityDateSpan,
   formatEntityEpisodeMeta,
+  formatEntityLabelKind,
   formatEntityRelLabel,
   formatEntitySharePct,
   formatEntitySource,
@@ -41,6 +42,7 @@ import { Card } from '../ui/Card.tsx';
 import { StatusBadge, type StatusTone } from '../ui/StatusBadge.tsx';
 import { GlossaryText, TermDef } from '../ui/TermDef.tsx';
 import { EvidenceReceiptList } from './EvidenceReceiptList.tsx';
+import { useLoadOnOpen } from './useLoadOnOpen.ts';
 
 function gradeTone(grade: EvidenceGrade): StatusTone {
   if (grade === 'E1') return 'ok';
@@ -113,6 +115,58 @@ export interface IdentifierMatches {
   crosswalk: readonly CrosswalkChip[];
 }
 
+/** Other and former names, read when the reader asks: they are in a large table. */
+export function OtherNamesBlock({
+  loadNames,
+  initialNames = null,
+}: {
+  loadNames?: () => Promise<readonly DossierLabel[]>;
+  initialNames?: readonly DossierLabel[] | null;
+}) {
+  const { open, loaded: names, status, toggle } = useLoadOnOpen(loadNames, initialNames);
+  if (!loadNames && !names) return null;
+  return (
+    <div className="space-y-1.5 pt-1">
+      <button
+        type="button"
+        className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-ink-secondary hover:text-link cursor-pointer"
+        aria-expanded={open}
+        onClick={() => void toggle()}
+      >
+        {open ? <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />}
+        <span>Other and former names{names && names.length > 0 ? ` (${names.length})` : ''}</span>
+      </button>
+      {open && !names?.length && (
+        <p className="text-xs text-ink-secondary" role="status">
+          {names
+            ? 'These records use no other name.'
+            : status === 'failed'
+              ? 'This did not load. Open it again to retry.'
+              : 'Loading…'}
+        </p>
+      )}
+      {open && names && names.length > 0 && (
+        <ul className="flex flex-wrap gap-1.5">
+          {names.map((item, idx) => (
+            <li
+              key={`${item.kind ?? 'alias'}-${item.label}-${item.tenure ?? idx}-${item.validFrom ?? ''}-${item.validThrough ?? ''}`}
+              className="inline-flex flex-wrap items-center gap-1.5 rounded-sm border border-line-subtle bg-subtle px-2 py-1 text-xs"
+            >
+              <span className="font-semibold text-ink-muted">{formatEntityLabelKind(item.kind)}</span>
+              <span className="text-ink">{item.label}</span>
+              {(item.validFrom || item.validThrough) && (
+                <span className="font-mono text-ink-muted">
+                  {formatEntityDateSpan(item.validFrom, item.validThrough, true)}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function CrosswalkChipsBlock({
   crosswalk: numbers,
   loadMatches,
@@ -123,24 +177,10 @@ export function CrosswalkChipsBlock({
   loadMatches?: () => Promise<IdentifierMatches>;
   initialMatches?: IdentifierMatches | null;
 }) {
-  const [judgementsOpen, setJudgementsOpen] = useState(initialMatches !== null);
-  const [matches, setMatches] = useState<IdentifierMatches | 'loading' | 'failed' | null>(initialMatches);
+  const { open: judgementsOpen, loaded, status, toggle } = useLoadOnOpen(loadMatches, initialMatches);
   if (numbers.length === 0) return null;
-  const loaded = matches === null || typeof matches === 'string' ? null : matches;
   const crosswalk = loaded?.crosswalk ?? numbers;
   const judgements = loaded?.judgements ?? [];
-
-  async function toggleMatches() {
-    setJudgementsOpen(!judgementsOpen);
-    if (judgementsOpen || loaded || matches === 'loading' || !loadMatches) return;
-    setMatches('loading');
-    try {
-      setMatches(await loadMatches());
-    } catch {
-      // Expected: the source can be out of reach. The page says so, and opening it again retries.
-      setMatches('failed');
-    }
-  }
 
   return (
     <div className="mt-5 border-t border-line-subtle pt-4 space-y-3">
@@ -197,7 +237,7 @@ export function CrosswalkChipsBlock({
             type="button"
             className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-ink-secondary hover:text-link cursor-pointer"
             aria-expanded={judgementsOpen}
-            onClick={() => void toggleMatches()}
+            onClick={() => void toggle()}
           >
             {judgementsOpen ? (
               <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -211,7 +251,7 @@ export function CrosswalkChipsBlock({
             <p className="text-xs text-ink-secondary" role="status">
               {loaded
                 ? 'These numbers come straight from the records of this name. No matching was needed.'
-                : matches === 'failed'
+                : status === 'failed'
                   ? 'This did not load. Open it again to retry.'
                   : 'Loading…'}
             </p>

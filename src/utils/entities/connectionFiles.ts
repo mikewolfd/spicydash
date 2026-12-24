@@ -16,9 +16,13 @@ export const CONFLICT = 4;
 /** Connections kept for each name, kind, direction and standing. The counts say how many there are. */
 export const MOST_CONNECTIONS_FILED = 60;
 
+/** A name with this many connections or fewer lists them without names. Most names are like that, and it saves space. */
+export const FEW_CONNECTIONS = 3;
+
 export type FiledConnection = [
   otherId: string,
-  otherName: string,
+  /** Null for a name with few connections: the other name is then read from its own file. */
+  otherName: string | null,
   state: number,
   validFrom: string | null,
   validThrough: string | null,
@@ -60,12 +64,28 @@ export const entityConnectionFileOf = (entityId: string): string =>
   inFolder('entity-connections', shardOf(entityId, CONNECTION_FILES));
 export const ENTITY_CONNECTION_FILES = CONNECTION_FILES;
 
+const loadFileOf = (entityId: string, signal?: AbortSignal): Promise<EntityConnectionFile> =>
+  loadSiteFile<EntityConnectionFile>(entityConnectionFileOf(entityId), signal);
+
+/** Undefined for a name that is not in the public data. */
+export async function loadFiledName(entityId: string, signal?: AbortSignal): Promise<string | undefined> {
+  return (await loadFileOf(entityId, signal)).entities[entityId]?.name;
+}
+
 export async function loadFiledEntity(
   entityId: string,
   signal?: AbortSignal
 ): Promise<{ releaseId: string; entity: FiledEntity | undefined }> {
-  const file = await loadSiteFile<EntityConnectionFile>(entityConnectionFileOf(entityId), signal);
-  return { releaseId: file.releaseId, entity: file.entities[entityId] };
+  const { releaseId, entities } = await loadFileOf(entityId, signal);
+  const entity = entities[entityId];
+  const unnamed = new Set(entity?.groups.flatMap(({ rows }) => rows.flatMap(([id, name]) => (name === null ? [id] : []))));
+  if (!entity || unnamed.size === 0) return { releaseId, entity };
+  const names = new Map(await Promise.all([...unnamed].map(async (id) => [id, await loadFiledName(id, signal)] as const)));
+  const groups = entity.groups.map((group) => ({
+    ...group,
+    rows: group.rows.map(([id, name, ...rest]): FiledConnection => [id, name ?? names.get(id) ?? null, ...rest]),
+  }));
+  return { releaseId, entity: { ...entity, groups } };
 }
 
 /** A name in the search files, with its number of connections. */

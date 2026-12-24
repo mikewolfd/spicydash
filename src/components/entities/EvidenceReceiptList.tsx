@@ -10,6 +10,7 @@ import {
 import { countOf } from '../../utils/joinNames.ts';
 import { parseEvidenceLocator } from '../../utils/entities/transport.ts';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
+import { useLoadOnOpen } from './useLoadOnOpen.ts';
 
 export { isSafeHttpsHref };
 
@@ -33,24 +34,10 @@ export function EvidenceReceiptList({
   summaryLabel,
   load,
 }: EvidenceReceiptListProps) {
-  const [open, setOpen] = useState(defaultOpen);
+  const { open, loaded, status, toggle } = useLoadOnOpen(load, null, defaultOpen);
   const [copiedLocator, setCopiedLocator] = useState<string | null>(null);
 
-  const [loaded, setLoaded] = useState<readonly EvidenceReceipt[] | 'loading' | 'failed' | null>(null);
-
-  async function toggle() {
-    setOpen(!open);
-    if (open || !load || Array.isArray(loaded) || loaded === 'loading') return;
-    setLoaded('loading');
-    try {
-      setLoaded(await load());
-    } catch {
-      // Expected: the source can be out of reach. The list says so, and opening it again retries.
-      setLoaded('failed');
-    }
-  }
-
-  const known = loaded === null || typeof loaded === 'string' ? receipts : loaded;
+  const known = loaded ?? receipts;
   const rawItems: EvidenceReceipt[] =
     known && known.length > 0
       ? [...known]
@@ -69,9 +56,9 @@ export function EvidenceReceiptList({
   const count = items.length;
   const label =
     summaryLabel ??
-    (count > 0 ? countOf(count, 'filing') : load && !Array.isArray(loaded) ? 'See the filings' : 'No filings');
+    (count > 0 ? countOf(count, 'filing') : load && loaded === null ? 'See the filings' : 'No filings');
   const emptyText =
-    loaded === 'loading' ? 'Finding the filings…' : loaded === 'failed' ? 'The filings did not load. Open this again to retry.' : emptyLabel;
+    status === 'loading' ? 'Finding the filings…' : status === 'failed' ? 'The filings did not load. Open this again to retry.' : emptyLabel;
 
   async function copyLocator(raw: string) {
     try {

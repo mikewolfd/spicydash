@@ -130,10 +130,13 @@ async function measurePage(browser: Browser, baseUrl: string, record: WeightSamp
   try {
     // A new release often comes out between two builds, with new addresses for the tables that changed.
     // Here every table did, so a page that looks for the newest release finds no lookup and gets heavy.
-    await context.route(RELEASE_MANIFEST, async (route) => {
-      const response = await route.fetch();
-      await route.fulfill({ response, body: (await response.text()).replaceAll('.parquet"', '.parquet?newer"') });
-    });
+    // The changed answer is not compressed, so it is for record pages only. They don't download it.
+    if (record.hash.startsWith('#/entity/')) {
+      await context.route(RELEASE_MANIFEST, async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, body: (await response.text()).replaceAll('.parquet"', '.parquet?newer"') });
+      });
+    }
     const page = await context.newPage();
     const sizes: Promise<Download>[] = [];
     page.on('requestfinished', (request) => {
@@ -146,7 +149,7 @@ async function measurePage(browser: Browser, baseUrl: string, record: WeightSamp
     await page.waitForLoadState('networkidle');
     const headings = await page.locator(record.hash.startsWith('#/entity/') ? 'h1' : 'h1, h2').allTextContents();
     const downloads = await Promise.all(sizes);
-    return { downloads, problem: problem ?? (headings.some((text) => text.includes(record.titleIncludes)) ? null : `opened "${headings[0]}" instead`) };
+    return { downloads, problem: problem ?? (headings.some((text) => text.toLowerCase().includes(record.titleIncludes.toLowerCase())) ? null : `opened "${headings[0]}" instead`) };
   } finally {
     await context.close();
   }

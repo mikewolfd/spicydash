@@ -38,6 +38,8 @@ describe('names that a search loads by word', () => {
   });
   const all = [EPA, law('Clean Water Act'), law('Foreign Intelligence Surveillance Act of 1978'), member('H000609', 'William Hill', false), member('P000197', 'Nancy Pelosi', true)];
   const { always, byWord } = fileSearchNames(all);
+  // A search for words that no name has finds an empty file, not a missing one.
+  for (const file of wordFilesFor('zzzznonexistent99999')) assert.deepEqual(byWord.get(file), []);
 
   it('always loads the agencies and the sitting members, and files the rest', () => {
     assert.deepEqual(always.map(({ match }) => match.title), ['Environmental Protection Agency', 'Nancy Pelosi']);

@@ -17,7 +17,7 @@ import {
 import type { EntityDossier, PublicationV2Manifest } from '../types/spicyEntities.ts';
 import { createConnectionTable, fileConnections } from '../server/publish/entityConnections.ts';
 import { entityConnectionFileOf, MOST_CONNECTIONS_FILED, searchEntityNames } from './entities/connectionFiles.ts';
-import { loadEdgeReceipts, loadEntityDossier, loadReceiptsByKeys } from './entities/dossier.ts';
+import { loadEdgeReceipts, loadEntityDossier, loadOtherNames, loadReceiptsByKeys } from './entities/dossier.ts';
 import { loadEntityJudgements } from './entities/dossierHelpers.ts';
 import { formatEntitiesErrorForReader } from './entities/format.ts';
 import {
@@ -1067,9 +1067,10 @@ test('dark seed-v71 tables (entity_judgements, entity_lifecycle_events, full ent
   assert.equal(dossier.lifecycleEvents[1].receipt?.sourceTag, 'SEC EDGAR');
   assert.equal(dossier.lifecycleEvents[2].relatedEntityId, null);
 
-  assert.equal(dossier.labels.length, 10);
-  assert.equal(dossier.labels.some((l) => l.label === 'secret_matching_token'), false);
-  assert.ok(dossier.labels.some((l) => l.label === 'Historical Alias 10' && l.validFrom === '2010-01-01'));
+  const names = await loadOtherNames(manifest, 'org:target_agency', dossier.canonicalName, { fetchImpl: darkFetch });
+  assert.equal(names.length, 10);
+  assert.equal(names.some((l) => l.label === 'secret_matching_token'), false);
+  assert.ok(names.some((l) => l.label === 'Historical Alias 10' && l.validFrom === '2010-01-01'));
 
   const html = renderToStaticMarkup(
     React.createElement(EntityDossierView, {
@@ -1079,6 +1080,7 @@ test('dark seed-v71 tables (entity_judgements, entity_lifecycle_events, full ent
       examples: [],
       initialDossier: dossier,
       initialMatches: matches,
+      initialNames: names,
       initialEgoNetwork: {
         found: true,
         centerEntityId: 'org:target_agency',
@@ -1318,7 +1320,8 @@ test('a company page reads its rows by byte range, and the search files find nam
   assert.deepEqual(dossier.warnings, []);
   assert.equal(dossier.resolvedEntityId, 'org:acme_corp');
   assert.equal(dossier.crosswalk.length, 3);
-  assert.deepEqual(dossier.labels.map(({ label }) => label), ['Acme Industrial Co.']);
+  const names = await loadOtherNames(manifest, 'org:acme_corp', dossier.canonicalName, options);
+  assert.deepEqual(names.map(({ label }) => label), ['Acme Industrial Co.']);
   assert.equal(dossier.ownershipTree.parents[0].canonicalName, 'Acme Holding Shell LLC');
   assert.equal((await loadEdgeReceipts(manifest, 'org:holding_shell', 'org:acme_corp', 'subsidiary_of', options)).length, 1);
 
@@ -1349,5 +1352,6 @@ test('a name with many connections files the first ones of each kind and counts 
   assert.deepEqual(group.counts, [10, 90, 0, 0]);
   assert.equal(group.rows.length, MOST_CONNECTIONS_FILED + 10);
   assert.equal(group.rows[0][1], 'Company 000');
-  assert.equal(table.entityOf('org:c1')!.groups[0].rows[0][1], 'Owner Inc');
+  // A company with one connection finds the other name in the file of its owner.
+  assert.deepEqual(table.entityOf('org:c1')!.groups[0].rows[0].slice(0, 2), ['org:owner', null]);
 });
