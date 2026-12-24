@@ -203,7 +203,8 @@ export interface LiveArchetypeDossier {
   plainSummary: string;
   whyItMatters: string;
   identifiersHeading?: string;
-  identifiers: { label: string; value: string; system?: string; href?: string }[];
+  /** `destination` is our own page for the value. It wins over `href`, a page on an official site. */
+  identifiers: { label: string; value: string; system?: string; href?: string; destination?: CivicDestination }[];
   externalLinks?: { label: string; url: string }[];
   documentContent?: ExecutiveOrderDocumentContent;
   stats: KeyStat[];

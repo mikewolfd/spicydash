@@ -1,3 +1,4 @@
+import { RECORD_DEFINITIONS } from '../data/recordDefinitions.ts';
 import {
   parseStructuredQuery,
   type ParsedStructuredQuery,
@@ -22,6 +23,7 @@ export interface QueryIntent {
     | 'uei'
     | 'cik'
     | 'placeholder'
+    | 'defined_record'
     | 'general';
   label: string;
   normalized: string;
@@ -63,6 +65,9 @@ export function detectQueryIntent(rawQuery: string): QueryIntent {
   };
   if (/^[A-Z]{2}-\d{1,2}$/i.test(parsed.raw)) {
     return { kind: 'district', label: 'Congressional district', normalized: parsed.raw.toUpperCase() };
+  }
+  if (parsed.definedType) {
+    return { kind: 'defined_record', label: RECORD_DEFINITIONS[parsed.definedType].label, normalized: parsed.canonical };
   }
   const intent = INTENTS[parsed.kind];
   if (!intent || (intent.kind === 'uei' && !UEI_FORMAT.test(parsed.canonical))) return plain;

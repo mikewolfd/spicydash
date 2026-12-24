@@ -1,4 +1,5 @@
 import type { EntityArchetypeId } from '../types/navigation.ts';
+import { fromDefinitions } from './recordDefinitions.ts';
 
 export interface RecordTypeLabel {
   singular: string;
@@ -38,6 +39,7 @@ export const RECORD_TYPE_LABELS: Record<EntityArchetypeId, RecordTypeLabel> = {
   'hearing-video': { singular: 'congressional hearing', plural: 'congressional hearings' },
   'atlas-concept': { singular: 'policy topic', plural: 'policy topics' },
   'place-district': { singular: 'district or place', plural: 'districts and places' },
+  ...fromDefinitions(({ singular, plural }) => ({ singular, plural })),
 };
 
 export function getRecordTypeLabel(

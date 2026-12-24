@@ -5,6 +5,7 @@
  */
 import { LAWS_BY_ACRONYM } from '../data/lawAcronyms.ts';
 import { DASHBOARD_CATALOG_26 } from '../data/dashboardCatalog.ts';
+import { findDefinedRecord } from '../data/recordDefinitions.ts';
 import {
   INTENT_MODIFIERS,
   SEARCH_ALIASES,
@@ -14,6 +15,7 @@ import {
   type SearchAliasEntry,
   type SearchAliasTarget,
 } from '../data/searchAliases.ts';
+import type { DefinedRecordType } from '../types/navigation.ts';
 import { formatBillCode, isPlaceholderEntityKey } from './civicPrimitives.ts';
 
 export { SEARCH_ALIASES, TYPO_VOCABULARY, VERIFIED_SEARCH_EXAMPLES };
@@ -53,12 +55,15 @@ export interface ParsedStructuredQuery {
     | 'uei'
     | 'docket'
     | 'public_law'
+    | 'defined_record'
     | 'general';
   canonical: string;
   billChamber?: BillChamberCode;
   billNumber?: string;
   congress?: string;
   eoNumber?: string;
+  /** For `defined_record`: the type whose number this is. */
+  definedType?: DefinedRecordType;
   /** U.S. Code title and section, without subsections such as "(a)". */
   uscTitle?: string;
   uscSection?: string;
@@ -264,6 +269,11 @@ export function parseStructuredQuery(rawQuery: string): ParsedStructuredQuery {
 
   const publicLaw = raw.match(PUBLIC_LAW_PATTERN);
   if (publicLaw) return { raw, normalized, kind: 'public_law', canonical: publicLaw[1] ?? publicLaw[2] };
+
+  const defined = findDefinedRecord(raw, raw);
+  if (defined) {
+    return { raw, normalized, kind: 'defined_record', canonical: defined.key, definedType: defined.archetype };
+  }
 
   const upper = raw.toUpperCase();
   if (/^(?:RIN\s*)?\d{4}-[A-Z]{2}\d{2}$/.test(upper)) {

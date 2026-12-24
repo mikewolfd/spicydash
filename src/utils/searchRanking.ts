@@ -2,6 +2,7 @@
  * Ranks, merges and labels search results. Scores use typed `rank` signals set by
  * the code that found the record, never values read back out of display text.
  */
+import { fromDefinitions } from '../data/recordDefinitions.ts';
 import type { EntityArchetypeId } from '../types/navigation.ts';
 import type { LiveSearchMatch } from '../types/entities.ts';
 import {
@@ -95,6 +96,7 @@ const ARCHETYPE_AUTHORITY: Record<EntityArchetypeId, number> = {
   'hearing-video': 40,
   'corporate-insider': 38,
   'lobbyist-witness': 36,
+  ...fromDefinitions(({ searchRank }) => searchRank),
 };
 
 const SUBSIDIARY_KEYWORDS =

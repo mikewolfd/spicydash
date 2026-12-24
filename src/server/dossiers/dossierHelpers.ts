@@ -1,6 +1,6 @@
 import type { ArchetypeSpec } from '../../data/archetypeRegistry.ts';
 import type { CoverageState } from '../../types/coverage.ts';
-import type { RollupMode } from '../../types/navigation.ts';
+import type { CivicDestination, EntityArchetypeId, RollupMode } from '../../types/navigation.ts';
 import type { LiveArchetypeDossier, ShowOpening } from '../../types/entities.ts';
 import type { DataTableSection } from '../../types/visualizations.ts';
 import { asString } from '../../utils/civicPrimitives.ts';
@@ -9,6 +9,11 @@ import { logDegradedRead } from '../logger.ts';
 import { getLiveManifest } from '../manifestService.ts';
 
 export type RawDossierRow = Record<string, unknown>;
+
+/** Every link of a page is checked before it is shown (linkValidator.ts), so this may name a record that is not there. */
+export function linkTo(archetype: EntityArchetypeId, key: string, label?: string): CivicDestination {
+  return { kind: 'archetype', archetype, key, ...(label ? { label } : {}) };
+}
 
 export interface DossierSliceResult {
   rows: RawDossierRow[];

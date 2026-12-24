@@ -3,6 +3,7 @@ import type {
   EntityArchetypeId,
   InsightPillar,
 } from '../types/navigation.ts';
+import { fromDefinitions } from './recordDefinitions.ts';
 
 export interface ArchetypeSpec {
   id: EntityArchetypeId;
@@ -263,6 +264,19 @@ export const ALL_ARCHETYPES: ArchetypeSpec[] = [
     sampleKey: 'Energy',
     sampleLabel: 'Energy policy topic',
   },
+
+  ...Object.values(
+    fromDefinitions(({ label, engineGroup, table, sample }, id): ArchetypeSpec => ({
+      id,
+      label,
+      engineGroup,
+      servingTable: table,
+      catalogs: ['spicygov'],
+      supportsParentRollup: false,
+      sampleKey: sample.key,
+      sampleLabel: sample.label,
+    }))
+  ),
 
   // Geography
   {

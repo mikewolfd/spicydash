@@ -111,6 +111,9 @@ export function useLookupFiles(): void {
   inUse = true;
 }
 
+/** Whether pages read the files of the build. */
+export const usesLookupFiles = (): boolean => inUse;
+
 /** The table list of the release that the last build read. Often not the newest release. */
 export async function loadBuiltCatalog<Catalog>(): Promise<Catalog | undefined> {
   if (!inUse) return undefined;

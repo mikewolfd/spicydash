@@ -1,8 +1,9 @@
-import type {
-  CivicDestination,
-  EntityArchetypeId,
-  ExplorerRequest,
-  FeedStream,
+import {
+  DEFINED_RECORD_TYPES,
+  type CivicDestination,
+  type EntityArchetypeId,
+  type ExplorerRequest,
+  type FeedStream,
 } from '../types/navigation.ts';
 
 export type { CivicDestination, ExplorerRequest };
@@ -78,6 +79,7 @@ const VALID_ARCHETYPES: ReadonlySet<string> = new Set<EntityArchetypeId>([
   'hearing-video',
   'atlas-concept',
   'place-district',
+  ...DEFINED_RECORD_TYPES,
 ]);
 
 /** The one place that writes dashboard search state into a URL, for links and the address bar alike. */

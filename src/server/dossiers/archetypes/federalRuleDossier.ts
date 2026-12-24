@@ -16,6 +16,7 @@ import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import {
   dossierIsoDay,
+  linkTo,
   requireReadableSource,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
@@ -275,7 +276,7 @@ export function transformFederalRuleDossier(
           ]
         : []),
       ...(rin ? [{ label: 'Rule RIN', value: rin, system: 'federal_register', href: registerLink?.url }] : []),
-      ...(agencyName ? [{ label: 'Agency', value: agencyName, system: 'plain' }] : []),
+      ...(agencyName ? [{ label: 'Agency', value: agencyName, system: 'plain', destination: linkTo('federal-agency', agencyName) }] : []),
       ...(stage ? [{ label: 'Latest stage', value: stage, system: 'plain' }] : []),
     ],
     stats: [

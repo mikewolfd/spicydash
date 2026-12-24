@@ -1,4 +1,5 @@
 import { getStableDashboardTitle } from '../data/dashboardDirectory.ts';
+import { isDefinedRecordType } from '../data/recordDefinitions.ts';
 import type {
   CrsTopicsIndexPayload,
   InsightDashboard,
@@ -112,7 +113,8 @@ export function buildActivityNextQuestions(items: LiveActivityItem[]): NextQuest
     // Only for items that name a person, company or agency; an order or bill is its own page already
     const isActor =
       item.targetArchetype !== undefined &&
-      !['executive-order', 'bill-diff', 'federal-rule', 'court-case'].includes(item.targetArchetype);
+      !isDefinedRecordType(item.targetArchetype) &&
+      !['executive-order', 'bill-diff', 'federal-rule', 'court-case', 'hearing-video'].includes(item.targetArchetype);
     if (isActor && item.targetArchetype && item.targetKey && item.entityName.trim()) {
       const href = buildDestinationHref({
         kind: 'archetype',

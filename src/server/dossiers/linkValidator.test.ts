@@ -520,7 +520,7 @@ test('each linked record is listed once, with those that a cell only names by ID
     { id: 'a', cells: { name: 'Pelosi', company: 'org:0a84630e62b97cf8' }, cellDestinations: { name: member } },
     { id: 'b', cells: { name: 'Pelosi', company: '119-hr-1' }, rowDestination: member },
   ];
-  assert.deepEqual(linkedRecords([{ id: 't', title: 'T', subtitle: '', columns: [], rows }]), [
+  assert.deepEqual(linkedRecords({ identifiers: [], tables: [{ id: 't', title: 'T', subtitle: '', columns: [], rows }] }), [
     { archetype: 'member-of-congress', key: 'P000197' },
     { archetype: 'corporate-family', key: 'org:0a84630e62b97cf8' },
   ]);
