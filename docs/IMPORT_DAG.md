@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **731** (555 app/script, 176 tests) |
-| Total lines of code | **135,671** |
+| Total lines of code | **135,692** |
 | Total internal edges | **4044** (3124 runtime/side-effect/dynamic, 920 type-only, 74 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -26,7 +26,7 @@ flowchart TD
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,516 lines"]
   L4_server_core["L4 server-core\n11 files · 1,957 lines"]
-  L5_server_domain["L5 server-domain\n319 files · 58,208 lines"]
+  L5_server_domain["L5 server-domain\n319 files · 58,229 lines"]
   L5_ui_components["L5 ui-components\n162 files · 26,702 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 255 lines"]
   L6_composition_root["L6 composition-root\n3 files · 366 lines"]
@@ -2259,13 +2259,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/dossiers/archetypes/corporateFamilyEnricher.ts`, `src/server/dossiers/archetypes/courtCaseDossier.ts`, `src/server/dossiers/archetypes/courtJudgeStatus.ts`, `src/server/dossiers/archetypes/executiveOrderDossier.ts`, `src/server/dossiers/archetypes/federalJudgeDossier.ts`, `src/server/dossiers/archetypes/federalRuleDossier.ts`, `src/server/dossiers/archetypes/foreignPrincipalDossier.ts`, `src/server/dossiers/archetypes/healthcareProviderDossier.ts`, `src/server/dossiers/archetypes/hearingVideoDossier.ts`, `src/server/dossiers/archetypes/hospitalResearchDossier.ts`, `src/server/dossiers/archetypes/nonprofit527Dossier.ts`, `src/server/dossiers/archetypes/pacCommitteeDossier.ts`, `src/server/dossiers/archetypes/partDDrugDossier.ts`, `src/server/dossiers/archetypes/placeDistrictDossier.ts`, `src/server/dossiers/definedRecords/agencyLawsuit.ts`, `src/server/dossiers/definedRecords/crsReport.ts`, `src/server/dossiers/definedRecords/definedRecords.test.ts` *(type)*, `src/server/dossiers/definedRecords/fccProceeding.ts`, `src/server/dossiers/definedRecords/gaoReport.ts`, `src/server/dossiers/definedRecords/nomination.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/definedRecords/rollCallVote.ts`, `src/server/dossiers/definedRecords/usCodeSection.ts`, `src/server/publish/lookupTables.ts`
 
 ### `src/server/dossiers/linkValidator.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 531 · **Fan-out:** 8 · **Fan-in:** 0
+- **Layer:** L5 server-domain · **Lines:** 543 · **Fan-out:** 8 · **Fan-in:** 0
 - **Imports (internal):** `src/data/dashboardDirectory.ts`, `src/server/directory.ts`, `src/server/dossiers/linkValidator.ts`, `src/server/graph/graphTypes.ts` *(type)*, `src/server/topicDirectory.ts`, `src/types/entities.ts` *(type)*, `src/utils/districtParser.ts`, `src/utils/graphKernel.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/server/dossiers/linkValidator.ts`
-- **Layer:** L5 server-domain · **Lines:** 513 · **Fan-out:** 12 · **Fan-in:** 8
+- **Layer:** L5 server-domain · **Lines:** 515 · **Fan-out:** 12 · **Fan-in:** 8
 - **Imports (internal):** `src/data/recordDefinitions.ts`, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/exactEntityIds.ts`, `src/server/graph/graphIndexBuilders.ts`, `src/server/graph/graphTypes.ts` *(type)*, `src/server/graph/recordDirectory.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/districtParser.ts`, `src/utils/federalAgencyMatching.ts`
 - **Imported by:** `src/server/activity/feedService.ts`, `src/server/dossiers/linkValidator.test.ts`, `src/server/dossiers/registry.ts`, `src/server/explorers/datasets/revolvingDoorExplorer.ts`, `src/server/explorers/explorerEntityLinking.ts`, `src/server/explorers/explorerService.ts`, `src/server/liveInsightsService.ts`, `src/server/publish/sitePages.ts`
 
@@ -2693,7 +2693,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/graph/agencyActivitySlices.ts`, `src/server/graph/committeeSeats.ts`, `src/server/graph/eoArchive.ts`, `src/server/graph/graphIndexBuilders.ts`, `src/server/graph/graphStore.ts`, `src/server/graph/graphTransforms.test.ts`
 
 ### `src/server/graph/recordDirectory.ts`
-- **Layer:** L5 server-domain · **Lines:** 229 · **Fan-out:** 4 · **Fan-in:** 9
+- **Layer:** L5 server-domain · **Lines:** 233 · **Fan-out:** 4 · **Fan-in:** 9
 - **Imports (internal):** `src/server/directory.ts`, `src/server/graph/graphTypes.ts` *(type)*, `src/types/graph.ts` *(type)*, `src/utils/graphKernel.ts`
 - **Imported by:** `src/server/dossiers/archetypes/entityGraphDossierTransforms.ts` *(type)*, `src/server/dossiers/archetypes/entityGraphResolver.ts`, `src/server/dossiers/dossierContext.ts` *(type)*, `src/server/dossiers/linkValidator.ts` *(type)*, `src/server/graph/directoryReader.ts`, `src/server/graph/entityRelationships.ts` *(type)*, `src/server/publish/directoryFiles.test.ts`, `src/server/publish/directoryFiles.ts`, `src/server/publish/topicNames.ts`
 
@@ -3129,7 +3129,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/server/publish/directoryFiles.ts`
-- **Layer:** L5 server-domain · **Lines:** 171 · **Fan-out:** 6 · **Fan-in:** 4
+- **Layer:** L5 server-domain · **Lines:** 174 · **Fan-out:** 6 · **Fan-in:** 4
 - **Imports (internal):** `src/server/graph/graphTypes.ts` *(type)*, `src/server/graph/recordDirectory.ts`, `src/server/publish/siteFiles.ts` *(type)*, `src/types/graph.ts` *(type)*, `src/utils/edgeLookup.ts`, `src/utils/siteData.ts`
 - **Imported by:** `src/server/publish/billPageFiles.test.ts`, `src/server/publish/directoryFiles.test.ts`, `src/server/publish/sitePages.ts`, `src/server/recordOpenings.test.ts`
 

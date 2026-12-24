@@ -30,6 +30,7 @@ export type RecordDirectory = Pick<
 > & {
   atlas: Pick<MultiCatalogDataCache['atlas'], 'exact'>;
   memberIds?: ReadonlySet<string>;
+  courtIds?: ReadonlySet<string>;
   csrIndex: Pick<MultiCatalogDataCache['csrIndex'], 'getNodeById' | 'getNotableTwoHopConnections' | 'resolveNode'>;
 } & LinkLists;
 
@@ -56,6 +57,8 @@ export interface PublishedDirectoryLists {
   agencyOrgIds: [iri: string, orgId: string][];
   /** Bioguide IDs of the members in the directory, in lower case. Older builds lack it. */
   memberIds?: string[];
+  /** Codes of the courts that have connections, such as "cand". A list of lawsuits can name dozens. */
+  courtIds?: string[];
   /** Only in older builds. Now a file of its own, because it is over five times the size of the rest. */
   popularActs?: MultiCatalogDataCache['popularActs'];
 }
@@ -189,6 +192,7 @@ export function assembleDirectory(
     people,
     projectedAsOfDate: lists.projectedAsOfDate,
     memberIds: lists.memberIds && new Set(lists.memberIds),
+    courtIds: lists.courtIds && new Set(lists.courtIds),
     ...linkLists,
     atlas: { exact: (key) => termOf(key)?.listings ?? [] },
     topicSlugFor: (key) => termOf(key)?.topicSlugs?.[key.trim().toLowerCase()],

@@ -40,6 +40,8 @@ export type LinkValidationIndex = Pick<
   > & LinkLists & {
     /** Bioguide IDs of every member in the directory, in lower case. */
     memberIds?: ReadonlySet<string>;
+    /** Codes of the courts that have connections, in lower case. */
+    courtIds?: ReadonlySet<string>;
   };
 
 function resolveValidatedOrg(
@@ -176,8 +178,6 @@ const ORGANIZATION_ARCHETYPES: ReadonlySet<EntityArchetypeId> = new Set([
   'nonprofit-527',
 ]);
 
-const LAW_ARCHETYPES: ReadonlySet<EntityArchetypeId> = new Set(['popular-act', 'usc-section']);
-
 const PERSON_ARCHETYPES: ReadonlySet<EntityArchetypeId> = new Set([
   'lobbyist-witness',
   'executive-official',
@@ -201,6 +201,7 @@ function validateOrganizationLink(
       ? data.orgMetaById.get(resolveExactEntityId(data, archetype, key) ?? '')
       : undefined);
   if (org) return resolveValidatedOrg(data, org, label);
+  if (archetype === 'court' && data.courtIds?.has(key.toLowerCase())) return linkTo(archetype, key, label);
   return ID_SHAPES[archetype]?.test(key) ? linkTo(archetype, key, label) : NO_LINK;
 }
 
@@ -280,7 +281,7 @@ export function validateArchetypeDestination(
       label
     );
   }
-  if (LAW_ARCHETYPES.has(archetype)) {
+  if (archetype === 'popular-act') {
     return data.popularActs && isKnownPopularAct(data.popularActs, key) ? linkTo(archetype, key, label) : NO_LINK;
   }
   if (ORGANIZATION_ARCHETYPES.has(archetype)) {
@@ -353,7 +354,7 @@ export function validateRowCellDestinations(
 
 /** The links to all other record types are checked by the shape of their number alone. */
 const needsDirectory = (archetype: EntityArchetypeId): boolean =>
-  ORGANIZATION_ARCHETYPES.has(archetype) || PERSON_ARCHETYPES.has(archetype) || LAW_ARCHETYPES.has(archetype) ||
+  ORGANIZATION_ARCHETYPES.has(archetype) || PERSON_ARCHETYPES.has(archetype) || archetype === 'popular-act' ||
   archetype === 'atlas-concept' || archetype === 'federal-agency' || archetype === 'congressional-committee';
 
 /** Every record that a page names and that must exist before it can be a link. */
@@ -376,19 +377,20 @@ export function linkedRecords({ tables, identifiers }: Pick<LiveArchetypeDossier
 export function listsForLinks(records: readonly LinkedRecord[]) {
   return {
     withTopicNames: records.some(({ archetype }) => archetype === 'atlas-concept'),
-    withPopularActs: records.some(({ archetype }) => LAW_ARCHETYPES.has(archetype)),
+    withPopularActs: records.some(({ archetype }) => archetype === 'popular-act'),
   };
 }
 
 /**
  * Whether `lists`, a directory without any record's own entry, already tells if a link has a page.
  * An organization's number never settles it, because the directory can file that number under
- * another record type.
+ * another record type. Courts are the exception, since only courts have court codes.
  */
 export function isSettledByLists(lists: LinkValidationIndex, { archetype, key }: LinkedRecord): boolean {
+  if (archetype === 'court' && lists.courtIds?.has(key.toLowerCase())) return true;
   if (ORGANIZATION_ARCHETYPES.has(archetype)) return false;
   // No other file knows more laws, or more about a listed term.
-  if (LAW_ARCHETYPES.has(archetype)) return true;
+  if (archetype === 'popular-act') return true;
   // The list of members is whole, and one old vote can name hundreds who are not on it.
   if (archetype === 'member-of-congress' && lists.memberIds && /^[a-z]\d{6}$/i.test(key)) return true;
   if (archetype === 'atlas-concept' && lists.topicNames?.has(key.toLowerCase())) return true;
