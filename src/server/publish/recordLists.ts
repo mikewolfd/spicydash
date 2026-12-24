@@ -14,10 +14,10 @@ import { dayOf, readField } from '../dossiers/definedRecords/buildDefinedRecord.
 import { DEFINED_LOOKUPS, DEFINED_PAGES } from '../dossiers/definedRecords/index.ts';
 import type { PageSpec } from '../dossiers/definedRecords/pageSpec.ts';
 import { hasRulePage } from '../dossiers/archetypes/ruleDocuments.ts';
-import { INSIDER_RELATIONSHIPS } from '../explorers/datasets/ownershipInterlocksExplorer.ts';
 import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
 import { titleCaseOrg } from '../insights/core/coreTypes.ts';
 import type { CatalogManifestCache } from '../manifestService.ts';
+import { fmtReportedUsd } from '../reportedText.ts';
 import { joinTo } from './lookupTables.ts';
 import { listedPerson, listSearchNames } from './searchNames.ts';
 
@@ -29,13 +29,19 @@ interface Candidate extends ListedRecord {
 
 export const RECORDS_LISTED = 200;
 const NEWEST_FIRST = 'Newest first';
+/** In dollars, for one year. */
+const LARGE_MEDICARE_PAYMENT = 5_000_000;
 const MOST_CONNECTED = 'Most connections to other records first';
 
 const join = (...parts: string[]): string => parts.filter(Boolean).join(' · ');
 
-function firstOf(order: string, candidates: Iterable<Candidate>): RecordList {
+export function firstOf(order: string, candidates: Iterable<Candidate>): RecordList {
   const byKey = new Map<string, Candidate>();
-  for (const candidate of candidates) if (candidate.key && candidate.title && !byKey.has(candidate.key)) byKey.set(candidate.key, candidate);
+  for (const candidate of candidates) {
+    if (!candidate.key || !candidate.title) continue;
+    const known = byKey.get(candidate.key);
+    if (!known || (typeof candidate.place === 'number' && candidate.place > Number(known.place))) byKey.set(candidate.key, candidate);
+  }
   const isBefore = (a: Candidate, b: Candidate) =>
     typeof a.place === 'number' && typeof b.place === 'number' ? b.place - a.place : String(b.place).localeCompare(String(a.place));
   const records = [...byKey.values()].sort((a, b) => isBefore(a, b) || a.title.localeCompare(b.title)).slice(0, RECORDS_LISTED);
@@ -72,6 +78,10 @@ function listDefined({ source, list, newestBy, title, subtitle }: PageSpec, rows
 
 interface TableList {
   type: EntityArchetypeId;
+  /** Newest first when absent. */
+  order?: string;
+  /** Set when `read` leaves out records that have a page. */
+  hasMore?: boolean;
   table: string;
   columns: string[];
   read: (row: Row) => Candidate | undefined;
@@ -125,6 +135,24 @@ const TABLE_LISTS: readonly TableList[] = [
     },
   },
   {
+    type: 'healthcare-provider',
+    order: 'Highest Medicare payments in one year first',
+    hasMore: true,
+    table: 'cms_medicare_provider',
+    columns: ['npi', 'last_or_organization_name', 'first_name', 'specialty', 'state', 'medicare_payment_usd', 'benefit_year'],
+    read: (row) => {
+      const paid = Number(row.medicare_payment_usd);
+      // Over a million clinicians are paid less, which is too many to hold.
+      if (!(paid >= LARGE_MEDICARE_PAYMENT)) return undefined;
+      return {
+        key: s(row.npi),
+        title: normalizeDisplayName([s(row.first_name), s(row.last_or_organization_name)].filter(Boolean).join(' ')),
+        detail: join(s(row.specialty), s(row.state), `${fmtReportedUsd(paid)} from Medicare in ${s(row.benefit_year)}`),
+        place: paid,
+      };
+    },
+  },
+  {
     type: 'court-case',
     table: 'scdb_cases',
     columns: ['case_id', 'case_name', 'date_decision', 'maj_votes', 'min_votes'],
@@ -168,10 +196,6 @@ export function listDirectory(data: MultiCatalogDataCache): Map<EntityArchetypeI
     if (list) list.push(candidate);
     else byType.set(archetype, [candidate]);
   };
-  const insiderSeats = new Map<string, number>();
-  for (const { relationshipType, subjectId } of data.edges) {
-    if (INSIDER_RELATIONSHIPS.has(relationshipType)) insiderSeats.set(subjectId, (insiderSeats.get(subjectId) ?? 0) + 1);
-  }
   const linksOf = (id: string | undefined): number => data.edgeCountByEntityId.get(id ?? '') ?? 0;
   const orders = new Map<EntityArchetypeId, string>([
     ['member-of-congress', 'Members serving now first, by name'],
@@ -188,8 +212,6 @@ export function listDirectory(data: MultiCatalogDataCache): Map<EntityArchetypeI
   for (const { person, links } of people) {
     if (links === 0 && !person.bioguide) continue;
     const { key, archetype, title, subtitle, rank } = listedPerson(data, person).match;
-    const seats = insiderSeats.get(person.id);
-    if (seats) add('corporate-insider', { key: person.id, title, detail: `${seats.toLocaleString('en-US')} company ${seats === 1 ? 'tie' : 'ties'} on record`, place: seats });
     add(archetype, { key, title, detail: subtitle ?? '', place: archetype === 'member-of-congress' ? Number(rank?.currentlyServing ?? false) : links });
   }
   return new Map(
@@ -219,7 +241,8 @@ export async function buildRecordLists(manifest: CatalogManifestCache, data: Mul
     await scanReleaseTable(manifest, list.table, list.columns, (rows) => {
       for (const row of rows) found.push(...[list.read(row)].filter((candidate) => candidate !== undefined));
     });
-    lists.set(list.type, firstOf(NEWEST_FIRST, found));
+    const { total, ...first } = firstOf(list.order ?? NEWEST_FIRST, found);
+    lists.set(list.type, { ...first, ...(list.hasMore ? { hasMore: true } : { total }) });
   }
   for (const lookup of DEFINED_LOOKUPS) {
     const type = DEFINED_RECORD_TYPES.find((defined) => DEFINED_PAGES[defined].source === lookup);

@@ -5,7 +5,7 @@ import { DEFINED_RECORD_TYPES } from '../../types/navigation.ts';
 import type { LookupTable } from '../core/lookupFiles.ts';
 import { DEFINED_LOOKUPS, DEFINED_PAGES } from '../dossiers/definedRecords/index.ts';
 import type { MultiCatalogDataCache, OrgEntityMeta } from '../graph/graphTypes.ts';
-import { listDirectory } from './recordLists.ts';
+import { firstOf, listDirectory } from './recordLists.ts';
 
 const personOf = (id: string, name: string, role: string, terms: Person['terms'] = []): Person => ({ id, name, role, bioguide: '', candidate: '', asOf: '', terms, names: [] });
 const orgOf = (orgId: string, canonicalName: string, edgeCount: number): OrgEntityMeta => ({
@@ -24,7 +24,6 @@ function directory(): MultiCatalogDataCache {
     agencyByOrg: new Map(),
     congressionalCommittees: [],
     popularActs: [lawOf('Older Act', '99-500'), lawOf('Newer Act', '117-9'), lawOf('Newest Act', '117-58')],
-    edges: [{ relationshipType: 'director_of', subjectId: 'person:2' }],
     names: new DirectoryNames(),
     people: { byId: new Map(people.map((person) => [person.id, person])), byExternal: new Map() },
     orgMetaById: new Map(orgs.map((org) => [org.orgId, org])),
@@ -41,10 +40,14 @@ test('the directory lists the best connected first, laws by number, and nobody w
   assert.deepEqual(titles('corporate-family'), ['Large Company', 'Small Company']);
   assert.deepEqual(titles('popular-act'), ['Newest Act', 'Newer Act', 'Older Act']);
   assert.equal(lists.get('popular-act')?.order, 'Newest first');
-  assert.deepEqual(lists.get('corporate-insider')?.records, [{ key: 'person:2', title: 'Busy Judge', detail: '1 company tie on record' }]);
   assert.equal(lists.get('federal-judge')?.hasMore, true, 'the directory does not name them all');
 });
 
 test('every defined type has a list, because its own lookup is one that the build reads', () => {
   for (const type of DEFINED_RECORD_TYPES) assert.ok(DEFINED_LOOKUPS.includes(DEFINED_PAGES[type].source as LookupTable), type);
+});
+
+test('a record that a source lists more than once keeps its highest place', () => {
+  const list = firstOf('Highest first', [{ key: '1', title: 'A', detail: '2023', place: 5 }, { key: '2', title: 'B', detail: '2023', place: 7 }, { key: '1', title: 'A', detail: '2024', place: 9 }]);
+  assert.deepEqual(list.records.map(({ key, detail }) => [key, detail]), [['1', '2024'], ['2', '2023']]);
 });

@@ -15,7 +15,7 @@ import { tenPercentStakesFilter } from '../../tableFilterNames.ts';
 type Edge = ExplorerMultiCatalogData['edges'][number];
 
 const BOARD_RELATIONSHIPS = new Set(['director_of', 'officer_of']);
-export const INSIDER_RELATIONSHIPS = new Set([...BOARD_RELATIONSHIPS, 'ten_percent_owner_of']);
+const INSIDER_RELATIONSHIPS = new Set([...BOARD_RELATIONSHIPS, 'ten_percent_owner_of']);
 
 /** How many other companies to name beside a person before saying "and N more". */
 const OTHER_COMPANIES_NAMED = 3;

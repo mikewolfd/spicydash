@@ -56,8 +56,8 @@ export const SAMPLE_RECORDS: SampleRecord[] = ALL_TYPES.flatMap((archetype) => {
 /** Record types without a single record in the source. */
 export const EMPTY_RECORD_TYPES: EntityArchetypeId[] = ALL_TYPES.filter((archetype) => RECORDS[archetype] === null);
 
-/** Types with a page of their own that lists them. Topics have the Topics page. */
-export const LISTED_TYPES: EntityArchetypeId[] = ALL_TYPES.filter((archetype) => archetype !== 'atlas-concept');
+/** Types with a page of their own that lists their records. Topics have the Topics page. */
+export const LISTED_TYPES: EntityArchetypeId[] = ALL_TYPES.filter((archetype) => archetype !== 'atlas-concept' && RECORDS[archetype] !== null);
 
 export function sampleRecord(archetype: EntityArchetypeId): SampleRecord {
   const record = RECORDS[archetype];
