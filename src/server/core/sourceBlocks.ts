@@ -9,7 +9,7 @@
 import type { FileMetaData, RowGroup, SchemaElement } from 'hyparquet';
 
 /** Larger blocks would make a page slow, so the build copies the rows into lookup files instead. */
-export const MAX_BLOCK_BYTES = 200_000;
+export const MAX_BLOCK_BYTES = 150_000;
 
 /** Rows, first key, last key, then the start and the size of each column. */
 type PublishedBlock = [rows: number, first: string, last: string, ...places: number[]];
