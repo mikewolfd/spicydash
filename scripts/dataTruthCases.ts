@@ -506,6 +506,15 @@ const RECORD_CASES: TruthCase[] = [
     },
   },
   {
+    covers: 'nonprofit',
+    what: 'years with a return',
+    shown: tableLength('nonprofit', 'nonprofit-years'),
+    truth: async (source) => {
+      const rows = (await source.rows('irs990_filings', ['ein', 'tax_period_end'])).filter((r) => asText(r.ein) === sampleRecord('nonprofit').key);
+      return new Set(rows.map((r) => day(r.tax_period_end))).size;
+    },
+  },
+  {
     covers: 'sanction',
     what: 'orders and laws',
     shown: tableLength('sanction', 'sanction-authorities'),

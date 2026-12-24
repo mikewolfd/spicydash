@@ -141,13 +141,14 @@ export function matchNames(names: readonly SearchName[], rawQuery: string): Rank
 }
 
 /** Record types whose official ID is the page's own key. */
-const ID_PAGES: Partial<Record<ReturnType<typeof parseStructuredQuery>['kind'], EntityArchetypeId>> = {
+const ID_PAGES: Partial<Record<ReturnType<typeof parseStructuredQuery>['kind'], EntityArchetypeId | EntityArchetypeId[]>> = {
   bill_key: 'bill-diff',
   rin: 'federal-rule',
   executive_order: 'executive-order',
   bioguide: 'member-of-congress',
   fec_committee: 'pac-committee',
-  ein: 'nonprofit-527',
+  // The IRS gives the same kind of number to both.
+  ein: ['nonprofit', 'nonprofit-527'],
   npi: 'healthcare-provider',
 };
 
@@ -170,27 +171,22 @@ function matchOfficialId(rawQuery: string, names: readonly SearchName[]): Rankab
       matchOfficialId(`${c}-${parsed.billChamber}-${parsed.billNumber}`, names)
     );
   }
-  const archetype = parsed.definedType ?? ID_PAGES[parsed.kind];
-  const spec = ALL_ARCHETYPES.find((a) => a.id === archetype);
+  const archetypes = [parsed.definedType ?? ID_PAGES[parsed.kind] ?? []].flat();
   const key = parsed.definedKey ?? parsed.eoNumber ?? parsed.canonical ?? rawQuery.trim();
   // Letters in a U.S. Code citation keep their case.
   const number = parsed.kind === 'usc' && parsed.canonical ? parsed.canonical : key.toUpperCase();
-  if (!archetype || !spec || names.some(({ codes }) => codes?.some((c) => c.toLowerCase() === key.toLowerCase()))) {
-    return [];
-  }
-  return [
-    {
-      key,
-      archetype,
-      archetypeLabel: spec.label,
-      engineGroup: spec.engineGroup,
-      title: archetype === 'bill-diff' ? billWithCongress(key) : `${spec.label} ${number}`,
-      subtitle: 'Opens the record with this official number',
-      catalog: 'spicygov',
-      identifierMatched: number,
-      rank: { officialCode: true },
-    },
-  ];
+  if (names.some(({ codes }) => codes?.some((c) => c.toLowerCase() === key.toLowerCase()))) return [];
+  return ALL_ARCHETYPES.filter(({ id }) => archetypes.includes(id)).map(({ id, label, engineGroup }) => ({
+    key,
+    archetype: id,
+    archetypeLabel: label,
+    engineGroup,
+    title: id === 'bill-diff' ? billWithCongress(key) : `${label} ${number}`,
+    subtitle: 'Opens the record with this official number',
+    catalog: 'spicygov',
+    identifierMatched: number,
+    rank: { officialCode: true },
+  }));
 }
 
 /** The bill behind each public law number, e.g. "119-21". */
