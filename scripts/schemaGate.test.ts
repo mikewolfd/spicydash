@@ -175,7 +175,7 @@ test('schema scan follows a loop over a constant list, wherever the list is', ()
       `  for (const lookup of listFrom(m)) await scanReleaseTable(m, lookup.table, lookup.columns, add);`,
       `}`
     ),
-    file('src/server/lookups.ts', `export const LOOKUPS = [{ table: 'bills', columns: ['id'] }, { table: 'votes', columns: ['day'] }];`),
+    file('src/server/lookups.ts', `const MORE = [{ table: 'votes', columns: ['day'] }];`, `export const LOOKUPS = [{ table: 'bills', columns: ['id'] }, ...MORE];`),
   ]);
   assert.deepEqual(sites.map((s) => [s.tableName, ...s.columns]), [['bills', 'id'], ['votes', 'day']]);
   assert.deepEqual(unresolved.map((u) => u.line), [4]);

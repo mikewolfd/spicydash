@@ -95,6 +95,14 @@ const recordFact = (archetype: EntityArchetypeId, label: string, read = (value: 
   return fact ? { kind: 'text', text: read(fact.value) } : null;
 };
 
+/** The record types that named facts link to. */
+const linkedFacts = (archetype: EntityArchetypeId, labels: readonly string[]) => async (site: SiteView): Promise<Shown | null> => {
+  const record = await site.record(archetype, sampleRecord(archetype).key);
+  if (!record) return null;
+  const facts = labels.map((label) => record.identifiers.find((i) => i.label === label)?.destination);
+  return { kind: 'list', items: facts.flatMap((link) => (link?.kind === 'archetype' ? [link.archetype] : [])) };
+};
+
 const tableLength = (archetype: EntityArchetypeId, tableId: string) => async (site: SiteView): Promise<Shown | null> => {
   const table = (await site.record(archetype, sampleRecord(archetype).key))?.tables.find((t) => t.id === tableId);
   return table ? { kind: 'figure', text: String(table.rows.length), numericValue: table.rows.length } : null;
@@ -312,13 +320,20 @@ const RECORD_CASES: TruthCase[] = [
   },
   {
     covers: 'usc-section',
-    what: 'named laws listed at the section',
-    shown: recordFigure('usc-section', /^(?:Laws listed here|Distinct statutory placements)$/),
+    what: 'lawsuits that cite the section',
+    shown: recordFigure('usc-section', 'Lawsuits that cite it'),
     truth: async (source) => {
-      const [, title, section] = sampleRecord('usc-section').key.match(/^(\d+) U\.S\.C\. (\S+)$/) ?? [];
-      const rows = (await source.rows('usc-popular-names', ['name', 'usc_title', 'usc_section'], 'refspec')).filter((r) => asText(r.usc_title) === title && asText(r.usc_section) === section);
-      return distinct(rows.map((r) => asText(r.name).toLowerCase()));
+      const [title, section] = sampleRecord('usc-section').key.split('-usc-');
+      // Some courts add letters of their own to the number, and no section 702 has a letter.
+      const cited = new RegExp(`^0?${title}:\\s*0*${section}(?!\\d)`);
+      return (await source.rows('court_dockets', ['cause'])).filter((r) => cited.test(asText(r.cause))).length;
     },
+  },
+  {
+    covers: 'agency-lawsuit',
+    what: 'law, judge and court, linked to their pages',
+    shown: linkedFacts('agency-lawsuit', ['Law cited', 'Judge', 'Court']),
+    truth: async () => ['usc-section', 'federal-judge', 'court'],
   },
   // Both bills changed subject between their first and their final version.
   billSummaryCase('117-hr-5376'),

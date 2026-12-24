@@ -47,4 +47,5 @@ export const CRS_REPORT: PageSpec = {
     { label: 'Status', value: 'status' },
   ],
   tables: [],
+  list: { order: 'Newest first', sortBy: 'published_date' },
 };

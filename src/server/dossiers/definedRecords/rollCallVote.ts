@@ -59,11 +59,18 @@ const nominationOf = (row: RawDossierRow): RawDossierRow | undefined => document
 
 const isForCandidates = (row: RawDossierRow): boolean => s(row.tally_kind) === 'candidates';
 
-function amendmentOf(row: RawDossierRow): string {
+/** A longer purpose is shown in full above the tables. */
+const PURPOSE_IN_FACTS = 200;
+
+function readAmendment(row: RawDossierRow): { number: string; purpose: string } | undefined {
   const [amendment] = listOf(row.amendments).filter(({ number }) => s(number));
-  if (!amendment) return '';
-  const purpose = /^no statement of purpose/i.test(s(amendment.purpose)) ? '' : s(amendment.purpose);
-  return [s(amendment.number), truncateText(purpose, 200)].filter(Boolean).join(': ');
+  if (!amendment) return undefined;
+  return { number: s(amendment.number), purpose: /^no statement of purpose/i.test(s(amendment.purpose)) ? '' : s(amendment.purpose) };
+}
+
+function amendmentOf(row: RawDossierRow): string {
+  const { number = '', purpose = '' } = readAmendment(row) ?? {};
+  return [number, truncateText(purpose, PURPOSE_IN_FACTS)].filter(Boolean).join(': ');
 }
 
 const PARTIES: Record<string, string> = { R: 'Republican', D: 'Democratic', I: 'Independent', ID: 'Independent Democrat' };
@@ -131,6 +138,12 @@ export const ROLL_CALL_VOTE: PageSpec = {
       tie ? `${tie}.` : '',
     ].filter(Boolean).join(' ');
   },
+  passage: ({ row }) => {
+    const { purpose = '' } = readAmendment(row) ?? {};
+    return purpose.length > PURPOSE_IN_FACTS
+      ? { id: 'vote-amendment', title: 'What the amendment does', credit: 'This is the purpose that its sponsor stated.', text: purpose }
+      : undefined;
+  },
   factsHeading: 'Vote facts',
   facts: [
     { label: 'Question', value: (row) => describeVoteQuestion(row).question },
@@ -172,4 +185,5 @@ export const ROLL_CALL_VOTE: PageSpec = {
       ],
     },
   ],
+  list: { order: 'Newest first', sortBy: 'vote_day' },
 };

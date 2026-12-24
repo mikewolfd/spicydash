@@ -62,7 +62,8 @@ export function EvidenceTableControls({
     }
   }
 
-  if (tbl.rows.length === 0) return null;
+  // One row is quicker to read than to download
+  if (tbl.rows.length <= 1) return null;
   return (
     <>
       <ControlRow>

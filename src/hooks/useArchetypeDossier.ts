@@ -96,6 +96,7 @@ function deriveDossierView(
       (dossier.tables.length > 0 ||
         dossier.relationships.length > 0 ||
         Boolean(dossier.documentContent) ||
+        Boolean(dossier.passage) ||
         (dossier.lineageStages && dossier.lineageStages.length > 0) ||
         (dossier.notableTwoHopPaths && dossier.notableTwoHopPaths.length > 0))
   );

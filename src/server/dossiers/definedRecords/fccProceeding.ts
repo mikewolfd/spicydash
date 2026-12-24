@@ -1,4 +1,4 @@
-import { asString as s, formatIsoDate, truncateText } from '../../../utils/civicPrimitives.ts';
+import { asRawString, asString as s, formatIsoDate, truncateText } from '../../../utils/civicPrimitives.ts';
 import { countOf } from '../../../utils/joinNames.ts';
 import { composeFccFilingUrl } from '../../../utils/officialUrlComposer.ts';
 import { FCC_FILINGS_BASE_COLUMNS, fccBureauName, parseFccFilingRow } from '../../core/fccFilings.ts';
@@ -13,6 +13,9 @@ const PROCEEDINGS: LookupTable = {
   keyColumn: 'name',
   columns: ['name', 'description', 'bureau_name', 'rulemaking_or_docket', 'date_created', 'date_closed', 'date_nprm', 'rule_section'],
 };
+
+/** A longer description is shown in full below the title. */
+const TITLE_LENGTH = 160;
 
 /** Some proceedings have thousands of filings. */
 const FILINGS_SHOWN = 50;
@@ -46,7 +49,7 @@ export const FCC_PROCEEDING: PageSpec = {
   related: {
     filings: { table: 'fcc_filings', role: 'Comments and other papers filed with the FCC', read: (key) => readKeyedRows(FILINGS, [key]) },
   },
-  title: ({ key, row }) => `FCC proceeding ${key}: ${truncateText(s(row.description), 160) || 'no description'}`,
+  title: ({ key, row }) => `FCC proceeding ${key}: ${truncateText(s(row.description), TITLE_LENGTH) || 'no description'}`,
   subtitle: [
     { label: 'Bureau', value: (row) => fccBureauName(row.bureau_name) },
     { label: 'Opened', value: (row) => (dayOf(row.date_created) ? `Opened ${dayOf(row.date_created)}` : '') },
@@ -60,6 +63,10 @@ export const FCC_PROCEEDING: PageSpec = {
       length > 0 ? `The newest filing we have is from ${dayOf(related.filings.rows[0].date) || 'an unreported date'}.` : '',
     ].filter(Boolean).join(' ');
   },
+  passage: ({ row }) =>
+    s(row.description).length > TITLE_LENGTH
+      ? { id: 'fcc-proceeding-subject', title: 'What it is about', credit: 'This is the FCC’s own description.', text: asRawString(row.description) }
+      : undefined,
   factsHeading: 'Proceeding facts',
   facts: [
     { label: 'Proceeding number', value: 'name' },
@@ -89,4 +96,5 @@ export const FCC_PROCEEDING: PageSpec = {
       ],
     },
   ],
+  list: { order: 'Newest first', sortBy: 'date_created' },
 };

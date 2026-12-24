@@ -5,10 +5,11 @@ import { RECORD_DEFINITIONS } from '../../../data/recordDefinitions.ts';
 import { DEFINED_RECORD_TYPES, type DefinedRecordType } from '../../../types/navigation.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import type { KeyedRows } from '../keyedReads.ts';
-import { isOrganizationParty } from './agencyLawsuit.ts';
+import { isOrganizationParty, lawKeysOfCause } from './agencyLawsuit.ts';
 import { transformDefinedRecord } from './buildDefinedRecord.ts';
 import { DEFINED_FILED_TABLES, DEFINED_LOOKUPS, DEFINED_PAGES } from './index.ts';
 import { splitByParty } from './rollCallVote.ts';
+import { splitParts } from './usCodeSection.ts';
 
 type Row = Record<string, unknown>;
 const complete = (rows: Row[]): KeyedRows => ({ rows, coverage: { state: 'complete', count: rows.length } });
@@ -120,6 +121,60 @@ describe('pages that come from a definition', () => {
     const proceeding = (date_closed: string) => pageOf('fcc-proceeding', '26-133', { name: '26-133', description: 'Screens', rulemaking_or_docket: 'D', date_created: '2026-06-04', date_closed }, { filings: complete([]) });
     assert.equal(factsOf(proceeding('2099-12-31')).Closed, undefined);
     assert.equal(proceeding('2026-07-01').plainSummary, 'The Federal Communications Commission opened this docket on Jun 4, 2026 and closed it on Jul 1, 2026.');
+  });
+
+  it('shows a report’s summary as text, ends a cut one at a sentence, and leaves out an empty one', () => {
+    const passageOf = (abstract: string) => pageOf('gao-report', 'gao-26-1', { ...REPORT, abstract }, { advice: complete([]) }).passage;
+    assert.deepEqual(passageOf('What GAO Found\n\nCosts rose by <b>5%</b>.')?.paragraphs, ['What GAO Found', 'Costs rose by 5%.']);
+    const cut = passageOf('Costs rose. The U.S. Army did not say why. It plans to...');
+    assert.deepEqual([cut?.isCut, cut?.paragraphs], [true, ['Costs rose. The U.S. Army did not say why.']]);
+    assert.equal(cut?.more?.url, REPORT.url);
+    assert.equal(passageOf(''), undefined);
+  });
+
+  it('shows in full what a title or a fact had to cut', () => {
+    const long = 'Word '.repeat(60).trim();
+    const proceeding = (description: string) => pageOf('fcc-proceeding', '26-133', { name: '26-133', description }, { filings: complete([]) });
+    assert.deepEqual(proceeding(long).passage?.paragraphs, [long]);
+    assert.equal(proceeding('Screens').passage, undefined);
+    const vote = pageOf('roll-call-vote', VOTE.vote_id, { ...VOTE, amendments: [{ number: 'S.Amdt. 1', purpose: long }] }, { positions: complete([]) });
+    assert.deepEqual(vote.passage?.paragraphs, [long]);
+  });
+
+  it('links the court, the judge and the law of a lawsuit when the build found them', () => {
+    const source = { cl_docket_id: 1n, case_name: 'Doe v. EPA', court: 'cand', court_id: 'cand', cause: '05:702 Administrative Procedure Act', assigned_to: 'Jane Roe', parties: [] };
+    const links = (row: Row) => Object.fromEntries(pageOf('agency-lawsuit', '1', row).identifiers.flatMap(({ label, destination }) => (destination?.kind === 'archetype' ? [[label, destination.key]] : [])));
+    assert.deepEqual(links({ ...source, judge_id: 'person:1', law_key: '5-usc-702' }), { Court: 'cand', 'Law cited': '5-usc-702', Judge: 'person:1' });
+    assert.deepEqual(links({ ...source, judge_id: '', law_key: '' }), { Court: 'cand' });
+    assert.equal(factsOf(pageOf('agency-lawsuit', '1', { ...source, assigned_to: 'Unassigned' })).Judge, undefined);
+  });
+
+  it('reads the section of the U.S. Code from a court’s code for the ground of a case', () => {
+    assert.deepEqual(lawKeysOfCause('05:0702 Administrative Procedure Act'), ['5-usc-702']);
+    assert.deepEqual(lawKeysOfCause('28:2201dj Declaratory Judgment'), ['28-usc-2201dj', '28-usc-2201']);
+    assert.deepEqual(lawKeysOfCause('Civil Miscellaneous Case'), []);
+  });
+
+  it('shows the text of a law, the laws in it and the lawsuits that cite it', () => {
+    const section = { key: '5-usc-702', body_text: '\nA person suffering legal wrong is entitled to review.\n', heading: 'Right of review', chapter: 'Chapter 7, Judicial Review', edition: '119-138', laws: ['Example Act'], lawsuits: 2534 };
+    const lawsuits = complete([{ cl_docket_id: 9n, case_name: 'Doe v. EPA', court: 'wawd', court_id: 'wawd', date_filed: '2025-10-16' }]);
+    const page = pageOf('usc-section', '5-usc-702', section, { lawsuits });
+    assert.equal(page.title, '5 U.S.C. 702: Right of review');
+    assert.deepEqual(page.passage?.paragraphs, ['A person suffering legal wrong is entitled to review.']);
+    assert.equal(factsOf(page).Title, 'Title 5, Government Organization and Employees');
+    assert.match(page.plainSummary ?? '', /2,534 lawsuits about a federal agency’s decision cite it in our data\.$/);
+    assert.equal(tableOf(page, 'us-code-lawsuits')?.subtitle, 'The newest 1 of 2,534 federal court cases about agency decisions.');
+    assert.equal(page.ddkTables?.[0].filterHint, "native_identifier = '/us/usc/t5/s702'");
+    const ended = pageOf('usc-section', '22-usc-175', { key: '22-usc-175', body_text: '', heading: 'Omitted', status: 'omitted' }, { lawsuits: complete([]) });
+    assert.equal(ended.passage, undefined);
+    assert.match(ended.plainSummary ?? '', /leaves this section out/);
+  });
+
+  it('puts each part of a law on its own line, and leaves citations whole', () => {
+    assert.equal(
+      splitParts('(a) Restoration of waters; achievement of objectiveThe objective is clear. To do so—(1) it is the goal;(2) it is the policy; and(3) no more.(b) StatesUnder section 1395f(b) and 1395ww(d)(5), the U.S. Army of McDonald (as defined in paragraph (4)) acts.'),
+      '(a) Restoration of waters; achievement of objective\nThe objective is clear. To do so—\n(1) it is the goal;\n(2) it is the policy; and\n(3) no more.\n(b) States\nUnder section 1395f(b) and 1395ww(d)(5), the U.S. Army of McDonald (as defined in paragraph (4)) acts.'
+    );
   });
 
   it('files a Senate vote under each nomination it decided', () => {

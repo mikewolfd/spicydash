@@ -26,7 +26,7 @@ import type {
   RefspecAgencyRow,
   MultiCatalogDataCache,
 } from '../../graph/graphTypes.ts';
-import { withAsOfDate } from '../dossierHelpers.ts';
+import { linkTo, withAsOfDate } from '../dossierHelpers.ts';
 import { warnEmpty } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import { agencyOpenComments, loadOpenDockets, OPEN_COMMENT_SOURCES } from '../../openCommentPeriods.ts';
@@ -103,7 +103,7 @@ function buildAgencyIdentifiersAndLinks(
     });
   }
   if (parentAgency) {
-    identifiers.push({ label: 'Parent department', value: parentAgency.name });
+    identifiers.push({ label: 'Parent department', value: parentAgency.name, destination: linkTo('federal-agency', parentAgency.resource_iri) });
   }
   return { externalLinks, identifiers };
 }

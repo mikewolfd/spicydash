@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { findOfficialPage, findRecordPage, findRecordPageAtUrl, linkOfCell } from './officialRecordLinks.ts';
+import type { EntityArchetypeId } from '../types/navigation.ts';
+import { findOfficialPage, findRecordPage, findRecordPageAtUrl, linkOfCell, pageOfFact, type RecordPage } from './officialRecordLinks.ts';
 
 const shown = (page: ReturnType<typeof findRecordPage>) => page && `${page.archetype}/${page.key}`;
 
@@ -46,4 +47,14 @@ test('a cell whose link is an official address of one of our records opens our p
   const cell = linkOfCell({ id: 'a', cells: { report: 'Audit' }, cellHrefs: { report: { url: 'https://www.gao.gov/products/gao-26-1', label: 'Open' } } }, col, false);
   assert.deepEqual(cell.destination, { kind: 'archetype', archetype: 'gao-report', key: 'gao-26-1' });
   assert.deepEqual(linkOfCell({ id: 'a', cells: { report: 'Audit' } }, col, false), {});
+});
+
+test('a fact opens the page of what it names, and a record’s own number keeps its official link', () => {
+  const page = (label: string, value: string, archetype: EntityArchetypeId) => shown(pageOfFact({ label, value }, archetype) as RecordPage | undefined);
+  assert.equal(page('State', 'OH', 'member-of-congress'), 'place-district/OH');
+  assert.equal(page('State', 'ZZ', 'member-of-congress'), undefined);
+  assert.equal(page('Party', 'OH', 'member-of-congress'), undefined);
+  assert.equal(page('Primary U.S. Code', '33 U.S.C. 1251', 'popular-act'), 'usc-section/33-usc-1251');
+  assert.equal(page('Bioguide ID', 'B001267', 'member-of-congress'), undefined);
+  assert.equal(page('Sponsor Bioguide', 'B001267', 'bill-diff'), 'member-of-congress/B001267');
 });

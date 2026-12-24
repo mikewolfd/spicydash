@@ -5,7 +5,9 @@
  */
 import { findDefinedRecord, findDefinedRecordAtUrl, isDefinedRecordType, RECORD_DEFINITIONS } from '../data/recordDefinitions.ts';
 import type { CivicDestination, EntityArchetypeId } from '../types/navigation.ts';
+import type { RecordOpening } from '../types/entities.ts';
 import type { DataTableColumn, DataTableRow } from '../types/visualizations.ts';
+import { US_STATE_BY_ABBR } from './districtParser.ts';
 import { composeOfficialSourceLink } from './officialUrlComposer.ts';
 
 export type RecordPage = Extract<CivicDestination, { kind: 'archetype' }>;
@@ -42,10 +44,19 @@ export function findRecordPage(rawValue: string, hint = ''): RecordPage | undefi
   if (order) return openPage('executive-order', order[1]);
   const rule = value.match(/^(?:RIN\s+)?(\d{4}-[A-Z]{2}\d{2})$/i);
   if (rule) return openPage('federal-rule', rule[1].toUpperCase());
+  // Two letters name a state only where the label says so.
+  if (/^state$/i.test(hint) && US_STATE_BY_ABBR[value]) return openPage('place-district', value);
   const law = readPublicLaw(value, hint);
   if (law) return openPage('bill-diff', `pl-${law}`);
   const defined = findDefinedRecord(value, hint);
   return defined && openPage(defined.archetype, defined.key);
+}
+
+/** Our page for a fact at the top of a record. A number of the record itself keeps its official link. */
+export function pageOfFact(fact: RecordOpening['identifiers'][number], archetype: EntityArchetypeId): CivicDestination | undefined {
+  if (fact.destination) return fact.destination;
+  const page = findRecordPage(fact.value, fact.label);
+  return page?.archetype === archetype ? undefined : page;
 }
 
 const BILL_TYPES_AT_CONGRESS: Record<string, string> = {

@@ -91,6 +91,7 @@ This table is history: it records the site as it was before this standard, so it
 | **Topic page** | `#/topic/<slug>` | One page for each policy area and each narrower subject: rules, bills, GAO reports, and the people and groups involved, as set out under Section 0. | Home → Topics (`#/topics`), search, or a subject link on a bill | Link back to All topics (`#/topics`); **2–3 next-question links** (`0.3`); links to narrower or related topics, committees, sponsors, agencies, and bills. |
 | **Recent activity** | `#/activity` | Stream of recent filings, rules, orders, court dockets, and reports. | Home | Direct links to the underlying record profile (`entity/*`) or official source, plus the related dashboard. |
 | **Dashboard** | `#/dashboard/<slug>` | Analytical overview + tabbed live explorer for one merged dataset family (all rows preserved). | Dashboards index → Group | Breadcrumb to Home / Dashboards / Group; ≥ 1 related dashboard; ≥ 1 related Topic page (when applicable); profile links on every row naming an indexed record (Section E). |
+| **Record type** | `#/records/<class>` | Every record of one type: the newest 200, or the best connected for people and organizations, with a box that finds one by name or opens it by official number. The build makes each list from the type's own definition. Topics use the Topics index. Table browsing stays in the data catalog. | Home | Every record on the list, and the search for the rest. |
 | **Record profile** | `#/entity/<class>/<key>` | Unified public record dossier across **23** archetypes (including new `court`). | Search results or originating Dashboard/Topic | Breadcrumb to Home / Record class / Name; links to every verified connected profile (Section E); ≥ 1 link to the relevant Dashboard for that record class. |
 | **About** | `#/about` | What the site is, where its records come from, and how to report a mistake. Reached from the footer. It links to the Sources index and does not repeat it. | Home | Sources index, the data catalog, the public code and its Issues page. |
 | **Sources index** | `#/sources` | How far back each main public source goes, how recent it is, and which years are thin or missing, drawn as one map. The list is hand-kept in `src/data/sourceRegistry.ts`; every figure is counted from the records. | Home | Every source page (`#/source/<id>`). |
@@ -165,17 +166,19 @@ The slugs and titles come from `src/data/dashboardCatalog.ts`; the tabs, in the 
 - `#/topics`, `#/topic/*` → `Topics` carries `aria-current="page"`.
 - `#/activity` → `Activity` carries `aria-current="page"`.
 - `#/search*` → `Search` carries `aria-current="page"`.
-- `#/entity/*`, `#/about`, `#/sources`, `#/source/*` and Not Found → no primary nav tab carries `aria-current="page"`; breadcrumb shows final item with `aria-current="page"`.  
+- `#/entity/*`, `#/records/*`, `#/about`, `#/sources`, `#/source/*` and Not Found → no primary nav tab carries `aria-current="page"`; breadcrumb shows final item with `aria-current="page"`.  
 Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts/check-ia.ts`.
 
-**IA-08 (`SCRIPT`):** Every non-home page (`dashboards`, `dashboard`, `topics`, `topic`, `activity`, `entity`, `search`, `about`, `sources`, `source`, `not-found`) MUST render `<nav aria-label="Breadcrumb">` directly above the page `<h1>` (`src/components/ui/Breadcrumb.tsx`):
+**IA-08 (`SCRIPT`):** Every non-home page (`dashboards`, `dashboard`, `topics`, `topic`, `activity`, `records`, `entity`, `search`, `about`, `sources`, `source`, `not-found`) MUST render `<nav aria-label="Breadcrumb">` directly above the page `<h1>` (`src/components/ui/Breadcrumb.tsx`):
 - Home: *(no breadcrumb)*.
 - Dashboards index: `Home / Dashboards`
 - Dashboard: `Home / Dashboards / <Group name> / <Dashboard title>`
 - Topics index: `Home / Topics`
 - Topic: `Home / Topics / <CRS Policy Area name>`
 - Activity: `Home / Recent activity`
-- Record profile: `Home / <Record class label> / <Record title>`
+- Record type: `Home / <Record class label>`
+- Record profile: `Home / <Record class label> (#/records/<class>) / <Record title>`
+- Every crumb before the last is a link.
 - Search: `Home / Search`
 - About: `Home / About`
 - Sources index: `Home / Sources`
@@ -198,7 +201,7 @@ Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts
 
 ### Linking Contract for All Record Types
 
-The table covers the 23 types with their own page builders. Six more (`gao-report`, `roll-call-vote`, `agency-lawsuit`, `nomination`, `fcc-proceeding`, `crs-report`) come from one definition each: names, official numbers and search in `src/data/recordDefinitions.ts`, page content in `src/server/dossiers/definedRecords/`. To add a type, add its name to `DEFINED_RECORD_TYPES` and the compiler asks for both parts. Links to them come from `src/utils/officialRecordLinks.ts`, which reads the official number or address in a cell, so no page or table has its own rule for them.
+The table covers the types with their own page builders. Seven more (`usc-section`, `gao-report`, `roll-call-vote`, `agency-lawsuit`, `nomination`, `fcc-proceeding`, `crs-report`) come from one definition each: names, official numbers and search in `src/data/recordDefinitions.ts`, page content in `src/server/dossiers/definedRecords/`. To add a type, add its name to `DEFINED_RECORD_TYPES` and the compiler asks for both parts. Links to them come from `src/utils/officialRecordLinks.ts`, which reads the official number or address in a cell, so no page or table has its own rule for them. Facts that only the build can match, such as the judge of a lawsuit, are added in `src/server/publish/lookupJoins.ts`. The `list` of a definition says how `#/records/<class>` orders its records.
 
 | # | Archetype ID | Primary key field | Must link to (target archetypes) | Field / table used | Empty fallback |
 |---|---|---|---|---|---|

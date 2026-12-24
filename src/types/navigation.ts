@@ -51,6 +51,7 @@ export const DEFINED_RECORD_TYPES = [
   'nomination',
   'fcc-proceeding',
   'crs-report',
+  'usc-section',
 ] as const;
 
 export type DefinedRecordType = (typeof DEFINED_RECORD_TYPES)[number];
@@ -71,7 +72,6 @@ export type EntityArchetypeId =
   | 'foreign-principal'
   | 'congressional-committee'
   | 'popular-act'
-  | 'usc-section'
   | 'bill-diff'
   | 'federal-rule'
   | 'executive-order'

@@ -210,7 +210,7 @@ test('files from an older build give the same bill page', async () => {
 });
 
 test('a law page loads the index of laws, wherever the build put it, and keeps its links', async () => {
-  const page = await openPage('usc-section', '33 U.S.C. § 1251');
+  const page = await openPage('popular-act', '33 U.S.C. § 1251');
   const laws = page.tables.flatMap(({ rows }) => rows.map((row) => row.cellDestinations?.act?.kind));
   assert.deepEqual(laws, ['archetype', 'archetype']);
   assert.deepEqual(loadedFrom('popular-acts'), ['popular-acts']);
@@ -219,7 +219,7 @@ test('a law page loads the index of laws, wherever the build put it, and keeps i
     if (name === 'popular-acts') return undefined;
     return name === 'directory-lists' ? { ...content, popularActs } : content;
   };
-  assert.deepEqual(await openPage('usc-section', '33 U.S.C. § 1251'), page);
+  assert.deepEqual(await openPage('popular-act', '33 U.S.C. § 1251'), page);
   assert.deepEqual(loadedFrom('popular-acts'), [], 'an older build has it in the lists');
 });
 

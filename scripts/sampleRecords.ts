@@ -35,7 +35,6 @@ const RECORDS: Record<EntityArchetypeId, Omit<SampleRecord, 'archetype'> | null>
   'foreign-principal': { key: '2244', label: 'Hogan Lovells', titleIncludes: 'Hogan Lovells' },
   'congressional-committee': { key: 'org:a4b26a25055d4407', label: 'Energy and Commerce Committee', titleIncludes: 'Energy and Commerce' },
   'popular-act': { key: 'Clean Water Act', label: 'Clean Water Act', titleIncludes: 'Clean Water Act' },
-  'usc-section': { key: '33 U.S.C. 1251', label: '33 U.S.C. 1251', titleIncludes: '1251' },
   'bill-diff': { key: '111-hr-3590', label: 'Affordable Care Act bill', titleIncludes: 'Affordable Care Act' },
   'federal-rule': { key: '2060-AV09', label: 'Power plant emissions rule', titleIncludes: 'GHG Emissions' },
   'executive-order': { key: '14108', label: 'Executive Order 14108', titleIncludes: '14108' },
@@ -56,6 +55,9 @@ export const SAMPLE_RECORDS: SampleRecord[] = ALL_TYPES.flatMap((archetype) => {
 
 /** Record types without a single record in the source. */
 export const EMPTY_RECORD_TYPES: EntityArchetypeId[] = ALL_TYPES.filter((archetype) => RECORDS[archetype] === null);
+
+/** Types with a page of their own that lists their records. Topics have the Topics page. */
+export const LISTED_TYPES: EntityArchetypeId[] = ALL_TYPES.filter((archetype) => archetype !== 'atlas-concept' && RECORDS[archetype] !== null);
 
 export function sampleRecord(archetype: EntityArchetypeId): SampleRecord {
   const record = RECORDS[archetype];

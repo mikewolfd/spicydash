@@ -430,7 +430,7 @@ test('names and malformed keys never pass as record identifiers', () => {
 
   const good: Parameters<typeof opens>[] = [
     ['popular-act', 'Clean Water Act'],
-    ['usc-section', '33 U.S.C. § 1251'],
+    ['usc-section', '33-usc-1251'],
     ['member-of-congress', 'P000197'],
     ['federal-judge', '1391951'],
     ['federal-judge', 'courtlistener:8796'],
@@ -527,4 +527,16 @@ test('each linked record is listed once, with those that a cell only names by ID
     { archetype: 'member-of-congress', key: 'P000197' },
     { archetype: 'corporate-family', key: 'org:0a84630e62b97cf8' },
   ]);
+});
+
+test('a listed court and a U.S. Code section link without another file', () => {
+  const lists: LinkValidationIndex = { ...makeTestIndex(), courtIds: new Set(['cand']) };
+  const court: LinkedRecord = { archetype: 'court', key: 'cand' };
+  assert.ok(isSettledByLists(lists, court));
+  assert.ok(!isSettledByLists(lists, { archetype: 'court', key: 'nysd' }));
+  assert.equal(validateArchetypeDestination(lists, 'court', 'cand').kind, 'archetype');
+  assert.equal(validateArchetypeDestination(lists, 'usc-section', '5-usc-702').kind, 'archetype');
+  assert.equal(validateArchetypeDestination(lists, 'usc-section', 'Clean Water Act').kind, 'none');
+  const identifiers = [{ label: 'Law cited', value: '5 U.S.C. 702', destination: { kind: 'archetype' as const, archetype: 'usc-section' as const, key: '5-usc-702' } }];
+  assert.equal(linkedRecords({ tables: [], identifiers }).length, 0, 'no list of laws is read for it');
 });

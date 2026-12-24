@@ -12,6 +12,7 @@ import {
   formatDisplayRecordTitle,
   getArchetypeVisual,
 } from '../../utils/dataTypeVisuals';
+import { pageOfFact } from '../../utils/officialRecordLinks';
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
 import { SourceLink } from '../ActionDestination';
 import { CivicLink } from '../CivicLink';
@@ -32,7 +33,8 @@ interface DossierHeaderProps {
   omitHeading?: boolean;
 }
 
-function renderDossierIdentifierRow(ident: RecordOpening['identifiers'][number]) {
+function renderDossierIdentifierRow(ident: RecordOpening['identifiers'][number], archetype: EntityArchetypeId) {
+  const page = pageOfFact(ident, archetype);
   const official = ident.href
     ? {
         url: ident.href,
@@ -49,8 +51,8 @@ function renderDossierIdentifierRow(ident: RecordOpening['identifiers'][number])
     >
       <dt className="shrink-0 text-ink-secondary">{ident.label}</dt>
       <dd className="flex min-w-0 items-center justify-end gap-1.5 text-right font-mono text-ink">
-        {ident.destination ? (
-          <CivicLink text={ident.value} destination={ident.destination} />
+        {page ? (
+          <CivicLink text={ident.value} destination={page} />
         ) : official ? (
           <SourceLink link={official} text={ident.value} />
         ) : ident.system === 'plain' ? (
@@ -158,6 +160,7 @@ export function DossierHeader({ archetype, opening, dossier, lead, omitHeading =
           </div>
         )}
         <DossierIdentifiersAside
+          archetype={opening.archetype}
           heading={opening.identifiersHeading}
           // Links are checked last, so they wait for the rest of the page.
           identifiers={dossier ? opening.identifiers : opening.identifiers.map(({ destination: _, ...fact }) => fact)}
@@ -180,10 +183,12 @@ export function DossierHeader({ archetype, opening, dossier, lead, omitHeading =
 }
 
 function DossierIdentifiersAside({
+  archetype,
   heading,
   identifiers,
 }: {
   heading?: string;
+  archetype: EntityArchetypeId;
   identifiers: RecordOpening['identifiers'];
 }) {
   if (identifiers.length === 0) return null;
@@ -193,7 +198,7 @@ function DossierIdentifiersAside({
         {heading ?? 'Official IDs'}
       </div>
       <dl className="mt-2 space-y-1.5 text-xs">
-        {identifiers.map(renderDossierIdentifierRow)}
+        {identifiers.map((ident) => renderDossierIdentifierRow(ident, archetype))}
       </dl>
     </div>
   );

@@ -2,7 +2,8 @@ import { asString as s } from '../../../utils/civicPrimitives.ts';
 import { formatCourtName } from '../../../utils/civicLabelFormatters.ts';
 import { countOf } from '../../../utils/joinNames.ts';
 import { normalizeCaseName, normalizeDisplayName } from '../../../utils/displayNormalization.ts';
-import type { LookupTable } from '../../core/lookupFiles.ts';
+import { toUsCodeKey } from '../../../data/usCodeCitations.ts';
+import type { FiledTable, LookupTable } from '../../core/lookupFiles.ts';
 import { describeCaseType } from '../../courtCaseTypes.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 import { readTextList } from '../../topicRules.ts';
@@ -29,10 +30,14 @@ export const isOrganizationParty = (name: string): boolean => ORGANIZATION_WORDS
 const DOCKETS: LookupTable = {
   table: 'court_dockets',
   keyColumn: 'cl_docket_id',
-  columns: ['cl_docket_id', 'case_name', 'court', 'docket_number', 'date_filed', 'date_terminated', 'nature_of_suit', 'cause', 'assigned_to', 'parties'],
+  columns: ['cl_docket_id', 'case_name', 'court', 'court_id', 'docket_number', 'date_filed', 'date_terminated', 'nature_of_suit', 'cause', 'assigned_to', 'parties'],
   // Private people's names are not published with the page's own data.
   shape: {
-    columns: ['cl_docket_id', 'case_name', 'court', 'docket_number', 'date_filed', 'date_terminated', 'nature_of_suit', 'cause', 'assigned_to', 'organizations', 'people'],
+    // The build finds the last two (see publish/lookupJoins.ts).
+    columns: [
+      'cl_docket_id', 'case_name', 'court', 'court_id', 'docket_number', 'date_filed', 'date_terminated', 'nature_of_suit', 'cause', 'assigned_to',
+      'organizations', 'people', 'judge_id', 'law_key',
+    ],
     of: (row) => {
       const parties = [...new Set(readTextList(row.parties))];
       const organizations = parties.filter(isOrganizationParty);
@@ -43,6 +48,25 @@ const DOCKETS: LookupTable = {
 
 export const LAWSUIT_LOOKUPS = [DOCKETS];
 
+/**
+ * The sections of the U.S. Code that a court's code for the ground of a case can mean, best first.
+ * "05:0702 Administrative Procedure Act" is 5 U.S.C. 702, and some courts add two letters of their own.
+ */
+export function lawKeysOfCause(cause: unknown): string[] {
+  const [, title, number, letters] = s(cause).match(/^(\d{1,2}):\s*0*(\d+)([a-z]*)/i) ?? [];
+  return title ? [...new Set([`${number}${letters.toLowerCase()}`, number])].map((section) => toUsCodeKey(title, section)) : [];
+}
+
+/** The newest cases that cite each section, for the page of the section. */
+export const LAWSUITS_BY_LAW: FiledTable = {
+  table: 'court_dockets',
+  keyColumn: 'cause',
+  columns: ['cl_docket_id', 'case_name', 'court', 'court_id', 'date_filed', 'cause'],
+  keysOf: (row) => [s(row.law_key) || (lawKeysOfCause(row.cause)[0] ?? '')],
+  newestBy: 'date_filed',
+  mostRowsPerKey: 50,
+};
+
 /** "05:702 Administrative Procedure Act" starts with the title and section of the U.S. Code. */
 function lawOf(row: RawDossierRow): string {
   if (/^no cause code/i.test(s(row.cause))) return '';
@@ -50,6 +74,7 @@ function lawOf(row: RawDossierRow): string {
   return title ? `${name} (${Number(title)} U.S.C. ${section})` : s(row.cause);
 }
 
+const judgeOf = (row: RawDossierRow): string => (/^unassigned$/i.test(s(row.assigned_to)) ? '' : s(row.assigned_to));
 const courtOf = (row: RawDossierRow): string => formatCourtName(s(row.court));
 const typeOf = (row: RawDossierRow): string => {
   const type = describeCaseType(row.nature_of_suit);
@@ -74,12 +99,12 @@ export const AGENCY_LAWSUIT: PageSpec = {
   factsHeading: 'Case facts',
   facts: [
     { label: 'Docket number', value: 'docket_number' },
-    { label: 'Court', value: courtOf },
+    { label: 'Court', value: courtOf, page: (row) => linkTo('court', s(row.court_id)) },
     { label: 'Filed', value: 'date_filed', as: 'date' },
     { label: 'Closed', value: 'date_terminated', as: 'date' },
     { label: 'Type of case', value: typeOf },
-    { label: 'Law cited', value: lawOf },
-    { label: 'Judge', value: 'assigned_to' },
+    { label: 'Law cited', value: lawOf, page: (row) => (s(row.law_key) ? linkTo('usc-section', s(row.law_key)) : undefined) },
+    { label: 'Judge', value: judgeOf, page: (row) => (s(row.judge_id) ? linkTo('federal-judge', s(row.judge_id)) : undefined) },
   ],
   tables: [
     {
@@ -98,4 +123,5 @@ export const AGENCY_LAWSUIT: PageSpec = {
       ],
     },
   ],
+  list: { order: 'Newest first', sortBy: 'date_filed', detail: [{ label: 'Court', value: courtOf }, { label: 'Filed', value: 'date_filed', as: 'date' }] },
 };

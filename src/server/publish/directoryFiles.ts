@@ -24,6 +24,9 @@ function listsOf(data: MultiCatalogDataCache): PublishedDirectoryLists {
     memberIds: [...data.externalEntityIdMap].flatMap(([externalId, id]) =>
       externalId.startsWith('bioguide:') && data.people.byId.has(id) ? [valueOf(externalId)] : []
     ),
+    courtIds: [...data.externalEntityIdMap].flatMap(([externalId, id]) =>
+      externalId.startsWith('courtlistener_court:') && (data.orgMetaById.get(id)?.edgeCount ?? 0) > 0 ? [valueOf(externalId)] : []
+    ),
   };
 }
 

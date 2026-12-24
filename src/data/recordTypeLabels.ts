@@ -30,7 +30,6 @@ export const RECORD_TYPE_LABELS: Record<EntityArchetypeId, RecordTypeLabel> = {
   'foreign-principal': { singular: 'foreign client or U.S. agent', plural: 'foreign clients and U.S. agents' },
   'congressional-committee': { singular: 'congressional committee', plural: 'congressional committees' },
   'popular-act': { singular: 'federal law', plural: 'federal laws' },
-  'usc-section': { singular: 'U.S. Code section', plural: 'U.S. Code sections' },
   'bill-diff': { singular: 'bill', plural: 'bills' },
   'federal-rule': { singular: 'federal rule', plural: 'federal rules' },
   'executive-order': { singular: 'executive order', plural: 'executive orders' },

@@ -185,16 +185,6 @@ export const ALL_ARCHETYPES: ArchetypeSpec[] = [
     sampleLabel: 'Clean Water Act',
   },
   {
-    id: 'usc-section',
-    label: 'U.S. Code title and section',
-    engineGroup: 'legal-policy',
-    servingTable: 'refspec.usc-popular-names',
-    catalogs: ['refspec', 'spicygov'],
-    supportsParentRollup: false,
-    sampleKey: '33 U.S.C. 1251',
-    sampleLabel: '33 U.S.C. 1251 (water pollution)',
-  },
-  {
     id: 'bill-diff',
     label: 'Bill and text changes',
     engineGroup: 'legal-policy',

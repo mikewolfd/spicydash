@@ -7,6 +7,7 @@ import type { AppViewState, useCivicRouter } from '../hooks/useCivicRouter';
 import type { InsightDashboard, TopicLens } from '../types/entities';
 import type { DdkTableRef } from '../types/navigation';
 import { getDashboardNextQuestions } from '../utils/dashboardNextQuestions';
+import { recordTypeHref } from '../utils/destinationModel';
 import { PageLoadingShell, PageToolbar, type PageSearchProps } from './PageToolbar';
 import { SearchHomeView } from './SearchHomeView';
 import { SearchResultsView } from './SearchResultsView';
@@ -40,6 +41,9 @@ const SourcesIndexView = lazy(() =>
 );
 const SourceDetailView = lazy(() =>
   import('./sources/SourceDetailView').then((module) => ({ default: module.SourceDetailView }))
+);
+const RecordTypeView = lazy(() =>
+  import('./records/RecordTypeView').then((module) => ({ default: module.RecordTypeView }))
 );
 const NotFoundView = lazy(() =>
   import('./NotFoundView').then((module) => ({ default: module.NotFoundView }))
@@ -206,6 +210,20 @@ export function AppMainRouter(props: AppMainRouterProps) {
       );
     case 'source':
       return <SourceRoute {...props} view={view} search={search} />;
+    case 'records':
+      return (
+        <Suspense
+          fallback={
+            <PageLoadingShell
+              title={getCapitalizedRecordTypeLabel(view.archetype, 2)}
+              subject={getRecordTypeLabel(view.archetype, 2)}
+              onGoHome={router.handleGoHome}
+            />
+          }
+        >
+          <RecordTypeView key={view.archetype} {...search} archetype={view.archetype} onGoHome={router.handleGoHome} />
+        </Suspense>
+      );
     case 'archetype':
       return <RecordRoute {...props} view={view} search={search} />;
     case 'not-found':
@@ -437,7 +455,7 @@ function RecordRoute({ router, view, search, onOpenArchetypeDrawer }: RouteProps
         <Breadcrumb
           items={[
             { label: 'Home', href: '#/', onClick: router.handleGoHome },
-            { label: getCapitalizedRecordTypeLabel(view.archetype, 2) },
+            { label: getCapitalizedRecordTypeLabel(view.archetype, 2), href: recordTypeHref(view.archetype) },
             { label: heading },
           ]}
           className="mb-2"

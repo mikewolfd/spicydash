@@ -95,7 +95,7 @@ function organizationMatch(org: OrgEntityMeta): RankableSearchMatch {
   };
 }
 
-function listedPerson(data: MultiCatalogDataCache, person: Person): SearchName {
+export function listedPerson(data: MultiCatalogDataCache, person: Person): SearchName {
   const match = personMatch(person);
   // A judge with a number in the official court history opens that page.
   const judgeKey = match.archetype === 'federal-judge' ? judgeRecordKey(data, person.id) : undefined;

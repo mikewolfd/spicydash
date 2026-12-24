@@ -29,6 +29,7 @@ import { DossierLineageSection } from './archetype/DossierLineageAndPaths';
 import { DossierRelationshipsSection } from './archetype/DossierRelationshipsSection';
 import { DossierStatsStrip } from './archetype/DossierStatsStrip';
 import { RecordCharts } from './archetype/RecordCharts';
+import { RecordPassageSection } from './archetype/RecordPassageSection';
 import { buildRecordCharts } from './archetype/buildRecordCharts';
 import { MEMBER_VOTES_SECTION_ID, MemberVotesSection } from './archetype/MemberVotesSection';
 import { UnreadSourcesNotice } from './archetype/UnreadSourcesNotice';
@@ -64,6 +65,9 @@ interface LiveArchetypeViewProps {
   omitShellHeading?: boolean;
 }
 
+/** A page with fewer sections is short enough to scroll through, with every section open. */
+const SECTIONS_FOR_MENU = 5;
+
 interface ProfileSectionTocProps {
   tocItems: Array<{ id: string; label: string }>;
   collapsedCount: number;
@@ -79,7 +83,8 @@ function ProfileSectionToc({
   onOpenItem,
   onToggleAll,
 }: ProfileSectionTocProps) {
-  if (tocItems.length <= 2) return null;
+  const hasExtras = collapsedCount > 1 || (openAllSections && collapsedCount > 0);
+  if (tocItems.length < SECTIONS_FOR_MENU && !hasExtras) return null;
   const openItem = (id: string) => {
     onOpenItem(id);
     requestAnimationFrame(() => jumpToSectionById(id));
@@ -125,7 +130,7 @@ function ProfileSectionToc({
           </a>
         ))}
       </div>
-      {collapsedCount > 0 && (
+      {hasExtras && (
         <Button variant="secondary" size="compact" className="shrink-0" onClick={onToggleAll}>
           {openAllSections
             ? 'Collapse extra sections'
@@ -388,8 +393,9 @@ export function LiveArchetypeView({
       ? dossier.tables
       : state.secondaryTables
     : [];
-  const primaryTables = allTables.slice(0, 2);
-  const collapsedTables = allTables.slice(2);
+  const openTables = allTables.length < SECTIONS_FOR_MENU ? allTables.length : 2;
+  const primaryTables = allTables.slice(0, openTables);
+  const collapsedTables = allTables.slice(openTables);
   const collapsedCount =
     collapsedTables.filter((t) => !openSectionIds.has(t.id)).length +
     (dossier?.inConnectionGraph && !showTracer ? 1 : 0);
@@ -621,6 +627,8 @@ function DossierEvidenceBlocks({
         dataDateLabel={savedDataLabel}
         onJumpToRelationships={(filterRole) => state.resetRelationshipFilters(filterRole)}
       />
+
+      {dossier.passage && <RecordPassageSection passage={dossier.passage} />}
 
       <RecordCharts charts={buildRecordCharts(dossier, state.roleFilterOptions)} />
 

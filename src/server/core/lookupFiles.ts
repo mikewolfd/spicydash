@@ -27,6 +27,8 @@ export interface LookupTable {
   inKeyOrder?: boolean;
   /** For rows with other keys than the value of `keyColumn`, such as a list. A row without keys is left out. */
   keysOf?: (row: Row) => string[];
+  /** For a table that is filed whole: the date column that puts the newest rows of each key first. */
+  newestBy?: string;
   /** Keeps the first rows of a key that has more. */
   mostRowsPerKey?: number;
   /** For a source too large to search from a page when there is no lookup. */

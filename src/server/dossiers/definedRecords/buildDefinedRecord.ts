@@ -1,12 +1,13 @@
 /** Builds the page of any defined record type from its description (see pageSpec.ts). */
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import { RECORD_DEFINITIONS } from '../../../data/recordDefinitions.ts';
-import type { LiveArchetypeDossier, RecordOpening, ShowOpening } from '../../../types/entities.ts';
+import type { LiveArchetypeDossier, RecordOpening, RecordPassage, ShowOpening } from '../../../types/entities.ts';
 import type { DefinedRecordType, RollupMode } from '../../../types/navigation.ts';
 import type { DataTableRow, DataTableSection } from '../../../types/visualizations.ts';
 import { asOptionalNumber, asString, formatIsoDate, formatUtcShortDate } from '../../../utils/civicPrimitives.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
+import { readPassage } from './passages.ts';
 import type { Field, PageRecord, PageSpec, TableField, TableSpec } from './pageSpec.ts';
 
 /** A date in words, or empty. */
@@ -15,7 +16,7 @@ export function dayOf(value: unknown): string {
   return day ? formatUtcShortDate(day) : '';
 }
 
-function readField({ value, as }: Field, row: RawDossierRow): string {
+export function readField({ value, as }: Field, row: RawDossierRow): string {
   const raw = typeof value === 'function' ? value(row) : row[value];
   if (as === 'date') return dayOf(raw);
   if (as === 'count') return asOptionalNumber(raw)?.toLocaleString('en-US') ?? '';
@@ -62,6 +63,14 @@ function buildTable(spec: TableSpec, record: PageRecord, mainTable: string, sour
   ];
 }
 
+function buildPassage(page: PageSpec, record: Pick<PageRecord, 'key' | 'row'>): RecordPassage | undefined {
+  const spec = page.passage?.(record);
+  if (!spec) return undefined;
+  const { text, ...rest } = spec;
+  const read = readPassage(text);
+  return read.paragraphs.length > 0 ? { ...rest, ...read } : undefined;
+}
+
 function buildOpening(spec: ArchetypeSpec, page: PageSpec, { key, row }: Pick<PageRecord, 'key' | 'row'>, type: DefinedRecordType): RecordOpening {
   return {
     archetype: type,
@@ -94,6 +103,7 @@ export function transformDefinedRecord(
     engineGroup: spec.engineGroup,
     catalogSources: spec.catalogs,
     servingTable: page.source.table,
+    passage: buildPassage(page, record),
     rollupMode,
     supportsParentRollup: false,
     inConnectionGraph: false,
@@ -107,7 +117,7 @@ export function transformDefinedRecord(
     relationships: [],
     tables: page.tables.flatMap((table) => buildTable(table, record, page.source.table, page.related)),
     ddkTables: [
-      { tableName: page.source.table, plainRole: page.role, filterHint: `${page.source.keyColumn} = '${key.replace(/'/g, "''")}'` },
+      { tableName: page.source.table, plainRole: page.role, filterHint: page.filterHint?.(key) ?? `${page.source.keyColumn} = '${key.replace(/'/g, "''")}'` },
       ...Object.entries(page.related ?? {})
         .filter(([name]) => related[name]?.rows.length)
         .map(([, { table, role }]) => ({ tableName: table, plainRole: role })),

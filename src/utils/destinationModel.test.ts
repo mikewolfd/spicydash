@@ -5,6 +5,7 @@ import {
   buildDestinationHref,
   isPlainLeftClick,
   parseAppHashRoute,
+  recordTypeHref,
 } from './destinationModel.ts';
 
 test('buildDestinationHref and parseAppHashRoute round-trip all in-app route kinds', () => {
@@ -217,4 +218,13 @@ test('source pages and the About page keep one address in links, the address bar
   assert.equal(parseAppHashRoute('#/source')?.kind, 'not-found');
   assert.equal(parseAppHashRoute('#/sources/extra')?.kind, 'not-found');
   assert.equal(parseAppHashRoute('#/about/extra')?.kind, 'not-found');
+});
+
+test('every record type has a page, topics have theirs, and an unknown type has none', () => {
+  assert.equal(recordTypeHref('gao-report'), '#/records/gao-report');
+  assert.deepEqual(parseAppHashRoute('#/records/gao-report'), { kind: 'records', archetype: 'gao-report' });
+  assert.equal(buildAppRouteHash({ kind: 'records', archetype: 'court' }), '#/records/court');
+  assert.equal(recordTypeHref('atlas-concept'), '#/topics');
+  assert.deepEqual(parseAppHashRoute('#/records/atlas-concept'), { kind: 'topics' });
+  for (const hash of ['#/records', '#/records/nothing', '#/records/court/1']) assert.equal(parseAppHashRoute(hash)?.kind, 'not-found', hash);
 });

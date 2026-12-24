@@ -22,6 +22,7 @@ import type {
   ShowOpening,
   TopicBriefingPayload,
 } from '../types/entities.ts';
+import type { RecordList } from '../types/recordLists.ts';
 import type { SourceDetailPayload, SourcesPayload } from '../types/sources.ts';
 
 import {
@@ -187,6 +188,16 @@ export async function fetchTopicBriefing(
 
 export function fetchSourcesIndex(signal?: AbortSignal): Promise<SourcesPayload> {
   return loadSiteFile('sources', signal);
+}
+
+/** Null for a type with nothing to list. */
+export async function fetchRecordList(archetype: EntityArchetypeId, signal?: AbortSignal): Promise<RecordList | null> {
+  try {
+    return await loadSiteFile<RecordList>(`records/${archetype}`, signal);
+  } catch (err) {
+    if (isNotFound(err)) return null;
+    throw err;
+  }
 }
 
 export function fetchSourceDetail(sourceId: string, signal?: AbortSignal): Promise<SourceDetailPayload> {
