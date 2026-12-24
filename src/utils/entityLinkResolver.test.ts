@@ -131,14 +131,7 @@ test('official numbers open our page where one exists, and the official site whe
     );
   }
 
-  const docket = resolveVerifiedDestination('EPA-HQ-OW-2026-0118');
-  assert.equal(docket.kind, 'external');
-  if (docket.kind === 'external') {
-    assert.equal(
-      docket.url,
-      'https://www.regulations.gov/docket/EPA-HQ-OW-2026-0118'
-    );
-  }
+  assert.deepEqual(resolveVerifiedDestination('EPA-HQ-OW-2026-0118'), { kind: 'archetype', archetype: 'docket', key: 'EPA-HQ-OW-2026-0118' });
 });
 
 test('keeps pure metrics, currency, percentages, dates, and generic status strings non-linkable', () => {

@@ -32,6 +32,10 @@ import {
   stripDossierHtml,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
+import { BILL_AMENDMENTS, BILL_AMENDMENTS_TABLE } from '../definedRecords/amendment.ts';
+import { buildRelatedTable } from '../definedRecords/buildDefinedRecord.ts';
+import { readSectionsOfLaw } from '../definedRecords/lawChanges.ts';
+import { readFiledRows } from '../keyedReads.ts';
 import { BILL_COST_ESTIMATE_COLUMNS, buildBillReviewTables, type BillReviewRows } from './billReviews.ts';
 import { BILL_COSPONSOR_COLUMNS, buildBillCosponsors } from './billCosponsors.ts';
 import { readBillRowsComplete, readPolicyStatements } from './billSourceReads.ts';
@@ -62,6 +66,8 @@ export interface BillDiffSections {
   cosponsors?: { rows: RawDossierRow[]; coverage: CoverageState };
   textVersions?: BillTextVersions;
   review?: Omit<BillReviewRows, 'committees'>;
+  /** Finished tables, without a figure. */
+  more?: DataTableSection[];
 }
 
 export interface BillDiffCoverageMeta {
@@ -499,6 +505,7 @@ export function transformBillDiffDossier(
     ...(votes?.table ? [votes.table] : []),
     ...buildBillReviewTables({ committees, ...(sections.review ?? NO_REVIEW) }),
     ...[cosponsors.table, textVersions?.table].filter((t) => t !== undefined),
+    ...(sections.more ?? []),
     ...buildBillDiffTables(
       matchedDiffs,
       diffItems,
@@ -663,6 +670,8 @@ export async function buildBillDiffDossier(
     versionsRes,
     costEstimates,
     policy,
+    amendments,
+    codeSections,
   ] = await Promise.all([
     readBillRowsComplete(manifest, 'section_diffs', [billKey], BILL_DIFF_COLUMNS, congressNum),
     readBillRowsComplete(manifest, 'bill_subjects', [billKey], BILL_SUBJECT_COLUMNS, congressNum),
@@ -687,6 +696,8 @@ export async function buildBillDiffDossier(
     // No Congress for these: the page leaves both sections out when a bill has nothing in them.
     readBillRowsComplete(manifest, 'cbo_cost_estimates', [billKey], BILL_COST_ESTIMATE_COLUMNS, null),
     readPolicyStatements(manifest, billKey),
+    readFiledRows(BILL_AMENDMENTS, [billKey]),
+    readSectionsOfLaw(law ?? s(named?.latest_action_text).match(/Public Law No: (\d+-\d+)/i)?.[1]),
   ]);
 
   const { matchedBill, matchedDiffs, matchedSubjectRow, billSubjects } = matchBillRecordAndSubjects(
@@ -729,6 +740,7 @@ export async function buildBillDiffDossier(
       cosponsors: cosponsorsRes,
       textVersions: buildBillTextVersions(versionsRes.rows, versionsRes.coverage, matchedBill?.signed_date),
       review: { costEstimates, ...policy },
+      more: [...codeSections, ...buildRelatedTable(BILL_AMENDMENTS_TABLE, BILL_AMENDMENTS.table, amendments)],
     }
   );
 }

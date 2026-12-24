@@ -4,8 +4,9 @@
  * here, so nothing else has to name them. What a page shows is defined by the source tables'
  * columns, in `src/server/dossiers/definedRecords/`.
  */
-import { FileSearch, FileStack, Gavel, RadioTower, ScrollText, UserPlus, Vote, type LucideIcon } from 'lucide-react';
+import { FilePenLine, FileSearch, FileStack, FolderOpen, Gavel, RadioTower, ScrollText, UserPlus, Vote, type LucideIcon } from 'lucide-react';
 import { DEFINED_RECORD_TYPES, type ArchetypeEngineGroup, type DefinedRecordType } from '../types/navigation.ts';
+import { isRegulationsGovDocket } from './docketNumbers.ts';
 import { US_CODE_KEY, usCodeKeyOf } from './usCodeCitations.ts';
 
 export interface RecordDefinition {
@@ -210,6 +211,52 @@ export const RECORD_DEFINITIONS: Record<DefinedRecordType, RecordDefinition> = {
       hint: 'Browse named laws and their citations.',
     },
     sample: { key: '5-usc-702', label: '5 U.S.C. 702', titleIncludes: 'Right of review' },
+  },
+  docket: {
+    label: 'Regulation docket',
+    singular: 'regulation docket',
+    plural: 'regulation dockets',
+    shortNoun: 'this docket',
+    engineGroup: 'legal-policy',
+    Icon: FolderOpen,
+    table: 'dockets',
+    keyShape: /^[A-Z][A-Z0-9]*(?:[-_][A-Z0-9]+)+$/i,
+    toKey: (value) => (isRegulationsGovDocket(value.trim()) ? value.trim().toUpperCase() : undefined),
+    keyInUrl: /^https:\/\/www\.regulations\.gov\/docket\/([A-Z0-9_-]+)\/?$/i,
+    officialPage: (key) => ({ url: `https://www.regulations.gov/docket/${encodeURIComponent(key)}`, publisher: 'Regulations.gov' }),
+    isListedByKey: true,
+    searchRank: 64,
+    question: {
+      question: 'Which rules can you comment on now?',
+      href: '#/dashboard/federal-rulemaking',
+      hint: 'Browse open comment periods and rules under review.',
+    },
+    sample: { key: 'EPA-HQ-OAR-2023-0072', label: 'Docket of the power plant emissions rule', titleIncludes: 'Affordable Clean Energy' },
+  },
+  amendment: {
+    label: 'Amendment',
+    singular: 'amendment',
+    plural: 'amendments',
+    shortNoun: 'this amendment',
+    engineGroup: 'legal-policy',
+    Icon: FilePenLine,
+    table: 'amendments',
+    keyShape: /^\d{2,3}-(?:hamdt|samdt)-\d{1,5}$/i,
+    toKey: inLowerCase(/^(\d{2,3}-(?:hamdt|samdt)-\d{1,5})$/i),
+    officialPage: (key) => {
+      const [congress, type, number] = key.split('-');
+      return {
+        url: `https://www.congress.gov/amendment/${ordinal(Number(congress))}-congress/${type === 'hamdt' ? 'house' : 'senate'}-amendment/${number}`,
+        publisher: 'Congress.gov',
+      };
+    },
+    searchRank: 52,
+    question: {
+      question: 'What changed between versions of a bill?',
+      href: '#/dashboard/bill-version-changes',
+      hint: 'Browse bills by how many sections changed.',
+    },
+    sample: { key: '117-hamdt-71', label: 'House amendment on livestock haulers', titleIncludes: 'livestock haulers' },
   },
 };
 

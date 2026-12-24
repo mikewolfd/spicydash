@@ -13,6 +13,8 @@ test('an official number opens our page, however it is written', () => {
     ['WC Docket No. 17-108', 'fcc-proceeding/17-108', 'fcc_proceedings'],
     ['26-133', 'fcc-proceeding/26-133', 'fcc_proceedings'],
     ['IF10590', 'crs-report/IF10590'],
+    ['FDA-2019-N-5711', 'docket/FDA-2019-N-5711'],
+    ['117-hamdt-71', 'amendment/117-hamdt-71'],
     ['Public Law 119-21', 'bill-diff/pl-119-21'],
     ['119-21', 'bill-diff/pl-119-21', 'table3_key'],
     ['71669995', 'agency-lawsuit/71669995', 'cl_docket_id'],

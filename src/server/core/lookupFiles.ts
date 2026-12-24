@@ -25,6 +25,10 @@ export interface LookupTable {
   shape?: { columns: string[]; of: (row: Row) => Row };
   /** For a source in the order of its key: pages read it directly while it stays so (see sourceBlocks.ts). */
   inKeyOrder?: boolean;
+  /** For keys in capitals, which pages then have to look up as the source writes them. */
+  keysAsWritten?: boolean;
+  /** For a source too large to copy: while it cannot be read by its list of blocks, pages use its own index. */
+  neverCopied?: boolean;
   /** For rows with other keys than the value of `keyColumn`, such as a list. A row without keys is left out. */
   keysOf?: (row: Row) => string[];
   /** For a table that is filed whole: the date column that puts the newest rows of each key first. */

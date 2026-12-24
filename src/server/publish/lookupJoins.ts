@@ -3,9 +3,10 @@
  * record, and finding these facts for it would take whole tables or the whole directory.
  */
 import { toUsCodeKey, usCodeKeyOf } from '../../data/usCodeCitations.ts';
-import { asString as s, formatIsoDate } from '../../utils/civicPrimitives.ts';
+import { asNumber, asString as s, formatIsoDate } from '../../utils/civicPrimitives.ts';
 import { normalizeDisplayName, normalizeJudgeLookupName } from '../../utils/displayNormalization.ts';
 import { readFullTableColumns, scanReleaseTable } from '../core/parquetSlice.ts';
+import { isCommentingOrganization } from '../dossiers/definedRecords/docket.ts';
 import { lawKeysOfCause } from '../dossiers/definedRecords/agencyLawsuit.ts';
 import { createApaDocketLookup } from '../explorers/datasets/loperBrightRiskExplorer.ts';
 import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
@@ -121,7 +122,42 @@ async function joinDockets(manifest: CatalogManifestCache, directory: JoinSource
   };
 }
 
+/** For the list of dockets, which starts with those that drew the most comments. */
+async function joinCommentCounts(manifest: CatalogManifestCache): Promise<LookupJoin> {
+  const counts = new Map<string, number>();
+  await scanReleaseTable(manifest, 'comments_index', ['docket_id', 'row_count'], (rows) => {
+    for (const row of rows) counts.set(s(row.docket_id), (counts.get(s(row.docket_id)) ?? 0) + asNumber(row.row_count));
+  });
+  return (row) => ({ ...row, comments: counts.get(s(row.docket_id)) ?? 0 });
+}
+
+/** Keeps the first comment of each organization on a docket. The source has the comments of a docket together. */
+async function joinCommenters(): Promise<LookupJoin> {
+  let docket = '';
+  let known = new Set<string>();
+  return (row) => {
+    if (s(row.docket_id) !== docket) [docket, known] = [s(row.docket_id), new Set()];
+    const name = s(row.organization).replace(/\s+/g, ' ').trim();
+    if (!name || known.has(name.toLowerCase()) || !isCommentingOrganization(name)) return undefined;
+    known.add(name.toLowerCase());
+    return { ...row, organization: name, posted_date: formatIsoDate(row.posted_date) };
+  };
+}
+
+async function joinLawTitles(manifest: CatalogManifestCache): Promise<LookupJoin> {
+  const { rows } = await readFullTableColumns<Row>(manifest, 'laws', ['law_number', 'law_type', 'title', 'approved_date']);
+  const laws = new Map(rows.filter((row) => !/priv/i.test(s(row.law_type))).map((row) => [s(row.law_number), row]));
+  return (row) => {
+    const law = laws.get(s(row.act_key) || s(row.law_number));
+    return { ...row, law_title: s(law?.title), law_date: formatIsoDate(law?.approved_date) };
+  };
+}
+
 export const LOOKUP_JOINS: Readonly<Record<string, (manifest: CatalogManifestCache, directory: JoinSource) => Promise<LookupJoin>>> = {
   uscode_edition_sections: joinSections,
   court_dockets: joinDockets,
+  dockets: joinCommentCounts,
+  comments: joinCommenters,
+  table3_records: joinLawTitles,
+  law_code_sections: joinLawTitles,
 };

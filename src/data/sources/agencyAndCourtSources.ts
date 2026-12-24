@@ -52,7 +52,7 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
       'Blank text can mean the text could not be read, not that nothing was written.',
     ],
     dashboards: [],
-    shownOn: { text: 'No page on this site shows these documents yet.' },
+    shownOn: { text: 'Each docket has a page with its documents, its number of comments and the organizations that commented.', href: '#/entity/docket/EPA-HQ-OAR-2023-0072', linkText: 'See one docket' },
   },
   {
     id: 'white-house-rule-reviews',
