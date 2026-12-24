@@ -21,6 +21,7 @@ import {
 import { formatReadableDate } from '../utils/homepageFormatting';
 import { buildRecordNextQuestions, shortRecordLabel } from '../utils/recordNextQuestions';
 import { findOfficialPage } from '../utils/officialRecordLinks';
+import { endSentence } from '../utils/readerText';
 import { DossierEmptyNotice } from './archetype/DossierEmptyNotice';
 import { DossierEvidenceTable } from './archetype/DossierEvidenceTable';
 import { DossierHeader, DossierLeadPlaceholder } from './archetype/DossierHeader';
@@ -142,15 +143,16 @@ function ProfileSectionToc({
   );
 }
 
+/** Lists of other names help to check a match. Nobody opens a page to read them first. */
+const NAME_TABLE_IDS: ReadonlySet<string> = new Set(['directory-names', 'member-names', 'committee-names']);
+
 function getProfilePrimaryJump(
   dossier: LiveArchetypeDossier | null,
   primaryTables: LiveArchetypeDossier['tables']
 ): { targetId: string | null; label: string | null } {
-  if (primaryTables[0]) {
-    return {
-      targetId: primaryTables[0].id,
-      label: formatActionHeadingLabel('View', primaryTables[0].title),
-    };
+  const table = primaryTables.find((t) => !NAME_TABLE_IDS.has(t.id));
+  if (table) {
+    return { targetId: table.id, label: formatActionHeadingLabel('View', table.title) };
   }
   if (dossier?.documentContent) {
     return { targetId: 'executive-order-document', label: 'Read order text' };
@@ -203,7 +205,7 @@ function CollapsedTracerCard({
             Connection tracer and shared connections
           </h2>
           <p className="mt-0.5 text-xs text-ink-secondary">
-            See shared connections, key people and groups linking to outside institutions, or trace a path from {title}.
+            See shared connections, key people and groups linking to outside institutions, or trace a path from {endSentence(title)}
           </p>
         </div>
         <Button variant="secondary" onClick={onOpen}>
@@ -535,7 +537,7 @@ function ProfileAppearsInSection({ dossier }: { dossier: LiveArchetypeDossier })
       <Card>
         <h2 id="profile-appears-in-heading" className="font-editorial text-xl font-semibold text-ink">Appears in</h2>
         <p className="mt-1 text-sm text-ink-secondary">
-          Dashboards and policy topics linked to {shortRecordLabel(dossier)}.
+          Dashboards and policy topics linked to {endSentence(shortRecordLabel(dossier))}
         </p>
         {appearsIn.length > 0 && (
           <ul className="mt-3 grid grid-cols-1 gap-x-8 md:grid-cols-2">
@@ -629,7 +631,7 @@ function DossierEvidenceBlocks({
 
       {dossier.passage && <RecordPassageSection passage={dossier.passage} />}
 
-      <RecordCharts charts={buildRecordCharts(dossier, state.roleFilterOptions)} />
+      <RecordCharts charts={buildRecordCharts(dossier)} />
 
       <ProfileSectionToc
         tocItems={tocItems}

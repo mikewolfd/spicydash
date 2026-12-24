@@ -127,15 +127,22 @@ function describeSubtitle(resolved: ResolvedEntityGraphRecord, fallback: string)
   return nominationTitle ? 'Presidential nomination record' : fallback;
 }
 
-function buildDirectoryTables(
+function buildDirectoryTables(resolved: ResolvedEntityGraphRecord): LiveArchetypeDossier['tables'] {
+  const { person } = resolved;
+  return [
+    ...(person?.terms.length ? [termTable(person)] : []),
+    ...buildEntityGraphRelationshipsTable(resolved),
+  ];
+}
+
+/** Other names of the record, which come after everything that says something about it. */
+function buildNameTables(
   ctx: ArchetypeDossierContext,
   resolved: ResolvedEntityGraphRecord
 ): LiveArchetypeDossier['tables'] {
   const { person, exactCommittee, canonicalEntityId } = resolved;
   const otherNames = ctx.data.names.byId.get(canonicalEntityId ?? '');
   return [
-    ...(person?.terms.length ? [termTable(person)] : []),
-    ...buildEntityGraphRelationshipsTable(resolved),
     ...(person?.names.length ? [namesTable(person.names, true)] : []),
     ...(exactCommittee?.names.length ? [committeeNameHistory(exactCommittee)] : []),
     ...(otherNames?.length ? [namesTable(otherNames)] : []),
@@ -227,7 +234,7 @@ export async function buildEntityGraphDossier(
   );
   // The member profile brings its own, fuller list of terms.
   const hasMemberTerms = enrichment.tables.some((t) => t.id === 'member-terms');
-  const baseTables = buildDirectoryTables(ctx, resolved).filter(
+  const baseTables = buildDirectoryTables(resolved).filter(
     (t) => !(hasMemberTerms && t.id === 'congressional-service')
   );
 
@@ -261,7 +268,7 @@ export async function buildEntityGraphDossier(
     stats: [...stats.slice(0, 1), ...enrichment.stats, ...stats.slice(1)].slice(0, MAX_STATS),
     relationships,
     destinations: profileDestinations(data, relationships, resolved.notableTwoHopPaths),
-    tables: [...baseTables, ...enrichment.tables],
+    tables: [...baseTables, ...enrichment.tables, ...buildNameTables(ctx, resolved)],
     ddkTables: buildEntityGraphDdkTables(
       resolved,
       data.names.byId.get(canonicalEntityId ?? ''),

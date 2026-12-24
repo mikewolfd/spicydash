@@ -83,17 +83,6 @@ function buildAgencyIdentifiersAndLinks(
   }
 
   const identifiers: LiveArchetypeDossier['identifiers'] = [];
-  if (agency.slug && frAgencyUrl) {
-    identifiers.push({
-      label: 'Federal Register',
-      value: agency.slug,
-      system: 'federal_register',
-      href: frAgencyUrl,
-    });
-  }
-  if (agency.fr_id) {
-    identifiers.push({ label: 'Federal Register ID', value: agency.fr_id, system: 'plain' });
-  }
   if (agency.regulations_gov_codes.length) {
     identifiers.push({
       label: 'Regulations.gov code',

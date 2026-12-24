@@ -220,35 +220,32 @@ export function buildJudicialDisclosureStats(
   coverages: JudgeSliceCoverages | undefined,
   disclosureStafferNote: string
 ): KeyStat[] {
-  const stat = (count: number, targetSectionId: string, source?: CoverageState) => {
+  const stat = (count: number, unit: [singular: string, plural: string], targetSectionId: string, source?: CoverageState) => {
     const coverage = judgeCountCoverage(records.gap, count, source);
     const { displayValue, scopeNote } = formatCoverageStatDisplay(coverage);
     return {
       value: displayValue,
       scopeNote,
       coverage,
-      ...(count > 0 ? { targetSectionId } : {}),
+      ...(count > 0 ? { targetSectionId, unit: count === 1 ? unit[0] : unit[1] } : {}),
     };
   };
   return [
     {
       label: 'Financial disclosures',
-      unit: records.reports.length === 1 ? 'report' : 'reports',
-      ...stat(records.reports.length, 'judge-disclosures', coverages?.disc),
+      ...stat(records.reports.length, ['report', 'reports'], 'judge-disclosures', coverages?.disc),
       plainNote: 'Judicial financial disclosure reports in the CourtListener archive.',
       stafferNote: disclosureStafferNote,
     },
     {
       label: 'Travel reimbursements',
-      unit: records.trips.length === 1 ? 'entry' : 'entries',
-      ...stat(records.trips.length, 'judge-reimbursements', coverages?.reimb),
+      ...stat(records.trips.length, ['trip', 'trips'], 'judge-reimbursements', coverages?.reimb),
       plainNote: 'Reimbursed trips reported in financial disclosures.',
       stafferNote: 'court_financial_disclosure_reimbursements.',
     },
     {
       label: 'Disclosed gifts',
-      unit: records.gifts.length === 1 ? 'entry' : 'entries',
-      ...stat(records.gifts.length, 'judge-gifts', coverages?.gifts),
+      ...stat(records.gifts.length, ['gift', 'gifts'], 'judge-gifts', coverages?.gifts),
       plainNote: 'Reportable gifts recorded across disclosure filings.',
       stafferNote: 'court_financial_disclosure_gifts.',
     },

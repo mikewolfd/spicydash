@@ -1,5 +1,6 @@
 import type { LiveArchetypeDossier } from '../../types/entities';
 import type { DataTableRow, DataTableSection } from '../../types/visualizations';
+import { formatReadableDate } from '../../utils/homepageFormatting';
 import { readNumberCell } from '../blocks/table/sortTableRows';
 
 export interface ChartSegment {
@@ -50,6 +51,8 @@ const NO_COLOR = 'var(--color-chart-2)';
 const FOR_COLOR = 'var(--color-chart-3)';
 const AGAINST_COLOR = 'var(--color-chart-4)';
 const NEUTRAL_COLOR = 'var(--color-chart-axis)';
+
+const readableDay = (day: string) => (/^\d{4}-\d{2}-\d{2}$/.test(day) ? formatReadableDate(day) : day);
 
 const formatCount = (value: number) => value.toLocaleString('en-US');
 
@@ -166,15 +169,17 @@ function buildBillVotesChart(dossier: LiveArchetypeDossier): RecordChart | null 
   if (rows.length === 0) return null;
   const yes = rows[0].segments[0].value;
   const no = rows[0].segments[1].value;
-  const all = describeCount(tbl.rows.length, 'roll-call vote');
+  const which = rows.length === 1 ? 'The vote' : 'The latest of these';
+  const recorded = tbl.totalMatches ?? tbl.rows.length;
+  const all = recorded > rows.length ? ` The bill had ${describeCount(recorded, 'roll-call vote')} in all.` : '';
   return {
     kind: 'split',
     id: 'bill-votes-split',
     title: deciding.length > 0 ? 'How the deciding votes went' : 'How the latest votes went',
     finding:
       yes === no
-        ? `The latest of these was tied at ${formatCount(yes)}. Out of ${all} on this bill.`
-        : `The latest of these had a margin of ${describeCount(Math.abs(yes - no), 'vote')}. Out of ${all} on this bill.`,
+        ? `${which} was tied at ${formatCount(yes)}.${all}`
+        : `${which} had a margin of ${describeCount(Math.abs(yes - no), 'vote')}.${all}`,
     rows,
   };
 }
@@ -480,7 +485,7 @@ function build527Chart(dossier: LiveArchetypeDossier): RecordChart | null {
   const spent = tbl.rows
     .map((r) => ({
       id: r.id,
-      label: `${r.cells.begin} to ${r.cells.end}`,
+      label: `${readableDay(r.cells.begin)} to ${readableDay(r.cells.end)}`,
       value: readCell(r, 'schedB'),
       valueLabel: r.cells.schedB,
     }))
@@ -496,33 +501,8 @@ function build527Chart(dossier: LiveArchetypeDossier): RecordChart | null {
   };
 }
 
-/** Counts from the connections service, which cover every record and not only those on this page. */
-export interface ConnectionCount {
-  id: string;
-  label: string;
-  count: number;
-}
-
-function buildConnectionsChart(counts: ConnectionCount[]): RecordChart | null {
-  const kinds = counts
-    .filter((c) => c.id !== 'all' && c.id !== 'conflict' && c.count > 0)
-    .map((c): [string, number] => [c.label, c.count])
-    .sort((a, b) => b[1] - a[1]);
-  if (kinds.length < 2) return null;
-  return {
-    kind: 'bars',
-    id: 'connection-kinds',
-    title: 'Kinds of connections',
-    finding: `${kinds[0][0]} is the most common kind, with ${describeCount(kinds[0][1], 'record')}.`,
-    bars: toRankedBars(kinds, 'kinds'),
-  };
-}
-
 /** Charts for the top of a record page, most telling first, from data that the page already holds. */
-export function buildRecordCharts(
-  dossier: LiveArchetypeDossier,
-  connectionCounts: ConnectionCount[] = []
-): RecordChart[] {
+export function buildRecordCharts(dossier: LiveArchetypeDossier): RecordChart[] {
   const candidates = [
     buildBillVotesChart(dossier),
     buildCosponsorChart(dossier),
@@ -560,7 +540,6 @@ export function buildRecordCharts(
       singular: 'recommendation',
     }),
     buildSponsoredBillsChart(dossier),
-    buildConnectionsChart(connectionCounts),
   ];
   return candidates.filter((c): c is RecordChart => c !== null).slice(0, MAX_CHARTS);
 }

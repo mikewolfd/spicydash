@@ -9,7 +9,7 @@ import { writeCsv } from './tableCsv.ts';
 const PRESERVED_ACRONYMS = new Set([
   'FCC', 'EPA', 'FDA', 'FTC', 'SEC', 'FEC', 'CBO', 'CMS', 'HHS',
   'DOJ', 'DOD', 'DOT', 'DHS', 'USDA', 'OSHA', 'NOAA', 'NASA', 'GSA',
-  'IRS', 'OMB', 'OIRA', 'OGE', 'FARA', 'LDA', 'FJC', 'PAC', 'JFC', 'LLC',
+  'IRS', 'OMB', 'OIRA', 'FARA', 'LDA', 'FJC', 'PAC', 'JFC', 'LLC',
   'LLP', 'LP', 'INC', 'USA', 'UK', 'UN', 'EU',
   'CEO', 'CFO', 'COO', 'CIO', 'CTO', 'EVP', 'SVP', 'VP', 'PHD', 'RN',
   'II', 'III', 'IV', 'VI', 'VII', 'VIII', 'IX', 'TV', 'AI', 'TVA',
@@ -89,7 +89,7 @@ const INFORMATION_TECHNOLOGY_CUES = new Set([
 const SAFE_MIXED_CASE_ACRONYMS = new Set([
   'AOC', 'ACA', 'STL', 'CDC', 'RCRA', 'NASA', 'IRS', 'EPA',
   'FDA', 'FEC', 'CBO', 'FBI', 'CIA', 'NSA', 'OSHA', 'NOAA', 'FEMA',
-  'FTC', 'CFR', 'USC', 'SCOTUS', 'FARA', 'LDA', 'FJC', 'OIRA', 'OMB', 'OGE',
+  'FTC', 'CFR', 'USC', 'SCOTUS', 'FARA', 'LDA', 'FJC', 'OIRA', 'OMB',
   'CMS', 'HHS', 'LLC', 'LLP', 'PAC', 'JFC', 'USA', 'USAID', 'DARPA', 'FERC',
   'FDIC', 'CFPB', 'NLRB', 'EEOC', 'USPTO', 'CFTC', 'NTSB', 'USPS', 'NIH', 'FHLB',
   'FHA', 'USAA', 'IBM', 'NNSA', 'ATF', 'TSA', 'CBP', 'ERISA',
@@ -236,6 +236,9 @@ function isAcronymHere(upperCore: string, prefix: string, suffix: string, ctx: T
       // Also surnames: "MING GAO", "GAO, MING" and "JANE DOE 1" are people, "GAO REPORT" is the agency.
       if (inParens || !ctx.prev) return suffix !== ',';
       return LOWER_CONNECTORS.has(bareWord(ctx.prev));
+    case 'OGE':
+      // Also a given name: "OGE ONUBOGU".
+      return !/^OGE [A-Z'’-]+$/i.test(ctx.text.trim()) || /^(?:energy|forms?|reports?|filings?)$/.test(bareWord(ctx.next));
     case 'CARES':
     case 'PATRIOT':
       return bareWord(ctx.next) === 'act';

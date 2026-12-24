@@ -150,8 +150,12 @@ export const TABLE_QUESTIONS: Record<string, TableQuestion> = {
     question: (n) => `Who has represented ${n} in the United States?`,
     rows: ['registration', 'registrations'],
   },
+  'fara-clients': {
+    question: (n) => `Which foreign clients has ${n} worked for?`,
+    rows: ['registration', 'registrations'],
+  },
   'fara-filings': {
-    question: (n) => `What have the U.S. agents for ${n} filed with the Justice Department?`,
+    question: () => 'What has been filed with the Justice Department about this work?',
     rows: ['filing', 'filings'],
     newestFirst: true,
   },

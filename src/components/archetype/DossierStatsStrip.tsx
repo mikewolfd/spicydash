@@ -18,13 +18,16 @@ export function DossierStatsStrip({
   dataDateLabel,
   onJumpToRelationships,
 }: DossierStatsStripProps) {
-  if (dossier.stats.length === 0) return null;
+  // The total of all links says little next to a figure that names what they are.
+  const named = dossier.stats.filter((st) => st.filterRole !== 'all');
+  const stats = named.length > 0 ? named : dossier.stats;
+  if (stats.length === 0) return null;
   const fallbackSourceTable = dossier.ddkTables[0]?.tableName || dossier.servingTable;
 
   return (
     <section aria-label="Key record metrics">
       <StatGrid>
-        {dossier.stats.map((st) => {
+        {stats.map((st) => {
           const sourceCaption = buildStatSourceCaption(st, {
             fallbackSourceTable,
             pageDateLabel: dataDateLabel,

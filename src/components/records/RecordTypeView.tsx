@@ -64,6 +64,12 @@ export function RecordTypeView({
           />
         )}
 
+        {!list.loading && !list.error && !list.data && (
+          <p className="max-w-3xl text-base text-ink-secondary leading-relaxed">
+            We have no list of {plural} to browse yet. You can still find one by its name or number.
+          </p>
+        )}
+
         {!list.loading && !list.error && (
           <RecordFinder archetype={archetype} records={list.data?.records ?? []} isWhole={Boolean(list.data) && !list.data?.total && !list.data?.hasMore} />
         )}
