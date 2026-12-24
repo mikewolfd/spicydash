@@ -38,9 +38,9 @@ const LIMITS: Partial<Record<EntityArchetypeId, number>> = {
 export const MAX_SOURCE_TABLE_BYTES = 50 * KB;
 /**
  * Tables that pages read directly, one block at a time (src/server/core/sourceBlocks.ts). Their blocks
- * average at most MAX_BLOCK_BYTES, and some are larger than the average.
+ * average at most MAX_BLOCK_BYTES, but they differ in size: Medicare's average 138 KB, and the sample's takes 229 KB.
  */
-const MAX_DIRECT_READ_BYTES = 1.5 * MAX_BLOCK_BYTES;
+const MAX_DIRECT_READ_BYTES = 2 * MAX_BLOCK_BYTES;
 const DIRECT_TABLES = new Set(LOOKUP_TABLES.filter(({ inKeyOrder }) => inKeyOrder).map(({ table }) => table));
 
 export interface WeightSample extends Omit<SampleRecord, 'label'> {
