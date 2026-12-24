@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **700** (531 app/script, 169 tests) |
-| Total lines of code | **132,075** |
+| Total lines of code | **132,082** |
 | Total internal edges | **3787** (2926 runtime/side-effect/dynamic, 861 type-only, 73 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -27,7 +27,7 @@ flowchart TD
   L4_hooks["L4 hooks\n23 files · 4,509 lines"]
   L4_server_core["L4 server-core\n9 files · 1,840 lines"]
   L5_server_domain["L5 server-domain\n300 files · 55,812 lines"]
-  L5_ui_components["L5 ui-components\n159 files · 26,390 lines"]
+  L5_ui_components["L5 ui-components\n159 files · 26,397 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 255 lines"]
   L6_composition_root["L6 composition-root\n3 files · 365 lines"]
   L7_root_config["L7 root-config\n1 files · 19 lines"]
@@ -918,13 +918,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/home/homeSections.test.tsx`, `src/components/SearchHomeView.tsx`
 
 ### `src/components/home/HomeHeroSection.tsx`
-- **Layer:** L5 ui-components · **Lines:** 207 · **Fan-out:** 8 · **Fan-in:** 2
+- **Layer:** L5 ui-components · **Lines:** 208 · **Fan-out:** 8 · **Fan-in:** 2
 - **Imports (internal):** `src/components/ActionDestination.tsx`, `src/components/SearchBar.tsx`, `src/components/ui/TermDef.tsx`, `src/hooks/useMediaQuery.ts`, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/dataTypeVisuals.ts`, `src/utils/destinationModel.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/components/home/homeSections.test.tsx`, `src/components/SearchHomeView.tsx`
 
 ### `src/components/home/homeSections.test.tsx`
-- **Layer:** L5 ui-components · **Lines:** 323 · **Fan-out:** 8 · **Fan-in:** 0
+- **Layer:** L5 ui-components · **Lines:** 329 · **Fan-out:** 8 · **Fan-in:** 0
 - **Imports (internal):** `src/components/home/HomeActivityFeedSection.tsx`, `src/components/home/HomeActivityRow.tsx` *(dyn)*, `src/components/home/HomeCatalogAccessStrip.tsx`, `src/components/home/HomeDashboardsSection.tsx`, `src/components/home/HomeHeroSection.tsx`, `src/components/home/HomeTopicsSection.tsx`, `src/test/domSetup.ts`, `src/types/entities.ts` *(type)*
 - **Imports (external):** `@testing-library/react`, `node:assert/strict`, `node:fs`, `node:test`, `node:url`
 - **Imported by:** *(none)*

@@ -65,8 +65,9 @@ const STARTER_CHIPS: LiveStarterChip[] = [
   },
 ];
 
-const CHIP_CLASS =
-  'inline-flex min-h-11 sm:min-h-8 max-w-full items-center gap-1.5 rounded-md border border-line bg-card px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent-line hover:bg-subtle hover:text-link whitespace-nowrap';
+// Plain links, not boxed chips: boxes under a search bar read as filters or chosen tags.
+const EXAMPLE_LINK_CLASS =
+  'inline-flex min-h-11 sm:min-h-8 max-w-full items-center gap-1.5 text-sm font-medium text-link underline-offset-2 hover:underline whitespace-nowrap';
 
 interface HomeHeroSectionProps {
   query: string;
@@ -121,10 +122,10 @@ export function HomeHeroSection({
 
         <div
           role="group"
-          aria-label="Explore examples"
-          className="mt-4 flex flex-wrap items-center gap-2 text-xs text-ink-secondary"
+          aria-labelledby="home-search-examples"
+          className="mt-3 flex flex-wrap items-center gap-x-4 text-sm text-ink-secondary"
         >
-          <span className="sr-only">Explore examples</span>
+          <span id="home-search-examples">Try an example:</span>
           {STARTER_CHIPS.map((chip) => {
             const chipVisual = chip.archetype
               ? getArchetypeVisual(chip.archetype)
@@ -135,7 +136,7 @@ export function HomeHeroSection({
                 <a
                   key={chip.topicId}
                   href={buildDestinationHref({ kind: 'topic', topicId: chip.topicId })}
-                  className={CHIP_CLASS}
+                  className={EXAMPLE_LINK_CLASS}
                 >
                   <ChipIcon className="h-3.5 w-3.5 shrink-0 text-ink-secondary" aria-hidden="true" />
                   <span className="truncate">{chip.label}</span>
@@ -157,7 +158,7 @@ export function HomeHeroSection({
                     e.preventDefault();
                     onOpenArchetype(chip.archetype!, chip.entityKey!, chip.query || chip.label);
                   }}
-                  className={CHIP_CLASS}
+                  className={EXAMPLE_LINK_CLASS}
                 >
                   <ChipIcon
                     className="h-3.5 w-3.5 shrink-0 text-ink-secondary"
