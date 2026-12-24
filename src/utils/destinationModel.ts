@@ -38,6 +38,8 @@ export type ParsedAppRoute =
   | { kind: 'about' }
   | { kind: 'sources' }
   | { kind: 'source'; sourceId: string }
+  /** Every record of one type. */
+  | { kind: 'records'; archetype: EntityArchetypeId }
   | {
       kind: 'archetype';
       archetype: EntityArchetypeId;
@@ -71,7 +73,6 @@ const VALID_ARCHETYPES: ReadonlySet<string> = new Set<EntityArchetypeId>([
   'foreign-principal',
   'congressional-committee',
   'popular-act',
-  'usc-section',
   'bill-diff',
   'federal-rule',
   'executive-order',
@@ -180,6 +181,8 @@ export function buildAppRouteHash(route: ParsedAppRoute): string {
       return '#/sources';
     case 'source':
       return `#/source/${encodeURIComponent(route.sourceId)}`;
+    case 'records':
+      return recordTypeHref(route.archetype);
     case 'archetype': {
       const base = `#/entity/${encodeURIComponent(route.archetype)}/${encodeURIComponent(route.key)}`;
       const rs = route.relState;
@@ -195,6 +198,10 @@ export function buildAppRouteHash(route: ParsedAppRoute): string {
       return route.path || '#/not-found';
   }
 }
+
+/** The page of a whole record type. */
+export const recordTypeHref = (archetype: EntityArchetypeId): string =>
+  archetype === 'atlas-concept' ? '#/topics' : `#/records/${archetype}`;
 
 /** Decodes one part of an address, or null when its percent-encoding is broken. */
 function decodeSegment(segment: string): string | null {
@@ -327,6 +334,12 @@ function parseRoutePath(segments: string[], params: URLSearchParams): ParsedAppR
     case 'source': {
       const sourceId = decodeSegment(segments[1] ?? '')?.trim();
       return sourceId ? { kind: 'source', sourceId } : null;
+    }
+    case 'records': {
+      const type = decodeSegment(segments[1] ?? '')?.trim() ?? '';
+      if (segments.length !== 2 || !VALID_ARCHETYPES.has(type)) return null;
+      // Every topic is listed on a page of its own.
+      return type === 'atlas-concept' ? { kind: 'topics' } : { kind: 'records', archetype: type as EntityArchetypeId };
     }
     case 'search':
       return parseSearchRoute(params);

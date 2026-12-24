@@ -40,6 +40,7 @@ import { getTopicDirectory } from '../topicDirectory.ts';
 import { buildDirectoryFiles } from './directoryFiles.ts';
 import { buildCompanyLobbyingFiles } from './companyLobbyingFiles.ts';
 import { buildLookupFiles } from './lookupTables.ts';
+import { buildRecordLists } from './recordLists.ts';
 import { loadPublicLaws } from './publicLaws.ts';
 import { listSearchNames } from './searchNames.ts';
 import type { SiteFiles } from './siteFiles.ts';
@@ -167,8 +168,14 @@ export async function buildSitePages(
     ],
     ['committees', () => buildCommitteeFiles(data, files)],
     ['directory', () => buildDirectoryFiles(data, files)],
-    ['lookups', () => buildLookupFiles(files)],
+    ['lookups', () => buildLookupFiles(files, data)],
     ['company lobbying', () => buildCompanyLobbyingFiles(data, files)],
+    [
+      'record lists',
+      async () => {
+        for (const [type, list] of await buildRecordLists(await getLiveManifest(), data)) await page(`records/${type}`, async () => list);
+      },
+    ],
     [
       'connections and names',
       async () => {

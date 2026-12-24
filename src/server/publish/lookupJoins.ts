@@ -1,0 +1,127 @@
+/**
+ * What the build adds to the rows of a lookup from other tables. A page reads the rows of one
+ * record, and finding these facts for it would take whole tables or the whole directory.
+ */
+import { toUsCodeKey, usCodeKeyOf } from '../../data/usCodeCitations.ts';
+import { asString as s, formatIsoDate } from '../../utils/civicPrimitives.ts';
+import { normalizeDisplayName, normalizeJudgeLookupName } from '../../utils/displayNormalization.ts';
+import { readFullTableColumns, scanReleaseTable } from '../core/parquetSlice.ts';
+import { lawKeysOfCause } from '../dossiers/definedRecords/agencyLawsuit.ts';
+import { createApaDocketLookup } from '../explorers/datasets/loperBrightRiskExplorer.ts';
+import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
+import type { CatalogManifestCache } from '../manifestService.ts';
+
+type Row = Record<string, unknown>;
+/** The row with what other tables say about it, or undefined to leave it out. */
+export type LookupJoin = (row: Row) => Row | undefined;
+export type JoinSource = Pick<MultiCatalogDataCache, 'edges' | 'externalEntityIdMap' | 'people' | 'popularActs'>;
+
+const SECTION = /^\/us\/usc\/t0*(\d+a?)\/s(\d+[a-z]*(?:[–-]\d+[a-z]*)*)$/i;
+
+function keyOfSection(identifier: unknown): string | undefined {
+  const [, title, section] = s(identifier).match(SECTION) ?? [];
+  return title && toUsCodeKey(title, section);
+}
+
+/** The newest edition of each title, and the last public law that it includes. */
+async function newestEdition(manifest: CatalogManifestCache): Promise<{ through: string; ids: ReadonlySet<string> }> {
+  const { rows } = await readFullTableColumns<Row>(manifest, 'uscode_editions', ['edition_id', 'release_point']);
+  const place = (release: string) => release.split('-').reduce((sum, part) => sum * 10_000 + Number(part), 0);
+  const through = rows.map((row) => s(row.release_point)).reduce((a, b) => (place(b) > place(a) ? b : a), '');
+  if (!through) throw new Error('uscode_editions names no current edition of the U.S. Code');
+  return { through, ids: new Set(rows.filter((row) => s(row.release_point) === through).map((row) => s(row.edition_id))) };
+}
+
+interface Outline {
+  headings?: { text?: string }[];
+  ancestors?: { tag?: string; attributes?: { identifier?: string } }[];
+}
+
+const isChapter = ({ tag }: { tag?: string }): boolean => /\}chapter$/.test(tag ?? '');
+/** "CHAPTER 7—" and "JUDICIAL REVIEW" are "Chapter 7, Judicial Review". */
+const nameChapter = (label: string, heading: string): string =>
+  [normalizeDisplayName(label.replace(/[—–.\s]+$/, '')), normalizeDisplayName(heading)].filter(Boolean).join(', ');
+
+async function readOutline(manifest: CatalogManifestCache, editions: ReadonlySet<string>) {
+  const sections = new Map<string, { heading: string; status: string; chapterId: string }>();
+  const chapters = new Map<string, string>();
+  await scanReleaseTable(
+    manifest,
+    'uscode_edition_structure',
+    ['edition_id', 'observation_kind', 'native_identifier', 'native_label', 'native_status', 'source_observation_json'],
+    (rows) => {
+      for (const row of rows) {
+        if (!editions.has(s(row.edition_id))) continue;
+        const id = s(row.native_identifier);
+        const { headings, ancestors } = JSON.parse(s(row.source_observation_json)) as Outline;
+        const heading = s(headings?.[0]?.text).replace(/\s+/g, ' ').trim();
+        if (s(row.observation_kind) === 'xml-chapter') chapters.set(id, nameChapter(s(row.native_label), heading));
+        else if (!sections.has(id)) {
+          sections.set(id, { heading, status: s(row.native_status), chapterId: s(ancestors?.filter(isChapter).at(-1)?.attributes?.identifier) });
+        }
+      }
+    }
+  );
+  return { sections, chapters };
+}
+
+function countOfEach(keys: Iterable<string | undefined>): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const key of keys) if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+  return counts;
+}
+
+async function currentSectionKeys(manifest: CatalogManifestCache): Promise<ReadonlySet<string>> {
+  const { ids } = await newestEdition(manifest);
+  const keys = new Set<string>();
+  await scanReleaseTable(manifest, 'uscode_edition_sections', ['edition_id', 'native_identifier'], (rows) => {
+    for (const row of rows) {
+      const key = ids.has(s(row.edition_id)) && keyOfSection(row.native_identifier);
+      if (key) keys.add(key);
+    }
+  });
+  return keys;
+}
+
+/** The section that a court recorded as the ground of a case, if the Code has it. */
+const citedLaw = (cause: unknown, sections: ReadonlySet<string>): string | undefined => lawKeysOfCause(cause).find((key) => sections.has(key));
+
+async function joinSections(manifest: CatalogManifestCache, { popularActs }: JoinSource): Promise<LookupJoin> {
+  const [edition, sectionKeys, causes] = await Promise.all([
+    newestEdition(manifest),
+    currentSectionKeys(manifest),
+    readFullTableColumns<Row>(manifest, 'court_dockets', ['cause']),
+  ]);
+  const { sections, chapters } = await readOutline(manifest, edition.ids);
+  const lawsuits = countOfEach(causes.rows.map(({ cause }) => citedLaw(cause, sectionKeys)));
+  const laws = new Map<string, Set<string>>();
+  for (const { name, usc_title, usc_section } of popularActs) {
+    const key = usCodeKeyOf(`${usc_title} U.S.C. ${usc_section.replace(/[).,;]+$/, '')}`);
+    if (key) laws.set(key, (laws.get(key) ?? new Set()).add(name));
+  }
+  const filed = new Set<string>();
+  return (row) => {
+    // Quoted bills repeat the numbers of sections, and the source holds a few sections twice.
+    if (!edition.ids.has(s(row.edition_id)) || s(row.source_context) !== 'main-body-candidate') return undefined;
+    const key = keyOfSection(row.native_identifier);
+    if (!key || filed.has(key)) return undefined;
+    filed.add(key);
+    const { heading, status, chapterId = '' } = sections.get(s(row.native_identifier)) ?? {};
+    return { ...row, key, heading, status, chapter: chapters.get(chapterId), edition: edition.through, laws: [...(laws.get(key) ?? [])].sort(), lawsuits: lawsuits.get(key) ?? 0 };
+  };
+}
+
+/** The judge is named in words only, so one is linked only when a single judge of that court fits. */
+async function joinDockets(manifest: CatalogManifestCache, directory: JoinSource): Promise<LookupJoin> {
+  const sections = await currentSectionKeys(manifest);
+  const { judgeOfCourt } = createApaDocketLookup(directory);
+  return (row) => {
+    const judge = judgeOfCourt(normalizeJudgeLookupName(normalizeDisplayName(s(row.assigned_to))), s(row.court_id), formatIsoDate(row.date_filed));
+    return { ...row, judge_id: judge?.kind === 'archetype' ? judge.key : '', law_key: citedLaw(row.cause, sections) ?? '' };
+  };
+}
+
+export const LOOKUP_JOINS: Readonly<Record<string, (manifest: CatalogManifestCache, directory: JoinSource) => Promise<LookupJoin>>> = {
+  uscode_edition_sections: joinSections,
+  court_dockets: joinDockets,
+};

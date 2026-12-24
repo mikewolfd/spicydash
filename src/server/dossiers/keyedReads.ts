@@ -4,6 +4,7 @@
  * version that the page reads. Tables read here must also be in LOOKUP_TABLES (src/server/publish).
  */
 import type { CoverageState } from '../../types/coverage.ts';
+import { formatIsoDate } from '../../utils/civicPrimitives.ts';
 import { findLookup, lookupKeysOf, readLookupRows, type FiledTable, type LookupTable } from '../core/lookupFiles.ts';
 import { readBoundedParquetSlice, readFullTableColumns, readRowsByRowGroupKey } from '../core/parquetSlice.ts';
 import { logDegradedRead } from '../logger.ts';
@@ -47,12 +48,13 @@ export async function readKeyedRows(source: LookupTable, keys: string[]): Promis
 export async function readTableToFile<Summary>(
   source: FiledTable<Summary>
 ): Promise<KeyedRows & { summary: Summary | undefined }> {
-  const { lastRows, summarize } = source;
+  const { lastRows, newestBy, summarize } = source;
   const manifest = await getLiveManifest();
   const { rows, coverage } = lastRows
     ? await readBoundedParquetSlice(manifest, source.table, source.columns, lastRows, lastRows, { fromHead: false })
     : await readFullTableColumns<RawDossierRow>(manifest, source.table, source.columns);
-  return { rows, coverage, summary: summarize?.(rows) };
+  const ordered = newestBy ? [...rows].sort((a, b) => formatIsoDate(b[newestBy]).localeCompare(formatIsoDate(a[newestBy]))) : rows;
+  return { rows: ordered, coverage, summary: summarize?.(rows) };
 }
 
 /** Rows of a table that is small enough to read whole when there is no lookup. */

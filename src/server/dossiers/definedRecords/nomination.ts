@@ -1,4 +1,4 @@
-import { asString as s, formatOrdinal, truncateText } from '../../../utils/civicPrimitives.ts';
+import { asRawString, asString as s, formatOrdinal, truncateText } from '../../../utils/civicPrimitives.ts';
 import type { LookupTable } from '../../core/lookupFiles.ts';
 import { linkTo, type RawDossierRow } from '../dossierHelpers.ts';
 import { readKeyedRows, readFiledRows } from '../keyedReads.ts';
@@ -42,6 +42,9 @@ const ACTIONS: Record<string, string> = {
   'discharged from': 'Was relieved of it, so the Senate took it up',
 };
 
+/** A longer text is shown in full below the title. */
+const TITLE_LENGTH = 160;
+
 /** "Robert Law, of the District of Columbia, to be Under Secretary…, vice Robert Peter Silvers, resigned." */
 const nominee = (row: RawDossierRow): string => s(row.description).replace(/,?\s+vice\s[\s\S]*$/i, '').replace(/\.$/, '');
 
@@ -58,7 +61,7 @@ export const NOMINATION: PageSpec = {
   related: {
     votes: { table: 'roll_call_votes', role: 'Senate roll-call votes on nominations', read: (key) => readFiledRows(NOMINATION_VOTES, [key]) },
   },
-  title: ({ row }) => `${s(row.citation)}: ${truncateText(nominee(row), 160) || `${row.is_military === true ? 'Military nominations' : 'Nomination'}${s(row.organization) ? `, ${s(row.organization)}` : ''}`}`,
+  title: ({ row }) => `${s(row.citation)}: ${truncateText(nominee(row), TITLE_LENGTH) || `${row.is_military === true ? 'Military nominations' : 'Nomination'}${s(row.organization) ? `, ${s(row.organization)}` : ''}`}`,
   subtitle: [
     { label: 'Congress', value: congressLabel },
     { label: 'Organization', value: 'organization' },
@@ -68,6 +71,10 @@ export const NOMINATION: PageSpec = {
     const [received, acted, action] = [dayOf(row.received_date), dayOf(row.latest_action_date), s(row.latest_action_text)];
     return `${received ? `The Senate received this nomination on ${received}. ` : ''}${action ? `Latest action${acted ? `, ${acted}` : ''}: ${action}` : 'No action is reported.'}`;
   },
+  passage: ({ row }) =>
+    nominee(row).length > TITLE_LENGTH
+      ? { id: 'nomination-text', title: 'The nomination in full', credit: 'This is the text on Congress.gov.', text: asRawString(row.description) }
+      : undefined,
   factsHeading: 'Nomination facts',
   facts: [
     { label: 'Number', value: 'citation' },
@@ -102,4 +109,5 @@ export const NOMINATION: PageSpec = {
       ],
     },
   ],
+  list: { order: 'Newest first', sortBy: 'received_date' },
 };

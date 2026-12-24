@@ -70,6 +70,7 @@ import { DEFINED_FILED_TABLES, DEFINED_LOOKUPS, DEFINED_RUN_TABLES } from '../do
 import { readTableToFile } from '../dossiers/keyedReads.ts';
 import { EXECUTIVE_ORDERS } from '../graph/eoArchive.ts';
 import { getLiveManifest, type CatalogManifestCache } from '../manifestService.ts';
+import { LOOKUP_JOINS, type JoinSource } from './lookupJoins.ts';
 import { buildRowRuns } from './rowRuns.ts';
 import type { SiteFiles } from './siteFiles.ts';
 
@@ -172,7 +173,15 @@ async function listSourceBlocks(manifest: CatalogManifestCache, { table, keyColu
   return undefined;
 }
 
-export async function buildLookupFiles(files: SiteFiles): Promise<void> {
+type Rows = Record<string, unknown>[];
+
+/** The rows of a lookup with what other tables add to them. */
+export async function joinTo(table: string, manifest: CatalogManifestCache, directory: JoinSource): Promise<(rows: Rows) => Rows> {
+  const join = await LOOKUP_JOINS[table]?.(manifest, directory);
+  return join ? (rows) => rows.map(join).filter((row) => row !== undefined) : (rows) => rows;
+}
+
+export async function buildLookupFiles(files: SiteFiles, directory: JoinSource): Promise<void> {
   const manifest = await getLiveManifest();
   const published: PublishedLookup[] = [];
   const describe = ({ table, keyColumn, columns, shape }: LookupTable) => {
@@ -190,7 +199,8 @@ export async function buildLookupFiles(files: SiteFiles): Promise<void> {
       count = lookup.rowsPerFile
         ? Math.ceil(description.totalRows / lookup.rowsPerFile)
         : countLookupFiles(description.totalRows, bytes);
-      await addLookup(files, lookup, count, ({ add }) => scanReleaseTable(manifest, lookup.table, lookup.columns, add));
+      const joined = await joinTo(lookup.table, manifest, directory);
+      await addLookup(files, lookup, count, ({ add }) => scanReleaseTable(manifest, lookup.table, lookup.columns, (rows) => add(joined(rows))));
     }
     published.push({
       ...description,
@@ -202,8 +212,9 @@ export async function buildLookupFiles(files: SiteFiles): Promise<void> {
   for (const lookup of FILED_TABLES) {
     const description = describe(lookup);
     const { rows, coverage, summary } = await readTableToFile(lookup);
+    const joined = await joinTo(lookup.table, manifest, directory);
     const count = Math.ceil(rows.length / (lookup.rowsPerFile ?? ROWS_IN_A_FILE));
-    await addLookup(files, lookup, count, ({ add }) => add(rows));
+    await addLookup(files, lookup, count, ({ add }) => add(joined(rows)));
     published.push({ ...description, files: count, congressRange: null, coverage, summary });
   }
   for (const source of DEFINED_RUN_TABLES) await buildRowRuns(files, manifest, source);

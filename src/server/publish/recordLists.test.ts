@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { DirectoryNames, type Person } from '../directory.ts';
+import type { MultiCatalogDataCache, OrgEntityMeta } from '../graph/graphTypes.ts';
+import { listDirectory } from './recordLists.ts';
+
+const personOf = (id: string, name: string, role: string, terms: Person['terms'] = []): Person => ({ id, name, role, bioguide: '', candidate: '', asOf: '', terms, names: [] });
+const orgOf = (orgId: string, canonicalName: string, edgeCount: number): OrgEntityMeta => ({
+  orgId, canonicalName, orgKind: 'sec_registrant', parentOrgId: '', secCik: '', uei: '', ein: '', fecCommitteeId: '',
+  ldaRegistrantId: '', ldaClientId: '', agencyCode: '', state: '', edgeCount,
+});
+const lawOf = (name: string, table3_key: string) => ({ name, table3_key, usc_title: '1', usc_section: '1', see_also: '' });
+
+function directory(): MultiCatalogDataCache {
+  const people = [personOf('person:1', 'Quiet Judge', 'judge'), personOf('person:2', 'Busy Judge', 'judge'), personOf('person:3', 'No Links', 'judge')];
+  const orgs = [orgOf('org:1', 'Small Company', 6), orgOf('org:2', 'Large Company', 60)];
+  const data = {
+    projectedAsOfDate: '2026-11-22',
+    agencies: [],
+    agencyOrg: new Map(),
+    agencyByOrg: new Map(),
+    congressionalCommittees: [],
+    popularActs: [lawOf('Older Act', '99-500'), lawOf('Newer Act', '117-9'), lawOf('Newest Act', '117-58')],
+    names: new DirectoryNames(),
+    people: { byId: new Map(people.map((person) => [person.id, person])), byExternal: new Map() },
+    orgMetaById: new Map(orgs.map((org) => [org.orgId, org])),
+    externalEntityIdMap: new Map(),
+    edgeCountByEntityId: new Map([['person:1', 2], ['person:2', 40]]),
+  };
+  return data as unknown as MultiCatalogDataCache;
+}
+
+test('the directory lists the best connected first, laws by number, and nobody without a connection', () => {
+  const lists = listDirectory(directory());
+  const titles = (type: 'federal-judge' | 'corporate-family' | 'popular-act') => lists.get(type)?.records.map((record) => record.title);
+  assert.deepEqual(titles('federal-judge'), ['Busy Judge', 'Quiet Judge']);
+  assert.deepEqual(titles('corporate-family'), ['Large Company', 'Small Company']);
+  assert.deepEqual(titles('popular-act'), ['Newest Act', 'Newer Act', 'Older Act']);
+  assert.equal(lists.get('popular-act')?.order, 'Newest first');
+});

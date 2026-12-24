@@ -1,5 +1,5 @@
 import type { LookupTable } from '../../core/lookupFiles.ts';
-import { asOptionalNumber, asString as s, formatIsoDate, truncateText } from '../../../utils/civicPrimitives.ts';
+import { asOptionalNumber, asRawString, asString as s, formatIsoDate } from '../../../utils/civicPrimitives.ts';
 import { countOf } from '../../../utils/joinNames.ts';
 import { readTextList } from '../../topicRules.ts';
 import { linkTo, stripDossierHtml, type RawDossierRow } from '../dossierHelpers.ts';
@@ -7,7 +7,6 @@ import { readKeyedRows } from '../keyedReads.ts';
 import { dayOf } from './buildDefinedRecord.ts';
 import type { PageSpec } from './pageSpec.ts';
 
-const ABSTRACT_LENGTH = 1500;
 const PLAIN_COLUMNS = ['report_id', 'title', 'report_type', 'url', 'report_number', 'page_count', 'recommendation_count'];
 
 const REPORTS: LookupTable = {
@@ -19,7 +18,7 @@ const REPORTS: LookupTable = {
     of: (row) => ({
       ...Object.fromEntries(PLAIN_COLUMNS.map((column) => [column, row[column]])),
       date: formatIsoDate(row.published_date),
-      abstract: truncateText(stripDossierHtml(s(row.abstract)), ABSTRACT_LENGTH),
+      abstract: asRawString(row.abstract).trim(),
       agencies: readTextList(row.agencies),
       topics: readTextList(row.topics),
       rins: readTextList(row.major_rule_rins),
@@ -84,14 +83,14 @@ export const GAO_REPORT: PageSpec = {
     { label: 'Pages', value: 'page_count', as: 'count' },
   ],
   links: ({ row }) => (s(row.url) ? [{ label: 'Read the full report on GAO.gov', url: s(row.url) }] : []),
+  passage: ({ row }) => ({
+    id: 'gao-report-summary',
+    title: 'What the report says',
+    credit: 'This is GAO’s own summary.',
+    text: asRawString(row.abstract),
+    more: s(row.url) ? { label: 'Read the rest on GAO.gov', url: s(row.url) } : undefined,
+  }),
   tables: [
-    {
-      id: 'gao-report-abstract',
-      title: 'What the report says',
-      subtitle: 'GAO’s own summary. A long one is cut short here.',
-      rows: ({ row }) => (s(row.abstract) ? [row] : []),
-      fields: [{ key: 'text', label: 'Summary', value: 'abstract', fullWidth: true }],
-    },
     {
       id: 'gao-report-recommendations',
       title: 'Open recommendations',
@@ -107,7 +106,7 @@ export const GAO_REPORT: PageSpec = {
           value: (row) => STATUS_WORDS[s(row.status).toLowerCase()] ?? s(row.status),
           note: (row) => (row.priority === true ? 'GAO calls this a priority' : ''),
         },
-        { key: 'progress', label: 'Progress so far', value: (row) => truncateText(stripDossierHtml(s(row.comments)), 600), fullWidth: true },
+        { key: 'progress', label: 'Progress so far', value: (row) => stripDossierHtml(s(row.comments)), fullWidth: true },
       ],
     },
     {
@@ -125,4 +124,5 @@ export const GAO_REPORT: PageSpec = {
       ],
     },
   ],
+  list: { order: 'Newest first', sortBy: 'date', without: ['abstract'] },
 };

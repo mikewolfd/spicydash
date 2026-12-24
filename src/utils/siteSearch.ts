@@ -172,7 +172,9 @@ function matchOfficialId(rawQuery: string, names: readonly SearchName[]): Rankab
   }
   const archetype = parsed.definedType ?? ID_PAGES[parsed.kind];
   const spec = ALL_ARCHETYPES.find((a) => a.id === archetype);
-  const key = parsed.eoNumber ?? parsed.canonical ?? rawQuery.trim();
+  const key = parsed.definedKey ?? parsed.eoNumber ?? parsed.canonical ?? rawQuery.trim();
+  // Letters in a U.S. Code citation keep their case.
+  const number = parsed.kind === 'usc' && parsed.canonical ? parsed.canonical : key.toUpperCase();
   if (!archetype || !spec || names.some(({ codes }) => codes?.some((c) => c.toLowerCase() === key.toLowerCase()))) {
     return [];
   }
@@ -182,10 +184,10 @@ function matchOfficialId(rawQuery: string, names: readonly SearchName[]): Rankab
       archetype,
       archetypeLabel: spec.label,
       engineGroup: spec.engineGroup,
-      title: archetype === 'bill-diff' ? billWithCongress(key) : `${spec.label} ${key.toUpperCase()}`,
+      title: archetype === 'bill-diff' ? billWithCongress(key) : `${spec.label} ${number}`,
       subtitle: 'Opens the record with this official number',
       catalog: 'spicygov',
-      identifierMatched: key.toUpperCase(),
+      identifierMatched: number,
       rank: { officialCode: true },
     },
   ];

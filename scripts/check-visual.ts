@@ -24,7 +24,8 @@ import type { Page } from 'playwright';
 import { DASHBOARD_CATALOG_26 } from '../src/data/dashboardCatalog.ts';
 import { finishGate, launchGateBrowser, waitUntilSettled, type GateFailure } from './browserGate.ts';
 import { startSiteTarget } from './checkSite.ts';
-import { recordHash, SAMPLE_RECORDS } from './sampleRecords.ts';
+import { recordTypeHref } from '../src/utils/destinationModel.ts';
+import { LISTED_TYPES, recordHash, SAMPLE_RECORDS } from './sampleRecords.ts';
 import { parseCssColorTokens } from './visualScanners.ts';
 import {
   visualAuditSource,
@@ -57,6 +58,12 @@ const SCREENSHOT_LABELS = [
   'Record: member-of-congress',
   'Record: bill-diff',
   'Record: pac-committee',
+  'Record: gao-report',
+  'Record: agency-lawsuit',
+  'Record: usc-section',
+  'Record: fcc-proceeding',
+  'Records: gao-report',
+  'Records: usc-section',
 ];
 
 export function buildRouteMatrix(): RouteAuditTarget[] {
@@ -78,6 +85,7 @@ export function buildRouteMatrix(): RouteAuditTarget[] {
       hash: recordHash(r),
       isEpaProfile: r.archetype === 'federal-agency',
     })),
+    ...LISTED_TYPES.map((type) => ({ label: `Records: ${type}`, hash: recordTypeHref(type) })),
     { label: 'Not found', hash: '#/no-such-page', isNotFoundPage: true },
   ];
 }

@@ -422,7 +422,6 @@ export const GENERAL_QUESTIONS: Record<EntityArchetypeId, GeneralQuestion> = {
   'congressional-committee': HEARINGS,
   'hearing-video': HEARINGS,
   'popular-act': NAMED_LAWS,
-  'usc-section': NAMED_LAWS,
   'bill-diff': {
     question: 'How have other bills changed between versions?',
     href: '#/dashboard/bill-version-changes',

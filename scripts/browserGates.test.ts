@@ -161,6 +161,7 @@ const GOOD_FACTS: IaPageFacts = {
   hasBreadcrumb: true,
   isBreadcrumbAboveHeading: true,
   breadcrumbLast: 'Federal budget',
+  deadCrumbs: [],
   heading: 'Federal budget',
   docTitle: 'Federal budget · SpicyGov',
   footerLinks: ['Home', 'Dashboards', 'Topics', 'Activity', 'Search', 'Sources'],
@@ -194,6 +195,7 @@ test('each IA rule fails for the page that breaks it, and a good page passes', (
     [{ docTitle: 'Budget · SpicyGov' }, /^IA-18/],
     [{ breadcrumbLast: 'Budget' }, /^IA-18/],
     [{ hasBreadcrumb: false }, /^IA-08/],
+    [{ deadCrumbs: ['GAO reports'] }, /^IA-08/],
     [{ footerLinks: ['Home'] }, /^IA-09/],
     [{ navItems: GOOD_FACTS.navItems.map((n) => ({ ...n, isCurrent: false })) }, /^IA-07/],
     [{ navItems: GOOD_FACTS.navItems.map((n) => ({ ...n, height: 30 })) }, /^IA-06/],
@@ -441,7 +443,7 @@ test('options that select nothing are errors, and screenshot targets are real pa
   assert.throws(() => parseVisualOptions(['--viewports=watch']), /Unknown viewport/);
   assert.throws(() => parseVisualOptions(['--fliter=home']), /Unknown option/);
   assert.equal(parseVisualOptions(['--filter=federal-budget']).routes.length, 1);
-  assert.equal(screenshotRoutes(buildRouteMatrix()).size, 14);
+  assert.equal(screenshotRoutes(buildRouteMatrix()).size, 20);
   assert.throws(() => screenshotRoutes([{ label: 'Home', hash: '#/' }]), /not in the route list/);
 });
 

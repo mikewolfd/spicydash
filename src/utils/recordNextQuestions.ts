@@ -40,7 +40,6 @@ const SHORT_NOUNS: Partial<Record<EntityArchetypeId, string>> = {
   'hearing-video': 'this hearing',
   'court-case': 'this case',
   'popular-act': 'this law',
-  'usc-section': 'this section',
   'atlas-concept': 'this topic',
   'place-district': 'this district',
   'federal-agency': 'this agency',

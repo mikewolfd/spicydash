@@ -24,6 +24,8 @@ export interface IaPageFacts {
   hasBreadcrumb: boolean;
   isBreadcrumbAboveHeading: boolean;
   breadcrumbLast: string;
+  /** Crumbs before the last that lead nowhere. */
+  deadCrumbs: string[];
   heading: string;
   docTitle: string;
   footerLinks: string[];
@@ -125,6 +127,7 @@ export function collectIaFacts(): IaPageFacts {
     hasBreadcrumb: Boolean(breadcrumb),
     isBreadcrumbAboveHeading: Boolean(breadcrumb && h1 && comesBefore(breadcrumb, h1)),
     breadcrumbLast: shownText(Array.from(breadcrumb?.querySelectorAll('li') ?? []).at(-1)?.querySelector('[aria-current="page"]')),
+    deadCrumbs: Array.from(breadcrumb?.querySelectorAll('li') ?? []).slice(0, -1).filter((li) => !li.querySelector('a[href]')).map(shownText),
     heading: shownText(h1),
     docTitle: document.title,
     footerLinks: all('footer a').map(shownText),
@@ -170,6 +173,7 @@ function navigationProblems(route: IaRoute, width: number, facts: IaPageFacts): 
   if (route.id !== 'home' && !(facts.hasBreadcrumb && facts.isBreadcrumbAboveHeading && facts.breadcrumbLast)) {
     out.push({ check: 'IA-08', detail: `Breadcrumb exists=${facts.hasBreadcrumb}, above heading=${facts.isBreadcrumbAboveHeading}, last="${facts.breadcrumbLast}"` });
   }
+  if (facts.deadCrumbs.length > 0) out.push({ check: 'IA-08', detail: `Breadcrumb leads nowhere at: ${facts.deadCrumbs.join(', ')}` });
   if (route.checkTitle) {
     if (!facts.heading || facts.docTitle !== `${facts.heading} · ${SITE_NAME}`) out.push({ check: 'IA-18', detail: `Window title "${facts.docTitle}" does not match the heading "${facts.heading}"` });
     if (facts.breadcrumbLast !== facts.heading) out.push({ check: 'IA-18', detail: `Breadcrumb "${facts.breadcrumbLast}" does not match the heading "${facts.heading}"` });

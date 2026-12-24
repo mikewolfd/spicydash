@@ -83,7 +83,6 @@ const ARCHETYPE_AUTHORITY: Record<EntityArchetypeId, number> = {
   'congressional-committee': 78,
   'corporate-family': 75,
   'federal-rule': 72,
-  'usc-section': 70,
   'federal-judge': 68,
   'hospital-research': 66,
   'executive-official': 64,

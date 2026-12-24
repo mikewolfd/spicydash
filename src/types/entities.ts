@@ -183,6 +183,18 @@ export interface ExecutiveOrderDocumentContent {
   citedStatutes: string[];
 }
 
+export interface RecordPassage {
+  id: string;
+  title: string;
+  /** Who wrote it, as a sentence. */
+  credit: string;
+  paragraphs: string[];
+  /** The source gives only the beginning. */
+  isCut: boolean;
+  /** Where the whole text is. */
+  more?: { label: string; url: string };
+}
+
 export interface LiveArchetypeDossier {
   /** Set when this record has a topic page, which then shows in its place. */
   topicSlug?: string;
@@ -206,6 +218,8 @@ export interface LiveArchetypeDossier {
   /** `destination` is our own page for the value. It wins over `href`, a page on an official site. */
   identifiers: { label: string; value: string; system?: string; href?: string; destination?: CivicDestination }[];
   externalLinks?: { label: string; url: string }[];
+  /** What the source says about the record, in its own words. */
+  passage?: RecordPassage;
   documentContent?: ExecutiveOrderDocumentContent;
   stats: KeyStat[];
   lineageStages?: LifecycleStage[];

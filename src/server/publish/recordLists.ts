@@ -1,0 +1,194 @@
+/**
+ * The lists on the pages of whole record types: the newest records of a type, or its best known.
+ * Types in `DEFINED_RECORD_TYPES` list themselves by their page description, people, organizations
+ * and laws come from the directory, and the rest read the table behind their pages.
+ */
+import { DEFINED_RECORD_TYPES, type DefinedRecordType, type EntityArchetypeId } from '../../types/navigation.ts';
+import type { ListedRecord, RecordList } from '../../types/recordLists.ts';
+import { asString as s, billWithCongress, formatIsoDate } from '../../utils/civicPrimitives.ts';
+import { normalizeCaseName, normalizeDisplayName, normalizeHearingTitle } from '../../utils/displayNormalization.ts';
+import { US_STATE_BY_ABBR } from '../../utils/districtParser.ts';
+import { readHearingDate } from '../../utils/hearingDate.ts';
+import { scanReleaseTable } from '../core/parquetSlice.ts';
+import { dayOf, readField } from '../dossiers/definedRecords/buildDefinedRecord.ts';
+import { DEFINED_PAGES } from '../dossiers/definedRecords/index.ts';
+import { hasRulePage } from '../dossiers/archetypes/ruleDocuments.ts';
+import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
+import { titleCaseOrg } from '../insights/core/coreTypes.ts';
+import type { CatalogManifestCache } from '../manifestService.ts';
+import { joinTo } from './lookupTables.ts';
+import { listedPerson, listSearchNames } from './searchNames.ts';
+
+type Row = Record<string, unknown>;
+interface Candidate extends ListedRecord {
+  /** Highest first. */
+  place: string | number;
+}
+
+export const RECORDS_LISTED = 200;
+const NEWEST_FIRST = 'Newest first';
+const MOST_CONNECTED = 'Most connections to other records first';
+
+const join = (...parts: string[]): string => parts.filter(Boolean).join(' · ');
+
+function firstOf(order: string, candidates: Iterable<Candidate>): RecordList {
+  const byKey = new Map<string, Candidate>();
+  for (const candidate of candidates) if (candidate.key && candidate.title && !byKey.has(candidate.key)) byKey.set(candidate.key, candidate);
+  const isBefore = (a: Candidate, b: Candidate) =>
+    typeof a.place === 'number' && typeof b.place === 'number' ? b.place - a.place : String(b.place).localeCompare(String(a.place));
+  const records = [...byKey.values()].sort((a, b) => isBefore(a, b) || a.title.localeCompare(b.title)).slice(0, RECORDS_LISTED);
+  return {
+    order,
+    records: records.map(({ key, title, detail }) => ({ key, title, detail })),
+    ...(byKey.size > records.length ? { total: byKey.size } : {}),
+  };
+}
+
+async function listDefined(type: DefinedRecordType, manifest: CatalogManifestCache, data: MultiCatalogDataCache): Promise<RecordList> {
+  const { source, list, newestBy, title, subtitle } = DEFINED_PAGES[type];
+  const joined = await joinTo(source.table, manifest, data);
+  const rows: Row[] = [];
+  const columns = source.columns.filter((column) => !list.without?.includes(column));
+  await scanReleaseTable(manifest, source.table, columns, (read) => {
+    for (const row of joined(read)) rows.push(source.shape ? source.shape.of(row) : row);
+  });
+  if (newestBy) rows.sort((a, b) => formatIsoDate(b[newestBy]).localeCompare(formatIsoDate(a[newestBy])));
+  return firstOf(
+    list.order,
+    rows.map((row) => {
+      const key = s(row[source.keyColumn]);
+      const place = row[list.sortBy];
+      return {
+        key,
+        title: title({ key, row }),
+        detail: join(...(list.detail ?? subtitle).map((field) => readField(field, row))),
+        place: typeof place === 'number' ? place : formatIsoDate(place) || s(place),
+      };
+    })
+  );
+}
+
+interface TableList {
+  table: string;
+  columns: string[];
+  read: (row: Row) => Candidate | undefined;
+}
+
+const TABLE_LISTS: Partial<Record<EntityArchetypeId, TableList>> = {
+  'bill-diff': {
+    table: 'congress_bills',
+    columns: ['bill_id', 'title', 'latest_action_date', 'latest_action_text'],
+    read: (row) => ({
+      key: s(row.bill_id),
+      title: s(row.title),
+      detail: join(billWithCongress(s(row.bill_id)), dayOf(row.latest_action_date), s(row.latest_action_text)),
+      place: formatIsoDate(row.latest_action_date),
+    }),
+  },
+  'federal-rule': {
+    table: 'federal_register_documents',
+    columns: ['document_number', 'type', 'publication_date', 'title'],
+    read: (row) => {
+      const [number, day] = [s(row.document_number).trim(), formatIsoDate(row.publication_date)];
+      if (!/rule/i.test(s(row.type)) || !hasRulePage(number, day)) return undefined;
+      return { key: number, title: s(row.title).trim(), detail: join(s(row.type), dayOf(day)), place: day };
+    },
+  },
+  'executive-order': {
+    table: 'executive_order_observations',
+    columns: ['executive_order_number', 'document_number', 'signing_date', 'title', 'president_name'],
+    read: (row) => {
+      const number = s(row.executive_order_number);
+      return {
+        key: number || s(row.document_number),
+        title: `${number ? `Executive Order ${number}: ` : ''}${s(row.title)}`,
+        detail: join(s(row.president_name), dayOf(row.signing_date)),
+        place: formatIsoDate(row.signing_date),
+      };
+    },
+  },
+  'court-case': {
+    table: 'scdb_cases',
+    columns: ['case_id', 'case_name', 'date_decision', 'maj_votes', 'min_votes'],
+    read: (row) => ({
+      key: s(row.case_id),
+      title: normalizeCaseName(s(row.case_name)),
+      detail: join(
+        dayOf(row.date_decision) && `Decided ${dayOf(row.date_decision)}`,
+        Number(s(row.maj_votes)) > 0 ? `${s(row.maj_votes)} to ${s(row.min_votes)}` : ''
+      ),
+      place: formatIsoDate(row.date_decision),
+    }),
+  },
+  'hearing-video': {
+    table: 'hearing_transcripts',
+    columns: ['package_id', 'title', 'held_date', 'congress'],
+    read: (row) => {
+      const day = readHearingDate(row.held_date, row.congress);
+      return { key: s(row.package_id), title: normalizeHearingTitle(s(row.title)), detail: day ? `Held ${dayOf(day) || day}` : '', place: day };
+    },
+  },
+  'foreign-principal': {
+    table: 'fara_foreign_principals',
+    columns: ['registration_number', 'principal_name', 'country', 'registration_date'],
+    read: (row) => ({
+      key: `${s(row.registration_number)}::${s(row.principal_name)}`,
+      title: titleCaseOrg(s(row.principal_name)),
+      detail: join(normalizeDisplayName(s(row.country)), dayOf(row.registration_date) && `Registered ${dayOf(row.registration_date)}`),
+      place: formatIsoDate(row.registration_date),
+    }),
+  },
+};
+
+async function listTable(manifest: CatalogManifestCache, { table, columns, read }: TableList): Promise<RecordList> {
+  const found: Candidate[] = [];
+  await scanReleaseTable(manifest, table, columns, (rows) => {
+    for (const row of rows) found.push(...[read(row)].filter((candidate) => candidate !== undefined));
+  });
+  return firstOf(NEWEST_FIRST, found);
+}
+
+/** Records of the directory, by type. */
+export function listDirectory(data: MultiCatalogDataCache): Map<EntityArchetypeId, RecordList> {
+  const byType = new Map<EntityArchetypeId, Candidate[]>();
+  const add = (archetype: EntityArchetypeId, candidate: Candidate): void => {
+    const list = byType.get(archetype);
+    if (list) list.push(candidate);
+    else byType.set(archetype, [candidate]);
+  };
+  const linksOf = (id: string | undefined): number => data.edgeCountByEntityId.get(id ?? '') ?? 0;
+  const orders = new Map<EntityArchetypeId, string>([
+    ['member-of-congress', 'Members serving now first, by name'],
+    ['popular-act', NEWEST_FIRST],
+  ]);
+  for (const { match } of listSearchNames(data)) {
+    const { archetype, key, title, subtitle, rank } = match;
+    if (match.engineGroup === 'people' || rank?.historical) continue;
+    const [congress, number] = (rank?.publicLaw ?? '').split('-').map(Number);
+    const place = archetype === 'popular-act' ? congress * 10_000 + (number || 0) : (rank?.linkedRecords ?? linksOf(data.agencyOrg.get(key)));
+    add(archetype, { key, title, detail: subtitle ?? '', place });
+  }
+  const people = [...data.people.byId.values()].map((person) => ({ person, links: linksOf(person.id) }));
+  for (const { person, links } of people) {
+    if (links === 0 && !person.bioguide) continue;
+    const { key, archetype, title, subtitle, rank } = listedPerson(data, person).match;
+    add(archetype, { key, title, detail: subtitle ?? '', place: archetype === 'member-of-congress' ? Number(rank?.currentlyServing ?? false) : links });
+  }
+  return new Map([...byType].map(([type, candidates]) => [type, firstOf(orders.get(type) ?? MOST_CONNECTED, candidates)]));
+}
+
+const listStates = (): RecordList => ({
+  order: 'By name',
+  records: Object.entries(US_STATE_BY_ABBR)
+    .map(([key, { name }]) => ({ key, title: name, detail: 'Elections, federal leases and Census figures' }))
+    .sort((a, b) => a.title.localeCompare(b.title)),
+});
+
+/** One list for each record type that has records to list. */
+export async function buildRecordLists(manifest: CatalogManifestCache, data: MultiCatalogDataCache): Promise<Map<EntityArchetypeId, RecordList>> {
+  const lists = listDirectory(data);
+  lists.set('place-district', listStates());
+  for (const [type, list] of Object.entries(TABLE_LISTS) as [EntityArchetypeId, TableList][]) lists.set(type, await listTable(manifest, list));
+  for (const type of DEFINED_RECORD_TYPES) lists.set(type, await listDefined(type, manifest, data));
+  return lists;
+}

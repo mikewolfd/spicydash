@@ -32,7 +32,6 @@ const DEFAULT_LIMIT = 600 * KB;
 const LIMITS: Partial<Record<EntityArchetypeId, number>> = {
   'federal-agency': 2_100 * KB,
   'popular-act': 850 * KB,
-  'usc-section': 850 * KB,
   'bill-diff': 800 * KB,
 };
 

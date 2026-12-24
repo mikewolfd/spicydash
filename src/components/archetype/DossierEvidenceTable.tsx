@@ -184,6 +184,9 @@ export function DossierEvidenceTable({
     tbl.id === 'agency-executive-orders';
 
   const isFiltered = Boolean(filterText.trim());
+  /** A few rows, all in view, need no count. */
+  const showsAll =
+    tbl.rows.length > 0 && tbl.rows.length <= initialLimit && (tbl.totalMatches ?? 0) <= tbl.rows.length && tbl.coverage?.state !== 'partial_sample';
 
   const titleColIndex = useMemo(() => {
     const preferred = tbl.columns.findIndex((c) =>
@@ -222,7 +225,7 @@ export function DossierEvidenceTable({
           )}
         </div>
         <div className="flex w-full sm:w-auto flex-col sm:items-end gap-2 min-w-0 max-w-full">
-          <span role="status" className="font-sans text-xs text-ink-muted">
+          <span role="status" className={showsAll ? 'sr-only' : 'font-sans text-xs text-ink-muted'}>
             {describeTableRowCount(tbl, {
               shown: displayedRows.length,
               matching: filteredRows.length,

@@ -66,7 +66,7 @@ export function detectQueryIntent(rawQuery: string): QueryIntent {
   if (/^[A-Z]{2}-\d{1,2}$/i.test(parsed.raw)) {
     return { kind: 'district', label: 'Congressional district', normalized: parsed.raw.toUpperCase() };
   }
-  if (parsed.definedType) {
+  if (parsed.definedType && parsed.kind === 'defined_record') {
     return { kind: 'defined_record', label: RECORD_DEFINITIONS[parsed.definedType].label, normalized: parsed.canonical };
   }
   const intent = INTENTS[parsed.kind];

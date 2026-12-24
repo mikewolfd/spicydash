@@ -294,7 +294,7 @@ describe('LiveArchetypeView states', () => {
     const { fireEvent } = await import('@testing-library/react');
     const screen = await renderProfile(
       makeSampleDossier({
-        tables: ['Rules', 'Audits', 'Leases', 'Meetings'].map((title) =>
+        tables: ['Rules', 'Audits', 'Leases', 'Meetings', 'Awards'].map((title) =>
           makeTable(title.toLowerCase(), title, 'gao_reports')
         ),
       })

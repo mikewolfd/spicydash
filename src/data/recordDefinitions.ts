@@ -4,8 +4,9 @@
  * here, so nothing else has to name them. What a page shows is defined by the source tables'
  * columns, in `src/server/dossiers/definedRecords/`.
  */
-import { FileSearch, FileStack, Gavel, RadioTower, UserPlus, Vote, type LucideIcon } from 'lucide-react';
+import { FileSearch, FileStack, Gavel, RadioTower, ScrollText, UserPlus, Vote, type LucideIcon } from 'lucide-react';
 import { DEFINED_RECORD_TYPES, type ArchetypeEngineGroup, type DefinedRecordType } from '../types/navigation.ts';
+import { US_CODE_KEY, usCodeKeyOf } from './usCodeCitations.ts';
 
 export interface RecordDefinition {
   label: string;
@@ -185,6 +186,30 @@ export const RECORD_DEFINITIONS: Record<DefinedRecordType, RecordDefinition> = {
       hint: 'Browse topics with their bills, rules and reports.',
     },
     sample: { key: 'IF10590', label: 'Congressional Research Service report on child welfare', titleIncludes: 'Child Welfare' },
+  },
+  'usc-section': {
+    label: 'U.S. Code section',
+    singular: 'U.S. Code section',
+    plural: 'U.S. Code sections',
+    shortNoun: 'this section',
+    engineGroup: 'legal-policy',
+    Icon: ScrollText,
+    table: 'uscode_edition_sections',
+    keyShape: US_CODE_KEY,
+    toKey: usCodeKeyOf,
+    officialPage: (key) => {
+      const [, title, section] = key.match(/^(\d{1,2}a?)-usc-(.+)$/i) ?? [];
+      return title
+        ? { url: `https://uscode.house.gov/view.xhtml?req=granuleid:USC-prelim-title${title.toLowerCase()}-section${encodeURIComponent(section)}&num=0&edition=prelim`, publisher: 'uscode.house.gov' }
+        : undefined;
+    },
+    searchRank: 70,
+    question: {
+      question: 'Where do other named laws appear in the U.S. Code?',
+      href: '#/dashboard/popular-acts-and-us-code',
+      hint: 'Browse named laws and their citations.',
+    },
+    sample: { key: '5-usc-702', label: '5 U.S.C. 702', titleIncludes: 'Right of review' },
   },
 };
 

@@ -62,8 +62,9 @@ export interface ParsedStructuredQuery {
   billNumber?: string;
   congress?: string;
   eoNumber?: string;
-  /** For `defined_record`: the type whose number this is. */
+  /** The defined type whose number this is, and for a U.S. Code citation, the key of its page. */
   definedType?: DefinedRecordType;
+  definedKey?: string;
   /** U.S. Code title and section, without subsections such as "(a)". */
   uscTitle?: string;
   uscSection?: string;
@@ -271,7 +272,8 @@ export function parseStructuredQuery(rawQuery: string): ParsedStructuredQuery {
   if (publicLaw) return { raw, normalized, kind: 'public_law', canonical: publicLaw[1] ?? publicLaw[2] };
 
   const defined = findDefinedRecord(raw, raw);
-  if (defined) {
+  // Citations of the U.S. Code are read below, with their subsections.
+  if (defined && defined.archetype !== 'usc-section') {
     return { raw, normalized, kind: 'defined_record', canonical: defined.key, definedType: defined.archetype };
   }
 
@@ -287,7 +289,7 @@ export function parseStructuredQuery(rawQuery: string): ParsedStructuredQuery {
   const usc = raw.match(USC_PATTERN);
   if (usc) {
     const [, uscTitle, uscSection, subsections] = usc;
-    return { raw, normalized, kind: 'usc', canonical: `${uscTitle} U.S.C. ${uscSection}${subsections}`, uscTitle, uscSection };
+    return { raw, normalized, kind: 'usc', canonical: `${uscTitle} U.S.C. ${uscSection}${subsections}`, uscTitle, uscSection, ...(defined ? { definedType: defined.archetype, definedKey: defined.key } : {}) };
   }
   if (/^[A-Z]{2,6}(-[A-Z0-9]{1,8}){0,3}-\d{4}-\d{3,6}$/.test(upper)) {
     return { raw, normalized, kind: 'docket', canonical: upper };

@@ -107,7 +107,6 @@ export const DIRECTORY_RECORDS: Record<Exclude<EntityArchetypeId, StandaloneReco
 
   // Engine C: Legal, Policy & Concepts
   'popular-act': buildPopularActDossier,
-  'usc-section': buildPopularActDossier,
   'executive-order': buildExecutiveOrderDossier,
   court: buildEntityGraphDossier,
   'atlas-concept': buildAtlasConceptDossier,
