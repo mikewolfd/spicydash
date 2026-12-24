@@ -20,6 +20,7 @@ import {
 } from './datasets/contractingAtlasExplorer.ts';
 import {
   describeSecCompanies,
+  isCompanyDebtor,
   transformBankruptcyDocketRows,
   transformSecFactExplorerRows,
 } from './datasets/corporateDistressExplorer.ts';
@@ -181,12 +182,24 @@ describe('SEC facts and bankruptcy', () => {
 
   it('finds a case by court code and does not call a case open because the archive has no end date', () => {
     const rows = transformBankruptcyDocketRows([
-      { cl_docket_id: '1', court_id: 'nysb', case_name: 'Example Debtor', date_filed: '2021-09-19' },
-      { cl_docket_id: '2', court_id: 'deb', case_name: 'Other Debtor', date_filed: '2020-01-02', date_terminated: '2021-01-02' },
+      { cl_docket_id: '1', court_id: 'nysb', case_name: 'Example Debtor, Inc.', date_filed: '2021-09-19' },
+      { cl_docket_id: '2', court_id: 'deb', case_name: 'Other Debtor LLC', date_filed: '2020-01-02', date_terminated: '2021-01-02' },
     ]);
     const found = filterSortPaginateExplorerRows(rows, { query: 'nysb' }).pageRows;
-    assert.deepEqual(found.map((r) => r.cells.caseName), ['Example Debtor']);
+    assert.deepEqual(found.map((r) => r.cells.caseName), ['Example Debtor, Inc.']);
     assert.equal(found[0].cells.terminated, 'No end date in archive');
+  });
+});
+
+describe('bankruptcy cases', () => {
+  it('lists companies and never a private person', () => {
+    for (const name of ['Acme Holdings, LLC', 'Doe & Sons, Inc.', 'Smith and Sons Co.', 'ACME CORP', 'Lakeside Partners, L.P.'])
+      assert.ok(isCompanyDebtor(name), name);
+    for (const name of [
+      'Jane Roe', 'Jane Mary Roe and John Roe', 'Jane Church', 'Jane Roe dba Roe Plumbing LLC', 'Jane Roe d/b/a Roe Plumbing, Inc.',
+      'Roe Plumbing LLC and Jane Roe', 'Jane Roe and Roe Plumbing LLC', 'Jane Roe a/k/a Jane Doe Co', 'Marco', 'Jane Banco',
+    ]) assert.ok(!isCompanyDebtor(name), name);
+    assert.equal(transformBankruptcyDocketRows([{ cl_docket_id: '1', court_id: 'deb', case_name: 'Jane Roe', date_filed: '2021-01-01' }]).length, 0);
   });
 });
 

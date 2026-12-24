@@ -95,7 +95,7 @@ async function fetchWithinAllowlist(
   throw new DdkRequestRefusedError(`Too many redirects fetching ${url}`);
 }
 
-async function discardBody(res: Response): Promise<void> {
+export async function discardBody(res: Response): Promise<void> {
   try {
     await res.body?.cancel();
   } catch {

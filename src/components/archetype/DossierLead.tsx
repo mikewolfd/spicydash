@@ -1,10 +1,12 @@
-import { ArrowDown, Database, GitBranch } from 'lucide-react';
+import { ArrowDown, Database, GitBranch, Network } from 'lucide-react';
+import { ENTITY_ID_RE } from '../../data/spicyEntitiesMeta';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import type { EntityArchetypeId } from '../../types/navigation';
 import { buildProfileAtAGlance } from '../../utils/atAGlanceSummary';
 import { citedSourceOfTable } from '../../utils/citation';
 import { formatDisplayRecordTitle } from '../../utils/dataTypeVisuals';
 import { jumpToSectionById } from '../../utils/destinationModel';
+import { entitiesRouteHref } from '../../utils/entities/format';
 import { formatCatalogUpdatedLabel } from '../../utils/formatters';
 import { isSourceSearch } from '../../utils/officialUrlComposer';
 import { ActionDestination, SourceLink } from '../ActionDestination';
@@ -44,6 +46,12 @@ export function DossierLead({
 
   // Saved data has a date of its own, which the banner above gives
   const dataDateLabel = dossier.staleData ? undefined : formatCatalogUpdatedLabel(dossier.dataDate);
+  const spicyEntityId =
+    typeof dossier.graphNodeId === 'string' && ENTITY_ID_RE.test(dossier.graphNodeId)
+      ? dossier.graphNodeId
+      : ENTITY_ID_RE.test(dossier.key)
+        ? dossier.key
+        : null;
 
   return (
     <>
@@ -89,6 +97,15 @@ export function DossierLead({
             <Database className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>View source tables</span>
           </Button>
+        )}
+        {spicyEntityId && (
+          <a
+            href={entitiesRouteHref({ entityId: spicyEntityId })}
+            className="inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center justify-center gap-1.5 rounded-md border border-line-strong bg-card px-3.5 py-1.5 sm:py-0 font-sans text-sm font-semibold text-ink transition-colors hover:border-accent-line hover:bg-subtle hover:text-link sm:whitespace-nowrap"
+          >
+            <Network className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Open in Entities</span>
+          </a>
         )}
         {dossier.externalLinks?.map((ext) =>
           isSourceSearch(ext.url) ? (

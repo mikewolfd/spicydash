@@ -21,6 +21,17 @@ export const REFSPEC_POINTER_URL =
 export const SPICYENTITIES_POINTER_URL =
   'https://data.spicygov.ai/ddk-catalogs/spicyentities/current.json';
 
+export const SPICYENTITIES_PUBLICATION_URL =
+  'https://data.spicygov.ai/spicyentities/publication.v2.json';
+
+export const SPICYENTITIES_POWER_DIFF_INDEX_URL =
+  'https://data.spicygov.ai/spicyentities/power_diff/index.json';
+
+export const SPICYGOV_RAW_ARCHIVE_BASE =
+  'https://data.spicygov.ai/spicyregs/raw/';
+
+export const DEFAULT_SPICYENTITIES_ORIGIN = 'https://data.spicygov.ai';
+
 export const DDK_FEDERATION_POINTER_URL =
   'https://data.spicygov.ai/ddk-catalogs/federation/current.json';
 

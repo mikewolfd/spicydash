@@ -5,6 +5,7 @@ import {
   buildDestinationHref,
   isPlainLeftClick,
   parseAppHashRoute,
+  parseLegacyEntitiesSearch,
   recordTypeHref,
 } from './destinationModel.ts';
 
@@ -227,4 +228,49 @@ test('every record type has a page, topics have theirs, and an unknown type has 
   assert.equal(recordTypeHref('atlas-concept'), '#/topics');
   assert.deepEqual(parseAppHashRoute('#/records/atlas-concept'), { kind: 'topics' });
   for (const hash of ['#/records', '#/records/nothing', '#/records/court/1']) assert.equal(parseAppHashRoute(hash)?.kind, 'not-found', hash);
+});
+
+test('Entities explorer routes round-trip canonical hashes and preserve legacy query links', () => {
+  const canonicalRoutes = [
+    { kind: 'entities' as const, tab: 'dossier' as const },
+    { kind: 'entities' as const, tab: 'dossier' as const, entityId: 'org:acme_corp' },
+    { kind: 'entities' as const, tab: 'six-degrees' as const },
+    { kind: 'entities' as const, tab: 'six-degrees' as const, src: 'org:a', dst: 'person:b' },
+    { kind: 'entities' as const, tab: 'power-diff' as const },
+  ];
+  for (const route of canonicalRoutes) {
+    assert.deepEqual(parseAppHashRoute(buildAppRouteHash(route)), route);
+  }
+  assert.equal(buildAppRouteHash({ kind: 'entities', tab: 'dossier', entityId: 'org:acme_corp' }), '#/entities/org%3Aacme_corp');
+  assert.deepEqual(parseAppHashRoute('#/entities?id=org%3Aacme_corp'), {
+    kind: 'entities',
+    tab: 'dossier',
+    entityId: 'org:acme_corp',
+  });
+  assert.deepEqual(parseAppHashRoute('#/entities?view=paths&src=org%3Aa&dst=org%3Ab'), {
+    kind: 'entities',
+    tab: 'six-degrees',
+    src: 'org:a',
+    dst: 'org:b',
+  });
+  assert.deepEqual(parseAppHashRoute('#/entities?view=diff'), {
+    kind: 'entities',
+    tab: 'power-diff',
+  });
+  assert.deepEqual(parseLegacyEntitiesSearch('?id=ref_org%3Act_001'), {
+    kind: 'entities',
+    tab: 'dossier',
+    entityId: 'ref_org:ct_001',
+  });
+  assert.deepEqual(parseLegacyEntitiesSearch('?view=paths&src=org%3A1&dst=org%3A2'), {
+    kind: 'entities',
+    tab: 'six-degrees',
+    src: 'org:1',
+    dst: 'org:2',
+  });
+  assert.deepEqual(parseLegacyEntitiesSearch('?view=diff'), {
+    kind: 'entities',
+    tab: 'power-diff',
+  });
+  assert.equal(parseAppHashRoute('#/entities/a/b')?.kind, 'not-found');
 });

@@ -56,14 +56,19 @@ function formatCellValue(v: unknown, element?: SchemaElement): string {
 
 const BULKY_COLUMN =
   /(?:_json$|_sha256$|_digest$|source_locator|raw_fields|raw_row|body_text|summary_html|page_reading|fragments)/i;
+/** Names of private people, which the site does not show. The table itself is public and linked. */
+const PRIVATE_COLUMNS: Record<string, readonly string[]> = {
+  courtlistener_bankruptcy_dockets: ['case_name', 'case_name_short', 'case_name_full', 'slug'],
+};
 const MAX_PREVIEW_COLUMNS = 10;
 
 /**
  * Picks readable top-level columns. Nested columns (lists and records) and their
  * inner fields are left out, as are raw JSON, hashes and long text where possible.
  */
-export function pickPreviewColumns(meta: FileMetaData): string[] {
-  const topLevel = parquetSchema(meta).children;
+export function pickPreviewColumns(meta: FileMetaData, tableName = ''): string[] {
+  const withheld = PRIVATE_COLUMNS[tableName] ?? [];
+  const topLevel = parquetSchema(meta).children.filter((c) => !withheld.includes(c.element.name));
   const flat = topLevel.filter((c) => c.children.length === 0).map((c) => c.element.name);
   const readable = flat.filter((name) => !BULKY_COLUMN.test(name));
   const candidates = [readable, flat, topLevel.map((c) => c.element.name)];
@@ -112,7 +117,7 @@ export async function getCatalogTablePreview(
       tableName,
       parts.find((part) => part.rowCount > 0) ?? parts[0]
     );
-    const columns = pickPreviewColumns(meta);
+    const columns = pickPreviewColumns(meta, tableName);
     const elements = new Map(
       parquetSchema(meta).children.map((c) => [c.element.name, c.element])
     );

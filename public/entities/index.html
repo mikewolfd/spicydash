@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Entities · SpicyGov</title>
+    <script>
+      (function () {
+        var params = new URLSearchParams(window.location.search);
+        var view = (params.get('view') || '').trim().toLowerCase();
+        var id = (params.get('id') || '').trim();
+        var src = (params.get('src') || '').trim();
+        var dst = (params.get('dst') || '').trim();
+        var base =
+          window.location.pathname.endsWith('/') || /\/index\.html$/i.test(window.location.pathname)
+            ? '../'
+            : './';
+        var target = base + '#/entities';
+        if (view === 'paths' || view === 'six-degrees') {
+          var q = new URLSearchParams();
+          if (src) q.set('src', src);
+          if (dst) q.set('dst', dst);
+          var qs = q.toString();
+          target = qs ? base + '#/entities/six-degrees?' + qs : base + '#/entities/six-degrees';
+        } else if (view === 'diff' || view === 'power-diff') {
+          target = base + '#/entities/power-diff';
+        } else if (id) {
+          target = base + '#/entities/' + encodeURIComponent(id);
+        }
+        window.location.replace(target);
+      })();
+    </script>
+    <noscript>
+      <meta http-equiv="refresh" content="0; url=../#/entities" />
+    </noscript>
+  </head>
+  <body>
+    <p>Redirecting to <a href="../#/entities">SpicyGov Entities</a>…</p>
+  </body>
+</html>

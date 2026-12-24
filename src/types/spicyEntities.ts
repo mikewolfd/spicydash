@@ -1,0 +1,673 @@
+import type { FileMetaData } from 'hyparquet';
+
+export type EntitiesTab = 'dossier' | 'six-degrees' | 'power-diff';
+
+export type SpicyEntityKind = 'organization' | 'person' | 'government_unit';
+
+export type RelationshipFamily =
+  | 'lobbying_fara'
+  | 'boards_leadership'
+  | 'ownership_control'
+  | 'sanctions_exclusions'
+  | 'revolving_door_hearings';
+
+export interface RelationshipFamilyMeta {
+  id: RelationshipFamily;
+  label: string;
+  shortLabel: string;
+  description: string;
+}
+
+export type ControlStatus =
+  | 'sole_majority'
+  | 'blocking_minority_25'
+  | 'cycle_solved_majority'
+  | 'dispersed_or_cycle_unresolved';
+
+export type EvidenceGrade = 'E1' | 'E2' | 'E3' | 'E4' | 'E5';
+
+export interface FetchStrictOptions {
+  fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
+  maxBytes: number;
+  expectedOrigin: string;
+  expectedSha256?: string;
+  allowLocalHttp?: boolean;
+  label?: string;
+}
+
+export interface ClientRequestOptions {
+  fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
+  allowLocalHttp?: boolean;
+  maxParquetBytes?: number;
+}
+
+export interface PublicationArtifactPin {
+  path: string;
+  url: string;
+  sha256: string;
+  bytes: number;
+  rows: number;
+}
+
+export interface PublicationPartPin extends PublicationArtifactPin {
+  partId: string;
+  partitionValues: Record<string, string>;
+}
+
+export interface PublicationTablePin {
+  tableName: string;
+  audience: 'publishable';
+  rows: number;
+  bytes: number;
+  partitionKeys: string[];
+  parts: PublicationPartPin[];
+}
+
+export interface FamilyCsrShardPin {
+  family: RelationshipFamily;
+  topology: PublicationArtifactPin;
+  nodes?: PublicationArtifactPin;
+}
+
+export interface PublicationGraphArtifacts {
+  audience: 'publishable';
+  topology: PublicationArtifactPin;
+  nodes: PublicationArtifactPin;
+  familyShards: Partial<Record<RelationshipFamily, FamilyCsrShardPin>>;
+}
+
+export interface DerivedUltimateControllersPin extends PublicationArtifactPin {
+  assertionBasis: 'derived';
+  methodVersion: string;
+}
+
+export interface PublicationDerivedTables {
+  audience: 'publishable';
+  ultimate_controllers?: DerivedUltimateControllersPin;
+}
+
+export interface PublicationPowerDiffPointer {
+  audience: 'publishable';
+  indexUrl?: string;
+  latestUrl?: string;
+  latestSha256?: string;
+  latestBytes?: number;
+}
+
+export interface PublicationV2Manifest {
+  schemaVersion: 'spicyentities.publication.v2';
+  releaseId: string;
+  lockSha256: string;
+  publishedAt: string;
+  origin: string;
+  baseUrl: string;
+  statutoryNotice: string;
+  privacyAudit: { passed: true; [key: string]: unknown };
+  tables: Record<string, PublicationTablePin>;
+  searchEntities?: PublicationTablePin;
+  graphArtifacts?: PublicationGraphArtifacts;
+  derivedTables?: PublicationDerivedTables;
+  powerDiff?: PublicationPowerDiffPointer;
+}
+
+export interface DecodedParquetResult {
+  metadata: FileMetaData;
+  keyValueMetadata: Record<string, string>;
+  rows: Record<string, unknown>[];
+}
+
+export interface DecodedBoundedParquetResult extends DecodedParquetResult {
+  bytesRead: number;
+}
+
+export interface BoundedRangeReadOptions extends ClientRequestOptions {
+  columns?: string[];
+  label?: string;
+  rowStart?: number;
+  rowEnd?: number;
+  maxRangeBudgetBytes?: number;
+}
+
+export interface EvidenceReceipt {
+  rawLocator: string;
+  sourceTag: string;
+  label: string;
+  href?: string;
+  assertedBy?: string | null;
+  episodeOrdinal?: number | null;
+  validFrom?: string | null;
+  validThrough?: string | null;
+  endKind?: string | null;
+  datePrecision?: string | null;
+  dateBasis?: string | null;
+  observedAt?: string | null;
+}
+
+export interface DerivedUltimateController {
+  subjectEntityId: string;
+  ultimateControllerEntityId: string | null;
+  ultimateControllerName: string | null;
+  assertionBasis: 'derived';
+  methodVersion: string;
+  alphaThreshold: number;
+  integratedOwnershipShare: number;
+  controlStatus: ControlStatus;
+  hopCount: number;
+  crossedCycleScc: boolean;
+  weightsNormalized: boolean;
+  conduitEntityIds: string[];
+  conduitNames: Record<string, string>;
+  supportingRelationshipKeys: string[];
+  supportingReceipts: EvidenceReceipt[];
+  asOf: string | null;
+  audience: 'publishable';
+}
+
+export interface DossierJudgement {
+  judgementId: string;
+  entityKind: string;
+  leftSourceSystem: string;
+  leftSourceIdentifier: string;
+  rightSourceSystem: string;
+  rightSourceIdentifier: string;
+  evidenceGrade: EvidenceGrade;
+  methodVersion: string;
+  rationale: string | null;
+  actor: string | null;
+  createdAt: string | null;
+}
+
+export interface DossierLifecycleEvent {
+  eventId: string;
+  eventKind: string;
+  effectiveOn: string | null;
+  relatedEntityId: string | null;
+  relatedEntityName: string | null;
+  evidence: string | null;
+  receipt: EvidenceReceipt | null;
+}
+
+export interface DossierLabel {
+  label: string;
+  kind: string | null;
+  tenure: number | null;
+  validFrom: string | null;
+  validThrough: string | null;
+}
+
+export interface CrosswalkChip {
+  system: string;
+  label: string;
+  value: string;
+  href?: string;
+  isPrimary?: boolean;
+  validFrom?: string | null;
+  validThrough?: string | null;
+  evidenceGrade?: EvidenceGrade;
+  methodVersion?: string | null;
+  rationale?: string | null;
+}
+
+export interface DossierRelationship {
+  direction: 'outgoing' | 'incoming';
+  relationshipKey: string;
+  relationshipType: string;
+  family: RelationshipFamily | 'other';
+  counterpartyId: string;
+  counterpartyName: string;
+  counterpartyKind: SpicyEntityKind;
+  roleDetail: string | null;
+  validFrom: string | null;
+  validThrough: string | null;
+  isCurrent: boolean;
+  assumedOpen: boolean;
+  conflict: boolean;
+  assertedBy: string | null;
+  episodeCount: number | null;
+  datePrecision: string | null;
+  dateBasis: string | null;
+  endKind: string | null;
+  observedAt: string | null;
+  receipts: EvidenceReceipt[];
+}
+
+export interface DossierOwnershipEdge {
+  entityId: string;
+  canonicalName: string;
+  relationshipKey: string;
+  relationshipType: string;
+  validFrom: string | null;
+  validThrough: string | null;
+  isCurrent: boolean;
+  assumedOpen: boolean;
+  conflict: boolean;
+  episodeCount: number | null;
+  datePrecision: string | null;
+  dateBasis: string | null;
+  endKind: string | null;
+  observedAt: string | null;
+  receipts: EvidenceReceipt[];
+}
+
+export interface EntityDossier {
+  found: boolean;
+  requestedEntityId: string;
+  resolvedEntityId: string;
+  entityKind: SpicyEntityKind;
+  isTier2Ref: boolean;
+  canonicalName: string;
+  status: string | null;
+  roleOrKind: string | null;
+  asOf: string | null;
+  resolution: {
+    status: 'canonical' | 'redirected' | 'split' | 'not_found';
+    redirectedFrom: string[];
+    redirectReason: string | null;
+    splitSuccessors: string[];
+  };
+  crosswalk: CrosswalkChip[];
+  judgements: DossierJudgement[];
+  lifecycleEvents: DossierLifecycleEvent[];
+  labels: DossierLabel[];
+  ownershipTree: {
+    parents: DossierOwnershipEdge[];
+    subsidiaries: DossierOwnershipEdge[];
+  };
+  derivedUltimateController: DerivedUltimateController | null;
+  leadershipAndRoles: DossierRelationship[];
+  lobbyingAndFara: DossierRelationship[];
+  sanctionsAndExclusions: DossierRelationship[];
+  otherRelationships: DossierRelationship[];
+  allReceipts: EvidenceReceipt[];
+  warnings: string[];
+  provenance: {
+    releaseId: string;
+    lockSha256: string;
+    publishedAt: string;
+    statutoryNotice: string;
+  };
+}
+
+export interface LoadDossierOptions extends ClientRequestOptions {
+  includeAssumedOpen?: boolean;
+  includeHistorical?: boolean;
+  maxRelationshipsPerBucket?: number;
+}
+
+export interface PowerDiffIndexEntry {
+  prevReleaseId: string;
+  currReleaseId: string;
+  diffId?: string;
+  publishedAt?: string;
+  url: string;
+  sha256?: string;
+  bytes?: number;
+}
+
+export interface PowerDiffIndex {
+  schemaVersion: string;
+  entries: PowerDiffIndexEntry[];
+}
+
+export interface PowerDiffEntitySummary {
+  entity_id: string;
+  entity_kind?: string;
+  canonical_name: string;
+  role_or_kind?: string | null;
+}
+
+export interface PowerDiffEdgeChange {
+  change_kind: 'added' | 'ended' | 'reopened' | 'newly_conflicted' | string;
+  relationship_key: string;
+  relationship_type: string;
+  subject: PowerDiffEntitySummary;
+  object: PowerDiffEntitySummary;
+  valid_from?: string | null;
+  valid_through?: string | null;
+  is_current?: boolean;
+  assumed_open?: boolean;
+  conflict?: boolean;
+  asserted_by?: string | null;
+  locators: string[];
+}
+
+export interface PowerDiffRedirectItem {
+  superseded_id: string;
+  current_id: string;
+  canonical_name?: string;
+  reason?: string | null;
+  since?: string | null;
+  locators?: string[];
+}
+
+export interface PowerDiffSplitItem {
+  entity_id: string;
+  superseded_id: string;
+  entity_kind?: string;
+  split_successors: string[];
+  successor_ids: string[];
+  canonical_name?: string;
+  reason?: string | null;
+  locators?: string[];
+}
+
+export interface PowerDiffV1 {
+  schema_version: 'spicyentities.power_diff.v1';
+  diff_id: string;
+  rollup_granularity: string;
+  prev_release: {
+    release_id: string;
+    lock_sha256?: string;
+    published_at?: string;
+    as_of?: string | null;
+  };
+  curr_release: {
+    release_id: string;
+    lock_sha256?: string;
+    published_at?: string;
+    as_of?: string | null;
+  };
+  summary: {
+    entities_added: number;
+    entities_redirected: number;
+    entities_split: number;
+    edges_added: number;
+    edges_ended: number;
+    edges_reopened: number;
+    edges_newly_conflicted: number;
+    leadership_changes: number;
+    ownership_changes: number;
+    lobbying_changes: number;
+    sanctions_exclusions_changes: number;
+  };
+  entities_added: PowerDiffEntitySummary[];
+  entities_redirected: PowerDiffRedirectItem[];
+  entities_split: PowerDiffSplitItem[];
+  buckets: {
+    ownership: PowerDiffEdgeChange[];
+    leadership: PowerDiffEdgeChange[];
+    lobbying: PowerDiffEdgeChange[];
+    sanctions_exclusions: PowerDiffEdgeChange[];
+  };
+  locators: string[];
+  privacy: {
+    audience: 'publishable';
+    contains_private_individuals: false;
+    statutory_notice?: string;
+  };
+}
+
+export interface DirectoryEntityItem {
+  entityId: string;
+  canonicalName: string;
+  entityKind: SpicyEntityKind;
+  isTier2Ref: boolean;
+  strictDegree: number;
+  matchedLabel?: string;
+}
+
+export interface LoadDirectoryOptions extends ClientRequestOptions {
+  maxItems?: number;
+  maxTotalBytes?: number;
+}
+
+export interface SearchEntityShardsOptions extends ClientRequestOptions {
+  limit?: number;
+  maxPartsToScan?: number;
+  maxRangeBudgetBytes?: number;
+  maxRowsPerOversizedPart?: number;
+  bypassCache?: boolean;
+}
+
+export interface GraphNodeRow {
+  node_idx: number;
+  entity_id: string;
+  entity_kind: number;
+  canonical_name: string;
+  strict_degree: number;
+  link_degree: number;
+  out_offset?: number;
+  out_degree?: number;
+  in_degree?: number;
+}
+
+export interface GraphTopologyRow {
+  edge_idx: number;
+  src_idx: number;
+  dst_idx: number;
+  rel_type_id: number;
+  flags: number;
+  valid_from?: string | null;
+  valid_through?: string | null;
+  episode_count?: number;
+}
+
+export interface CsrGraphIndex {
+  readonly numNodes: number;
+  readonly numDirectedEdges: number;
+  readonly adjOffset: Int32Array;
+  readonly adjNeighbor: Int32Array;
+  readonly adjEdgeIdx: Int32Array;
+  readonly adjRelTypeId: Int16Array;
+  readonly adjDir: Int8Array;
+  readonly adjFlags: Uint8Array;
+  readonly strictDegree: Int32Array;
+  readonly linkDegree: Int32Array;
+  readonly entityKinds: Int8Array;
+  readonly entityIds: readonly string[];
+  readonly canonicalNames: readonly string[];
+  readonly entityToIdx: ReadonlyMap<string, number>;
+  readonly relTypeVocab: readonly string[];
+  readonly estimatedBytes: number;
+}
+
+export interface BuildCsrOptions {
+  strictValidation?: boolean;
+  maxRamBytes?: number;
+}
+
+export interface SixDegreesOptions {
+  srcEntityId: string;
+  dstEntityId: string;
+  maxHops?: number;
+  includeAssumedOpen?: boolean;
+  relationshipFamilies?: readonly RelationshipFamily[];
+  tier1HubCap?: number;
+  tier2HubCap?: number;
+  maxPaths?: number;
+}
+
+export interface PathHop {
+  fromEntityId: string;
+  fromName: string;
+  toEntityId: string;
+  toName: string;
+  edgeIdx: number;
+  relTypeId: number;
+  relationshipType: string;
+  family: RelationshipFamily | 'other';
+  direction: 1 | -1;
+  flags: number;
+  assumedOpen: boolean;
+}
+
+export interface ShortestPathMatch {
+  tier: 1 | 2;
+  hops: number;
+  pathWeight: number;
+  nodeIndices: number[];
+  edgeIndices: number[];
+  edgeDirs: (1 | -1)[];
+  entityIds: string[];
+  hopsDetail: PathHop[];
+}
+
+export interface SixDegreesSearchResult {
+  srcEntityId: string;
+  dstEntityId: string;
+  found: boolean;
+  tierUsed: 1 | 2 | null;
+  hubCapUsed: number | null;
+  tier1HubCap: number;
+  tier2HubCap: number;
+  hubNodesSkipped: number;
+  hubCapExplanation: string;
+  mode: 'strict_links' | 'links_with_assumed_open';
+  relationshipFamilies: RelationshipFamily[];
+  elapsedMs: number;
+  paths: ShortestPathMatch[];
+}
+
+export interface NodeSearchHit {
+  entityId: string;
+  canonicalName: string;
+  entityKind: SpicyEntityKind;
+  isTier2Ref: boolean;
+  strictDegree: number;
+  linkDegree: number;
+}
+
+export interface EgoNetworkOptions {
+  entityId: string;
+  includeAssumedOpen?: boolean;
+  relationshipFamilies?: readonly RelationshipFamily[];
+  maxNeighborsPerCluster?: number;
+  maxSharedPeers?: number;
+  hubCap?: number;
+  maxConnectorsForShared?: number;
+  maxTwoHopVisits?: number;
+}
+
+export interface EgoNeighborItem {
+  entityId: string;
+  canonicalName: string;
+  entityKind: SpicyEntityKind;
+  isTier2Ref: boolean;
+  relationshipTypes: string[];
+  families: (RelationshipFamily | 'other')[];
+  direction: 'outgoing' | 'incoming' | 'both';
+  degree: number;
+  assumedOpenOnly: boolean;
+}
+
+export interface EgoFamilyCluster {
+  family: RelationshipFamily | 'other';
+  label: string;
+  totalCount: number;
+  neighbors: EgoNeighborItem[];
+}
+
+export interface SharedConnectorSummary {
+  entityId: string;
+  canonicalName: string;
+  degree: number;
+}
+
+export interface SharedNeighborPeer {
+  entityId: string;
+  canonicalName: string;
+  entityKind: SpicyEntityKind;
+  isTier2Ref: boolean;
+  sharedCount: number;
+  adamicAdarScore: number;
+  isDirectNeighbor: boolean;
+  degree: number;
+  sharedConnectors: SharedConnectorSummary[];
+  sharedFamilies: (RelationshipFamily | 'other')[];
+}
+
+export interface EgoNetworkResult {
+  found: boolean;
+  centerEntityId: string;
+  centerName: string;
+  centerKind: SpicyEntityKind;
+  totalDirectNeighbors: number;
+  hubCap: number;
+  hubNeighborsSkippedForShared: number;
+  sharedPeersTruncated: boolean;
+  mode: 'strict_links' | 'links_with_assumed_open';
+  relationshipFamilies: RelationshipFamily[];
+  elapsedMs: number;
+  clusters: EgoFamilyCluster[];
+  sharedPeers: SharedNeighborPeer[];
+}
+
+export type EntitiesWorkerRequest =
+  | {
+      type: 'load-manifest-shard';
+      requestId: string;
+      shardKey: string;
+      manifest: PublicationV2Manifest;
+      family: RelationshipFamily | 'all';
+    }
+  | {
+      type: 'load-buffers';
+      requestId: string;
+      shardKey: string;
+      nodesBuffer: ArrayBuffer;
+      topologyBuffer: ArrayBuffer;
+    }
+  | {
+      type: 'search-paths';
+      requestId: string;
+      shardKey: string;
+      options: SixDegreesOptions;
+    }
+  | {
+      type: 'ego-network';
+      requestId: string;
+      shardKey: string;
+      options: EgoNetworkOptions;
+    }
+  | {
+      type: 'search-nodes';
+      requestId: string;
+      shardKey: string;
+      query: string;
+      limit?: number;
+    }
+  | {
+      type: 'evict-shard';
+      requestId: string;
+      shardKey: string;
+    };
+
+export type EntitiesWorkerResponse =
+  | {
+      type: 'shard-ready';
+      requestId: string;
+      shardKey: string;
+      numNodes: number;
+      numEdges: number;
+      estimatedBytes: number;
+    }
+  | {
+      type: 'paths-result';
+      requestId: string;
+      shardKey: string;
+      result: SixDegreesSearchResult;
+    }
+  | {
+      type: 'ego-network-result';
+      requestId: string;
+      shardKey: string;
+      result: EgoNetworkResult;
+    }
+  | {
+      type: 'nodes-result';
+      requestId: string;
+      shardKey: string;
+      hits: NodeSearchHit[];
+    }
+  | {
+      type: 'evicted';
+      requestId: string;
+      shardKey: string;
+    }
+  | {
+      type: 'error';
+      requestId: string;
+      message: string;
+    };

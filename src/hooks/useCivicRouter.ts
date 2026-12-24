@@ -6,6 +6,7 @@ import type {
   FeedStream,
 } from '../types/navigation';
 import type { InsightDashboard, TopicLens } from '../types/entities';
+import type { EntitiesTab } from '../types/spicyEntities';
 import {
   type ArchetypeRelState,
   type ExplorerRequest,
@@ -14,6 +15,7 @@ import {
   buildAppRouteHash,
   jumpToSectionById,
   parseAppHashRoute,
+  parseLegacyEntitiesSearch,
 } from '../utils/destinationModel';
 import {
   type TrailEntry,
@@ -48,6 +50,9 @@ export function dashboardGroupSectionId(groupId: string): string {
 
 function readInitialView(): AppViewState {
   if (typeof window === 'undefined') return { kind: 'home' };
+  if (!window.location.hash && /\/entities\/?$/i.test(window.location.pathname)) {
+    return parseLegacyEntitiesSearch(window.location.search);
+  }
   return parseAppHashRoute(window.location.hash) ?? { kind: 'home' };
 }
 
@@ -56,6 +61,9 @@ function isSamePage(a: AppViewState, b: AppViewState): boolean {
   if (a.kind === 'insight' && b.kind === 'insight') return a.insightId === b.insightId;
   if (a.kind === 'topic' && b.kind === 'topic') return a.topicId === b.topicId;
   if (a.kind === 'source' && b.kind === 'source') return a.sourceId === b.sourceId;
+  if (a.kind === 'entities' && b.kind === 'entities') {
+    return a.tab === b.tab && a.entityId === b.entityId;
+  }
   if (a.kind === 'archetype' && b.kind === 'archetype') {
     return a.archetype === b.archetype && a.key === b.key;
   }
@@ -393,6 +401,21 @@ function useAddressChanges(args: {
   ]);
 }
 
+function buildEntitiesViewState(next: {
+  tab: EntitiesTab;
+  entityId?: string;
+  src?: string;
+  dst?: string;
+}): AppViewState {
+  return {
+    kind: 'entities',
+    tab: next.tab,
+    ...(next.entityId?.trim() ? { entityId: next.entityId.trim() } : {}),
+    ...(next.src?.trim() ? { src: next.src.trim() } : {}),
+    ...(next.dst?.trim() ? { dst: next.dst.trim() } : {}),
+  };
+}
+
 export function useCivicRouter({
   insightsById,
   topicsById,
@@ -513,14 +536,27 @@ export function useCivicRouter({
   );
 
   const handleGoToSection = useCallback(
-    (section: 'dashboards' | 'topics' | 'activity' | 'search') => {
+    (section: 'dashboards' | 'entities' | 'topics' | 'activity' | 'search') => {
       openView(
         section === 'search'
           ? { kind: 'results', query: callbacksRef.current.queryInput.trim() }
-          : { kind: section }
+          : section === 'entities'
+            ? { kind: 'entities', tab: 'dossier' }
+            : { kind: section }
       );
     },
     [callbacksRef, openView]
+  );
+  const handleNavigateEntities = useCallback(
+    (
+      next: { tab: EntitiesTab; entityId?: string; src?: string; dst?: string },
+      replace = false
+    ) => {
+      const route = buildEntitiesViewState(next);
+      if (replace) applyInPlace(route);
+      else openView(route);
+    },
+    [applyInPlace, openView]
   );
   const handleSubmitSearch = useCallback(
     (rawQuery: string) => {
@@ -618,6 +654,7 @@ export function useCivicRouter({
     setPageTitle,
     handleGoHome,
     handleGoToSection,
+    handleNavigateEntities,
     handleSubmitSearch,
     handleOpenInsight,
     handleOpenTopic,

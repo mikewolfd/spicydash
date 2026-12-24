@@ -32,8 +32,11 @@ import {
 } from '../explorerEntityLinking.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
+/** Few cases are of companies, so many are read to list some hundreds. */
+const BANKRUPTCY_ROWS_READ = 40_000;
+
 const DISTRESS_TABS: DashboardExplorerTab[] = [
-  { id: 'bankruptcy', label: 'Bankruptcy case sample', sourceTable: 'courtlistener_bankruptcy_dockets' },
+  { id: 'bankruptcy', label: 'Company bankruptcies', sourceTable: 'courtlistener_bankruptcy_dockets' },
   { id: 'sec', label: 'SEC corporate filings', sourceTable: 'sec_filings' },
   { id: 'facts', label: 'SEC financial facts', sourceTable: 'sec_reported_facts' },
 ];
@@ -117,12 +120,22 @@ export function transformSecFactExplorerRows(
   });
 }
 
+/** The legal form that ends a company's name: "Acme Holdings, LLC", "Doe & Sons, Inc.". */
+const COMPANY_ENDING =
+  /[\s,](?:inc|incorporated|corp|corporation|company|co|ltd|limited|l\.?l\.?c|l\.?l\.?p|l\.?p|p\.?l\.?l\.?c|p\.?c|n\.?a)\.?(?:,? (?:et al\.?|debtors?))?$/i;
+/** A person who traded under a company's name is still a person: "Jane Doe dba Doe Plumbing LLC". */
+const PERSON_WITH_COMPANY = /\b(?:[adf]\W?[bk]\W?a|dba|aka|fka|fdba|formerly|individually|estate of)\b|\ba\/k\/a|\bd\/b\/a|\band\b(?!\s+(?:sons?|daughters?|company|co|associates|brothers|partners)\b)/i;
+
+/** Most people in bankruptcy court are private, so a case is listed only when its name is plainly a company's. */
+export const isCompanyDebtor = (caseName: string): boolean =>
+  COMPANY_ENDING.test(caseName.trim()) && !PERSON_WITH_COMPANY.test(caseName);
+
 export function transformBankruptcyDocketRows(
   raw: Record<string, unknown>[],
   lookup?: Pick<ExplorerEntityLookup, 'resolveCourt' | 'resolveJudge'>
 ): ExplorerRow[] {
   return raw
-    .filter((r) => s(r.case_name))
+    .filter((r) => isCompanyDebtor(s(r.case_name)))
     .sort((a, b) => s(b.date_filed).localeCompare(s(a.date_filed)))
     .map((r, i) => {
       const did = s(r.cl_docket_id);
@@ -247,8 +260,8 @@ export async function loadCorporateDistressExplorer(
       ctx.manifest,
       'courtlistener_bankruptcy_dockets',
       ['cl_docket_id', 'court_id', 'docket_number', 'case_name', 'date_filed', 'date_terminated', 'assigned_to_str', 'dump_date'],
-      2000,
-      3000
+      BANKRUPTCY_ROWS_READ,
+      BANKRUPTCY_ROWS_READ
     ),
     getMultiCatalogData(),
   ]);
@@ -256,9 +269,9 @@ export async function loadCorporateDistressExplorer(
   const total = ctx.tableCount('courtlistener_bankruptcy_dockets');
   const archiveDate = formatUtcShortDate(raw.map((r) => s(r.dump_date)).sort().at(-1));
   return {
-    title: 'Browse a sample of bankruptcy court cases',
-    subtitle: `A sample of federal bankruptcy cases${archiveDate ? ` from a CourtListener archive dated ${archiveDate}` : ''}. This is not a debtor search.`,
-    searchPlaceholder: 'Filter this sample by name, court code (e.g. deb, nysb), or judge…',
+    title: 'Company bankruptcies from the archive',
+    subtitle: `Federal bankruptcy cases of companies${archiveDate ? `, from a CourtListener archive dated ${archiveDate}` : ''}. Cases of private people are counted above but not listed here.`,
+    searchPlaceholder: 'Filter by company, court code (e.g. deb, nysb), or judge…',
     sourceTable: 'courtlistener_bankruptcy_dockets',
     tabs: DISTRESS_TABS,
     activeTab,
@@ -268,15 +281,15 @@ export async function loadCorporateDistressExplorer(
     scannedRows: raw.length,
     scopeNote:
       total !== undefined && total > raw.length
-        ? `Sample only: ${raw.length.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} cases. A name missing here may still have a case. To look up a debtor, search courtlistener.com.`
+        ? `We looked for companies in ${raw.length.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} cases. A company missing here may still have a case.`
         : undefined,
     columns: [
-      { key: 'caseName', label: 'Debtor or case name' },
+      { key: 'caseName', label: 'Company' },
       { key: 'court', label: 'Court' },
       { key: 'docket', label: 'Docket number', mono: true },
       { key: 'judge', label: 'Judge' },
       { key: 'filed', label: 'Filed', mono: true },
-      { key: 'terminated', label: 'Terminated', mono: true },
+      { key: 'terminated', label: 'Closed', mono: true },
     ],
     rows,
   };
