@@ -115,7 +115,7 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
       countedBy: 'reports by the day they were published',
       earliestYear: 1921,
     },
-    otherTables: ['gao_recommendations'],
+    otherTables: ['gao_recommendations', 'gao_decisions'],
     knownLimits: [
       'Recommendations that were closed before collection began are not here.',
       'Some reports are missing, above all from the early decades.',

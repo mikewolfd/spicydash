@@ -54,6 +54,9 @@ export const DEFINED_RECORD_TYPES = [
   'usc-section',
   'docket',
   'amendment',
+  'gao-decision',
+  'grant-opportunity',
+  'sanction',
 ] as const;
 
 export type DefinedRecordType = (typeof DEFINED_RECORD_TYPES)[number];

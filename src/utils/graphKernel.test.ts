@@ -353,10 +353,10 @@ test('Plain-English formatters translate raw schema predicates, relationships, e
   assert.equal(formatTopicRelationLabel('http://www.w3.org/2004/02/skos/core#broadMatch'), 'Broader topic');
 });
 
-test('Registry invariants: all 31 archetypes and all 31 insights across registered categories exist with zero em dashes and no schema leakage', () => {
-  assert.equal(ALL_ARCHETYPES.length, 31);
+test('Registry invariants: all 34 archetypes and all 31 insights across registered categories exist with zero em dashes and no schema leakage', () => {
+  assert.equal(ALL_ARCHETYPES.length, 34);
   const archIds = new Set(ALL_ARCHETYPES.map((a) => a.id));
-  assert.equal(archIds.size, 31);
+  assert.equal(archIds.size, 34);
 
   for (const a of ALL_ARCHETYPES) {
     assert.ok(ENGINE_GROUP_META[a.engineGroup], `Missing engine group for ${a.id}`);

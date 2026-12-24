@@ -46,6 +46,16 @@ export function readRuleKind(type: unknown): RuleKind | null {
   return text === 'Rule' ? 'final' : null;
 }
 
+/** The texts of a column that holds a list as JSON. */
+export function readJsonTexts(json: unknown): string[] {
+  try {
+    return readTextList(JSON.parse(asString(json) || '[]'));
+  } catch {
+    // Expected: a cell that isn't a list says nothing.
+    return [];
+  }
+}
+
 /** Reads a list column whether the file stores plain values or `{ element }` items. */
 export function readTextList(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];

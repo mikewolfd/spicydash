@@ -76,6 +76,9 @@ The key is the part an engine is most likely to get wrong, because a wrong one o
 | `crs-report` | report number (`IF10590`) |
 | `docket` | docket number on Regulations.gov (`EPA-HQ-OAR-2023-0072`) |
 | `amendment` | `<Congress>-<hamdt or samdt>-<number>` (`117-hamdt-71`) |
+| `gao-decision` | first number of the decision (`B-424464`) |
+| `grant-opportunity` | opportunity ID at Grants.gov (`112354`) |
+| `sanction` | ID on the Treasury's sanctions lists (`4633`) |
 
 ## Switching engines
 

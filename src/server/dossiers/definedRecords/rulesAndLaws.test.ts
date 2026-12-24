@@ -7,6 +7,7 @@ import type { KeyedRows } from '../keyedReads.ts';
 import { AMENDMENT_VOTES, amendmentIdOf, BILL_AMENDMENTS_TABLE } from './amendment.ts';
 import { buildRelatedTable, transformDefinedRecord } from './buildDefinedRecord.ts';
 import { isCommentingOrganization } from './docket.ts';
+import { isRecentGrant } from './grantOpportunity.ts';
 import { DEFINED_PAGES } from './index.ts';
 import { describeChange, LAW_CHANGE_LOOKUPS, LAWS_OF_SECTION_TABLE } from './lawChanges.ts';
 
@@ -73,5 +74,46 @@ describe('dockets, amendments and changes to the U.S. Code', () => {
     assert.deepEqual(bySection[0].keysOf!({ usc_title: '5 App.', usc_section_key: null }), ['']);
     const [table] = buildRelatedTable(LAWS_OF_SECTION_TABLE, 'table3_records', complete([bySection[0].shape!.of(row)]));
     assert.deepEqual([table.rows[0].cells.law, table.rows[0].cellSubtext?.law], ['A law', 'Public Law 113-287']);
+  });
+});
+
+describe('GAO decisions, grants and sanctions', () => {
+  const shaped = (type: DefinedRecordType, source: Row): Row => DEFINED_PAGES[type].source.shape?.of(source) ?? source;
+  const node = (name: string, content: unknown[], attributes: string[][] = []) => ({ name: `{https://example.org}${name}`, attributes, content });
+  const nameNode = (full: string, isPrimary: string) =>
+    node('name', [node('isPrimary', [isPrimary]), node('translations', [node('translation', [node('isPrimary', ['true']), node('formattedFullName', [full])])])]);
+
+  it('says in plain words who won a bid protest, and opens it by any of its numbers', () => {
+    const source = {
+      decision_number: 'B-424464,B-424464.2', b_numbers: ['B-424464', 'B-424464.2'], decision_type: 'Bid Protest Decision', title: 'DAS Federal, LLC', url: 'https://www.gao.gov/products/b-424464%2Cb-424464.2',
+      decided_date: '2026-07-31', released_date: '2026-08-27', decision_status: 'We sustain the protest.', outcome: 'sustained',
+    };
+    const page = pageOf('gao-decision', 'B-424464', shaped('gao-decision', source), {});
+    assert.equal(page.title, 'Bid protest: DAS Federal, LLC');
+    assert.match(page.plainSummary ?? '', /Its decision of Jul 31, 2026: “We sustain the protest\.”$/);
+    assert.deepEqual(DEFINED_PAGES['gao-decision'].source.keysOf!(source), ['B-424464', 'B-424464.2', 'B-424464,B-424464.2']);
+  });
+
+  it('keeps grants of the past year and those still open', () => {
+    const kept = [['2026-06-01', null], ['2011-01-01', '2027-02-01'], ['2011-01-01', '2011-02-01']].map(([post_date, close_date]) => isRecentGrant({ post_date, close_date }, '2026-12-24'));
+    assert.deepEqual(kept, [true, true, false]);
+  });
+
+  it('reads a sanctions entry without what identifies a private person', () => {
+    const source = {
+      entity_id: '22811', entity_type_raw: 'Individual', primary_names_json: '["ESCARRA MALAVE, Hermann Eduardo"]',
+      names_json: JSON.stringify([node('names', [nameNode('ESCARRA MALAVE, Hermann Eduardo', 'true'), nameNode('ESCARRA, Hermann', 'false')])]),
+      programs_json: JSON.stringify([node('sanctionsPrograms', [node('sanctionsProgram', ['VENEZUELA'])])]),
+      addresses_json: JSON.stringify([node('addresses', [node('address', [node('country', ['Venezuela']), node('addressPart', [node('type', ['CITY']), node('value', ['Caracas'])])])])]),
+      relationships_json: JSON.stringify([node('relationship', [node('type', ['Acting for']), node('relatedEntity', ['BANK MASKAN'], [['entityId', '4633']])])]),
+      features_json: JSON.stringify([node('feature', [node('type', ['Birthdate']), node('value', ['08 Apr 1952'])])]),
+      list_memberships_json: JSON.stringify([node('sanctionsList', ['SDN List'], [['datePublished', '2017-08-09']])]),
+      legal_authorities_json: JSON.stringify([node('legalAuthority', ['Executive Order 13692 (Venezuela)'])]),
+    };
+    const page = pageOf('sanction', '22811', shaped('sanction', source), {});
+    assert.deepEqual([page.title, page.subtitle], ['Hermann Eduardo Escarra Malave', 'Person · Caracas, Venezuela · Listed Aug 9, 2017']);
+    const links = page.tables.flatMap(({ rows }) => rows.map((row) => row.cellDestinations?.name));
+    assert.deepEqual(links.map((link) => link && 'key' in link && link.key), ['13692', '4633', undefined]);
+    assert.ok(!JSON.stringify(page).includes('1952'));
   });
 });
