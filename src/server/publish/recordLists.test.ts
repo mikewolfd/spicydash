@@ -24,6 +24,7 @@ function directory(): MultiCatalogDataCache {
     agencyByOrg: new Map(),
     congressionalCommittees: [],
     popularActs: [lawOf('Older Act', '99-500'), lawOf('Newer Act', '117-9'), lawOf('Newest Act', '117-58')],
+    edges: [{ relationshipType: 'director_of', subjectId: 'person:2' }],
     names: new DirectoryNames(),
     people: { byId: new Map(people.map((person) => [person.id, person])), byExternal: new Map() },
     orgMetaById: new Map(orgs.map((org) => [org.orgId, org])),
@@ -40,6 +41,8 @@ test('the directory lists the best connected first, laws by number, and nobody w
   assert.deepEqual(titles('corporate-family'), ['Large Company', 'Small Company']);
   assert.deepEqual(titles('popular-act'), ['Newest Act', 'Newer Act', 'Older Act']);
   assert.equal(lists.get('popular-act')?.order, 'Newest first');
+  assert.deepEqual(lists.get('corporate-insider')?.records, [{ key: 'person:2', title: 'Busy Judge', detail: '1 company tie on record' }]);
+  assert.equal(lists.get('federal-judge')?.hasMore, true, 'the directory does not name them all');
 });
 
 test('every defined type has a list, because its own lookup is one that the build reads', () => {

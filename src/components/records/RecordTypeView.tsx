@@ -65,7 +65,7 @@ export function RecordTypeView({
         )}
 
         {!list.loading && !list.error && (
-          <RecordFinder archetype={archetype} records={list.data?.records ?? []} isWhole={Boolean(list.data) && !list.data?.total} />
+          <RecordFinder archetype={archetype} records={list.data?.records ?? []} isWhole={Boolean(list.data) && !list.data?.total && !list.data?.hasMore} />
         )}
 
         <NextQuestions questions={withGeneralQuestions([GENERAL_QUESTIONS[archetype]], `#/records/${archetype}`)} />

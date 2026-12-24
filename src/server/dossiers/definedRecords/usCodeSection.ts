@@ -19,6 +19,11 @@ const LONGEST_TEXT = 60_000;
  * the laws in them and the lawsuits about them in other tables, so the build joins them
  * (see publish/lookupJoins.ts).
  */
+const PART_STARTS = /(?<=(?:\b(?:or|[a-z]{3,}|[A-Z][a-z]{3,})|[;:—”]|[a-z)”]\.))(?=\([0-9A-Za-z]{1,5}\)|[A-Z][a-z]*\s)/g;
+
+/** The source joins the parts of a section without a space, as in "of objectiveThe objective" and "shall—(1)". */
+export const splitParts = (text: string): string => text.replace(PART_STARTS, '\n');
+
 const SECTIONS: LookupTable = {
   table: 'uscode_edition_sections',
   keyColumn: 'native_identifier',
@@ -27,7 +32,7 @@ const SECTIONS: LookupTable = {
   shape: {
     columns: ['native_identifier', 'text', 'heading', 'status', 'chapter', 'edition', 'laws', 'lawsuits'],
     of: (row) => {
-      const text = asRawString(row.body_text).trim();
+      const text = splitParts(asRawString(row.body_text).trim());
       return { ...row, native_identifier: s(row.key), text: text.length > LONGEST_TEXT ? `${text.slice(0, LONGEST_TEXT)}...` : text };
     },
   },

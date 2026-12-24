@@ -9,6 +9,7 @@ import { isOrganizationParty, lawKeysOfCause } from './agencyLawsuit.ts';
 import { transformDefinedRecord } from './buildDefinedRecord.ts';
 import { DEFINED_FILED_TABLES, DEFINED_LOOKUPS, DEFINED_PAGES } from './index.ts';
 import { splitByParty } from './rollCallVote.ts';
+import { splitParts } from './usCodeSection.ts';
 
 type Row = Record<string, unknown>;
 const complete = (rows: Row[]): KeyedRows => ({ rows, coverage: { state: 'complete', count: rows.length } });
@@ -167,6 +168,13 @@ describe('pages that come from a definition', () => {
     const ended = pageOf('usc-section', '22-usc-175', { key: '22-usc-175', body_text: '', heading: 'Omitted', status: 'omitted' }, { lawsuits: complete([]) });
     assert.equal(ended.passage, undefined);
     assert.match(ended.plainSummary ?? '', /leaves this section out/);
+  });
+
+  it('puts each part of a law on its own line, and leaves citations whole', () => {
+    assert.equal(
+      splitParts('(a) Restoration of waters; achievement of objectiveThe objective is clear. To do so—(1) it is the goal;(2) it is the policy; and(3) no more.(b) StatesUnder section 1395f(b) and 1395ww(d)(5), the U.S. Army of McDonald (as defined in paragraph (4)) acts.'),
+      '(a) Restoration of waters; achievement of objective\nThe objective is clear. To do so—\n(1) it is the goal;\n(2) it is the policy; and\n(3) no more.\n(b) States\nUnder section 1395f(b) and 1395ww(d)(5), the U.S. Army of McDonald (as defined in paragraph (4)) acts.'
+    );
   });
 
   it('files a Senate vote under each nomination it decided', () => {

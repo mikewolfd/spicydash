@@ -11,4 +11,6 @@ export interface RecordList {
   records: ListedRecord[];
   /** How many records the source has, when the list is only the first of them. */
   total?: number;
+  /** Set when the source has more records than the list and nobody counted them. */
+  hasMore?: boolean;
 }

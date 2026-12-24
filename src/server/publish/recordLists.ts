@@ -14,6 +14,7 @@ import { dayOf, readField } from '../dossiers/definedRecords/buildDefinedRecord.
 import { DEFINED_LOOKUPS, DEFINED_PAGES } from '../dossiers/definedRecords/index.ts';
 import type { PageSpec } from '../dossiers/definedRecords/pageSpec.ts';
 import { hasRulePage } from '../dossiers/archetypes/ruleDocuments.ts';
+import { INSIDER_RELATIONSHIPS } from '../explorers/datasets/ownershipInterlocksExplorer.ts';
 import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
 import { titleCaseOrg } from '../insights/core/coreTypes.ts';
 import type { CatalogManifestCache } from '../manifestService.ts';
@@ -113,6 +114,17 @@ const TABLE_LISTS: readonly TableList[] = [
     },
   },
   {
+    type: 'nonprofit-527',
+    table: 'irs527_form8871',
+    columns: ['ein', 'organization_name', 'mailing_address_state', 'established_date'],
+    read: (row) => {
+      const [key, day] = [s(row.ein).replace(/\D/g, ''), formatIsoDate(row.established_date)];
+      // Some notices give a date that has not come yet.
+      if (key.length !== 9 || day > new Date().toISOString()) return undefined;
+      return { key, title: normalizeDisplayName(s(row.organization_name)), detail: join(s(row.mailing_address_state), dayOf(day) && `Established ${dayOf(day)}`), place: day };
+    },
+  },
+  {
     type: 'court-case',
     table: 'scdb_cases',
     columns: ['case_id', 'case_name', 'date_decision', 'maj_votes', 'min_votes'],
@@ -156,6 +168,10 @@ export function listDirectory(data: MultiCatalogDataCache): Map<EntityArchetypeI
     if (list) list.push(candidate);
     else byType.set(archetype, [candidate]);
   };
+  const insiderSeats = new Map<string, number>();
+  for (const { relationshipType, subjectId } of data.edges) {
+    if (INSIDER_RELATIONSHIPS.has(relationshipType)) insiderSeats.set(subjectId, (insiderSeats.get(subjectId) ?? 0) + 1);
+  }
   const linksOf = (id: string | undefined): number => data.edgeCountByEntityId.get(id ?? '') ?? 0;
   const orders = new Map<EntityArchetypeId, string>([
     ['member-of-congress', 'Members serving now first, by name'],
@@ -172,9 +188,19 @@ export function listDirectory(data: MultiCatalogDataCache): Map<EntityArchetypeI
   for (const { person, links } of people) {
     if (links === 0 && !person.bioguide) continue;
     const { key, archetype, title, subtitle, rank } = listedPerson(data, person).match;
+    const seats = insiderSeats.get(person.id);
+    if (seats) add('corporate-insider', { key: person.id, title, detail: `${seats.toLocaleString('en-US')} company ${seats === 1 ? 'tie' : 'ties'} on record`, place: seats });
     add(archetype, { key, title, detail: subtitle ?? '', place: archetype === 'member-of-congress' ? Number(rank?.currentlyServing ?? false) : links });
   }
-  return new Map([...byType].map(([type, candidates]) => [type, firstOf(orders.get(type) ?? MOST_CONNECTED, candidates)]));
+  return new Map(
+    [...byType].map(([type, candidates]) => {
+      const order = orders.get(type);
+      if (order) return [type, firstOf(order, candidates)];
+      // The directory names only some records of a type, so its count would read as the count of all.
+      const { total: _, ...list } = firstOf(MOST_CONNECTED, candidates);
+      return [type, { ...list, hasMore: true }];
+    })
+  );
 }
 
 const listStates = (): RecordList => ({
