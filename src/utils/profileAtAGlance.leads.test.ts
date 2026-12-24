@@ -81,6 +81,6 @@ test('an official term opens with its definition, or says that the list has none
       title: 'Drought',
       tables: [{ id: 'term-definitions', title: '', subtitle: '', sourceTable: '', columns: [], rows: [{ id: '1', cells: { source: 'Weather Terms', code: '980', meaning } }] }],
     });
-  assert.equal(buildProfileAtAGlance(term('A long dry spell.')), 'Weather Terms defines “Drought” as: A long dry spell.');
-  assert.match(buildProfileAtAGlance(term('Not reported')), /one official federal list, Weather Terms\. The list gives no definition\./);
+  assert.equal(buildProfileAtAGlance(term('A long dry spell.')), 'Weather Terms defines “Drought” as: A long dry spell. The term is on 1 official federal list.');
+  assert.match(buildProfileAtAGlance(term('Not reported')), /1 official federal list, Weather Terms\. The list gives no definition\./);
 });
