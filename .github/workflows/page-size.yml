@@ -38,6 +38,12 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
+      # The build adds up a file of almost 4 GB that changes a few times a year.
+      - uses: actions/cache@v4
+        with:
+          path: .cache
+          key: foreign-aid-${{ hashFiles('src/server/publish/aidDetails.ts') }}-${{ github.run_id }}
+          restore-keys: foreign-aid-${{ hashFiles('src/server/publish/aidDetails.ts') }}-
       - run: npm run data
       - run: npm run build
       - run: npx playwright install --with-deps chromium

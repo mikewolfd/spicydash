@@ -7,7 +7,7 @@ import { titleCaseOrg } from '../../insights/core/coreTypes.ts';
 import { FOREIGN_PRINCIPALS } from '../archetypes/foreignPrincipalDossier.ts';
 import { linkTo, type RawDossierRow } from '../dossierHelpers.ts';
 import { readFiledRows, readKeyedRows, type KeyedRows } from '../keyedReads.ts';
-import type { PageSpec, TableField } from './pageSpec.ts';
+import type { PageRecord, PageSpec, TableField } from './pageSpec.ts';
 
 const CLIENTS_LISTED = 100;
 
@@ -17,7 +17,7 @@ const AID: LookupTable = {
   keyColumn: 'recipient_code',
   columns: ['recipient_code'],
   shape: {
-    columns: ['recipient_code', 'region', 'income', 'year', 'paid', 'years'],
+    columns: ['recipient_code', 'region', 'income', 'year', 'paid', 'before', 'rank', 'ranked', 'details', 'years'],
     of: (row) => row,
   },
   onlyFromLookup: true,
@@ -44,9 +44,48 @@ async function readClients(key: string): Promise<KeyedRows> {
 const aidYears = (row: RawDossierRow): RawDossierRow[] =>
   ((row.years ?? []) as unknown[][]).map(([year, promised, paid, adjusted]) => ({ year, promised, paid, adjusted }));
 
+/** What the money of the headline year went to, from the build (see publish/aidDetails.ts). */
+type AidParts = 'purposes' | 'projects' | 'partners' | 'agencies';
+const PART_COLUMNS: Record<AidParts, string[]> = {
+  purposes: ['name', 'group', 'paid'],
+  projects: ['name', 'about', 'partner', 'agency', 'paid'],
+  partners: ['name', 'kind', 'paid'],
+  agencies: ['name', 'paid'],
+};
+function aidParts(row: RawDossierRow, part: AidParts): { rows: RawDossierRow[]; total: number } {
+  const details = row.details as (Record<AidParts, { rows: unknown[][]; total: number }> & { paid: number }) | null | undefined;
+  if (!details) return { rows: [], total: 0 };
+  const { rows, total } = details[part];
+  return { total, rows: rows.map((values) => ({ of: details.paid, ...Object.fromEntries(PART_COLUMNS[part].map((column, i) => [column, values[i]])) })) };
+}
+
+const formatAidShare = (part: unknown, whole: unknown): string => {
+  const share = (100 * n(part)) / n(whole);
+  return share > 0 && share <= 100 ? (share < 1 ? 'Under 1%' : `${Math.round(share)}%`) : '';
+};
+
+/** "41% less than the year before", or nothing where a change says little. */
+function compareWithYearBefore(paid: number, before: number): string {
+  if (paid <= 0 || before <= 0) return '';
+  const change = Math.round((100 * (paid - before)) / before);
+  if (Math.abs(change) > 300) return '';
+  return change === 0 ? 'about the same as the year before' : `${Math.abs(change)}% ${change < 0 ? 'less' : 'more'} than the year before`;
+}
+
 const aidAmount = (key: string, label: string): TableField => ({
   key, label, value: (row) => (row[key] === null || row[key] === undefined ? '' : formatUsdCompact(n(row[key]))), align: 'right', mono: true,
 });
+
+const SHARE: TableField = { key: 'share', label: 'Share', value: (row) => formatAidShare(row.paid, row.of), align: 'right', mono: true };
+const AGENCY = { key: 'agency', label: 'U.S. agency' };
+
+const largestOnly = (part: AidParts) => ({ row }: PageRecord): string | undefined => {
+  const { rows, total } = aidParts(row, part);
+  return total > rows.length ? `The ${rows.length} largest of ${total.toLocaleString('en-US')}.` : undefined;
+};
+
+/** "Rule of Law" stays readable in a sentence: "rule of law". "HIV/AIDS" keeps its capitals. */
+const lowerFirstWord = (text: string): string => text.replace(/\b[A-Z][a-z]+/g, (word) => word.toLowerCase());
 
 export const COUNTRY: PageSpec = {
   source: AID,
@@ -59,29 +98,83 @@ export const COUNTRY: PageSpec = {
   summary: ({ row, related }) => {
     const active = related.clients.rows.filter((client) => client.active === true).length;
     const name = nameOfCountry(row);
+    const change = compareWithYearBefore(n(row.paid), n(row.before));
+    const [top = {}] = aidParts(row, 'purposes').rows;
+    const topShare = formatAidShare(top.paid, top.of);
     return [
-      s(row.year) ? `U.S. agencies paid out ${formatUsdCompact(n(row.paid))} in aid for ${name} in fiscal year ${s(row.year)}.` : `The records list no aid paid out for ${name} in the last full fiscal year.`,
+      s(row.year) ? `U.S. agencies paid out ${formatUsdCompact(n(row.paid))} in aid for ${name} in fiscal year ${s(row.year)}${change && `, ${change}`}.` : `The records list no aid paid out for ${name} in the last full fiscal year.`,
+      topShare && topShare !== 'Under 1%' ? `The largest share, ${topShare}, went to ${lowerFirstWord(s(top.name))}.` : '',
       active > 0 ? `${countOf(active, 'client')} from there now ${active === 1 ? 'has' : 'have'} someone registered to speak for them in the United States.` : '',
     ].filter(Boolean).join(' ');
   },
   factsHeading: 'Country facts',
   facts: [
     { label: 'Region', value: 'region' },
+    { label: 'Rank by U.S. aid', value: (row) => (n(row.rank) > 0 ? `${s(row.rank)} of ${s(row.ranked)} in fiscal ${s(row.year)}` : '') },
     { label: 'Income level', value: (row) => s(row.income).replace(/ Country$/i, '').toLowerCase().replace(/^./, (first) => first.toUpperCase()) },
   ],
   tables: [
     {
+      id: 'country-aid-purposes',
+      title: 'What the aid was for',
+      subtitle: ({ row }) => `Money that U.S. agencies paid out in fiscal year ${s(row.year)}, by purpose.`,
+      rows: ({ row }) => aidParts(row, 'purposes').rows,
+      scopeNote: largestOnly('purposes'),
+      fields: [
+        { key: 'purpose', label: 'Purpose', value: 'name', note: (row) => s(row.group), fullWidth: true },
+        aidAmount('paid', 'Paid out'),
+        SHARE,
+      ],
+    },
+    {
+      id: 'country-aid-projects',
+      title: 'Projects that got the most',
+      subtitle: ({ row }) => `The agencies’ own names and descriptions, for payments in fiscal year ${s(row.year)}.`,
+      rows: ({ row }) => aidParts(row, 'projects').rows,
+      scopeNote: largestOnly('projects'),
+      fields: [
+        { key: 'project', label: 'Project', value: 'name', note: (row) => s(row.about), fullWidth: true },
+        aidAmount('paid', 'Paid out'),
+        { key: 'partner', label: 'Run by', value: 'partner' },
+        { ...AGENCY, value: 'agency', page: (row) => linkTo('federal-agency', s(row.agency)) },
+      ],
+    },
+    {
+      id: 'country-aid-partners',
+      title: 'Who ran the projects',
+      subtitle: ({ row }) => `The companies, groups and governments that agencies paid in fiscal year ${s(row.year)}. Agencies may withhold names for safety.`,
+      rows: ({ row }) => aidParts(row, 'partners').rows,
+      scopeNote: largestOnly('partners'),
+      fields: [
+        { key: 'partner', label: 'Name', value: 'name', note: (row) => s(row.kind), fullWidth: true },
+        aidAmount('paid', 'Paid out'),
+        SHARE,
+      ],
+    },
+    {
+      id: 'country-aid-agencies',
+      title: 'U.S. agencies in charge',
+      subtitle: ({ row }) => `The agencies that managed the aid paid out in fiscal year ${s(row.year)}.`,
+      rows: ({ row }) => aidParts(row, 'agencies').rows,
+      scopeNote: largestOnly('agencies'),
+      fields: [{ ...AGENCY, value: 'name', page: (row) => linkTo('federal-agency', s(row.name)) }, aidAmount('paid', 'Paid out'), SHARE],
+    },
+    {
       id: 'country-aid',
       title: 'U.S. aid by year',
       subtitle: 'Military and other aid from all U.S. agencies, by fiscal year (October to September).',
-      rows: ({ row }) => aidYears(row),
+      rows: ({ row }) => aidYears(row).map((year) => ({ ...year, late: s(row.year) !== '' && n(year.year) > n(row.year) })),
       fields: [
-        { key: 'year', label: 'Fiscal year', value: 'year', mono: true },
+        { key: 'year', label: 'Fiscal year', value: 'year', mono: true, note: (row) => (row.late === true ? 'Agencies are still reporting' : '') },
         aidAmount('paid', 'Paid out'),
         aidAmount('adjusted', 'Paid out, adjusted for inflation'),
         aidAmount('promised', 'Promised'),
       ],
-      scopeNote: () => 'Agencies still add to the latest years. A figure below zero means that more was taken back than given.',
+      scopeNote: ({ row }) => {
+        // The source does not name the year of its prices, but in that year both figures are the same.
+        const priceYear = aidYears(row).find(({ paid, adjusted }) => n(paid) !== 0 && n(paid) === n(adjusted));
+        return `A figure below zero means that more was taken back than given.${priceYear ? ` Adjusted figures are in ${s(priceYear.year)} prices.` : ''}`;
+      },
     },
     {
       id: 'country-clients',

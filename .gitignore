@@ -8,3 +8,4 @@ coverage/
 !.env.example
 .vis-shots-tmp/
 public/data/
+.cache/

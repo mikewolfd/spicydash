@@ -6,6 +6,7 @@ import type { InsightDashboard } from '../types/entities.ts';
 import { getStableDashboardTitle } from '../data/dashboardDirectory.ts';
 import { formatOrdinal } from './civicPrimitives.ts';
 import { joinNames } from './joinNames.ts';
+import { citedSourceOfTable } from './citation.ts';
 import { findSourceTable } from './sourceTableNames.ts';
 
 export const SHORT_TOPIC_LABELS: Record<InsightPillar, string> = {
@@ -279,6 +280,12 @@ export function extractSourceTablesFromNote(stafferNote?: string): string[] {
   return [...new Set(tables)];
 }
 
+/** The publisher and the title of the records, such as "ForeignAssistance.gov, U.S. foreign assistance". */
+function nameSourceOfTable(tableName: string): string {
+  const cited = citedSourceOfTable(tableName);
+  return cited && !cited.title.includes(cited.publisher) ? `${cited.publisher}, ${cited.title}` : formatHumanSourceTableName(tableName);
+}
+
 /**
  * Formats a concise, honest source-and-date attribution caption for headline figures,
  * charts, and tables (CL-UX-1 UX-56).
@@ -298,7 +305,7 @@ export function formatSourceAttributionLine(params: {
     includePrefix = true,
   } = params;
   const rawTable = (sourceTable || fallbackSourceTable || '').trim();
-  const sourceName = rawTable ? formatHumanSourceTableName(rawTable) : '';
+  const sourceName = rawTable ? nameSourceOfTable(rawTable) : '';
   const parts: string[] = [];
   if (sourceName) {
     parts.push(includePrefix ? `Source: ${sourceName}` : sourceName);

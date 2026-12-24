@@ -11,12 +11,12 @@ import {
   buildCivicCsvFilename,
   triggerFileDownload,
 } from '../../utils/downloadFile';
-import { formatSourceAttributionLine } from '../../utils/homepageFormatting';
 import { spellOutDates } from '../../utils/readerText';
 import { ActionDestination } from '../ActionDestination';
 import { Card } from '../ui/Card';
 import { ResponsiveDataTable } from '../ui/ResponsiveDataTable';
 import { ShowMore } from '../ui/ShowMore';
+import { SourceLine } from '../ui/SourceLine';
 import { GlossaryText } from '../ui/TermDef';
 import { RecordList } from './RecordList';
 import { canDrawVisual, TableVisualizer } from './TableVisualizers';
@@ -292,16 +292,13 @@ function DataTableAttributionFooter({
       : typeof section.totalMatches === 'number' && section.totalMatches > section.rows.length
         ? `Showing ${section.rows.length.toLocaleString('en-US')} of ${section.totalMatches.toLocaleString('en-US')} matching rows`
         : undefined;
-  const attribution = formatSourceAttributionLine({
-    sourceTable: section.sourceTable,
-    fallbackSourceTable,
-    dataDateLabel,
-    sampledNote,
-  });
-  if (!attribution) return null;
   return (
-    <p className="mt-3 pt-2.5 border-t border-line-subtle font-sans text-xs text-ink-muted">
-      {attribution}
-    </p>
+    <SourceLine
+      sourceTable={section.sourceTable}
+      fallbackSourceTable={fallbackSourceTable}
+      dataDateLabel={dataDateLabel}
+      sampledNote={sampledNote}
+      className="mt-3 border-t border-line-subtle pt-2.5"
+    />
   );
 }

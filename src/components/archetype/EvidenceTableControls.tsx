@@ -7,6 +7,7 @@ import {
   buildCivicCsvFilename,
   triggerFileDownload,
 } from '../../utils/downloadFile';
+import { PhoneTableTools } from '../blocks/table/PhoneTableTools';
 import { SortSelect } from '../blocks/table/SortSelect';
 import { Button } from '../ui/Button';
 import { ControlRow, TextInput } from '../ui/ControlRow';
@@ -61,7 +62,7 @@ export function EvidenceTableControls({
   }
 
   return (
-    <>
+    <PhoneTableTools tableTitle={tbl.title} inUse={Boolean(filterText.trim() || sortCol)}>
       <ControlRow>
           <div className="relative w-full sm:w-52">
             <label htmlFor={`filter-${tbl.id}`} className="sr-only">
@@ -118,6 +119,6 @@ export function EvidenceTableControls({
           {csvStatus.message}
         </p>
       )}
-    </>
+    </PhoneTableTools>
   );
 }

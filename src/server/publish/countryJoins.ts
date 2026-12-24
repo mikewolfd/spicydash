@@ -2,6 +2,7 @@
 import { countryNameOf } from '../../data/countries.ts';
 import { asNumber as n, asString as s, formatIsoDate } from '../../utils/civicPrimitives.ts';
 import { readFullTableColumns, scanReleaseTable } from '../core/parquetSlice.ts';
+import { loadAidDetails, type AidDetails } from './aidDetails.ts';
 import type { CatalogManifestCache } from '../manifestService.ts';
 
 type Row = Record<string, unknown>;
@@ -10,6 +11,11 @@ type Row = Record<string, unknown>;
 export function lastFullFiscalYear(today: string): number {
   const [year, month] = today.split('-').map(Number);
   return month >= 10 ? year - 1 : year - 2;
+}
+
+/** Details count only where they add up to the published total, within 1%. */
+function agreeWithTotal(details: AidDetails | undefined, paid: number | undefined): AidDetails | undefined {
+  return details && paid && Math.abs(details.paid - paid) <= Math.abs(paid) / 100 ? details : undefined;
 }
 
 type Figure = 'promised' | 'paid' | 'adjusted';
@@ -21,7 +27,7 @@ function figureOf(row: Row): Figure | undefined {
 }
 
 /** One row for each country with a page, from the yearly figures of one release. */
-export function sumCountries(rows: Iterable<Row>, today: string): Map<string, Row> {
+export function sumCountries(rows: Iterable<Row>, today: string, details: Record<string, AidDetails> = {}): Map<string, Row> {
   const facts = new Map<string, { row: Row; years: Map<number, Partial<Record<Figure, number>>> }>();
   for (const row of rows) {
     const [key, year, figure] = [s(row.recipient_code).toLowerCase(), Number(s(row.fiscal_period).slice(0, 4)), figureOf(row)];
@@ -33,10 +39,13 @@ export function sumCountries(rows: Iterable<Row>, today: string): Map<string, Ro
     own.years.set(year, { ...sums, [figure]: (sums[figure] ?? 0) + n(row.amount) });
   }
   const text = (value: unknown): string => (s(value) === 'NULL' ? '' : s(value));
+  const headlineYear = lastFullFiscalYear(today);
+  const paidIn = (years: Map<number, Partial<Record<Figure, number>>>) => years.get(headlineYear)?.paid ?? 0;
+  const ranking = [...facts].filter(([, { years }]) => paidIn(years) > 0).sort(([, a], [, b]) => paidIn(b.years) - paidIn(a.years)).map(([key]) => key);
   return new Map(
     [...facts].map(([key, { row, years }]) => {
       const byYear = [...years].sort(([a], [b]) => b - a);
-      const headline = byYear.find(([year, { paid }]) => year === lastFullFiscalYear(today) && paid !== undefined);
+      const headline = byYear.find(([year, { paid }]) => year === headlineYear && paid !== undefined);
       return [
         key,
         {
@@ -45,6 +54,10 @@ export function sumCountries(rows: Iterable<Row>, today: string): Map<string, Ro
           income: text(row.income_group_name),
           year: headline ? String(headline[0]) : '',
           paid: headline?.[1].paid ?? 0,
+          before: years.get(headlineYear - 1)?.paid ?? 0,
+          rank: ranking.indexOf(key) + 1,
+          ranked: ranking.length,
+          details: agreeWithTotal(details[key], headline?.[1].paid),
           years: byYear.map(([year, { promised, paid, adjusted }]) => [String(year), promised ?? null, paid ?? null, adjusted ?? null]),
         },
       ];
@@ -52,7 +65,17 @@ export function sumCountries(rows: Iterable<Row>, today: string): Map<string, Ro
   );
 }
 
-export async function joinCountries(manifest: CatalogManifestCache): Promise<(row: Row) => Row | undefined> {
+/** One publisher being out of reach must not keep the whole site from being published. */
+async function loadDetailsIfPossible(year: number): Promise<Record<string, AidDetails>> {
+  try {
+    return await loadAidDetails(year);
+  } catch (err) {
+    console.warn('[publish] Country pages go out without what the aid was for:', err);
+    return {};
+  }
+}
+
+async function describeCountries(manifest: CatalogManifestCache): Promise<Map<string, Row>> {
   const { rows: releases } = await readFullTableColumns<Row>(manifest, 'foreign_assistance_snapshots', ['snapshot_id', 'observed_at']);
   // The table keeps older copies of all figures.
   const newest = releases.reduce((a, b) => (formatIsoDate(b.observed_at) > formatIsoDate(a.observed_at) ? b : a)).snapshot_id;
@@ -65,7 +88,18 @@ export async function joinCountries(manifest: CatalogManifestCache): Promise<(ro
       for (const row of rows) if (row.snapshot_id === newest) current.push(row);
     }
   );
-  const countries = sumCountries(current, new Date().toISOString().slice(0, 10));
+  const today = new Date().toISOString().slice(0, 10);
+  const countries = sumCountries(current, today, await loadDetailsIfPossible(lastFullFiscalYear(today)));
+  console.log(`[publish] ${[...countries.values()].filter(({ details }) => details).length} of ${countries.size} country pages say what the aid was for`);
+  return countries;
+}
+
+const byRelease = new WeakMap<CatalogManifestCache, Promise<Map<string, Row>>>();
+
+export async function joinCountries(manifest: CatalogManifestCache): Promise<(row: Row) => Row | undefined> {
+  const known = byRelease.get(manifest) ?? describeCountries(manifest);
+  byRelease.set(manifest, known);
+  const countries = new Map(await known);
   return (row) => {
     const key = s(row.recipient_code).toLowerCase();
     const country = countries.get(key);
