@@ -1,10 +1,12 @@
 /** Rules as they were published in the Federal Register, by document number and by rule number (RIN). */
+import type { RecordPassage } from '../../../types/entities.ts';
 import type { CivicDestination } from '../../../types/navigation.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import { asString as s, formatIsoDate, formatUtcShortDate, sanitizeExternalUrl, truncateText } from '../../../utils/civicPrimitives.ts';
 import type { LookupTable } from '../../core/lookupFiles.ts';
 import type { OpenDocket } from '../../openCommentPeriods.ts';
 import { leadAgencyOf, parseRegisterAgency, readRuleKind, readTextList, type RuleKind } from '../../topicRules.ts';
+import { readPassage } from '../definedRecords/passages.ts';
 import { stripDossierHtml, type RawDossierRow } from '../dossierHelpers.ts';
 
 const TABLE = 'federal_register_documents';
@@ -197,19 +199,17 @@ export function summarizeRuleDocument(document: RuleDocument, today: string): st
   ].filter(Boolean).join(' ');
 }
 
-export function buildDocumentAbstractTable({ abstract }: RuleDocument): DataTableSection[] {
-  if (!abstract) return [];
-  return [
-    {
-      id: 'rule-abstract',
-      title: 'What the agency says it does',
-      subtitle: 'The agency’s own summary, as published in the Federal Register.',
-      sourceTable: TABLE,
-      coverage: { state: 'complete', count: 1 },
-      columns: [{ key: 'text', label: 'Description', fullWidth: true }],
-      rows: [{ id: 'abstract-1', cells: { text: abstract } }],
-    },
-  ];
+/** What the agency says the document does, from the document itself. */
+export function readDocumentPassage({ abstract, url }: RuleDocument): RecordPassage | undefined {
+  const text = readPassage(abstract);
+  if (text.paragraphs.length === 0) return undefined;
+  return {
+    id: 'rule-abstract',
+    title: 'What the agency says it does',
+    credit: 'This is the agency’s own summary, as published in the Federal Register.',
+    ...text,
+    ...(url ? { more: { label: 'Read the rest in the Federal Register', url } } : {}),
+  };
 }
 
 /** Opens our page of a rule. Undefined when there is none, as for older rules. */

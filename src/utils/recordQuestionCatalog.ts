@@ -100,10 +100,6 @@ export const TABLE_QUESTIONS: Record<string, TableQuestion> = {
     rows: ['disclosure', 'disclosures'],
     newestFirst: true,
   },
-  'rule-abstract': {
-    question: () => 'What does the agency say this rule does?',
-    rows: ['description', 'descriptions'],
-  },
   'bill-cost-estimates': {
     question: () => 'What would this bill cost?',
     rows: ['estimate', 'estimates'],

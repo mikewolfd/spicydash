@@ -26,7 +26,7 @@ import { docketUrl, loadPublishedOpenDockets, OPEN_COMMENT_SOURCES, openDocketOf
 import { readFiledRows, readKeyedRows } from '../keyedReads.ts';
 import { findMeetingLogSpan, OIRA_MEETINGS, type MeetingLogSpan } from './oiraMeetings.ts';
 import {
-  buildRuleBackgroundTables,
+  buildRuleBackground,
   MAJOR_RULE_REPORTS,
   RULE_AGENDA,
   type RuleBackground,
@@ -233,7 +233,7 @@ export function transformFederalRuleDossier(
         ? ` Our log of outside meetings covers ${describeLogYears(meetingSpan)} only, so it cannot show any for this rule.`
         : '';
 
-  const { first, last } = buildRuleBackgroundTables(rin, background);
+  const { passage, first, last } = buildRuleBackground(rin, background);
   const tables = [...first, ...(hasReviews ? [buildReviewsTable(matchedReviews, effReviewsCoverage)] : [])];
   if (matchedMeetings.length > 0) {
     tables.push(buildMeetingsTable(matchedMeetings, effMeetingsCoverage));
@@ -261,6 +261,7 @@ export function transformFederalRuleDossier(
     precomputedTrails: [],
     conflictCount: 0,
     plainSummary: summary,
+    passage,
     whyItMatters: '',
     externalLinks: [
       ...(openDocket ? [{ label: 'Comment on this rule at Regulations.gov', url: docketUrl(openDocket.id) }] : []),
