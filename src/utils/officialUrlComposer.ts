@@ -2,18 +2,13 @@ import {
   BILL_TYPE_LABELS,
   formatOrdinal as congressOrdinal,
 } from './civicPrimitives.ts';
+import { isRegulationsGovDocket } from '../data/docketNumbers.ts';
 import { RECORD_DEFINITIONS } from '../data/recordDefinitions.ts';
 
 export interface ComposedOfficialLink {
   url: string;
   sourceName: string;
   label: string;
-}
-
-function isFercDocket(val: string): boolean {
-  return /^(?:FERC-|(?:RM|ER|EL|CP|RP|AD|PL|EC|P)\d{2}-\d{1,5}(?:-\d{3})?$)/i.test(
-    val.trim()
-  );
 }
 
 /**
@@ -102,11 +97,7 @@ function matchRegulatoryAndDocketLink(
   }
 
   // 1b. Regulations.gov Docket ID (e.g. EPA-HQ-OW-2022-0128, CMS-2026-0041, FTC-2025-0005).
-  // FDA and the Energy Department put letters after the year (FDA-2019-N-5711, EERE-2019-BT-STD-0036).
-  if (
-    /^[A-Z]{2,6}(?:-[A-Z0-9]{2,6}){0,3}-\d{4}(?:-[A-Z]{1,4}){0,2}-\d{3,6}$/i.test(val) &&
-    !isFercDocket(val)
-  ) {
+  if (isRegulationsGovDocket(val)) {
     const id = val.toUpperCase();
     return {
       url: `https://www.regulations.gov/docket/${encodeURIComponent(id)}`,

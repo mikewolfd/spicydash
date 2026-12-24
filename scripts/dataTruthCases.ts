@@ -455,6 +455,25 @@ const RECORD_CASES: TruthCase[] = [
       day((await source.rows('fcc_proceedings', ['name', 'date_created'])).find((r) => asText(r.name) === sampleRecord('fcc-proceeding').key)?.date_created),
   },
   {
+    covers: 'docket',
+    what: 'public comments',
+    shown: recordFigure('docket', 'Public comments'),
+    truth: async (source) =>
+      (await source.rows('comments_index', ['docket_id', 'row_count'])).filter((r) => r.docket_id === sampleRecord('docket').key).reduce((sum, r) => sum + Number(r.row_count), 0),
+  },
+  {
+    covers: 'docket',
+    what: 'documents in the Federal Register',
+    shown: tableLength('docket', 'docket-documents'),
+    truth: async (source) => (await source.select('fr_docket_links', ['docket_id'], (r) => r.docket_id === sampleRecord('docket').key)).length,
+  },
+  {
+    covers: 'amendment',
+    what: 'Submitted',
+    shown: recordFact('amendment', 'Submitted', printedDay),
+    truth: async (source) => day((await source.rows('amendments', ['amendment_id', 'submitted_date'])).find((r) => r.amendment_id === sampleRecord('amendment').key)?.submitted_date),
+  },
+  {
     covers: 'crs-report',
     what: 'Version',
     shown: recordFact('crs-report', 'Version'),
