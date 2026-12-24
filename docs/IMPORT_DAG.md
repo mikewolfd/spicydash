@@ -6,9 +6,9 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 
 | Metric | Value |
 | --- | --- |
-| Total source files scanned | **814** (619 app/script, 195 tests) |
-| Total lines of code | **153,767** |
-| Total internal edges | **4566** (3561 runtime/side-effect/dynamic, 1005 type-only, 76 dynamic) |
+| Total source files scanned | **816** (620 app/script, 196 tests) |
+| Total lines of code | **153,838** |
+| Total internal edges | **4567** (3562 runtime/side-effect/dynamic, 1005 type-only, 76 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -32,7 +32,7 @@ flowchart TD
   L6_composition_root["L6 composition-root\n3 files · 374 lines"]
   L7_root_config["L7 root-config\n1 files · 26 lines"]
   L7_test_helper["L7 test-helper\n4 files · 243 lines"]
-  L7_tooling_script["L7 tooling/script\n41 files · 10,782 lines"]
+  L7_tooling_script["L7 tooling/script\n43 files · 10,853 lines"]
   L2_data -->|18| L1_types
   L3_utils -->|8| L0_config
   L3_utils -->|132| L1_types
@@ -232,6 +232,18 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imports (internal):** `scripts/checkSite.ts`, `src/data/dashboardDirectory.ts`, `src/types/entities.ts` *(type)*, `src/utils/searchIntelligence.ts`, `src/utils/sitePages.ts`
 - **Imports (external):** `node:path`, `node:url`
 - **Imported by:** `scripts/liveGates.test.ts`
+
+### `scripts/check-site-size.test.ts`
+- **Layer:** L7 tooling/script · **Lines:** 25 · **Fan-out:** 1 · **Fan-in:** 0
+- **Imports (internal):** `scripts/check-site-size.ts`
+- **Imports (external):** `node:assert/strict`, `node:fs`, `node:os`, `node:path`, `node:test`
+- **Imported by:** *(none)*
+
+### `scripts/check-site-size.ts`
+- **Layer:** L7 tooling/script · **Lines:** 46 · **Fan-out:** 0 · **Fan-in:** 1
+- **Imports (internal):** *(none)*
+- **Imports (external):** `node:fs`, `node:path`, `node:url`
+- **Imported by:** `scripts/check-site-size.test.ts`
 
 ### `scripts/check-standards.test.ts`
 - **Layer:** L7 tooling/script · **Lines:** 952 · **Fan-out:** 7 · **Fan-in:** 0
