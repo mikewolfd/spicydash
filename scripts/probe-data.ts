@@ -1,23 +1,20 @@
-import { columnBytes, openReleaseTableParts, scanReleaseTable } from '../src/server/core/parquetSlice.ts';
+import { scanReleaseTable } from '../src/server/core/parquetSlice.ts';
 import { getLiveManifest } from '../src/server/manifestService.ts';
-import { canReadFromSource, describeSourcePart } from '../src/server/core/sourceBlocks.ts';
 const m = await getLiveManifest();
-const want: [string, string, string[]][] = [
-  ['irs990_filings', 'ein', ['ein', 'filing_id', 'organization_name', 'tax_year', 'return_type', 'tax_period_end', 'revenue_usd', 'expenses_usd', 'grants_paid_usd', 'return_id']],
-  ['irs990_grants', 'ein', ['ein', 'filing_id', 'recipient_ein', 'recipient_name', 'purpose', 'cash_usd']],
-  ['irs990_grants', 'recipient_ein', ['ein', 'filing_id', 'recipient_ein', 'recipient_name', 'purpose', 'cash_usd']],
-  ['irs990_officers', 'ein', ['ein', 'filing_id', 'person_name', 'title', 'compensation_usd', 'related_compensation_usd']],
-  ['irs_eo_bmf', 'ein', ['ein', 'name', 'city', 'state', 'subsection_code', 'ntee_code', 'ruling_month', 'asset_amount', 'income_amount', 'revenue_amount', 'deductibility_code', 'foundation_code']],
-];
-const t = (v: unknown) => (v instanceof Uint8Array ? new TextDecoder().decode(v) : String(v));
-for (const [table, key, columns] of want) {
-  const parts = await openReleaseTableParts(m, table);
-  const groups = parts.flatMap((p) => p.meta.row_groups);
-  const d = parts.map(({ file, meta }) => describeSourcePart({ url: 'x', byteLength: file.byteLength }, meta, key, columns));
-  const total = parts.reduce((a, p) => a + p.file.byteLength, 0);
-  const range = [...groups.slice(0, 2), ...groups.slice(-1)].map((g) => { const s = g.columns.find((x) => x.meta_data?.path_in_schema[0] === key)?.meta_data?.statistics; return `${t(s?.min_value)}..${t(s?.max_value)}`; });
-  console.log(`SIZE ${table}[${key}] ${((await columnBytes(m, table, columns)) / 1e6).toFixed(1)}MB of ${(total / 1e6).toFixed(0)}MB files=${parts.length} groups=${groups.length} rows=${groups.reduce((a, g) => a + Number(g.num_rows), 0)} direct=${d.every(Boolean) && canReadFromSource(d as never)} ${range.join(' ; ')} url=${m.byTableName[table].url}`);
+const plain = (v: unknown) => JSON.stringify(v, (_, x) => (typeof x === 'bigint' ? Number(x) : x));
+for (const t of ['irs990_filings', 'irs990_grants', 'irs990_pf_grants', 'irs990_schedule_c', 'irs990_schedule_r', 'irs_eo_bmf']) {
+  const e = m.byTableName[t] as never as { columns?: { name: string; type?: string }[]; rowCount: number } | undefined;
+  console.log('COLS', t, e?.rowCount, plain(e?.columns?.map((c) => c.name)));
 }
-const tally = new Map<string, number>(); let n = 0;
-await scanReleaseTable(m, 'irs990_filings', ['ein', 'organization_name', 'tax_year', 'return_type', 'revenue_usd'], (rows) => { for (const r of rows) { const k = `${String(r.tax_year)}/${String(r.return_type)}`; tally.set(k, (tally.get(k) ?? 0) + 1); if (Number(r.revenue_usd) > 1e10 && n++ < 25) console.log('BIG', JSON.stringify(r, (_, v) => typeof v === 'bigint' ? Number(v) : v)); } });
-console.log('YEARS', JSON.stringify([...tally].sort()));
+const latest = new Map<string, [number, number, number]>(); let filings = 0; const statuses = new Map<string, number>();
+await scanReleaseTable(m, 'irs990_filings', ['ein', 'tax_period_end', 'revenue_usd', 'expenses_usd', 'grants_paid_usd', 'amended_status', 'revenue_status'], (rows) => { for (const r of rows) { filings++; const y = Number(String(r.tax_period_end ?? '').slice(0, 4)); const k = `${r.revenue_status}/${r.amended_status}`; statuses.set(k, (statuses.get(k) ?? 0) + 1); const was = latest.get(String(r.ein)); if (!was || y >= was[0]) latest.set(String(r.ein), [y, Number(r.revenue_usd ?? 0), (was?.[2] ?? 0) + 1]); else was[2]++; } });
+console.log('STATUS', plain([...statuses]));
+const steps = [0, 2e5, 5e5, 1e6, 2e6, 5e6, 1e7, 5e7];
+for (const s of steps) { const kept = [...latest.values()].filter((v) => v[1] >= s); console.log('ORGS', s, kept.length, 'filings', kept.reduce((a, v) => a + v[2], 0)); }
+const grants = steps.map(() => ({ given: 0, got: 0, both: 0 })); const bad = new Map<string, number>(); const givers = new Map<string, number>(); const takers = new Map<string, number>(); let shown = 0;
+await scanReleaseTable(m, 'irs990_grants', ['ein', 'recipient_ein', 'recipient_name', 'purpose', 'cash_usd', 'submission_year'], (rows) => { for (const r of rows) { const g = String(r.ein); const t = String(r.recipient_ein ?? ''); if (shown++ < 6) console.log('GRANT', plain(r)); givers.set(g, (givers.get(g) ?? 0) + 1); if (t) takers.set(t, (takers.get(t) ?? 0) + 1); if (!latest.has(t)) bad.set(t, (bad.get(t) ?? 0) + 1); const a = latest.get(g)?.[1] ?? -1; const b = latest.get(t)?.[1] ?? -1; steps.forEach((s, i) => { if (a >= s) grants[i].given++; if (b >= s) grants[i].got++; if (a >= s && b >= s) grants[i].both++; }); } });
+steps.forEach((s, i) => console.log('GRANTS', s, plain(grants[i])));
+console.log('NOFILER', bad.size, [...bad.values()].reduce((a, b) => a + b, 0), plain([...bad].sort((a, b) => b[1] - a[1]).slice(0, 8)));
+for (const [n, map] of [['givers', givers], ['takers', takers]] as const) { const c = [...map.values()].sort((a, b) => b - a); console.log('TOP', n, plain(c.slice(0, 10)), [20, 50, 100].map((k) => `${k}:${c.reduce((a, v) => a + Math.min(v, k), 0)}`).join(' ')); }
+let c = 0;
+for (const t of ['irs990_schedule_c', 'irs990_schedule_r', 'irs990_pf_grants', 'irs_eo_bmf']) { const cols = (m.byTableName[t] as never as { columns?: { name: string }[] })?.columns?.map((x) => x.name).filter((x) => !/json|raw|xpath|locator/.test(x)); if (!cols) continue; c = 0; try { await scanReleaseTable(m, t, cols as never, (rows) => { for (const r of rows) if (c++ < 4) console.log('ROW', t, plain(r)); if (c >= 4) throw new Error('stop'); }); } catch (e) { if ((e as Error).message !== 'stop') console.log('ERR', t, (e as Error).message); } }
