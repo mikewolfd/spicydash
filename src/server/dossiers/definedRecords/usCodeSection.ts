@@ -7,7 +7,7 @@ import { countOf } from '../../../utils/joinNames.ts';
 import type { LookupTable } from '../../core/lookupFiles.ts';
 import { readTextList } from '../../topicRules.ts';
 import { linkTo, type RawDossierRow } from '../dossierHelpers.ts';
-import { readFiledRows, readKeyedRows } from '../keyedReads.ts';
+import { readFiledRows, readKeyedRows, type KeyedRows } from '../keyedReads.ts';
 import { LAWSUITS_BY_LAW } from './agencyLawsuit.ts';
 import { LAWS_OF_SECTION_TABLE, readLawsOfSection } from './lawChanges.ts';
 import type { PageSpec } from './pageSpec.ts';
@@ -63,14 +63,23 @@ const ENDED: Record<string, string> = {
 const lawsuitsOf = (row: RawDossierRow): number => Number(s(row.lawsuits)) || 0;
 const lawsOf = (row: RawDossierRow): string[] => readTextList(row.laws);
 
+async function readSection(key: string): Promise<KeyedRows> {
+  const read = await readKeyedRows(SECTIONS, [key]);
+  // 42 U.S.C. 1396a and 1396A are different sections, and files do not tell them apart.
+  const exact = read.rows.filter((row) => s(row.native_identifier) === key);
+  return exact.length > 0 ? { ...read, rows: exact } : read;
+}
+
+/** The words of a section that is law now, for the page of the law that starts there. */
+export async function readSectionInForce(key: string): Promise<{ heading: string; text: string } | undefined> {
+  const [row] = (await readSection(key)).rows;
+  if (!row || ENDED[s(row.status)]) return undefined;
+  return { heading: s(row.heading).replace(/\.$/, ''), text: asRawString(row.text) };
+}
+
 export const US_CODE_SECTION: PageSpec = {
   source: SECTIONS,
-  read: async (key) => {
-    const read = await readKeyedRows(SECTIONS, [key]);
-    // 42 U.S.C. 1396a and 1396A are different sections, and files do not tell them apart.
-    const exact = read.rows.filter((row) => s(row.native_identifier) === key);
-    return exact.length > 0 ? { ...read, rows: exact } : read;
-  },
+  read: readSection,
   role: 'The text of the U.S. Code',
   filterHint: (key) => `native_identifier = '/us/usc/t${key.replace('-usc-', '/s')}'`,
   related: {

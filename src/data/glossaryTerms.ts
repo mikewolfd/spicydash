@@ -6,11 +6,13 @@
  */
 import type { GlossaryEntry } from '../types/glossary.ts';
 import { ACRONYM_TERMS } from './glossary/acronyms.ts';
+import { CONNECTION_TERMS } from './glossary/connections.ts';
 import { GOVERNMENT_TERMS } from './glossary/government.ts';
 import { MONEY_TERMS } from './glossary/money.ts';
 
 export const GLOSSARY_ENTRIES: readonly GlossaryEntry[] = [
   ...ACRONYM_TERMS,
+  ...CONNECTION_TERMS,
   ...GOVERNMENT_TERMS,
   ...MONEY_TERMS,
 ];

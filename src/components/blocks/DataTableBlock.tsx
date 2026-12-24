@@ -24,6 +24,7 @@ import { DataTableCell } from './table/DataTableCell';
 import { DataTableToolbar } from './table/DataTableToolbar';
 import { PartialRowsNotice } from './table/PartialRowsNotice';
 import { sortTableRows } from './table/sortTableRows';
+import { cellIncludes, isShortList, withReadableDates } from './table/tableDisplay';
 
 const PHONE_INITIAL_ROWS = 10;
 const PHONE_PAGE_STEP = 10;
@@ -66,14 +67,18 @@ export function DataTableBlock({
   const sortDir: 'asc' | 'desc' = rawSortDir === 'asc' ? 'asc' : 'desc';
   const setSortDir = (next: 'asc' | 'desc') => setRawSortDir(next);
 
-  const [filterText, setFilterText] = useUrlWidgetParam(`${paramPrefix}f`, '');
-  const [phoneVisibleCount, setPhoneVisibleCount] = useState(PHONE_INITIAL_ROWS);
+  const [urlFilterText, setFilterText] = useUrlWidgetParam(`${paramPrefix}f`, '');
+  // Short tables have no filter box, so a filter left in the address must not hide rows.
+  const isShort = isShortList(section);
+  const filterText = isShort ? '' : urlFilterText;
+  const initialRows = isShort ? section.rows.length : PHONE_INITIAL_ROWS;
+  const [phoneVisibleCount, setPhoneVisibleCount] = useState(initialRows);
   const [csvStatus, setCsvStatus] = useState<{ kind: 'ok' | 'error'; message: string } | null>(null);
 
   useEffect(() => {
-    setPhoneVisibleCount(PHONE_INITIAL_ROWS);
+    setPhoneVisibleCount(initialRows);
     setCsvStatus(null);
-  }, [section.id, filterText]);
+  }, [section.id, filterText, initialRows]);
 
   const showVisual = hasVisual && viewMode === 'visual';
 
@@ -82,9 +87,7 @@ export function DataTableBlock({
     const filtered = q
       ? section.rows.filter((row) =>
           section.columns.some(({ key }) =>
-            [row.cells[key], row.cellSubtext?.[key]].some((text) =>
-              text?.toLowerCase().includes(q)
-            )
+            [row.cells[key], row.cellSubtext?.[key]].some((text) => cellIncludes(text, q))
           )
         )
       : section.rows;
@@ -128,6 +131,7 @@ export function DataTableBlock({
     }
   }
 
+  const columns = useMemo(() => withReadableDates(section.columns, section.rows), [section.columns, section.rows]);
   const hasRowDestinations = section.rows.some(
     (r) => r.rowDestination && r.rowDestination.kind !== 'none'
   );
@@ -190,7 +194,7 @@ export function DataTableBlock({
             rowsId={rowsId}
             rows={renderedRows}
             emptyText={emptyText}
-            fields={section.columns.map((col, colIdx) => ({
+            fields={columns.map((col, colIdx) => ({
               label: col.label,
               mono: col.mono,
               fullWidth: col.fullWidth,
@@ -212,7 +216,7 @@ export function DataTableBlock({
             sortDir={sortDir}
             onSort={isPhone ? undefined : handleSort}
             hasRowAction={hasRowDestinations}
-            columns={section.columns.map((col, colIdx) => ({
+            columns={columns.map((col, colIdx) => ({
               key: col.key,
               label: col.label,
               align: col.align,
@@ -256,18 +260,13 @@ export function DataTableBlock({
           listId={rowsId}
           shown={renderedRows.length}
           total={visibleRows.length}
-          initial={PHONE_INITIAL_ROWS}
+          initial={initialRows}
           step={PHONE_PAGE_STEP}
           noun={['row', 'rows']}
           listName={section.title}
           onChange={setPhoneVisibleCount}
           className="mt-3 pt-3 border-t border-line-subtle"
-        >
-          <span className="font-sans text-xs text-ink-muted">
-            Showing {renderedRows.length.toLocaleString('en-US')} of{' '}
-            {visibleRows.length.toLocaleString('en-US')} rows
-          </span>
-        </ShowMore>
+        />
       )}
       <DataTableAttributionFooter
         section={section}

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { GlossaryText } from './TermDef';
 
 export type StatusTone = 'ok' | 'warn' | 'err' | 'info' | 'neutral';
 
@@ -6,6 +7,8 @@ export interface StatusBadgeProps {
   tone?: StatusTone;
   icon?: ReactNode;
   title?: string;
+  /** Set when the badge is part of a link or button. */
+  inControl?: boolean;
   children: ReactNode;
   className?: string;
 }
@@ -22,6 +25,7 @@ export function StatusBadge({
   tone = 'neutral',
   icon,
   title,
+  inControl = false,
   children,
   className = '',
 }: StatusBadgeProps) {
@@ -31,7 +35,13 @@ export function StatusBadge({
       className={`inline-flex items-center gap-1 rounded-sm border px-2 py-0.5 font-sans text-xs font-semibold leading-tight ${TONE_CLASSES[tone]} ${className}`.trim()}
     >
       {icon}
-      <span>{children}</span>
+      <span>
+        {typeof children === 'string' ? (
+          <GlossaryText text={children} as="label" inControl={inControl} />
+        ) : (
+          children
+        )}
+      </span>
     </span>
   );
 }

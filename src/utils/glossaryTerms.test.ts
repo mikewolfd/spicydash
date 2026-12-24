@@ -76,9 +76,11 @@ test('an acronym that the text spells out is not explained again, unless the wor
 
 test('every entry can be found by its own name or one of its forms', () => {
   // These only count in a context that their pattern describes.
-  const needsContext = new Set(['527', 'Congress number', 'Reported', 'Sanctions']);
+  const needsContext = new Set(['527', 'Congress number', 'Hop', 'Reported', 'Sanctions']);
+  // Shown only as a badge, which names its entry. In running text "E1" can mean other things.
+  const badges = new Set(['E1', 'E2', 'E3', 'E4', 'E5']);
   for (const { term, forms = [] } of GLOSSARY_ENTRIES) {
-    if (needsContext.has(term)) continue;
+    if (needsContext.has(term) || badges.has(term)) continue;
     const isFound = [term, ...forms].some((text) => definedTerms(text).includes(term)) || definedTerms(`${term} cases`).includes(term);
     assert.ok(isFound, `Nothing on a page would match "${term}"`);
   }

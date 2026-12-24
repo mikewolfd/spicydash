@@ -255,7 +255,7 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
 
 ### 8.0 How the dictionary works
 
-- **One dictionary.** Every definition lives in `src/data/glossary/` (`acronyms.ts`, `money.ts`, `government.ts`). A page never carries its own definitions. The `#/glossary` page lists them all.
+- **One dictionary.** Every definition lives in `src/data/glossary/` (`acronyms.ts`, `connections.ts`, `money.ts`, `government.ts`). A page never carries its own definitions. The `#/glossary` page lists them all.
 - **Applied by the shared parts, not by pages.** Titles, stat tiles, tables, charts and lists pass their text through `<GlossaryText>`, which finds dictionary terms by itself. Adding an entry explains the term everywhere it appears, including on page types added later. A new shared part that shows text MUST do the same.
 - **Two modes.** `as="prose"` explains the first mention on a page. `as="label"` explains a tile label or column heading every time. Text inside a link or button uses `inControl`, which explains on hover and keyboard focus only, so that a tap still follows the link.
 - **How it opens.** Hover with a mouse, tap on a touch screen, or focus and press Enter with a keyboard. Escape closes it.
@@ -367,7 +367,7 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
   - *Bad:* `"This dashboard failed to be retrieved from the public DDK catalog."`
   - *Good:* `"Couldn’t load this dashboard. Check your connection and try again."`
 - **`UX-43` `[SCRIPT]` — Zero Internal or Marketing Language:** Ban marketing hype (`"cutting-edge"`, `"revolutionary"`, `"unlock insights"`, `"seamless"`, `"powerful"`, `"comprehensive intelligence"`), AI self-references, and developer jargon (`"fetch"`, `"HTTP 400"`, `"JSON"`, `"null"`, `"undefined"`, `"schema"`, `"payload"`, `"endpoint"`) in primary reader copy. Technical SQL/JSON drawers may use precise query terms inside clearly labeled code panels.
-- **`UX-44` `[REVIEW]` — Consistent Casing, Numbers & Dates:** Follow `CL-VIS-1`: sentence case everywhere (no ALL CAPS entity names or uppercase labels), comma-grouped figures, `Dec 19, 2026` in prose, headers, captions, date ranges and lists of connections, and `2026-12-19` in table columns that hold one exact date (`VIS-45`). Show no more than the source knows: a source that records years gets `1987–2026`.
+- **`UX-44` `[REVIEW]` — Consistent Casing, Numbers & Dates:** Follow `CL-VIS-1`: sentence case everywhere (no ALL CAPS entity names or uppercase labels), comma-grouped figures, `Dec 19, 2026` everywhere on the page, tables included (`VIS-45`). Show no more than the source knows: a source that records years gets `1987–2026`.
 
 ---
 

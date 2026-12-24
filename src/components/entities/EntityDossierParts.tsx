@@ -1,0 +1,559 @@
+import { useState } from 'react';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Building2,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Landmark,
+  Scale,
+  ShieldAlert,
+  ShieldCheck,
+  User,
+} from 'lucide-react';
+import { CONTROL_STATUS_LABELS, EVIDENCE_GRADE_META } from '../../data/spicyEntitiesMeta.ts';
+import type {
+  CrosswalkChip,
+  DerivedUltimateController,
+  DossierJudgement,
+  DossierLifecycleEvent,
+  DossierOwnershipEdge,
+  DossierRelationship,
+  EntityDossier,
+  EvidenceGrade,
+} from '../../types/spicyEntities.ts';
+import { isPlainLeftClick } from '../../utils/destinationModel.ts';
+import {
+  entitiesRouteHref,
+  formatEntityDateSpan,
+  formatEntityEpisodeMeta,
+  formatEntityRelLabel,
+  formatEntitySharePct,
+  isSafeHttpsHref,
+} from '../../utils/entities/format.ts';
+import { Card } from '../ui/Card.tsx';
+import { StatusBadge, type StatusTone } from '../ui/StatusBadge.tsx';
+import { GlossaryText, TermDef } from '../ui/TermDef.tsx';
+import { EvidenceReceiptList } from './EvidenceReceiptList.tsx';
+
+function gradeTone(grade: EvidenceGrade): StatusTone {
+  if (grade === 'E1') return 'ok';
+  if (grade === 'E2') return 'info';
+  if (grade === 'E3') return 'neutral';
+  return 'warn';
+}
+
+export function EvidenceGradeBadge({
+  grade,
+  methodVersion,
+  rationale,
+  inControl = false,
+}: {
+  grade: EvidenceGrade;
+  methodVersion?: string | null;
+  rationale?: string | null;
+  inControl?: boolean;
+}) {
+  const meta = EVIDENCE_GRADE_META[grade];
+  const titleParts = [`${grade} (${meta.shortLabel})`];
+  if (methodVersion) titleParts.push(`Method: ${methodVersion}`);
+  if (rationale) titleParts.push(rationale);
+  return (
+    <span data-evidence-grade={grade.toLowerCase()}>
+      <StatusBadge tone={gradeTone(grade)} title={titleParts.join(' · ')}>
+        {inControl ? grade : <TermDef term={grade}>{grade}</TermDef>}
+      </StatusBadge>
+    </span>
+  );
+}
+
+export function EntityKindBadge({
+  kind,
+  isTier2Ref,
+}: {
+  kind: EntityDossier['entityKind'];
+  isTier2Ref: boolean;
+}) {
+  const icon =
+    kind === 'person' ? (
+      <User className="h-3.5 w-3.5" aria-hidden="true" />
+    ) : kind === 'government_unit' ? (
+      <Landmark className="h-3.5 w-3.5" aria-hidden="true" />
+    ) : (
+      <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+    );
+  const label =
+    kind === 'person'
+      ? 'Public person'
+      : kind === 'government_unit'
+        ? 'Government unit'
+        : 'Organization';
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <StatusBadge tone="neutral" icon={icon}>
+        {label}
+      </StatusBadge>
+      {isTier2Ref && (
+        <StatusBadge tone="warn">
+          Tier-2 Reference
+        </StatusBadge>
+      )}
+    </div>
+  );
+}
+
+export function CrosswalkChipsBlock({
+  crosswalk,
+  judgements,
+}: {
+  crosswalk: readonly CrosswalkChip[];
+  judgements: readonly DossierJudgement[];
+}) {
+  const [judgementsOpen, setJudgementsOpen] = useState(false);
+  if (crosswalk.length === 0) return null;
+
+  return (
+    <div className="mt-5 border-t border-line-subtle pt-4 space-y-3">
+      <p className="text-xs font-semibold text-ink-muted">
+        <GlossaryText text={`Crosswalk identifiers (${crosswalk.length})`} as="label" />
+      </p>
+      <ul className="flex flex-wrap gap-2">
+        {crosswalk.map((chip) => {
+          const safeHref = isSafeHttpsHref(chip.href) ? chip.href : undefined;
+          const inner = (
+            <>
+              <span className="text-xs font-medium text-ink-secondary">
+                <GlossaryText text={chip.label} as="label" inControl={Boolean(safeHref)} />
+              </span>
+              <code className="font-mono text-xs font-semibold text-ink civic-id-wrap">
+                {chip.value}
+              </code>
+              {chip.evidenceGrade && (
+                <EvidenceGradeBadge
+                  grade={chip.evidenceGrade}
+                  methodVersion={chip.methodVersion}
+                  rationale={chip.rationale}
+                  inControl={Boolean(safeHref)}
+                />
+              )}
+              {safeHref && <ArrowUpRight className="h-3 w-3 shrink-0 text-link" aria-hidden="true" />}
+            </>
+          );
+          return (
+            <li key={`${chip.system}-${chip.value}`}>
+              {safeHref ? (
+                <a
+                  href={safeHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-line bg-subtle px-2.5 py-1 hover:border-accent-line hover:bg-tint transition-colors"
+                >
+                  {inner}
+                  <span className="sr-only"> (opens in new tab)</span>
+                </a>
+              ) : (
+                <span className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-line-subtle bg-subtle px-2.5 py-1">
+                  {inner}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      {judgements.length > 0 && (
+        <div className="space-y-2 pt-1">
+          <button
+            type="button"
+            className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-ink-secondary hover:text-link cursor-pointer"
+            aria-expanded={judgementsOpen}
+            onClick={() => setJudgementsOpen((v) => !v)}
+          >
+            {judgementsOpen ? (
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <ShieldCheck className="h-3.5 w-3.5 text-ok-ink" aria-hidden="true" />
+            <span>Crosswalk provenance &amp; merge judgements ({judgements.length})</span>
+          </button>
+          <ul className="space-y-2">
+            {(judgementsOpen ? judgements : judgements.slice(0, 3)).map((j) => (
+              <li
+                key={j.judgementId}
+                className="rounded-md border border-line-subtle bg-subtle p-2.5 text-xs space-y-1"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <EvidenceGradeBadge
+                    grade={j.evidenceGrade}
+                    methodVersion={j.methodVersion}
+                    rationale={j.rationale}
+                  />
+                  <span className="font-semibold text-ink">
+                    {EVIDENCE_GRADE_META[j.evidenceGrade].shortLabel}
+                  </span>
+                  <code className="font-mono text-ink-muted">{j.methodVersion}</code>
+                  <span className="text-ink-secondary civic-id-wrap">
+                    <code className="font-mono">
+                      {j.leftSourceSystem}:{j.leftSourceIdentifier}
+                    </code>
+                    {' ↔ '}
+                    <code className="font-mono">
+                      {j.rightSourceSystem}:{j.rightSourceIdentifier}
+                    </code>
+                  </span>
+                </div>
+                {j.rationale && <p className="text-ink-secondary leading-relaxed">{j.rationale}</p>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function DerivedControllerCard({
+  controller,
+  onNavigateEntity,
+}: {
+  controller: DerivedUltimateController;
+  onNavigateEntity: (entityId: string) => void;
+}) {
+  const statusInfo = CONTROL_STATUS_LABELS[controller.controlStatus];
+  return (
+    <section
+      className="rounded-lg border border-info-line bg-info-bg p-4 sm:p-5 lg:p-6 space-y-4"
+      aria-labelledby="se-derived-heading"
+      data-assertion-basis="derived"
+    >
+      <header className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge tone="info" icon={<Scale className="h-3.5 w-3.5" aria-hidden="true" />}>
+              Derived (α-ICON v1)
+            </StatusBadge>
+            <code className="rounded-sm bg-card px-2 py-0.5 font-mono text-xs text-ink-secondary border border-line-subtle">
+              {controller.methodVersion}
+            </code>
+            {controller.crossedCycleScc && (
+              <StatusBadge tone="warn">Crossed cycle SCC (Neumann series)</StatusBadge>
+            )}
+            {controller.weightsNormalized && (
+              <StatusBadge tone="neutral">Weights row-normalized</StatusBadge>
+            )}
+          </div>
+          <h2 id="se-derived-heading" className="font-editorial font-normal text-xl sm:text-2xl text-ink">
+            <GlossaryText text="Computed Ultimate Controller" as="label" />
+          </h2>
+        </div>
+        <div className="rounded-md border border-info-line bg-card px-4 py-2.5 text-left sm:text-right shrink-0">
+          <div className="font-editorial text-2xl text-ink tabular-nums">
+            {formatEntitySharePct(controller.integratedOwnershipShare)}
+          </div>
+          <div className="text-xs text-ink-secondary tabular-nums">
+            <GlossaryText text={`Integrated share (α = ${Math.round(controller.alphaThreshold * 100)}%)`} as="label" />
+          </div>
+        </div>
+      </header>
+
+      <p className="text-sm text-info-ink">
+        Analytically derived from primary ownership filings — kept strictly separate from directly
+        asserted primary-source edges.
+      </p>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="rounded-md border border-line-subtle bg-card p-3.5 space-y-1">
+          <span className="text-xs font-semibold text-ink-muted"><GlossaryText text="Ultimate controller" as="label" /></span>
+          {controller.ultimateControllerEntityId ? (
+            <a
+              href={entitiesRouteHref({ entityId: controller.ultimateControllerEntityId })}
+              className="flex flex-wrap items-baseline gap-2 text-base font-semibold text-link hover:underline underline-offset-2"
+              onClick={(e) => {
+                if (!isPlainLeftClick(e)) return;
+                e.preventDefault();
+                onNavigateEntity(controller.ultimateControllerEntityId!);
+              }}
+            >
+              <span>{controller.ultimateControllerName}</span>
+              <code className="font-mono text-xs font-normal text-ink-muted">
+                {controller.ultimateControllerEntityId}
+              </code>
+            </a>
+          ) : (
+            <p className="text-sm text-ink-secondary">
+              <GlossaryText text="No external controller meets the α-ICON threshold." />
+            </p>
+          )}
+        </div>
+
+        <div className="rounded-md border border-line-subtle bg-card p-3.5 space-y-1">
+          <span className="text-xs font-semibold text-ink-muted">Control status</span>
+          <p className="text-sm text-ink">
+            <strong><GlossaryText text={statusInfo.label} as="label" /></strong>{' '}
+            <span className="text-ink-secondary tabular-nums">
+              <GlossaryText text={`(${controller.hopCount} ${controller.hopCount === 1 ? 'hop' : 'hops'})`} as="label" />
+            </span>
+          </p>
+          <p className="text-xs text-ink-secondary leading-relaxed"><GlossaryText text={statusInfo.detail} /></p>
+        </div>
+      </div>
+
+      {controller.conduitEntityIds.length > 0 && (
+        <div className="space-y-1.5">
+          <span className="text-xs font-semibold text-info-ink"><GlossaryText text="Intermediate holding conduits" as="label" /></span>
+          <ol className="flex flex-wrap gap-2">
+            {controller.conduitEntityIds.map((cid) => (
+              <li key={cid}>
+                <a
+                  href={entitiesRouteHref({ entityId: cid })}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-line bg-card px-2.5 py-1 text-xs font-semibold text-link hover:border-accent-line hover:underline underline-offset-2"
+                  onClick={(e) => {
+                    if (!isPlainLeftClick(e)) return;
+                    e.preventDefault();
+                    onNavigateEntity(cid);
+                  }}
+                >
+                  <span>{controller.conduitNames[cid] || cid}</span>
+                  <code className="font-mono font-normal text-ink-muted">{cid}</code>
+                </a>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      <div className="rounded-md bg-card px-3.5 pb-3 pt-1 border border-line-subtle">
+        <EvidenceReceiptList
+          receipts={controller.supportingReceipts}
+          basis="derived"
+          summaryLabel={
+            controller.supportingReceipts.length > 0
+              ? `${controller.supportingReceipts.length} supporting primary filing receipt${controller.supportingReceipts.length === 1 ? '' : 's'}`
+              : `${controller.supportingRelationshipKeys.length} supporting relationship key(s)`
+          }
+          emptyLabel={`Backed by supporting relationship keys: ${controller.supportingRelationshipKeys.join(', ') || 'none'}`}
+        />
+      </div>
+    </section>
+  );
+}
+
+export function OwnershipEdgeCard({
+  edge,
+  onNavigateEntity,
+}: {
+  edge: DossierOwnershipEdge;
+  onNavigateEntity: (id: string) => void;
+}) {
+  const epParts = formatEntityEpisodeMeta(edge);
+  return (
+    <li
+      className={`rounded-md border p-3.5 bg-card ${
+        edge.conflict ? 'border-err-line bg-err-bg' : 'border-line'
+      }`}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <a
+          href={entitiesRouteHref({ entityId: edge.entityId })}
+          className="text-sm font-semibold text-link hover:underline underline-offset-2"
+          onClick={(e) => {
+            if (!isPlainLeftClick(e)) return;
+            e.preventDefault();
+            onNavigateEntity(edge.entityId);
+          }}
+        >
+          {edge.canonicalName}
+        </a>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <StatusBadge tone="ok">Primary source</StatusBadge>
+          {edge.assumedOpen && <StatusBadge tone="warn">Assumed open</StatusBadge>}
+          {edge.conflict && <StatusBadge tone="err">Conflict</StatusBadge>}
+        </div>
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-secondary">
+        <span className="font-medium text-ink"><GlossaryText text={formatEntityRelLabel(edge.relationshipType)} /></span>
+        <span aria-hidden="true">·</span>
+        <code className="font-mono text-ink-muted">{edge.entityId}</code>
+        <span aria-hidden="true">·</span>
+        <span>{formatEntityDateSpan(edge.validFrom, edge.validThrough, edge.isCurrent)}</span>
+        {epParts.map((part) => (
+          <StatusBadge key={part} tone="neutral">
+            {part}
+          </StatusBadge>
+        ))}
+      </div>
+      <EvidenceReceiptList receipts={edge.receipts} basis="primary" />
+    </li>
+  );
+}
+
+export function RelationshipSection({
+  title,
+  eyebrow,
+  items,
+  tone = 'default',
+  emptyText,
+  onNavigateEntity,
+}: {
+  title: string;
+  eyebrow: string;
+  items: readonly DossierRelationship[];
+  tone?: 'default' | 'destructive';
+  emptyText: string;
+  onNavigateEntity: (id: string) => void;
+}) {
+  return (
+    <section className="space-y-3 border-t border-line pt-6">
+      <header className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="text-xs font-semibold text-ink-muted"><GlossaryText text={eyebrow} /></p>
+          <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink"><GlossaryText text={title} /></h2>
+        </div>
+        <StatusBadge tone={tone === 'destructive' && items.length > 0 ? 'err' : 'neutral'}>
+          {items.length}
+        </StatusBadge>
+      </header>
+      {items.length === 0 ? (
+        <p className="text-sm text-ink-secondary"><GlossaryText text={emptyText} /></p>
+      ) : (
+        <ul className="space-y-2.5">
+          {items.map((rel) => {
+            const isAlert = tone === 'destructive' || rel.conflict;
+            return (
+              <li
+                key={`${rel.relationshipKey}-${rel.direction}-${rel.counterpartyId}`}
+                className={`rounded-md border p-3.5 ${
+                  isAlert ? 'border-err-line bg-err-bg' : 'border-line bg-card'
+                }`}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5 text-sm">
+                    <span className="font-medium text-ink-secondary">
+                      <GlossaryText text={formatEntityRelLabel(rel.relationshipType)} />
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 text-ink-muted shrink-0" aria-hidden="true" />
+                    <a
+                      href={entitiesRouteHref({ entityId: rel.counterpartyId })}
+                      className="font-semibold text-link hover:underline underline-offset-2"
+                      onClick={(e) => {
+                        if (!isPlainLeftClick(e)) return;
+                        e.preventDefault();
+                        onNavigateEntity(rel.counterpartyId);
+                      }}
+                    >
+                      {rel.counterpartyName}
+                    </a>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <StatusBadge tone="ok">Primary source</StatusBadge>
+                    {tone === 'destructive' && (
+                      <StatusBadge
+                        tone="err"
+                        icon={<ShieldAlert className="h-3 w-3" aria-hidden="true" />}
+                      >
+                        Sanction / Exclusion
+                      </StatusBadge>
+                    )}
+                    {rel.assumedOpen && (
+                      <StatusBadge tone="warn">
+                        Assumed open
+                      </StatusBadge>
+                    )}
+                    {rel.conflict && <StatusBadge tone="err">Disputed</StatusBadge>}
+                  </div>
+                </div>
+
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-secondary">
+                  <code className="font-mono text-ink-muted">{rel.counterpartyId}</code>
+                  {rel.roleDetail && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span><GlossaryText text={rel.roleDetail} /></span>
+                    </>
+                  )}
+                  <span aria-hidden="true">·</span>
+                  <span>{formatEntityDateSpan(rel.validFrom, rel.validThrough, rel.isCurrent)}</span>
+                  {rel.assertedBy && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>Source: {rel.assertedBy}</span>
+                    </>
+                  )}
+                  {formatEntityEpisodeMeta(rel).map((part) => (
+                    <StatusBadge key={part} tone="neutral">
+                      {part}
+                    </StatusBadge>
+                  ))}
+                </div>
+                <EvidenceReceiptList receipts={rel.receipts} basis="primary" />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export function LifecycleTimelineSection({
+  events,
+  onNavigateEntity,
+}: {
+  events: readonly DossierLifecycleEvent[];
+  onNavigateEntity: (id: string) => void;
+}) {
+  if (events.length === 0) return null;
+  return (
+    <section className="space-y-3 border-t border-line pt-6" aria-labelledby="se-lifecycle-heading">
+      <header className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="text-xs font-semibold text-ink-muted">Succession, renames &amp; status history</p>
+          <h2 id="se-lifecycle-heading" className="font-editorial font-normal text-xl sm:text-2xl text-ink">
+            Lifecycle Timeline
+          </h2>
+        </div>
+        <StatusBadge tone="neutral">{events.length}</StatusBadge>
+      </header>
+      <ol className="space-y-2.5">
+        {events.map((ev) => (
+          <li key={ev.eventId}>
+            <Card as="div" padding="compact" className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge tone="info">{formatEntityRelLabel(ev.eventKind)}</StatusBadge>
+                  {ev.relatedEntityId && (
+                    <span className="inline-flex flex-wrap items-center gap-1.5 text-sm">
+                      <ArrowRight className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+                      <a
+                        href={entitiesRouteHref({ entityId: ev.relatedEntityId })}
+                        className="font-semibold text-link hover:underline underline-offset-2"
+                        onClick={(e) => {
+                          if (!isPlainLeftClick(e)) return;
+                          e.preventDefault();
+                          onNavigateEntity(ev.relatedEntityId!);
+                        }}
+                      >
+                        {ev.relatedEntityName ?? ev.relatedEntityId}
+                      </a>
+                      <code className="font-mono text-xs text-ink-muted">{ev.relatedEntityId}</code>
+                    </span>
+                  )}
+                </div>
+                <span className="inline-flex items-center gap-1 font-mono text-xs text-ink-muted">
+                  <Clock className="h-3 w-3" aria-hidden="true" />
+                  <span>{ev.effectiveOn ?? 'Date unrecorded'}</span>
+                </span>
+              </div>
+              {ev.evidence && !ev.receipt && (
+                <p className="text-xs text-ink-secondary"><GlossaryText text={ev.evidence} /></p>
+              )}
+              {ev.receipt && <EvidenceReceiptList receipts={[ev.receipt]} basis="primary" />}
+            </Card>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}

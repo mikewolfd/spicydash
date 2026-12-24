@@ -5,6 +5,7 @@ import {
   type ExplorerRequest,
   type FeedStream,
 } from '../types/navigation.ts';
+import type { EntitiesTab } from '../types/spicyEntities.ts';
 
 export type { CivicDestination, ExplorerRequest };
 
@@ -24,6 +25,13 @@ export interface ArchetypeRelState {
 export type ParsedAppRoute =
   | ({ kind: 'home' } & HomeRouteState)
   | { kind: 'dashboards'; groupId?: string }
+  | {
+      kind: 'entities';
+      tab: EntitiesTab;
+      entityId?: string;
+      src?: string;
+      dst?: string;
+    }
   | { kind: 'topics' }
   | { kind: 'activity'; stream?: FeedStream }
   | {
@@ -152,6 +160,19 @@ export function buildAppRouteHash(route: ParsedAppRoute): string {
       return route.groupId
         ? `#/dashboards?group=${encodeURIComponent(route.groupId)}`
         : '#/dashboards';
+    case 'entities': {
+      if (route.tab === 'six-degrees') {
+        const params = new URLSearchParams();
+        if (route.src?.trim()) params.set('src', route.src.trim());
+        if (route.dst?.trim()) params.set('dst', route.dst.trim());
+        const qs = params.toString();
+        return qs ? `#/entities/six-degrees?${qs}` : '#/entities/six-degrees';
+      }
+      if (route.tab === 'power-diff') return '#/entities/power-diff';
+      return route.entityId?.trim()
+        ? `#/entities/${encodeURIComponent(route.entityId.trim())}`
+        : '#/entities';
+    }
     case 'topics':
       return '#/topics';
     case 'activity':
@@ -306,6 +327,55 @@ function parseSearchRoute(params: URLSearchParams): ParsedAppRoute {
   };
 }
 
+function parseEntitiesRoute(segments: string[], params: URLSearchParams): ParsedAppRoute | null {
+  if (segments.length === 1) {
+    const legacyView = (params.get('view') ?? '').trim().toLowerCase();
+    if (legacyView === 'paths' || legacyView === 'six-degrees') {
+      return {
+        kind: 'entities',
+        tab: 'six-degrees',
+        ...definedOnly({
+          src: readTextParam(params, 'src', 120),
+          dst: readTextParam(params, 'dst', 120),
+        }),
+      };
+    }
+    if (legacyView === 'diff' || legacyView === 'power-diff') {
+      return { kind: 'entities', tab: 'power-diff' };
+    }
+    return {
+      kind: 'entities',
+      tab: 'dossier',
+      ...definedOnly({ entityId: readTextParam(params, 'id', 120) }),
+    };
+  }
+  if (segments.length !== 2) return null;
+  const sub = decodeSegment(segments[1] ?? '')?.trim();
+  if (!sub) return null;
+  if (sub === 'six-degrees') {
+    return {
+      kind: 'entities',
+      tab: 'six-degrees',
+      ...definedOnly({
+        src: readTextParam(params, 'src', 120),
+        dst: readTextParam(params, 'dst', 120),
+      }),
+    };
+  }
+  if (sub === 'power-diff') return { kind: 'entities', tab: 'power-diff' };
+  return { kind: 'entities', tab: 'dossier', entityId: sub };
+}
+
+/** Parses legacy `/entities/?id=...`, `/entities/?view=paths`, or `/entities/?view=diff` query strings. */
+export function parseLegacyEntitiesSearch(search: string): ParsedAppRoute {
+  return (
+    parseEntitiesRoute(['entities'], new URLSearchParams(search)) ?? {
+      kind: 'entities',
+      tab: 'dossier',
+    }
+  );
+}
+
 /** The page an in-site path stands for, or null when there is none. */
 function parseRoutePath(segments: string[], params: URLSearchParams): ParsedAppRoute | null {
   const isIndexPage = segments.length === 1;
@@ -316,6 +386,8 @@ function parseRoutePath(segments: string[], params: URLSearchParams): ParsedAppR
       const groupId = (params.get('group') ?? '').trim();
       return isIndexPage ? { kind: 'dashboards', ...(groupId ? { groupId } : {}) } : null;
     }
+    case 'entities':
+      return parseEntitiesRoute(segments, params);
     case 'topics':
       return isIndexPage ? { kind: 'topics' } : null;
     case 'activity':

@@ -97,13 +97,13 @@ function DefinitionPanel({ id, term, wordRef }: { id: string; term: string; word
       popover="manual"
       role="region"
       aria-label={`Definition of ${entry.term}`}
-      style={place}
+      style={{ left: `${place.left}px`, top: `${place.top}px` }}
       // Inside a link or a tile, a click on the explanation must not open the link
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
       }}
-      className="fixed inset-auto m-0 w-72 max-w-[calc(100vw-1rem)] cursor-auto whitespace-normal rounded-md border border-line-strong bg-card p-3 text-left font-sans text-sm font-normal leading-snug text-ink-secondary shadow-sm"
+      className="fixed inset-auto m-0 w-72 max-w-full cursor-auto whitespace-normal rounded-md border border-line-strong bg-card p-3 text-left font-sans text-sm font-normal leading-snug text-ink-secondary shadow-sm"
     >
       <span className="block font-semibold text-ink">
         {entry.expansion ? `${entry.term}: ${entry.expansion}` : entry.term}

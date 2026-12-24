@@ -149,7 +149,7 @@ export const GOVERNMENT_TERMS: GlossaryEntry[] = [
   {
     term: 'Priority recommendation',
     definition: 'An open GAO recommendation that the GAO says the head of the agency should give special attention to.',
-    forms: ['priority open item', 'priority open recommendation'],
+    forms: ['GAO priority', 'priority open item', 'priority open recommendation'],
   },
   {
     term: 'Sanctions',

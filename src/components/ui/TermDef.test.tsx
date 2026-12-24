@@ -138,13 +138,13 @@ describe('TermDef and GlossaryText', () => {
     const root = getByRole('button').parentElement!;
     fireEvent.pointerOver(root, { pointerType: 'touch' });
     await wait(250);
-    assert.equal(queryByRole('region'), null);
+    assert.ok(!queryByRole('region'));
     fireEvent.pointerOver(root, { pointerType: 'mouse' });
     await wait(250);
     assert.match(getByRole('region').textContent ?? '', /end debate/);
     fireEvent.pointerOut(root, { pointerType: 'mouse' });
     await wait(300);
-    assert.equal(queryByRole('region'), null);
+    assert.ok(!queryByRole('region'));
   });
 
   it('adds no second button to a link, and a click on the word still opens the link', async () => {
@@ -158,7 +158,7 @@ describe('TermDef and GlossaryText', () => {
     fireEvent.click(getByText('Obligated'));
     assert.equal(clicks, 1);
     assert.equal(document.querySelectorAll('button').length, 1);
-    assert.equal(queryByRole('region'), null);
+    assert.ok(!queryByRole('region'));
   });
 
   it('explains the label of a tile without following the tile', async () => {
@@ -171,7 +171,7 @@ describe('TermDef and GlossaryText', () => {
     assert.match(getByRole('region').textContent ?? '', /its own lobbying/);
     assert.equal(jumps, 0);
     const link = getByRole('link', { name: '2025 in-house expenses: $3.30B' });
-    assert.equal(link.querySelector('button'), null);
+    assert.ok(!link.querySelector('button'));
     fireEvent.click(link);
     assert.equal(jumps, 1);
   });

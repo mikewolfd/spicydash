@@ -42,6 +42,14 @@ export function resolveDocumentTitle(
     case 'dashboards':
       name = 'Dashboards';
       break;
+    case 'entities':
+      name =
+        view.tab === 'six-degrees'
+          ? 'Six Degrees · Entities'
+          : view.tab === 'power-diff'
+            ? 'Weekly Power-Diff · Entities'
+            : 'Entities';
+      break;
     case 'topics':
       name = 'Topics';
       break;
@@ -100,6 +108,8 @@ export function resolveBackLabel(
   switch (prev.kind) {
     case 'dashboards':
       return 'Back to dashboards';
+    case 'entities':
+      return 'Back to entities';
     case 'topics':
       return 'Back to topics';
     case 'activity':
