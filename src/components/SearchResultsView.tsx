@@ -16,7 +16,7 @@ import { Button } from './ui/Button';
 import { Card } from './ui/Card';
 import { NextQuestions } from './ui/NextQuestions';
 import { Notice } from './ui/Notice';
-import { GlossaryPageProvider, GlossaryText } from './ui/TermDef';
+import { GlossaryText } from './ui/TermDef';
 
 const ConnectionTracerBlock = lazy(() =>
   import('./blocks/ConnectionTracerBlock').then((module) => ({
@@ -177,173 +177,171 @@ export function SearchResultsView({
     />
   ) : null;
   return (
-    <GlossaryPageProvider resetKey={`search:${trimmedQuery}`}>
-      <div className="pb-16">
-        <div className="border-b border-line bg-subtle">
-          <div className="mx-auto flex flex-wrap items-center justify-between gap-3 max-w-6xl px-4 sm:px-6 py-4">
-            <div className="flex-1 min-w-60 max-w-2xl">
-              <SearchBar
-                value={query}
-                onChange={onQueryChange}
-                onSubmit={onSubmitSearch}
-                onSelectInsight={onOpenInsight}
-                onSelectTopic={onOpenTopic}
-                onSelectArchetype={onOpenArchetype}
-                insights={insights}
-                topics={topics}
-                variant="compact"
-                submitVariant="primary"
-              />
-            </div>
-            <Button
-              variant="secondary"
-              onClick={toggleTracer}
-              aria-expanded={showTracer}
-              className={showTracer ? 'border-accent-line bg-tint text-link' : ''}
-            >
-              <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>
-                {showTracer ? 'Hide connection tracer' : 'Check how two names connect'}
-              </span>
-            </Button>
-          </div>
-        </div>
-
-        <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-7">
-          {showTracer && (
-            <div className="mb-8">
-              <Suspense
-                fallback={
-                  <AsyncState
-                    kind="loading"
-                    subject="connection tracer"
-                    variant="card"
-                    rows={3}
-                  />
-                }
-              >
-                <ConnectionTracerBlock
-                  initialFrom={results.traceableMatch ? results.traceableMatch.title : ''}
-                />
-              </Suspense>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-baseline justify-between gap-2 mb-6">
-            <div>
-              <Breadcrumb
-                items={[
-                  { label: 'Home', href: '#/', onClick: onGoHome },
-                  { label: 'Search' },
-                ]}
-                className="mb-2"
-              />
-              <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink min-h-16 sm:min-h-9">
-                {results.headingText}
-              </h1>
-              <p className="mt-1 text-sm text-ink-secondary">
-                <GlossaryText text={buildSearchIntro(results)} />
-              </p>
-            </div>
-          {trimmedQuery && (
-            <Button variant="ghost" size="compact" onClick={onReset}>
-              <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Clear search</span>
-            </Button>
-          )}
-        </div>
-
-        <div className={trimmedQuery ? 'min-h-screen' : undefined}>
-        <SearchResultsNotices
-          correction={results.correction}
-          aliasNote={results.aliasNote}
-          intentNote={results.intentNote ?? null}
-          hasResults={results.hasResults}
-          onSearchOriginal={results.searchOriginalQuery}
-        />
-
-        {searchError && (
-          <div className="mb-8">
-            <AsyncState
-              kind="failed"
-              subject="search results"
-              title="Couldn’t load search results"
-              detail={searchError}
-              retryable={results.searchRetryable}
-              onRetry={results.retrySearch}
-              retryLabel="Try again"
-              compact
+    <div className="pb-16">
+      <div className="border-b border-line bg-subtle">
+        <div className="mx-auto flex flex-wrap items-center justify-between gap-3 max-w-6xl px-4 sm:px-6 py-4">
+          <div className="flex-1 min-w-60 max-w-2xl">
+            <SearchBar
+              value={query}
+              onChange={onQueryChange}
+              onSubmit={onSubmitSearch}
+              onSelectInsight={onOpenInsight}
+              onSelectTopic={onOpenTopic}
+              onSelectArchetype={onOpenArchetype}
+              insights={insights}
+              topics={topics}
+              variant="compact"
+              submitVariant="primary"
             />
           </div>
-        )}
-
-        {searchLoading && trimmedQuery.length >= 2 && liveMatches.length === 0 && (
-          <div className="mb-8 min-h-96">
-            <AsyncState
-              kind={results.searchSlow ? 'slow' : 'loading'}
-              subject="search results"
-              variant="cards"
-              rows={6}
-            />
-          </div>
-        )}
-
-        {!trimmedQuery && <SearchStart dashboardCount={insights.length} />}
-
-        {prioritizeTopics && dashboardsSection}
-
-        {!searchError && liveMatches.length > 0 && (
-          <SearchDirectoryMatchesSection
-            query={trimmedQuery}
-            liveMatches={liveMatches}
-            filteredLiveMatches={results.filteredLiveMatches}
-            paginatedLiveMatches={results.paginatedLiveMatches}
-            totalDirectoryMatches={liveMatches.length}
-            matchTypeBuckets={results.matchTypeBuckets}
-            activeTypeFilter={activeTypeFilter}
-            exactOnly={exactOnly}
-            onSelectTypeFilter={results.setActiveTypeFilter}
-            onClearFilters={() => {
-              results.setActiveTypeFilter('all');
-              onChangeExactOnly(false);
-            }}
-            onShowMore={results.showMoreMatches}
-            onOpenArchetype={onOpenArchetype}
-          />
-        )}
-
-        {!prioritizeTopics && dashboardsSection}
-
-        {!searchLoading && !searchError && !isTooShort && (guidanceMessage || !results.hasResults) && (
-          <SearchEmptyOrGuidanceCard
-            trimmedQuery={trimmedQuery}
-            guidanceMessage={guidanceMessage}
-            suggestedExamples={results.suggestedExamples}
-            onSubmitSearch={onSubmitSearch}
-            correctedSearch={
-              exactOnly
-                ? {
-                    label: results.correctedQuery
-                      ? `Back to results for “${results.correctedQuery}”`
-                      : 'Include similar spellings',
-                    onSelect: results.showCorrectedResults,
-                  }
-                : null
-            }
-          />
-        )}
+          <Button
+            variant="secondary"
+            onClick={toggleTracer}
+            aria-expanded={showTracer}
+            className={showTracer ? 'border-accent-line bg-tint text-link' : ''}
+          >
+            <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              {showTracer ? 'Hide connection tracer' : 'Check how two names connect'}
+            </span>
+          </Button>
         </div>
-
-        <NextQuestions
-          className="mt-10"
-          questions={buildSearchNextQuestions(
-            matchingTopics,
-            trimmedQuery ? matchingInsights : []
-          )}
-        />
-        </main>
       </div>
-    </GlossaryPageProvider>
+
+      <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-7">
+        {showTracer && (
+          <div className="mb-8">
+            <Suspense
+              fallback={
+                <AsyncState
+                  kind="loading"
+                  subject="connection tracer"
+                  variant="card"
+                  rows={3}
+                />
+              }
+            >
+              <ConnectionTracerBlock
+                initialFrom={results.traceableMatch ? results.traceableMatch.title : ''}
+              />
+            </Suspense>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-baseline justify-between gap-2 mb-6">
+          <div>
+            <Breadcrumb
+              items={[
+                { label: 'Home', href: '#/', onClick: onGoHome },
+                { label: 'Search' },
+              ]}
+              className="mb-2"
+            />
+            <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink min-h-16 sm:min-h-9">
+              {results.headingText}
+            </h1>
+            <p className="mt-1 text-sm text-ink-secondary">
+              <GlossaryText text={buildSearchIntro(results)} />
+            </p>
+          </div>
+        {trimmedQuery && (
+          <Button variant="ghost" size="compact" onClick={onReset}>
+            <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Clear search</span>
+          </Button>
+        )}
+      </div>
+
+      <div className={trimmedQuery ? 'min-h-screen' : undefined}>
+      <SearchResultsNotices
+        correction={results.correction}
+        aliasNote={results.aliasNote}
+        intentNote={results.intentNote ?? null}
+        hasResults={results.hasResults}
+        onSearchOriginal={results.searchOriginalQuery}
+      />
+
+      {searchError && (
+        <div className="mb-8">
+          <AsyncState
+            kind="failed"
+            subject="search results"
+            title="Couldn’t load search results"
+            detail={searchError}
+            retryable={results.searchRetryable}
+            onRetry={results.retrySearch}
+            retryLabel="Try again"
+            compact
+          />
+        </div>
+      )}
+
+      {searchLoading && trimmedQuery.length >= 2 && liveMatches.length === 0 && (
+        <div className="mb-8 min-h-96">
+          <AsyncState
+            kind={results.searchSlow ? 'slow' : 'loading'}
+            subject="search results"
+            variant="cards"
+            rows={6}
+          />
+        </div>
+      )}
+
+      {!trimmedQuery && <SearchStart dashboardCount={insights.length} />}
+
+      {prioritizeTopics && dashboardsSection}
+
+      {!searchError && liveMatches.length > 0 && (
+        <SearchDirectoryMatchesSection
+          query={trimmedQuery}
+          liveMatches={liveMatches}
+          filteredLiveMatches={results.filteredLiveMatches}
+          paginatedLiveMatches={results.paginatedLiveMatches}
+          totalDirectoryMatches={liveMatches.length}
+          matchTypeBuckets={results.matchTypeBuckets}
+          activeTypeFilter={activeTypeFilter}
+          exactOnly={exactOnly}
+          onSelectTypeFilter={results.setActiveTypeFilter}
+          onClearFilters={() => {
+            results.setActiveTypeFilter('all');
+            onChangeExactOnly(false);
+          }}
+          onShowMore={results.showMoreMatches}
+          onOpenArchetype={onOpenArchetype}
+        />
+      )}
+
+      {!prioritizeTopics && dashboardsSection}
+
+      {!searchLoading && !searchError && !isTooShort && (guidanceMessage || !results.hasResults) && (
+        <SearchEmptyOrGuidanceCard
+          trimmedQuery={trimmedQuery}
+          guidanceMessage={guidanceMessage}
+          suggestedExamples={results.suggestedExamples}
+          onSubmitSearch={onSubmitSearch}
+          correctedSearch={
+            exactOnly
+              ? {
+                  label: results.correctedQuery
+                    ? `Back to results for “${results.correctedQuery}”`
+                    : 'Include similar spellings',
+                  onSelect: results.showCorrectedResults,
+                }
+              : null
+          }
+        />
+      )}
+      </div>
+
+      <NextQuestions
+        className="mt-10"
+        questions={buildSearchNextQuestions(
+          matchingTopics,
+          trimmedQuery ? matchingInsights : []
+        )}
+      />
+      </main>
+    </div>
   );
 }
 

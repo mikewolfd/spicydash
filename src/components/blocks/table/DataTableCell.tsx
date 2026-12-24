@@ -3,6 +3,7 @@ import { linkOfCell } from '../../../utils/officialRecordLinks';
 import { ActionDestination } from '../../ActionDestination';
 import { CivicLink } from '../../CivicLink';
 import { CellSourceToggle } from '../../ui/CellSourceToggle';
+import { GlossaryText } from '../../ui/TermDef';
 
 const OFFICIAL_ID_COLUMN_RE =
   /^(?:rin|docket|usc|stat|cfr|plaw|table3|gaoReport|bill|cik|ein|bioguide|uei|npi|govinfo)$/i;
@@ -46,7 +47,7 @@ export function DataTableCell({
 
   const subtext = cellSubtext ? (
     <span className="mt-0.5 block font-sans text-xs font-normal leading-snug text-ink-muted whitespace-normal">
-      {cellSubtext}
+      <GlossaryText text={cellSubtext} />
     </span>
   ) : null;
 

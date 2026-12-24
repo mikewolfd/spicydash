@@ -37,7 +37,7 @@ export function ClampedCell({
           type="button"
           aria-expanded={isOpen}
           onClick={() => setIsOpen(!isOpen)}
-          className="mt-0.5 inline-flex min-h-11 sm:min-h-6 items-center text-xs font-medium text-link hover:underline underline-offset-2 cursor-pointer"
+          className="mt-1 inline-flex min-h-11 sm:min-h-6 items-center text-xs font-medium text-link hover:underline underline-offset-2 cursor-pointer"
         >
           {isOpen ? 'Show less' : 'Show all text'}
         </button>

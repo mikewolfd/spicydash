@@ -69,7 +69,7 @@ export function StatTile({
     <>
       <div className="flex items-center justify-between gap-2">
         <span className="font-sans text-xs font-semibold text-ink-secondary">
-          {isInteractive ? label : <GlossaryText text={label} />}
+          <GlossaryText text={label} as="label" />
         </span>
         {href && (
           <ArrowDown
@@ -92,17 +92,17 @@ export function StatTile({
       </div>
       {note && (
         <p className="mt-1.5 font-sans text-xs leading-snug text-ink-secondary">
-          {isInteractive ? note : <GlossaryText text={note} />}
+          <GlossaryText text={note} />
         </p>
       )}
       {displayedScopeNote && (
         <p className="mt-1 font-sans text-xs leading-snug text-ink-muted">
-          {isInteractive ? displayedScopeNote : <GlossaryText text={displayedScopeNote} />}
+          <GlossaryText text={displayedScopeNote} />
         </p>
       )}
       {sourceCaption && (
         <p className="mt-1 font-sans text-xs leading-snug text-ink-muted">
-          {sourceCaption}
+          <GlossaryText text={sourceCaption} />
         </p>
       )}
       {actionLabel && (
@@ -113,34 +113,26 @@ export function StatTile({
     </>
   );
 
-  if (href) {
+  if (!isInteractive) {
     return (
-      <a
-        href={href}
-        aria-label={ariaLabel}
-        onClick={onClick}
-        className={`group block h-full min-h-11 rounded-lg border border-line bg-card p-4 transition-colors hover:border-accent-line hover:bg-subtle ${className}`.trim()}
-      >
+      <div className={`h-full rounded-lg border border-line bg-card p-4 ${className}`.trim()}>
         {content}
-      </a>
+      </div>
     );
   }
 
-  if (onClick) {
-    return (
-      <button
-        type="button"
-        aria-label={ariaLabel}
-        onClick={onClick}
-        className={`group block h-full w-full min-h-11 rounded-lg border border-line bg-card p-4 text-left transition-colors hover:border-accent-line hover:bg-subtle cursor-pointer ${className}`.trim()}
-      >
-        {content}
-      </button>
-    );
-  }
-
+  // The link or button covers the tile and lies under the words that have an explanation, so
+  // both can be tapped. A link cannot hold a button.
+  const cover = {
+    'aria-label': ariaLabel ?? [`${label}:`, displayedValue, displayedUnit].filter(Boolean).join(' '),
+    onClick,
+    className: 'absolute inset-0 h-full w-full rounded-lg cursor-pointer',
+  };
   return (
-    <div className={`h-full rounded-lg border border-line bg-card p-4 ${className}`.trim()}>
+    <div
+      className={`group relative h-full min-h-11 rounded-lg border border-line bg-card p-4 transition-colors hover:border-accent-line hover:bg-subtle ${className}`.trim()}
+    >
+      {href ? <a href={href} {...cover} /> : <button type="button" {...cover} />}
       {content}
     </div>
   );

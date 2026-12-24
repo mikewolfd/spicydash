@@ -42,7 +42,7 @@ function renderEvidenceCellContent(
   const cellSubtext = row.cellSubtext?.[col.key];
   const subtext = cellSubtext ? (
     <span className="mt-0.5 block font-sans text-xs font-normal leading-snug text-ink-secondary whitespace-normal line-clamp-2">
-      {cellSubtext}
+      <GlossaryText text={cellSubtext} />
     </span>
   ) : null;
   const withSubtext = (content: ReactNode) => (
@@ -213,7 +213,7 @@ export function DossierEvidenceTable({
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div className="min-w-0 sm:flex-1">
           <h2 className="font-editorial font-semibold text-xl text-ink">
-            <GlossaryText text={tbl.title} />
+            <GlossaryText text={tbl.title} as="label" />
           </h2>
           <p className="mt-1 font-sans text-sm text-ink-secondary max-w-prose">
             <GlossaryText text={tbl.subtitle} />

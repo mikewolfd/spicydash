@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MutableRefObject, ReactNode } from 'react';
 import { ArrowRight, Table, X } from 'lucide-react';
 import { Button } from './Button';
+import { GlossaryText } from './TermDef';
 
 export interface ChartDataTableRow {
   label: string;
@@ -216,7 +217,7 @@ export function ChartFrame({
                           idx > 0 ? 'text-right' : ''
                         }`}
                       >
-                        {header}
+                        <GlossaryText text={header} as="label" />
                       </th>
                     ))}
                   </tr>
@@ -228,7 +229,7 @@ export function ChartFrame({
                         scope="row"
                         className="px-3 py-2 font-sans text-sm font-medium text-ink whitespace-nowrap"
                       >
-                        {row.label}
+                        <GlossaryText text={row.label} />
                       </th>
                       {row.values.map((val, idx) => (
                         <td

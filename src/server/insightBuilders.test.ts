@@ -339,9 +339,9 @@ test('buildMoneyInsight keeps lobbying income and expenses strictly separate, en
   assert.ok(!serialized.includes('$6.1B'), 'Income and expenses must never be summed');
 
   // Unresolved rows must be excluded from selected totals ($3.30B expenses, $2.80B firm income)
-  assert.equal(money.stats[0].label, '2025 in-house expenses');
+  assert.equal(money.stats[0].label, '2025 in-house lobbying expenses');
   assert.equal(money.stats[0].value, '$3.30B');
-  assert.equal(money.stats[1].label, '2025 firm income');
+  assert.equal(money.stats[1].label, '2025 lobbying firm income');
   assert.equal(money.stats[1].value, '$2.80B');
   assert.ok(money.stats[0].plainNote.includes('Left out: 1 report'));
   assert.ok(money.cardHeadline.includes('$3.30B'));

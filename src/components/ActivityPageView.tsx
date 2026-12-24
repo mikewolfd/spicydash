@@ -9,6 +9,7 @@ import { PageToolbar, type PageSearchProps } from './PageToolbar';
 import { AsyncState } from './ui/AsyncState';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { NextQuestions } from './ui/NextQuestions';
+import { GlossaryText } from './ui/TermDef';
 
 const STREAMS: { key: FeedStream; label: string; noun: string; dashboardId?: string }[] = [
   { key: 'all', label: 'All activity', noun: 'federal record' },
@@ -177,14 +178,16 @@ function ActivityLead({
     <section aria-label="What is new" className="max-w-3xl space-y-2">
       {sentences.map((sentence) => (
         <p key={sentence} className="text-sm sm:text-base text-ink leading-relaxed">
-          {sentence}
+          <GlossaryText text={sentence} />
         </p>
       ))}
       <p className="text-xs text-ink-secondary leading-relaxed">
         {newest && oldest !== newest
           ? `Records below are dated ${formatReadableDate(oldest)} to ${formatReadableDate(newest)}. Each source publishes on its own schedule, so dates can be months apart. `
           : ''}
-        {feed.sampledScopeNote || 'A selection of the latest records from federal sources, not all of them.'}
+        <GlossaryText
+          text={feed.sampledScopeNote || 'A selection of the latest records from federal sources, not all of them.'}
+        />
       </p>
     </section>
   );

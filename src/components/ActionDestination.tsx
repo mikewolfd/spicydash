@@ -10,6 +10,7 @@ import {
 } from '../utils/destinationModel';
 import { isSourceSearch } from '../utils/officialUrlComposer';
 import { ExternalLink } from './ui/ExternalLink';
+import { GlossaryText } from './ui/TermDef';
 
 export interface ActionDestinationProps {
   destination: CivicDestination;
@@ -61,7 +62,7 @@ export function ActionDestination({
   if (destination.kind === 'none') {
     return (
       <span className={fallbackClassName || className}>
-        {children ?? text}
+        {children ?? <GlossaryText text={text} />}
       </span>
     );
   }

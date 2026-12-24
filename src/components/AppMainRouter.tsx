@@ -37,6 +37,9 @@ const ActivityPageView = lazy(() =>
 const AboutView = lazy(() =>
   import('./AboutView').then((module) => ({ default: module.AboutView }))
 );
+const GlossaryView = lazy(() =>
+  import('./GlossaryView').then((module) => ({ default: module.GlossaryView }))
+);
 const SourcesIndexView = lazy(() =>
   import('./sources/SourcesIndexView').then((module) => ({ default: module.SourcesIndexView }))
 );
@@ -197,6 +200,16 @@ export function AppMainRouter(props: AppMainRouterProps) {
           }
         >
           <AboutView {...search} onGoHome={router.handleGoHome} />
+        </Suspense>
+      );
+    case 'glossary':
+      return (
+        <Suspense
+          fallback={
+            <PageLoadingShell title="Glossary" subject="the glossary" onGoHome={router.handleGoHome} />
+          }
+        >
+          <GlossaryView {...search} onGoHome={router.handleGoHome} />
         </Suspense>
       );
     case 'sources':

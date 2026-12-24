@@ -1,4 +1,5 @@
 import { computeBarDomain, SignedBar } from './SignedBar';
+import { GlossaryText } from '../../ui/TermDef';
 
 export interface ListedBar {
   id: string;
@@ -30,7 +31,7 @@ export function BarList({
               title={compact ? bar.label : undefined}
               className={`min-w-0 leading-snug text-ink ${compact ? 'truncate' : ''}`}
             >
-              {bar.label}
+              {compact ? bar.label : <GlossaryText text={bar.label} as="label" />}
             </span>
             <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-ink">
               {bar.valueLabel}
