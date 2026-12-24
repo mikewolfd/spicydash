@@ -19,7 +19,7 @@ export const CONGRESS_SOURCES: readonly SourceGuide[] = [
       countedBy: 'bills by the date of their latest action',
       earliestYear: 1789,
     },
-    otherTables: ['bill_actions', 'bill_committees', 'bill_cosponsors', 'bill_subjects', 'bill_versions'],
+    otherTables: ['bill_actions', 'bill_committees', 'bill_cosponsors', 'bill_subjects', 'bill_versions', 'committee_reports'],
     knownLimits: [
       'Older bills carry less detail. Full detail starts with the 108th Congress, in 2003.',
       'Some bills from the 118th Congress may show no cosponsors when they had some.',

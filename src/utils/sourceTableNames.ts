@@ -46,6 +46,8 @@ const SOURCE_TABLES: Readonly<Record<string, SourceTableName>> = {
   comment_periods: { title: 'Public comment periods', source: 'Regulations.gov' },
   comments: { title: 'Public comments', source: 'Regulations.gov' },
   committee_meetings: { title: 'Committee meetings', source: 'Congress.gov' },
+  committee_reports: { title: 'Committee reports on bills', source: 'GovInfo' },
+  house_communications: { title: 'Letters and reports sent to the House', source: 'Congress.gov' },
   congress_bills: { title: 'Congressional bills', source: 'Congress.gov' },
   'congressional_tech.bills': { title: 'Congressional hearing bills', source: 'Congress.gov' },
   'congressional_tech.channels': { title: 'Congressional hearing video channels', source: 'Congressional hearing videos' },
