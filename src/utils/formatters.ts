@@ -111,7 +111,22 @@ const DIRECTIONAL_RELATIONSHIP_LABELS: Record<string, { fromSubject: string; fro
   appointed_by: { fromSubject: 'Appointing president', fromObject: 'Appointed judge' },
   judge_of: { fromSubject: 'Court served on', fromObject: 'Judge' },
   lobbied_for: { fromSubject: 'Lobbied for', fromObject: 'Lobbyist' },
+  lobbies_for: { fromSubject: 'Lobbying client', fromObject: 'Lobbying firm' },
+  lobbyist_at: { fromSubject: 'Lobbyist at', fromObject: 'Lobbyist' },
+  fara_represents_principal: { fromSubject: 'Foreign client', fromObject: 'Registered foreign agent' },
+  employed_by: { fromSubject: 'Employer', fromObject: 'Employee' },
+  owned_by: { fromSubject: 'Owner', fromObject: 'Company owned' },
+  parent_of: { fromSubject: 'Subsidiary', fromObject: 'Parent company' },
+  pudl_ex21_subsidiary_of: { fromSubject: 'Parent company', fromObject: 'Subsidiary' },
+  gleif_direct_parent: { fromSubject: 'Direct parent', fromObject: 'Subsidiary' },
+  gleif_ultimate_parent: { fromSubject: 'Parent company at the top', fromObject: 'Subsidiary' },
+  ror_parent_of: { fromSubject: 'Parent organization', fromObject: 'Part of this organization' },
 };
+
+/** What the other party is to the page's own record, for the relationship types that have such words. */
+export function findDirectionalLabel(type: string, perspective: RelationshipPerspective): string | undefined {
+  return DIRECTIONAL_RELATIONSHIP_LABELS[type]?.[perspective === 'object' ? 'fromObject' : 'fromSubject'];
+}
 
 /**
  * Plain label for a relationship. Pass `perspective` on any page about one of the two parties,
@@ -124,8 +139,8 @@ export function formatRelationshipLabel(
 ): string {
   if (!raw) return 'Connected record';
   const normalized = raw.trim().toLowerCase().replace(/[\s-]+/g, '_');
-  const directional = perspective ? DIRECTIONAL_RELATIONSHIP_LABELS[normalized] : undefined;
-  if (directional) return perspective === 'object' ? directional.fromObject : directional.fromSubject;
+  const directional = perspective && findDirectionalLabel(normalized, perspective);
+  if (directional) return directional;
   if (RELATIONSHIP_LABELS[normalized]) {
     return RELATIONSHIP_LABELS[normalized];
   }

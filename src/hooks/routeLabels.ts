@@ -45,9 +45,9 @@ export function resolveDocumentTitle(
     case 'entities':
       name =
         view.tab === 'six-degrees'
-          ? 'Six Degrees · Entities'
+          ? 'Find a connection · Entities'
           : view.tab === 'power-diff'
-            ? 'Weekly Power-Diff · Entities'
+            ? 'What changed · Entities'
             : 'Entities';
       break;
     case 'topics':
