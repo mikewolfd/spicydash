@@ -113,3 +113,16 @@ export async function fetchApiJson<T>(
     guard.dispose();
   }
 }
+
+/**
+ * Browser HTTP helper used by fail-closed SpicyEntities transport readers so all
+ * `fetch` invocations stay centralized in the shared fetch helper module.
+ */
+export function strictBrowserFetch(
+  url: string,
+  init: RequestInit,
+  fetchImpl?: typeof fetch
+): Promise<Response> {
+  const fn = fetchImpl ?? fetch;
+  return fn(url, init);
+}

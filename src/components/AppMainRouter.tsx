@@ -27,6 +27,11 @@ const TopicLensView = lazy(() =>
 const DashboardsIndexView = lazy(() =>
   import('./DashboardsIndexView').then((module) => ({ default: module.DashboardsIndexView }))
 );
+const EntitiesExplorerView = lazy(() =>
+  import('./entities/EntitiesExplorerView').then((module) => ({
+    default: module.EntitiesExplorerView,
+  }))
+);
 const TopicsIndexView = lazy(() =>
   import('./TopicsIndexView').then((module) => ({ default: module.TopicsIndexView }))
 );
@@ -97,6 +102,24 @@ export function AppMainRouter(props: AppMainRouterProps) {
             onGoHome={router.handleGoHome}
             selectedGroupId={view.groupId}
             onSelectGroup={router.setDashboardGroup}
+          />
+        </Suspense>
+      );
+    case 'entities':
+      return (
+        <Suspense
+          fallback={
+            <PageLoadingShell title="Entities" subject="entities" onGoHome={router.handleGoHome} />
+          }
+        >
+          <EntitiesExplorerView
+            {...search}
+            tab={view.tab}
+            entityId={view.entityId}
+            src={view.src}
+            dst={view.dst}
+            onGoHome={router.handleGoHome}
+            onNavigateEntities={router.handleNavigateEntities}
           />
         </Suspense>
       );
