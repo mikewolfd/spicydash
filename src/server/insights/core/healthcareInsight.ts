@@ -197,12 +197,14 @@ function buildHealthcareTables(params: {
       medicaid: d.medicaidUsd == null ? 'Not matched' : formatUsdCompact(d.medicaidUsd),
       total: formatUsdCompact(d.totalUsd),
       patients: formatRowCount(d.beneficiaries),
+      perPatient: d.perPatientUsd > 0 ? perYear(d.perPatientUsd) : 'Not reported',
     },
     sortValues: {
       partD: d.partDUsd,
       ...(d.medicaidUsd == null ? {} : { medicaid: d.medicaidUsd }),
       total: d.totalUsd,
       patients: d.beneficiaries,
+      ...(d.perPatientUsd > 0 ? { perPatient: d.perPatientUsd } : {}),
     },
     stafferNote: `CMS ${combinedYear} all_manufacturers: ${spendingParts(d)}`,
   }));
@@ -280,8 +282,8 @@ function buildHealthcareTables(params: {
   const tables: InsightDashboard['tables'] = [
     {
       id: 'cms-drug-manufacturers-live',
-      title: `Top ${leaders.length} Medicare Part D and Medicaid drugs (${combinedYear}, before rebates)`,
-      subtitle: `Medicare Part D and Medicaid spending combined, before rebates. ${matchingNote(leaders)}Drugs given in clinics (Medicare Part B) are listed separately.`,
+      title: `What the top ${leaders.length} drugs cost per patient (${combinedYear}, before rebates)`,
+      subtitle: `A drug can cost Medicare a lot because each patient’s supply is expensive or because many people take it. ${matchingNote(leaders)}Drugs given in clinics (Medicare Part B) are listed separately.`,
       sourceTable: 'cms_part_d_drug_spending',
       columns: [
         { key: 'drug', label: 'Brand (generic)' },
@@ -290,6 +292,7 @@ function buildHealthcareTables(params: {
         { key: 'medicaid', label: `Medicaid (${combinedYear})`, align: 'right', mono: true },
         { key: 'total', label: 'Combined', align: 'right', mono: true },
         { key: 'patients', label: 'Part D patients', align: 'right', mono: true },
+        { key: 'perPatient', label: 'Part D per patient', align: 'right', mono: true },
       ],
       rows: drugRows,
       visual: {

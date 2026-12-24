@@ -3,6 +3,7 @@ import {
   composeFccFilingUrl,
   composeFccProceedingUrl,
 } from '../../../utils/officialUrlComposer.ts';
+import { NAME_NOT_SHOWN } from '../../../utils/organizationNames.ts';
 import {
   FCC_FILINGS_BASE_COLUMNS,
   parseFccFilingRow,
@@ -38,7 +39,7 @@ export function transformFccActivityRows(
   const officeNames = collectFccOfficeNames(parsedRows);
   const valid = parsedRows
     .map((parsed) => {
-      const filerName = parsed.firstFilerName;
+      const filerName = parsed.firstFilerName === NAME_NOT_SHOWN ? '' : parsed.firstFilerName;
       const procDesc = parsed.firstProceedingDescription;
       const bureauName = parsed.firstBureauName || parsed.firstProceedingBureauName;
       const filedByFcc = !filerName || officeNames.has(officeKey(filerName));

@@ -207,7 +207,7 @@ async function loadJudgeGiftsTab(ctx: ExplorerLoaderContext): Promise<ExplorerDa
   ]);
   const rows = transformJudicialGiftRows(giftRows, discRows, peopleRows);
   return {
-    title: 'Explore federal judge travel and gift disclosures',
+    title: 'Trips and gifts judges reported',
     subtitle: `Gifts that federal judges listed on their yearly financial disclosure forms. ${SCAN_NOTE}`,
     searchPlaceholder: 'Search judge name, gift source, or description…',
     sourceTable: 'court_financial_disclosure_gifts',
@@ -244,7 +244,7 @@ async function loadJudgeReimbursementsTab(ctx: ExplorerLoaderContext): Promise<E
   ]);
   const rows = transformJudicialReimbursementRows(reimbRows, discRows, peopleRows);
   return {
-    title: 'Explore federal judge travel and gift disclosures',
+    title: 'Trips and gifts judges reported',
     subtitle: `Reimbursed travel and seminars reported by federal judges. ${SCAN_NOTE}`,
     searchPlaceholder: 'Search judge name, law school, sponsor, or location…',
     sourceTable: 'court_financial_disclosure_reimbursements',

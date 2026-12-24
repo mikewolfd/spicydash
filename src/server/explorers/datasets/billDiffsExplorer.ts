@@ -140,7 +140,7 @@ async function loadSectionChanges(ctx: ExplorerLoaderContext): Promise<ExplorerD
   const rows = transformBillSectionDiffItemRows(raw, bills.rows);
   const total = ctx.tableCount('section_diff_items');
   return {
-    title: 'Explore bill version changes and section diffs',
+    title: 'How bills changed between versions',
     subtitle: 'Sections added, modified, or removed between one version of a bill and the next.',
     searchPlaceholder: 'Search these sections by bill number or section heading…',
     sourceTable: 'section_diff_items',
@@ -179,7 +179,7 @@ async function loadVersionComparisons(ctx: ExplorerLoaderContext): Promise<Explo
   ]);
   const rows = transformBillVersionDiffRows(raw, subjects.rows, bills.rows);
   return {
-    title: 'Explore bill version changes and section diffs',
+    title: 'How bills changed between versions',
     subtitle: 'How much a bill changed from one version to the next, largest changes first. Comparisons with an amendment document come last, because their counts are not edits. Select a bill to see its title and each changed section.',
     searchPlaceholder: 'Search bill number, policy area, or version stage (e.g. H.R. 1, Taxation, Enrolled)…',
     sourceTable: 'section_diffs',

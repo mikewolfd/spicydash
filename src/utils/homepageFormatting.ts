@@ -5,6 +5,7 @@ import type {
 import type { InsightDashboard } from '../types/entities.ts';
 import { getStableDashboardTitle } from '../data/dashboardDirectory.ts';
 import { formatOrdinal } from './civicPrimitives.ts';
+import { joinNames } from './joinNames.ts';
 import { findSourceTable } from './sourceTableNames.ts';
 
 export const SHORT_TOPIC_LABELS: Record<InsightPillar, string> = {
@@ -167,6 +168,17 @@ function deriveSourcesFromTables(tables: { tableName: string }[] | undefined): s
   return [...new Set(sources)].slice(0, 3);
 }
 
+const MATCHED_BY_US = ', matched by SpicyGov';
+
+/** "SEC and FEC records, matched by SpicyGov" twice over names the SEC once, and us once. */
+function listSources(sources: string[]): string {
+  const matched = sources.filter((name) => name.endsWith(MATCHED_BY_US));
+  if (matched.length < 2) return sources.join(sources.some((name) => name.includes(',')) ? '; ' : ', ');
+  const parts = [...new Set(matched.flatMap((name) => name.slice(0, -MATCHED_BY_US.length).replace(/ (?:records|names)$/, '').split(/, | and /)))];
+  const others = sources.filter((name) => !name.endsWith(MATCHED_BY_US));
+  return [...others, `${joinNames(parts)} records${MATCHED_BY_US}`].join('; ');
+}
+
 function extractExplicitPeriod(text: string): string | null {
   // A cohort year, a filing year and a release year do not define a range.
   const years = new Set(text.match(/\b(?:17|18|19|20)\d{2}\b/g));
@@ -214,7 +226,7 @@ export function formatDashboardCard(
     stripLiveMarketingCopy(insight.cardSummary ?? '') ||
     stripLiveMarketingCopy(rawHeadline);
   const sources = deriveSourcesFromTables(insight.ddkTables);
-  const sourceList = sources.join(sources.some((name) => name.includes(',')) ? '; ' : ', ');
+  const sourceList = listSources(sources);
 
   if (insight.dataSource === 'directory') {
     return {

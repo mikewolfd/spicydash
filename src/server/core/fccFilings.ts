@@ -1,4 +1,5 @@
 import { asString as str } from '../../utils/civicPrimitives.ts';
+import { shownFilerName } from '../../utils/organizationNames.ts';
 
 export const FCC_FILINGS_BASE_COLUMNS = [
   'id_submission',
@@ -25,6 +26,7 @@ export interface ParsedFccFilingRow {
   firstProceedingDescription: string;
   firstProceedingCreatedDate: unknown;
   firstProceedingBureauName: string;
+  /** Not the name itself when it could be a private person's. */
   firstFilerName: string;
   firstBureauName: string;
   rawDateReceived: unknown;
@@ -76,7 +78,7 @@ export function parseFccFilingRow(r: Record<string, unknown>): ParsedFccFilingRo
     ),
     firstProceedingCreatedDate: firstProc.created_date,
     firstProceedingBureauName: str(firstProc.bureau_name),
-    firstFilerName: str(firstFiler.name),
+    firstFilerName: shownFilerName(str(firstFiler.name)),
     firstBureauName: str(firstBureau.name),
     rawDateReceived: r.date_received,
     submissionType: str(r.submission_type),

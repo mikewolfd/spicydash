@@ -12,7 +12,6 @@ import { parseHouseSeat } from '../../houseSeats.ts';
 import { countStat, rankedBars, usdStat, type KeyedStat } from '../insightStats.ts';
 import {
   makeBars,
-  topCounts,
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
@@ -71,28 +70,6 @@ function seatName(seat: string): string {
   return Number(district) > 0
     ? `${postalAreaName(state)}, district ${district}`
     : `${postalAreaName(state)}, at large`;
-}
-
-const EXPECTED_PAGE_STATUS = 'allowance_summary_read';
-const PAGE_STATUS_NOTES: Readonly<Record<string, string>> = {
-  allowance_formula_unparsed: 'explain how allowances are calculated and list no office',
-};
-
-/** What the pages without office amounts contain, by the status the reader recorded. */
-function otherPagesNote(pages: Record<string, unknown>[]): string {
-  const other = topCounts(
-    pages.filter((row) => row.page_status !== EXPECTED_PAGE_STATUS),
-    'page_status',
-    'not recorded'
-  );
-  if (other.length === 0) return 'Every page lists office allowances';
-  return other
-    .map(({ key, count }) =>
-      PAGE_STATUS_NOTES[key]
-        ? `${count.toLocaleString('en-US')} pages ${PAGE_STATUS_NOTES[key]}`
-        : `${count.toLocaleString('en-US')} pages could not be read`
-    )
-    .join('; ');
 }
 
 function allowanceTable(latest: AllowanceYear): DataTableSection {
@@ -166,15 +143,12 @@ export function transformOfficeSpending(
   base: InsightDashboard,
   releaseId: string,
   updatedDate: string,
-  allowancePages: ExtendedTableSlice,
   activityReports: ExtendedTableSlice,
-  houseDisclosureCount: number,
   allowanceAmounts: Record<string, unknown>[] = []
 ): InsightDashboard {
   const years = allowancesByYear(allowanceAmounts);
   const latest = years.at(-1);
   const lowest = [...years].sort((a, b) => a.median - b.median)[0];
-  const pagesNote = otherPagesNote(allowancePages.rows);
   const reports = committeeReports(activityReports.rows);
   const differing = reports.filter((report) => report.differingCounts).length;
   const rows: DataTableRow[] = reports.map(
@@ -217,25 +191,11 @@ export function transformOfficeSpending(
       ...allowanceStats(years),
       countStat({
         key: 'committee-reports',
-        label: 'Activity reports',
+        label: 'Committee activity reports',
         value: reports.length,
         plainNote: 'Reports in which House and Senate committees describe their own work',
         stafferNote: 'house_activity_reports · distinct reports',
         targetSectionId: 'office-committee-activity',
-      }),
-      countStat({
-        key: 'allowance-pages',
-        label: 'Allowance pages',
-        value: allowancePages.totalRows,
-        plainNote: `Pages of the House spending reports behind these figures. ${pagesNote}.`,
-        stafferNote: 'house_allowance_summary_pages · rows',
-      }),
-      countStat({
-        key: 'house-disclosures',
-        label: 'House disclosures',
-        value: houseDisclosureCount,
-        plainNote: 'Personal financial filings by House members, candidates and staff',
-        stafferNote: 'house_disclosure_filings · rows',
       }),
     ],
     comparisonChart: {
@@ -288,13 +248,7 @@ export function transformOfficeSpending(
 export async function buildOfficeSpendingInsight(
   ctx: ExtendedInsightContext
 ): Promise<InsightDashboard> {
-  const houseDisclosures = ctx.count('house_disclosure_filings');
-  const [allowancePages, activityReports, allowanceAmounts] = await Promise.all([
-    ctx.read(
-      'house_allowance_summary_pages',
-      ['page_status'],
-      5_000
-    ),
+  const [activityReports, allowanceAmounts] = await Promise.all([
     ctx.read('house_activity_reports', REPORT_COLUMNS, 1_000),
     ctx.read(
       'house_allowance_summary_values',
@@ -313,9 +267,7 @@ export async function buildOfficeSpendingInsight(
     ctx.base,
     ctx.releaseId,
     ctx.updatedDate,
-    allowancePages,
     activityReports,
-    houseDisclosures.totalRows,
     allowanceAmounts.rows
   );
 }

@@ -249,6 +249,31 @@ describe('Home sections', () => {
     assert.ok(hrefs.includes(`#/dashboard/${BUDGET_INSIGHT.id}?tab=reports`), hrefs.join(' '));
   });
 
+  it('opens the bill that a White House statement is about, with the statement beside it', async () => {
+    const { render, screen } = await import('@testing-library/react');
+    const { HomeActivityRow } = await import('./HomeActivityRow');
+    const statement: LiveActivityItem = {
+      id: 'sap-1',
+      date: '2026-12-10',
+      branch: 'executive',
+      stream: 'legislation',
+      title: 'Statement on H.R. 1',
+      entityName: 'Trump administration',
+      entitySubtitle: 'White House statement on a bill',
+      outcome: '',
+      tone: 'neutral',
+      plainDetail: '119th Congress',
+      stafferCitation: '',
+      ddkTable: 'administration_policy_statements',
+      relatedRecord: { archetype: 'bill-diff', key: '119-hr-1', label: 'H.R. 1 (119th Congress)' },
+      externalUrl: 'https://www.whitehouse.gov/statement.pdf',
+      externalLabel: 'Source PDF',
+    };
+    render(<HomeActivityRow item={statement} insightsById={new Map()} />);
+    const links = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
+    assert.deepEqual(links, ['#/entity/bill-diff/119-hr-1', 'https://www.whitehouse.gov/statement.pdf']);
+  });
+
   it('says so when policy areas fail to load and offers a retry', async () => {
     const { fireEvent, render, screen } = await import('@testing-library/react');
     let retries = 0;

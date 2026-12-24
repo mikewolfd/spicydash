@@ -43,13 +43,7 @@ test('House allowances use the newest report of each seat, and show the typical 
     base('insight-office-spending'),
     'r1',
     'Dec 22, 2026',
-    table([
-      { page_status: 'allowance_summary_read' },
-      { page_status: 'allowance_formula_unparsed' },
-      { page_status: 'image_only' },
-    ]),
     table([]),
-    42254,
     [
       allowance('Nadler, Jerrold', 'NY', '12', 2_000_000, '2026-01-01'),
       // The same seat and year printed again next quarter with a corrected amount.
@@ -65,10 +59,6 @@ test('House allowances use the newest report of each seat, and show the typical 
   ]);
   assert.equal(out.comparisonChart.unit, 'usd');
   assert.equal(out.comparisonChart.points[0].primaryValue, 2_020_000);
-  // A page that only explains the formula is not an unreadable page.
-  const [pages] = pickStats(out, ['allowance-pages']);
-  assert.match(pages.plainNote, /1 pages explain how allowances are calculated/);
-  assert.match(pages.plainNote, /1 pages could not be read/);
 });
 
 test('foreign clients are grouped by the current country name, and one organization has one row', () => {
@@ -218,7 +208,6 @@ test("judges' trips name the judge, and repeated, blank and exempt lines are not
       { financial_disclosure_id: 'd2', source: '', description: 'EXEMPT', value: '' },
       { financial_disclosure_id: 'd2', source: '5.', description: 'None', value: 'N/A' },
     ]),
-    900,
     [
       { person_id: 'p1', fjc_id: '1381281', name_first: 'Sonia', name_last: 'Sotomayor' },
       { person_id: 'p2', fjc_id: '', name_first: 'Ketanji', name_middle: 'Brown', name_last: 'Jackson' },
@@ -243,7 +232,6 @@ test('court cases open their own page, and other suits are not counted as agency
       { title: '14', publication_date: '2026-12-21' },
       { title: '40', publication_date: '2026-12-21' },
     ]),
-    351466,
     table([
       { cl_docket_id: 71234567, case_name: 'City of Rochester v. Trump', docket_number: '6:26-cv-07359', date_filed: '2026-12-18', nature_of_suit: '899 Other Statutes: Administrative Procedures Act/Review or Appeal of Agency Decision' },
       { cl_docket_id: 71234568, case_name: 'Doe v. Roe', docket_number: '1:26-cv-1', date_filed: '2026-12-19', nature_of_suit: '442 Civil Rights: Jobs' },
@@ -253,11 +241,9 @@ test('court cases open their own page, and other suits are not counted as agency
   assert.deepEqual(values(out, ['agency-review-cases']), ['1']);
   const [row] = out.tables[0].rows;
   assert.deepEqual(row.cellDestinations?.caseName, { kind: 'archetype', archetype: 'agency-lawsuit', key: '71234567', label: 'Open City of Rochester v. Trump' });
-  const [entries] = pickStats(out, ['cfr-entries']);
-  assert.match(entries.scopeNote ?? '', /more than one yearly edition/);
 });
 
-test('FCC filings count once for each bureau of their cases, and unconfirmed references are called possible', () => {
+test('FCC filings count once for each bureau of their cases', () => {
   const filing = (id: string, bureau: string, received: string, caseBureau = bureau) => ({
     id_submission: id,
     proceedings: [{ name: '18-89', bureau_name: caseBureau }],
@@ -275,8 +261,7 @@ test('FCC filings count once for each bureau of their cases, and unconfirmed ref
       filing('2', 'Wireline Competition Bureau', '2026-12-21'),
       // Filed with the Media Bureau in a case of the Wireline Bureau.
       filing('3', 'Media Bureau', '2026-12-20', 'Wireline Competition Bureau'),
-    ]),
-    248133
+    ])
   );
   assert.deepEqual(
     out.comparisonChart.points.map((p) => [p.label, p.primaryValue]),
@@ -285,8 +270,6 @@ test('FCC filings count once for each bureau of their cases, and unconfirmed ref
   assert.match(out.cardHeadline, /^Cases of the Wireline Competition Bureau, which covers .*, drew the most FCC filings: 3 of 3/);
   assert.deepEqual(values(out, ['proceedings']), ['1']);
   assert.equal(out.tables[0].rows[0].cells.date, '2026-12-21');
-  const references = out.stats.find((s) => s.label === 'Possible docket links');
-  assert.deepEqual([references?.value, references?.scopeNote], ['248,133', 'Not confirmed']);
 });
 
 test('clinician payments show state names, largest first', () => {
@@ -322,8 +305,7 @@ test('a Supreme Court case without recorded votes has no split, and bars open ex
       { term: 2025, chief: 'Roberts', case_name: 'A v. B', date_decision: '2026-06-28', maj_votes: null, min_votes: null, precedent_alteration: 0 },
       { term: 2025, chief: 'Roberts', case_name: 'C v. D', date_decision: '2026-06-27', maj_votes: 9, min_votes: 0, precedent_alteration: null },
     ]),
-    27,
-    11826
+    27
   );
   assert.deepEqual(out.tables[0].rows.map((r) => r.cells.vote), ['6–3', 'Not reported', '9–0']);
   assert.deepEqual(out.tables[0].rows.map((r) => r.cells.precedent), ['Yes', 'No', 'Not reported']);

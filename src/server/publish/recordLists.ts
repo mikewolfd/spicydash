@@ -7,6 +7,7 @@ import { DEFINED_RECORD_TYPES, type EntityArchetypeId } from '../../types/naviga
 import type { ListedRecord, RecordList } from '../../types/recordLists.ts';
 import { asString as s, billWithCongress, formatIsoDate } from '../../utils/civicPrimitives.ts';
 import { normalizeCaseName, normalizeDisplayName, normalizeHearingTitle } from '../../utils/displayNormalization.ts';
+import { countOf } from '../../utils/joinNames.ts';
 import { US_STATE_BY_ABBR } from '../../utils/districtParser.ts';
 import { readHearingDate } from '../../utils/hearingDate.ts';
 import { scanReleaseTable } from '../core/parquetSlice.ts';
@@ -31,6 +32,9 @@ export const RECORDS_LISTED = 200;
 const NEWEST_FIRST = 'Newest first';
 /** In dollars, for one year. */
 const LARGE_MEDICARE_PAYMENT = 5_000_000;
+/** More than any record has links. */
+const SEC_COMPANIES_FIRST = 1_000_000;
+const CHAMBER_OF_CONGRESS = /^(?:(?:U\.S\.|United States) )?(?:House of Representatives|House|Senate)$/i;
 const MOST_CONNECTED = 'Most connections to other records first';
 
 const join = (...parts: string[]): string => parts.filter(Boolean).join(' · ');
@@ -200,29 +204,43 @@ export function listDirectory(data: MultiCatalogDataCache): Map<EntityArchetypeI
   const orders = new Map<EntityArchetypeId, string>([
     ['member-of-congress', 'Members serving now first, by name'],
     ['popular-act', NEWEST_FIRST],
+    ['corporate-family', 'Companies that report to the SEC first, then the most connected'],
   ]);
   for (const { match } of listSearchNames(data)) {
-    const { archetype, key, title, subtitle, rank } = match;
+    const { archetype, key, subtitle, rank } = match;
     if (match.engineGroup === 'people' || rank?.historical) continue;
+    // The registry of agencies also holds the two chambers of Congress.
+    if (archetype === 'federal-agency' && CHAMBER_OF_CONGRESS.test(match.title)) continue;
+    const isLaw = archetype === 'popular-act';
+    const title = isLaw ? match.title : normalizeDisplayName(match.title);
     const [congress, number] = (rank?.publicLaw ?? '').split('-').map(Number);
-    const place = archetype === 'popular-act' ? congress * 10_000 + (number || 0) : (rank?.linkedRecords ?? linksOf(data.agencyOrg.get(key)));
-    add(archetype, { key, title, detail: subtitle ?? '', place });
+    const links = rank?.linkedRecords ?? linksOf(data.agencyOrg.get(key));
+    const place = isLaw ? congress * 10_000 + (number || 0) : links + (rank?.registry === 'sec' ? SEC_COMPANIES_FIRST : 0);
+    add(archetype, { key, title, detail: isLaw ? (subtitle ?? '') : directoryDetail(subtitle ?? '', match.archetypeLabel, links), place });
   }
   const people = [...data.people.byId.values()].map((person) => ({ person, links: linksOf(person.id) }));
   for (const { person, links } of people) {
     if (links === 0 && !person.bioguide) continue;
-    const { key, archetype, title, subtitle, rank } = listedPerson(data, person).match;
-    add(archetype, { key, title, detail: subtitle ?? '', place: archetype === 'member-of-congress' ? Number(rank?.currentlyServing ?? false) : links });
+    const { key, archetype, archetypeLabel, title, subtitle, rank } = listedPerson(data, person).match;
+    add(archetype, { key, title: normalizeDisplayName(title), detail: directoryDetail(subtitle ?? '', archetype === 'lobbyist-witness' ? '' : archetypeLabel, links), place: archetype === 'member-of-congress' ? Number(rank?.currentlyServing ?? false) : links });
   }
   return new Map(
-    [...byType].map(([type, candidates]) => {
+    [...byType].map(([type, candidates]): [EntityArchetypeId, RecordList] => {
       const order = orders.get(type);
-      if (order) return [type, firstOf(order, candidates)];
+      if (order && type !== 'corporate-family') return [type, firstOf(order, candidates)];
       // The directory names only some records of a type, so its count would read as the count of all.
-      const { total: _, ...list } = firstOf(MOST_CONNECTED, candidates);
+      const { total: _, ...list } = firstOf(order ?? MOST_CONNECTED, candidates);
       return [type, { ...list, hasMore: true }];
     })
   );
+}
+
+const LIST_ID = /^(?:SEC CIK|FEC C?\d|UEI|EIN) ?/;
+
+/** What tells one listed record from the next. The heading of the list already names their type. */
+function directoryDetail(subtitle: string, archetypeLabel: string, links: number): string {
+  const parts = subtitle.split(' · ').filter((part) => part && !LIST_ID.test(part) && part !== archetypeLabel);
+  return parts.length > 0 ? parts.join(' · ') : links > 0 ? countOf(links, 'connection', 'connections') : '';
 }
 
 const listStates = (): RecordList => ({

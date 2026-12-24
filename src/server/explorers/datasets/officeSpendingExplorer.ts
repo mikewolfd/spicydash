@@ -30,7 +30,7 @@ export const OFFICE_SPENDING_TABS: DashboardExplorerTab[] = [
   { id: 'reports', label: 'Committee activity reports', sourceTable: 'house_activity_reports' },
 ];
 
-const EXPLORER_TITLE = 'Explore congressional office spending and committee reports';
+const EXPLORER_TITLE = 'House office budgets and committee reports';
 
 type RawRow = Record<string, unknown>;
 

@@ -20,6 +20,7 @@ import {
 import {
   formatCoverageStatDisplay,
 } from '../../../utils/coverageDisplay.ts';
+import { readableMember } from '../../../utils/readerText.ts';
 import { publicLawOfKey } from '../../../utils/officialRecordLinks.ts';
 import { loadSiteFile } from '../../../utils/siteData.ts';
 import type { PublicLawFile } from '../../../utils/siteSearch.ts';
@@ -420,6 +421,7 @@ function describeBill(
       ? `https://www.congress.gov/bill/${formatOrdinal(billCongress)}-congress/${CONGRESS_BILL_TYPE_SLUGS[billType]}/${billNum}`
       : undefined;
   const sponsorName = normalizeDisplayName(s(matchedBill?.sponsor_full_name));
+  const sponsorLabel = readableMember(sponsorName);
   const sponsorBio = s(matchedBill?.sponsor_bioguide_id);
   const policyArea = s(matchedBill?.policy_area);
   const introduced = s(matchedBill?.introduced_date);
@@ -439,10 +441,9 @@ function describeBill(
       .join(' · '),
     identifiersHeading: 'Bill record',
     identifiers: [
-      { label: 'Bill ID', value: billId, system: 'congress_gov', href: congressUrl },
+      { label: 'Bill number', value: billCode.replace(/ \(.*$/, ''), system: 'congress_gov', href: congressUrl },
       ...(sessionLabel ? [{ label: 'Congress', value: sessionLabel, system: 'plain' }] : []),
-      ...(sponsorName ? [{ label: 'Sponsor', value: sponsorName, system: 'plain', ...(sponsorBio ? { destination: linkTo('member-of-congress', sponsorBio) } : {}) }] : []),
-      ...(sponsorBio ? [{ label: 'Sponsor Bioguide', value: sponsorBio, system: 'plain' }] : []),
+      ...(sponsorName ? [{ label: 'Sponsor', value: sponsorLabel, system: 'plain', ...(sponsorBio ? { destination: linkTo('member-of-congress', sponsorBio) } : {}) }] : []),
       ...(policyArea ? [{ label: 'Policy area', value: policyArea, system: 'plain', destination: linkTo('atlas-concept', policyArea) }] : []),
     ],
   };
@@ -492,7 +493,7 @@ export function transformBillDiffDossier(
 
   const bestSummary = selectBestBillSummary(summaries);
   const latestSummaryText = bestSummary
-    ? clip(stripDossierHtml(s(bestSummary.summary_html)), 420)
+    ? clip(readBillSummary(s(bestSummary.summary_html)), 420)
     : '';
 
   const { votes, textVersions } = sections;
@@ -568,6 +569,16 @@ export function transformBillDiffDossier(
   };
 }
 
+/**
+ * The summary without the bill's title, which heads it in bold and heads the page too, and without
+ * the note that a summary was written from a draft.
+ */
+export function readBillSummary(html: string): string {
+  const body = html.replace(/^\s*<p>\s*<(strong|b)>.*?<\/\1>\s*(?:<\/p>|<br\s*\/?>)/is, '');
+  const text = stripDossierHtml(body).replace(/^[^.]*\bfollowing (?:analysis|summary) is based on [^.]*\bdraft\b[^.]*\.\s*/i, '');
+  return text || stripDossierHtml(html);
+}
+
 export function selectBestBillSummary(rows: RawDossierRow[]): RawDossierRow | null {
   if (!rows.length) return null;
   const sorted = [...rows].sort((a, b) => {
@@ -597,7 +608,7 @@ export async function getBillPublisherSummary(
   if (!latest) {
     return { summaryText: '', coverage: res.coverage };
   }
-  const summaryText = clip(stripDossierHtml(s(latest.summary_html)), 420);
+  const summaryText = clip(readBillSummary(s(latest.summary_html)), 420);
   return { summaryText, coverage: res.coverage };
 }
 

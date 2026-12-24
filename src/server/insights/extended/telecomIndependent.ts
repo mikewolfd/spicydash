@@ -34,8 +34,7 @@ export function transformTelecomIndependent(
   base: InsightDashboard,
   releaseId: string,
   updatedDate: string,
-  fcc: ExtendedTableSlice,
-  frDocketsTotal: number
+  fcc: ExtendedTableSlice
 ): InsightDashboard {
   const submissionsByProceeding = new Map<string, Set<string>>();
   const normalizedFcc = fcc.rows.map((r) => {
@@ -144,14 +143,6 @@ export function transformTelecomIndependent(
         plainNote: 'Most recent date received',
         stafferNote: 'fcc_filings · latest date received',
       },
-      countStat({
-        key: 'possible-references',
-        label: 'Possible docket links',
-        value: frDocketsTotal,
-        plainNote: 'Text in the Federal Register that looks like a case number',
-        scopeNote: 'Not confirmed',
-        stafferNote: 'federal_register_docket_candidates · rows',
-      }),
     ],
     comparisonChart: {
       id: 'fcc-filings-by-bureau',
@@ -198,7 +189,6 @@ export function transformTelecomIndependent(
 export async function buildTelecomIndependentInsight(
   ctx: ExtendedInsightContext
 ): Promise<InsightDashboard> {
-  const frDockets = ctx.count('federal_register_docket_candidates');
   const fcc = await ctx.read(
     'fcc_filings',
     [...FCC_FILINGS_BASE_COLUMNS],
@@ -208,7 +198,6 @@ export async function buildTelecomIndependentInsight(
     ctx.base,
     ctx.releaseId,
     ctx.updatedDate,
-    fcc,
-    frDockets.totalRows
+    fcc
   );
 }

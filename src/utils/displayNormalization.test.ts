@@ -326,3 +326,8 @@ test('every version code of the Government Publishing Office is written out', ()
   for (const code of codes) assert.doesNotMatch(formatBillVersionCode(code), /^[A-Z]+$/, code);
   assert.equal(formatBillVersionCode('RCS'), 'Reference change (Senate)');
 });
+
+test('OGE is an office, and also a given name', () => {
+  assert.equal(normalizeDisplayName('OGE ONUBOGU'), 'Oge Onubogu');
+  assert.equal(normalizeDisplayName('OGE FORM 278'), 'OGE Form 278');
+});

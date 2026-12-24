@@ -224,7 +224,7 @@ export function transformSenateTradeExplorerRows(
     .sort(newestTradeFirst);
 }
 
-const EXPLORER_TITLE = 'Explore official stock trades across three branches';
+const EXPLORER_TITLE = 'Stock trades officials reported';
 
 /** Tells the reader how many filed reports have no trades in the table because the source could not read them. */
 function unreadReportsNote(reports: Record<string, unknown>[], isUnread: (r: Record<string, unknown>) => boolean) {

@@ -88,7 +88,7 @@ export async function loadGaoOversightExplorer(
     rows.flatMap((r) => (r._extraFilterVals ?? []).filter((v) => v !== PRIORITY_FILTER))
   );
   return {
-    title: 'Explore GAO watchdog audits and open recommendations',
+    title: 'GAO reports and open recommendations',
     subtitle: 'What the Government Accountability Office told agencies to fix. Filter by status, or show only the recommendations GAO marked as priority.',
     searchPlaceholder: 'Search GAO report number, agency, or oversight topic…',
     sourceTable: 'gao_recommendations',

@@ -6,7 +6,8 @@ import { DEFINED_RECORD_TYPES, type DefinedRecordType } from '../../../types/nav
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import { findSourceTable } from '../../../utils/sourceTableNames.ts';
 import type { KeyedRows } from '../keyedReads.ts';
-import { isOrganizationParty, lawKeysOfCause } from './agencyLawsuit.ts';
+import { isOrganizationParty } from '../../../utils/organizationNames.ts';
+import { lawKeysOfCause } from './agencyLawsuit.ts';
 import { transformDefinedRecord } from './buildDefinedRecord.ts';
 import { DEFINED_FILED_TABLES, DEFINED_LOOKUPS, DEFINED_PAGES } from './index.ts';
 import { splitByParty } from './rollCallVote.ts';

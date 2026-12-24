@@ -52,6 +52,21 @@ function normalizeLawName(raw: string): string {
   return raw.toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
+/** The other named laws that Congress passed inside the same public law, in the order they were printed. */
+export function findLawsPassedTogether(
+  popularActs: RefspecPopularActRow[],
+  resolved: ResolvedPopularActMatches
+): RefspecPopularActRow[] {
+  const enactment = resolved.matchingActs[0]?.table3_key;
+  if (resolved.kind !== 'law' || !enactment) return [];
+  const own = new Set(resolved.matchingActs.map((a) => normalizeLawName(a.name)).concat(normalizeLawName(resolved.displayName)));
+  const page = (a: RefspecPopularActRow) => Number(a.statutes_at_large_page) || Infinity;
+  const others = popularActs.filter((a) => a.table3_key === enactment && !own.has(normalizeLawName(a.name)));
+  return uniqueByName(mergeCompatiblePopularActRows(others)).sort((a, b) =>
+    page(a) === page(b) ? a.name.localeCompare(b.name) : page(a) - page(b)
+  );
+}
+
 /** Finds rows by public law number, Statutes at Large citation or chapter key, exactly. */
 function findByEnactment(popularActs: RefspecPopularActRow[], key: string): RefspecPopularActRow[] {
   const clean = key.replace(/\s+/g, ' ').trim();

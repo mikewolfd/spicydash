@@ -1,6 +1,7 @@
 import { asString as s } from '../../../utils/civicPrimitives.ts';
 import { formatCourtName } from '../../../utils/civicLabelFormatters.ts';
 import { countOf } from '../../../utils/joinNames.ts';
+import { isOrganizationParty } from '../../../utils/organizationNames.ts';
 import { normalizeCaseName, normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { toUsCodeKey } from '../../../data/usCodeCitations.ts';
 import type { FiledTable, LookupTable } from '../../core/lookupFiles.ts';
@@ -12,20 +13,8 @@ import { readKeyedRows } from '../keyedReads.ts';
 import { dayOf } from './buildDefinedRecord.ts';
 import type { PageSpec } from './pageSpec.ts';
 
-/**
- * Words that only the names of organizations and governments have. Many people who sue the
- * government are private, so a name without one of these is counted and not listed.
- */
-const ORGANIZATION_WORDS =
-  /\b(?:agency|administration|alliance|association|authority|board|bureau|cent(?:er|re)|church|city|clinic|coalition|college|commission|committee|commonwealth|company|cooperative|corp(?:oration)?|council|county|department|district|federation|foundation|fund|group|health|hospital|inc(?:orporated)?|institute|international|l\.?l\.?c|l\.?l\.?p|l\.?p|law school|league|ltd|ministries|nation(?:al)?|network|office|organization|partners(?:hip)?|project|school|service|services|society|state of|tribe|trust|union|united states|university|u\.s\.)(?=\W|$)/i;
-
 /** Only a name with one of these is looked up among agencies: each lookup is a download, and a case can have dozens of parties. */
 const AGENCY_WORDS = /\b(?:administration|agency|bureau|commission|department|office|service)\b/i;
-
-/** Names that hold such a word and still are a person's: "John Smith, Secretary of the Department of Labor". */
-const PERSON_IN_OFFICE = /\b(?:secretary|director|commissioner|administrator|attorney general|warden|officers?|ranger|chair(?:man|woman|person)?|president|unknown|(?:john|jane|does?) does?|capacity|personally|estate of|on behalf of|individually)\b/i;
-
-export const isOrganizationParty = (name: string): boolean => ORGANIZATION_WORDS.test(name) && !PERSON_IN_OFFICE.test(name);
 
 const DOCKETS: LookupTable = {
   table: 'court_dockets',

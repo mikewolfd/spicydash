@@ -2,6 +2,7 @@ import { asRawString, asString as s, billWithCongress, formatBillIdLabel, format
 import type { FiledTable, LookupTable } from '../../core/lookupFiles.ts';
 import { linkTo, type RawDossierRow } from '../dossierHelpers.ts';
 import { readFiledRows, readKeyedRows } from '../keyedReads.ts';
+import { formatSponsorInSentence, formatSponsorName } from '../../sponsorNames.ts';
 import { describeVoteQuestion } from '../rollCallVotes.ts';
 import { dayOf } from './buildDefinedRecord.ts';
 import type { Field, PageSpec, TableSpec } from './pageSpec.ts';
@@ -58,13 +59,14 @@ const purposeOf = (row: RawDossierRow): string => {
   return /^(?:no statement of purpose|purpose will be available)/i.test(text) ? '' : text;
 };
 
-/** "Sen. Thune, John [R-SD]" has its party and state in brackets. */
 const TITLE_LENGTH = 160;
 const latestActionOf = (row: RawDossierRow): string => s(row.latest_action_text).replace(/\s*\((?:consideration|text):[^)]*\)/gi, '').trim();
 
+const sponsorOf = (row: RawDossierRow): string => formatSponsorName(s(row.sponsor_full_name));
+
 const SPONSOR: Field = {
   label: 'Sponsor',
-  value: 'sponsor_full_name',
+  value: sponsorOf,
   page: (row) => (s(row.sponsor_bioguide_id) ? linkTo('member-of-congress', s(row.sponsor_bioguide_id)) : undefined),
 };
 
@@ -93,11 +95,11 @@ export const AMENDMENT: PageSpec = {
   subtitle: [
     { label: 'Congress', value: (row) => `${formatOrdinal(s(row.amendment_id).split('-')[0])} Congress` },
     { label: 'Bill', value: (row) => (s(row.amended_bill_id) ? `To ${formatBillIdLabel(s(row.amended_bill_id))}` : '') },
-    { label: 'Sponsor', value: 'sponsor_full_name' },
+    { label: 'Sponsor', value: sponsorOf },
   ],
   summary: ({ row }) => {
     const [offered, acted, action] = [dayOf(row.submitted_date), dayOf(row.latest_action_date), latestActionOf(row)];
-    const start = `A member of the ${s(row.amendment_id).includes('-hamdt-') ? 'House' : 'Senate'} proposed this change${s(row.amended_bill_id) ? ` to ${formatBillIdLabel(s(row.amended_bill_id))}` : ''}${offered ? ` on ${offered}` : ''}.`;
+    const start = `${formatSponsorInSentence(s(row.sponsor_full_name)) || `A member of the ${s(row.amendment_id).includes('-hamdt-') ? 'House' : 'Senate'}`} proposed this change${s(row.amended_bill_id) ? ` to ${formatBillIdLabel(s(row.amended_bill_id))}` : ''}${offered ? ` on ${offered}` : ''}.`;
     return `${start} ${action ? `Latest action${acted ? `, ${acted}` : ''}: ${action.replace(/\.?$/, '.')}` : 'No action on it is reported, as with most amendments that are filed.'}`;
   },
   passage: ({ row }) =>

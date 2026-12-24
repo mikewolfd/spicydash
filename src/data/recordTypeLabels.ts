@@ -16,7 +16,7 @@ export const RECORD_TYPE_LABELS: Record<EntityArchetypeId, RecordTypeLabel> = {
   'member-of-congress': { singular: 'member of Congress', plural: 'members of Congress' },
   'federal-judge': { singular: 'federal judge', plural: 'federal judges' },
   'executive-official': { singular: 'executive official', plural: 'executive officials' },
-  'lobbyist-witness': { singular: 'lobbyist or witness', plural: 'lobbyists and witnesses' },
+  'lobbyist-witness': { singular: 'candidate, lobbyist or witness', plural: 'candidates, lobbyists and witnesses' },
   'corporate-insider': { singular: 'corporate insider', plural: 'corporate insiders' },
   'healthcare-provider': { singular: 'healthcare provider', plural: 'healthcare providers' },
   'corporate-family': { singular: 'company', plural: 'companies' },

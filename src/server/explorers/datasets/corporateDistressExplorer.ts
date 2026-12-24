@@ -200,7 +200,7 @@ export async function loadCorporateDistressExplorer(
     ]);
     const rows = transformSecFilingExplorerRows(filRows, multi);
     return {
-      title: 'Explore bankruptcy filings and SEC corporate reports',
+      title: 'Company bankruptcies and SEC reports',
       subtitle: `SEC filings such as annual (10-K) and quarterly (10-Q) reports. ${describeSecCompanies(rows)}`.trim(),
       searchPlaceholder: 'Search issuer name, CIK, or SEC form type (e.g. 10-K, 8-K)…',
       sourceTable: 'sec_filings',
@@ -234,7 +234,7 @@ export async function loadCorporateDistressExplorer(
     ]);
     const rows = transformSecFactExplorerRows(factRows, multi);
     return {
-      title: 'Explore bankruptcy filings and SEC corporate reports',
+      title: 'Company bankruptcies and SEC reports',
       subtitle: `Figures that companies reported in their SEC filings. ${describeSecCompanies(rows)}`.trim(),
       searchPlaceholder: 'Search issuer, financial metric, or form…',
       sourceTable: 'sec_reported_facts',

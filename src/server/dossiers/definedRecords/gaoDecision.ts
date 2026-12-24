@@ -77,5 +77,5 @@ export const GAO_DECISION: PageSpec = {
   ],
   links: ({ row }) => (s(row.url) ? [{ label: 'Read the decision on GAO.gov', url: s(row.url) }] : []),
   tables: [],
-  list: { order: 'Newest first', sortBy: 'released', detail: [{ label: 'Decided', value: 'decided', as: 'date' }, { label: 'Outcome', value: (row) => outcomeOf(row) || typeOfDecision(row) }] },
+  list: { order: 'Newest decision first', sortBy: 'decided', detail: [{ label: 'Decided', value: 'decided', as: 'date' }, { label: 'Outcome', value: (row) => outcomeOf(row) || typeOfDecision(row) }] },
 };

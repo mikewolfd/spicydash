@@ -75,7 +75,7 @@ test('formatDashboardCard preserves stable directory titles before and after hyd
   assert.equal(corporateLive.heading, 'Company ownership, boards, and connected PACs');
   assert.equal(
     corporateLive.sourceAndPeriod,
-    'FEC, SEC, SAM.gov and hearing records, matched by SpicyGov; FEC and Regulations.gov names, matched by SpicyGov · Site data refreshed Dec 16, 2026'
+    'FEC, SEC, SAM.gov, hearing, and Regulations.gov records, matched by SpicyGov · Site data refreshed Dec 16, 2026'
   );
 
   const healthcare = formatDashboardCard({

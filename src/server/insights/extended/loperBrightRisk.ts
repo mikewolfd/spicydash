@@ -42,7 +42,6 @@ export function transformLoperBrightRisk(
   releaseId: string,
   updatedDate: string,
   cfrRefs: ExtendedTableSlice,
-  cfrSectionsTotal: number,
   dockets: ExtendedTableSlice
 ): InsightDashboard {
   const byCfrTitle = topCounts(cfrRefs.rows, 'title', '').slice(0, 7);
@@ -91,21 +90,12 @@ export function transformLoperBrightRisk(
         : []),
       countStat({
         key: 'agency-review-cases',
-        label: 'Court dockets',
+        label: 'Cases against agency decisions',
         value: reviewCases.length,
         plainNote: 'Cases that ask a judge to review an agency decision',
         scopeNote: `From a selection of ${dockets.totalRows.toLocaleString('en-US')} cases, not every federal case`,
         stafferNote: 'court_dockets · administrative review',
         targetSectionId: 'loper-admin-dockets',
-      }),
-      countStat({
-        key: 'cfr-entries',
-        label: 'CFR section records',
-        value: cfrSectionsTotal,
-        plainNote: 'Entries in the Code of Federal Regulations data',
-        scopeNote:
-          'Counts headings and more than one yearly edition, so it is larger than the number of rules in force',
-        stafferNote: 'cfr_sections · rows',
       }),
     ],
     comparisonChart: {
@@ -148,7 +138,6 @@ export function transformLoperBrightRisk(
 export async function buildLoperBrightRiskInsight(
   ctx: ExtendedInsightContext
 ): Promise<InsightDashboard> {
-  const cfrSections = ctx.count('cfr_sections');
   const [cfrRefs, dockets] = await Promise.all([
     ctx.read(
       'federal_register_cfr_references',
@@ -166,7 +155,6 @@ export async function buildLoperBrightRiskInsight(
     ctx.releaseId,
     ctx.updatedDate,
     cfrRefs,
-    cfrSections.totalRows,
     dockets
   );
 }
