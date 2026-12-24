@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowRight, GitBranch, Network, Search } from 'lucide-react';
 import type {
   DirectoryEntityItem,
@@ -7,13 +7,14 @@ import type {
   PublicationV2Manifest,
 } from '../../types/spicyEntities.ts';
 import { isPlainLeftClick } from '../../utils/destinationModel.ts';
-import { loadEntityDossier, searchEntityShards } from '../../utils/entities/dossier.ts';
+import { searchEntityNames } from '../../utils/entities/connectionFiles.ts';
+import { loadEntityDossier, loadEdgeReceipts, loadReceiptsByKeys } from '../../utils/entities/dossier.ts';
+import { loadEntityJudgements } from '../../utils/entities/dossierHelpers.ts';
 import {
   entitiesRouteHref,
   formatEntitiesErrorForReader,
   formatEntityDateSpan,
   formatEntityLabelKind,
-  formatEntityRelLabel,
   formatMergeReason,
   formatReleaseName,
 } from '../../utils/entities/format.ts';
@@ -27,21 +28,27 @@ import { Notice } from '../ui/Notice.tsx';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
 import { EgoNetworkPanel } from './EgoNetworkPanel.tsx';
 import {
+  connectionKey,
   CrosswalkChipsBlock,
   DerivedControllerCard,
   EntityKindBadge,
   LifecycleTimelineSection,
   OwnershipEdgeCard,
   RelationshipSection,
+  ShownOfTotal,
+  type IdentifierMatches,
+  type LoadEdgeReceipts,
 } from './EntityDossierParts.tsx';
-import { EvidenceReceiptList } from './EvidenceReceiptList.tsx';
+import { useEntitySearch } from './useEntitySearch.ts';
 
 export interface EntityDossierViewProps {
   manifest: PublicationV2Manifest | null;
   manifestError: string | null;
   entityId: string;
-  directory: readonly DirectoryEntityItem[];
+  /** Names to start from. */
+  examples: readonly DirectoryEntityItem[];
   initialDossier?: EntityDossier | null;
+  initialMatches?: IdentifierMatches | null;
   initialEgoNetwork?: EgoNetworkResult | null;
   onNavigateEntity: (entityId: string) => void;
   onOpenSixDegrees: (srcEntityId: string) => void;
@@ -54,6 +61,7 @@ function EntityProfileArticle({
   includeAssumedOpen,
   includeHistorical,
   initialEgoNetwork,
+  initialMatches,
   onToggleAssumedOpen,
   onToggleHistorical,
   onNavigateEntity,
@@ -65,12 +73,16 @@ function EntityProfileArticle({
   includeAssumedOpen: boolean;
   includeHistorical: boolean;
   initialEgoNetwork: EgoNetworkResult | null;
+  initialMatches: IdentifierMatches | null;
   onToggleAssumedOpen: (checked: boolean) => void;
   onToggleHistorical: (checked: boolean) => void;
   onNavigateEntity: (entityId: string) => void;
   onOpenSixDegrees: (srcEntityId: string) => void;
   onOpenSixDegreesPair?: (srcEntityId: string, dstEntityId: string) => void;
 }) {
+  const id = dossier.resolvedEntityId;
+  const loadReceipts: LoadEdgeReceipts | undefined =
+    manifest ? (otherId, type) => loadEdgeReceipts(manifest, id, otherId, type) : undefined;
   return (
     <article className="space-y-6">
       {dossier.resolution.status === 'redirected' && (
@@ -113,9 +125,7 @@ function EntityProfileArticle({
               <code className="rounded-sm border border-line-subtle bg-subtle px-2 py-0.5 font-mono text-ink">
                 {dossier.resolvedEntityId}
               </code>
-              {dossier.roleOrKind && <span>{formatEntityRelLabel(dossier.roleOrKind)}</span>}
-              {dossier.status && <span>Status: {dossier.status}</span>}
-              {dossier.asOf && <span>As of {formatRecordDate(dossier.asOf, 'exact_day')}</span>}
+              <span>As of {formatRecordDate(dossier.provenance.publishedAt.slice(0, 10), 'exact_day')}</span>
               <span title={dossier.provenance.releaseId}>{formatReleaseName(dossier.provenance.releaseId)} of the data</span>
             </div>
 
@@ -154,7 +164,12 @@ function EntityProfileArticle({
           </div>
         </div>
 
-        <CrosswalkChipsBlock crosswalk={dossier.crosswalk} judgements={dossier.judgements} />
+        <CrosswalkChipsBlock
+          key={id}
+          crosswalk={dossier.crosswalk}
+          initialMatches={initialMatches}
+          loadMatches={manifest ? () => loadEntityJudgements(manifest, id, dossier.crosswalk) : undefined}
+        />
       </Card>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-subtle px-4 py-2.5 text-xs sm:text-sm">
@@ -188,25 +203,34 @@ function EntityProfileArticle({
       {dossier.warnings.length > 0 && (
         <Notice tone="warn" role="status">
           <p>
-            Some of our files are too large to load in a browser, so this page may be missing {joinNames(dossier.warnings)}.
+            Some of our files did not load, so this page is missing {joinNames(dossier.warnings)}. Open it again to retry.
           </p>
         </Notice>
+      )}
+
+      {dossier.connectionsReleaseId && (
+        <p className="text-xs text-ink-muted">
+          The connections below are from {formatReleaseName(dossier.connectionsReleaseId).toLowerCase()} of the data. We are updating them.
+        </p>
       )}
 
       {dossier.derivedUltimateController && (
         <DerivedControllerCard
           controller={dossier.derivedUltimateController}
+          loadReceipts={manifest ? (keys) => loadReceiptsByKeys(manifest, keys) : undefined}
           onNavigateEntity={onNavigateEntity}
         />
       )}
 
-      <EntityOwnershipSection dossier={dossier} onNavigateEntity={onNavigateEntity} />
+      <EntityOwnershipSection dossier={dossier} loadReceipts={loadReceipts} onNavigateEntity={onNavigateEntity} />
 
       {dossier.sanctionsAndExclusions.length > 0 && (
         <RelationshipSection
           title="Sanctions and contract bans"
           eyebrow="Treasury sanctions list · Companies and people barred from federal contracts"
           items={dossier.sanctionsAndExclusions}
+          total={dossier.totals.sanctions}
+          loadReceipts={loadReceipts}
           tone="destructive"
           emptyText="No active sanctions or contract bans in these records."
           onNavigateEntity={onNavigateEntity}
@@ -217,6 +241,8 @@ function EntityProfileArticle({
         title="Boards, officers and government jobs"
         eyebrow="From SEC filings, appointments and committee lists"
         items={dossier.leadershipAndRoles}
+        total={dossier.totals.leadership}
+        loadReceipts={loadReceipts}
         emptyText="No board, officer or government roles in this view."
         onNavigateEntity={onNavigateEntity}
       />
@@ -225,6 +251,8 @@ function EntityProfileArticle({
         title="Lobbying and foreign agents"
         eyebrow="From lobbying reports and the Justice Department’s list of foreign agents"
         items={dossier.lobbyingAndFara}
+        total={dossier.totals.lobbying}
+        loadReceipts={loadReceipts}
         emptyText="No lobbying or foreign agent registrations in this view."
         onNavigateEntity={onNavigateEntity}
       />
@@ -234,6 +262,8 @@ function EntityProfileArticle({
           title="Sanctions and contract bans"
           eyebrow="Treasury sanctions list · Companies and people barred from federal contracts"
           items={dossier.sanctionsAndExclusions}
+          total={dossier.totals.sanctions}
+          loadReceipts={loadReceipts}
           tone="destructive"
           emptyText="No active sanctions or contract bans in these records."
           onNavigateEntity={onNavigateEntity}
@@ -245,6 +275,8 @@ function EntityProfileArticle({
           title="Other connections"
           eyebrow="From other official records"
           items={dossier.otherRelationships}
+          total={dossier.totals.other}
+          loadReceipts={loadReceipts}
           emptyText=""
           onNavigateEntity={onNavigateEntity}
         />
@@ -253,6 +285,7 @@ function EntityProfileArticle({
       <LifecycleTimelineSection events={dossier.lifecycleEvents} onNavigateEntity={onNavigateEntity} />
 
       <EgoNetworkPanel
+        key={id}
         manifest={manifest}
         entityId={dossier.resolvedEntityId}
         includeAssumedOpen={includeAssumedOpen}
@@ -268,11 +301,6 @@ function EntityProfileArticle({
           leaves out campaign contributions and officials’ financial disclosures, because federal law
           limits how those can be used.
         </p>
-        <EvidenceReceiptList
-          receipts={dossier.allReceipts}
-          basis="primary"
-          summaryLabel={`All filings behind this page (${dossier.allReceipts.length})`}
-        />
       </Card>
     </article>
   );
@@ -280,11 +308,14 @@ function EntityProfileArticle({
 
 function EntityOwnershipSection({
   dossier,
+  loadReceipts,
   onNavigateEntity,
 }: {
   dossier: EntityDossier;
+  loadReceipts?: LoadEdgeReceipts;
   onNavigateEntity: (entityId: string) => void;
 }) {
+  const { totals, ownershipTree } = dossier;
   return (
     <section className="space-y-3 border-t border-line pt-6">
       <header className="flex flex-wrap items-end justify-between gap-2">
@@ -295,23 +326,25 @@ function EntityOwnershipSection({
           </h2>
         </div>
         <StatusBadge tone="neutral">
-          {dossier.ownershipTree.parents.length + dossier.ownershipTree.subsidiaries.length}
+          {(totals.parents + totals.subsidiaries).toLocaleString('en-US')}
         </StatusBadge>
       </header>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="space-y-2.5">
           <h3 className="text-sm font-semibold text-ink-secondary">
-            Owned by ({dossier.ownershipTree.parents.length})
+            Owned by ({totals.parents.toLocaleString('en-US')})
           </h3>
-          {dossier.ownershipTree.parents.length === 0 ? (
-            <p className="text-sm text-ink-secondary">No owner found in the records loaded here.</p>
+          <ShownOfTotal shown={ownershipTree.parents.length} total={totals.parents} />
+          {ownershipTree.parents.length === 0 ? (
+            <p className="text-sm text-ink-secondary">No owner found in these records.</p>
           ) : (
             <ul className="space-y-2.5">
-              {dossier.ownershipTree.parents.map((edge) => (
+              {ownershipTree.parents.map((edge) => (
                 <OwnershipEdgeCard
-                  key={`${edge.relationshipKey}-${edge.entityId}`}
+                  key={connectionKey(edge, edge.entityId)}
                   edge={edge}
+                  loadReceipts={loadReceipts}
                   onNavigateEntity={onNavigateEntity}
                 />
               ))}
@@ -321,16 +354,18 @@ function EntityOwnershipSection({
 
         <div className="space-y-2.5">
           <h3 className="text-sm font-semibold text-ink-secondary">
-            Owns ({dossier.ownershipTree.subsidiaries.length})
+            Owns ({totals.subsidiaries.toLocaleString('en-US')})
           </h3>
-          {dossier.ownershipTree.subsidiaries.length === 0 ? (
-            <p className="text-sm text-ink-secondary">No companies owned found in the records loaded here.</p>
+          <ShownOfTotal shown={ownershipTree.subsidiaries.length} total={totals.subsidiaries} />
+          {ownershipTree.subsidiaries.length === 0 ? (
+            <p className="text-sm text-ink-secondary">No companies owned found in these records.</p>
           ) : (
             <ul className="space-y-2.5">
-              {dossier.ownershipTree.subsidiaries.map((edge) => (
+              {ownershipTree.subsidiaries.map((edge) => (
                 <OwnershipEdgeCard
-                  key={`${edge.relationshipKey}-${edge.entityId}`}
+                  key={connectionKey(edge, edge.entityId)}
                   edge={edge}
+                  loadReceipts={loadReceipts}
                   onNavigateEntity={onNavigateEntity}
                 />
               ))}
@@ -345,7 +380,8 @@ function EntityOwnershipSection({
 function EntityLookupHero({
   searchDraft,
   suggestions,
-  directory,
+  searchNote,
+  examples,
   entityId,
   manifestError,
   onSearchDraftChange,
@@ -354,7 +390,8 @@ function EntityLookupHero({
 }: {
   searchDraft: string;
   suggestions: readonly DirectoryEntityItem[];
-  directory: readonly DirectoryEntityItem[];
+  searchNote: string | null;
+  examples: readonly DirectoryEntityItem[];
   entityId: string;
   manifestError: string | null;
   onSearchDraftChange: (next: string) => void;
@@ -389,6 +426,9 @@ function EntityLookupHero({
           </Button>
         </form>
 
+        {searchNote && (
+          <p className="mt-2 text-sm text-ink-secondary" role="status">{searchNote}</p>
+        )}
         {suggestions.length > 0 && (
           <ul
             role="listbox"
@@ -437,13 +477,13 @@ function EntityLookupHero({
               Type the name of a company, nonprofit, agency or public official. Its page lists owners, board members, lobbying, sanctions and official ID numbers, with the filing behind each one.
             </p>
           </div>
-          {directory.length > 0 && (
+          {examples.length > 0 && (
             <div className="space-y-2 border-t border-line-subtle pt-4">
               <span className="text-xs font-semibold text-ink-muted">
-                A few names from the data
+                Names with many connections
               </span>
               <div className="flex flex-wrap gap-2">
-                {directory.slice(0, 6).map((item) => (
+                {examples.map((item) => (
                   <button
                     key={item.entityId}
                     type="button"
@@ -467,9 +507,10 @@ export function EntityDossierView({
   manifest,
   manifestError,
   entityId,
-  directory,
+  examples,
   initialDossier = null,
   initialEgoNetwork = null,
+  initialMatches = null,
   onNavigateEntity,
   onOpenSixDegrees,
   onOpenSixDegreesPair,
@@ -480,66 +521,12 @@ export function EntityDossierView({
   const [dossier, setDossier] = useState<EntityDossier | null>(initialDossier);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [shardSuggestions, setShardSuggestions] = useState<DirectoryEntityItem[]>([]);
 
   useEffect(() => {
     setSearchDraft(entityId);
   }, [entityId]);
 
-  const localSuggestions = useMemo(() => {
-    const q = searchDraft.trim().toLowerCase();
-    if (!q || q === entityId.toLowerCase()) return [];
-    const hits: DirectoryEntityItem[] = [];
-    for (const item of directory) {
-      if (item.entityId.toLowerCase().includes(q) || item.canonicalName.toLowerCase().includes(q)) {
-        hits.push(item);
-        if (hits.length >= 8) break;
-      }
-    }
-    return hits;
-  }, [directory, searchDraft, entityId]);
-
-  useEffect(() => {
-    const q = searchDraft.trim();
-    if (
-      !manifest?.searchEntities ||
-      q.length < 3 ||
-      q.toLowerCase() === entityId.toLowerCase() ||
-      localSuggestions.length >= 6
-    ) {
-      setShardSuggestions([]);
-      return;
-    }
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      searchEntityShards(manifest, q, { signal: controller.signal, limit: 8 })
-        .then((hits) => {
-          if (!controller.signal.aborted) setShardSuggestions(hits);
-        })
-        .catch(() => {
-          // Expected: autocomplete shard lookup is best-effort enhancement.
-          if (!controller.signal.aborted) setShardSuggestions([]);
-        });
-    }, 240);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [manifest, searchDraft, entityId, localSuggestions.length]);
-
-  const suggestions = useMemo(() => {
-    if (shardSuggestions.length === 0) return localSuggestions;
-    const seen = new Set(localSuggestions.map((s) => s.entityId));
-    const merged = [...localSuggestions];
-    for (const hit of shardSuggestions) {
-      if (!seen.has(hit.entityId)) {
-        seen.add(hit.entityId);
-        merged.push(hit);
-      }
-      if (merged.length >= 10) break;
-    }
-    return merged;
-  }, [localSuggestions, shardSuggestions]);
+  const { hits: suggestions, status: searchStatus } = useEntitySearch(searchDraft === entityId ? '' : searchDraft);
 
   useEffect(() => {
     if (!entityId) {
@@ -582,7 +569,7 @@ export function EntityDossierView({
     return () => controller.abort();
   }, [manifest, entityId, includeAssumedOpen, includeHistorical]);
 
-  function handleSearchSubmit(event: FormEvent) {
+  async function handleSearchSubmit(event: FormEvent) {
     event.preventDefault();
     const trimmed = searchDraft.trim();
     if (!trimmed) return;
@@ -590,13 +577,13 @@ export function EntityDossierView({
       onNavigateEntity(trimmed);
       return;
     }
-    if (suggestions.length > 0) {
-      onNavigateEntity(suggestions[0].entityId);
-      return;
+    try {
+      const [best] = await searchEntityNames(trimmed, { limit: 1 });
+      if (best) onNavigateEntity(best.entityId);
+      else setErrorMsg('We found no match. Check the spelling, or type part of the name and choose a suggestion.');
+    } catch (err) {
+      setErrorMsg(formatEntitiesErrorForReader(err, 'the list of names'));
     }
-    setErrorMsg(
-      'We found no match. Check the spelling, or type part of the name and choose a suggestion.'
-    );
   }
 
   const awaitingManifest =
@@ -607,11 +594,18 @@ export function EntityDossierView({
       <EntityLookupHero
         searchDraft={searchDraft}
         suggestions={suggestions}
-        directory={directory}
+        searchNote={
+          searchStatus === 'failed'
+            ? 'The list of names did not load. Type again to retry.'
+            : searchStatus === 'done' && suggestions.length === 0
+              ? 'No name with a recorded connection matches. Check the spelling, or type fewer words.'
+              : null
+        }
+        examples={examples}
         entityId={entityId}
         manifestError={manifestError}
         onSearchDraftChange={setSearchDraft}
-        onSearchSubmit={handleSearchSubmit}
+        onSearchSubmit={(event) => void handleSearchSubmit(event)}
         onNavigateEntity={onNavigateEntity}
       />
 
@@ -629,7 +623,7 @@ export function EntityDossierView({
         <AsyncState
           kind="loading"
           subject="public records"
-          title="Loading public records. This can take up to a minute…"
+          title="Loading public records…"
           variant="cards"
           rows={3}
         />
@@ -672,6 +666,7 @@ export function EntityDossierView({
           includeAssumedOpen={includeAssumedOpen}
           includeHistorical={includeHistorical}
           initialEgoNetwork={initialEgoNetwork}
+          initialMatches={initialMatches}
           onToggleAssumedOpen={setIncludeAssumedOpen}
           onToggleHistorical={setIncludeHistorical}
           onNavigateEntity={onNavigateEntity}

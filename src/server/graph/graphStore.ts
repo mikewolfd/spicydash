@@ -14,6 +14,7 @@ import {
   parseFederationRecordGraph,
 } from '../../utils/federationGraph.ts';
 import { createAtlas, schemeLabel } from '../../utils/graphKernel.ts';
+import { isChamberOfCongress } from '../../utils/organizationNames.ts';
 import {
   committeeIndex,
   DirectoryNames,
@@ -486,7 +487,8 @@ async function loadMultiCatalogFresh(
     throw new Error(`Kept the last complete copy: ${unavailableCatalogs.join(', ')} unavailable`);
   }
 
-  const agencies: RefspecAgencyRow[] = agencyRows.map((r) => ({
+  // The registry of agencies also holds the two chambers of Congress.
+  const agencies: RefspecAgencyRow[] = agencyRows.filter((r) => !isChamberOfCongress(str(r.name))).map((r) => ({
     resource_iri: str(r.resource_iri),
     fr_id: str(r.fr_id),
     slug: str(r.slug),

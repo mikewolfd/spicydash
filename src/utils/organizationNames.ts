@@ -27,3 +27,7 @@ export function shownFilerName(name: string): string {
   if (PERSON_IN_OFFICE.test(trimmed)) return NAME_NOT_SHOWN;
   return ORGANIZATION_WORDS.test(trimmed) || TRADE_WORDS.test(trimmed) ? trimmed : NAME_NOT_SHOWN;
 }
+
+const CHAMBER_OF_CONGRESS = /^(?:(?:U\.S\.|United States) )?(?:House of Representatives|House|Senate)$/i;
+
+export const isChamberOfCongress = (name: string): boolean => CHAMBER_OF_CONGRESS.test(name.trim());

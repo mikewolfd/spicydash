@@ -39,7 +39,7 @@ import { JUSTICE_VOTES, SUPREME_COURT_CASES } from '../dossiers/archetypes/court
 import { OIRA_REVIEWS } from '../dossiers/archetypes/federalRuleDossier.ts';
 import { FARA_FILINGS, FARA_REGISTRANTS, FOREIGN_PRINCIPALS } from '../dossiers/archetypes/foreignPrincipalDossier.ts';
 import { INDUSTRY_PAYMENTS, MEDICARE_PROVIDERS } from '../dossiers/archetypes/healthcareProviderDossier.ts';
-import { HEARING_COMMITTEES, HEARINGS, TRANSCRIPTS } from '../dossiers/archetypes/hearingVideoDossier.ts';
+import { HEARING_COMMITTEES, HEARINGS, HEARINGS_BY_WORD, TRANSCRIPTS } from '../dossiers/archetypes/hearingVideoDossier.ts';
 import { HOSPITAL_MEASURES, HOSPITAL_REPORTS } from '../dossiers/archetypes/hospitalResearchDossier.ts';
 import { JUDGE_CAREER_LOOKUPS } from '../dossiers/archetypes/judgeCareer.ts';
 import {
@@ -56,6 +56,7 @@ import {
   POLITICAL_GROUP_REPORTS,
   POLITICAL_GROUP_SPENDING,
   POLITICAL_GROUPS,
+  POLITICAL_GROUPS_BY_WORD,
 } from '../dossiers/archetypes/nonprofit527Dossier.ts';
 import { OIRA_MEETINGS } from '../dossiers/archetypes/oiraMeetings.ts';
 import { FEC_COMMITTEES, OUTSIDE_SPENDING } from '../dossiers/archetypes/pacCommitteeDossier.ts';
@@ -130,9 +131,11 @@ export const FILED_TABLES: readonly FiledTable<unknown>[] = [
   JUDGE_GIFTS,
   SUPREME_COURT_CASES,
   HEARINGS,
+  HEARINGS_BY_WORD,
   HEARING_COMMITTEES,
   BILL_REPORTS,
   POLITICAL_GROUPS,
+  POLITICAL_GROUPS_BY_WORD,
   POLITICAL_GROUP_REPORTS,
   POLITICAL_GROUP_GIFTS,
   POLITICAL_GROUP_SPENDING,

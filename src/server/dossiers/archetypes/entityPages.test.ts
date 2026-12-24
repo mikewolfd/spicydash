@@ -13,6 +13,7 @@ import {
   buildNotFoundDossier,
 } from '../dossierContext.ts';
 import { resolveRelationshipOwner } from '../../graph/entityRelationships.ts';
+import { sharedFirstWord } from './entityGraphNarrative.ts';
 import { buildEntityGraphSummaryAndStats } from './entityGraphDossierTransforms.ts';
 import { resolveEntityGraphRecord } from './entityGraphResolver.ts';
 import {
@@ -104,6 +105,16 @@ describe('which record a key opens', () => {
   it('opens an official ID', () => {
     assert.equal(resolve('corporate-family', '59478').canonicalEntityId, 'org:11');
     assert.equal(resolve('lobbyist-witness', 'person:32').allEdges.length, 1);
+  });
+});
+
+describe('owners that are funds of one manager', () => {
+  const owners = (names: string[]) => names.map((name, i) => ({ id: `org:${i}`, name }));
+
+  it('finds the first word that most of them share', () => {
+    assert.deepEqual(sharedFirstWord(owners(['Elliott Associates', 'ELLIOTT INTERNATIONAL', 'Elliott Management', 'Vanguard Group'])), { word: 'Elliott', count: 3 });
+    assert.equal(sharedFirstWord(owners(['First Bank', 'First Trust', 'First Capital'])), undefined);
+    assert.equal(sharedFirstWord([{ id: 'person:1', name: 'Mary Doe' }, { id: 'person:2', name: 'Mary Roe' }, { id: 'person:3', name: 'Mary Poe' }]), undefined);
   });
 });
 

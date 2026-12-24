@@ -22,6 +22,7 @@ import type {
   DossierRelationship,
   EntityDossier,
   EvidenceGrade,
+  EvidenceReceipt,
 } from '../../types/spicyEntities.ts';
 import { isPlainLeftClick } from '../../utils/destinationModel.ts';
 import {
@@ -107,15 +108,39 @@ export function EntityKindBadge({
   );
 }
 
+export interface IdentifierMatches {
+  judgements: readonly DossierJudgement[];
+  crosswalk: readonly CrosswalkChip[];
+}
+
 export function CrosswalkChipsBlock({
-  crosswalk,
-  judgements,
+  crosswalk: numbers,
+  loadMatches,
+  initialMatches = null,
 }: {
   crosswalk: readonly CrosswalkChip[];
-  judgements: readonly DossierJudgement[];
+  /** Reads how the numbers were matched, when the reader asks. */
+  loadMatches?: () => Promise<IdentifierMatches>;
+  initialMatches?: IdentifierMatches | null;
 }) {
-  const [judgementsOpen, setJudgementsOpen] = useState(false);
-  if (crosswalk.length === 0) return null;
+  const [judgementsOpen, setJudgementsOpen] = useState(initialMatches !== null);
+  const [matches, setMatches] = useState<IdentifierMatches | 'loading' | 'failed' | null>(initialMatches);
+  if (numbers.length === 0) return null;
+  const loaded = matches === null || typeof matches === 'string' ? null : matches;
+  const crosswalk = loaded?.crosswalk ?? numbers;
+  const judgements = loaded?.judgements ?? [];
+
+  async function toggleMatches() {
+    setJudgementsOpen(!judgementsOpen);
+    if (judgementsOpen || loaded || matches === 'loading' || !loadMatches) return;
+    setMatches('loading');
+    try {
+      setMatches(await loadMatches());
+    } catch {
+      // Expected: the source can be out of reach. The page says so, and opening it again retries.
+      setMatches('failed');
+    }
+  }
 
   return (
     <div className="mt-5 border-t border-line-subtle pt-4 space-y-3">
@@ -166,13 +191,13 @@ export function CrosswalkChipsBlock({
         })}
       </ul>
 
-      {judgements.length > 0 && (
+      {(loadMatches || loaded) && (
         <div className="space-y-2 pt-1">
           <button
             type="button"
             className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-ink-secondary hover:text-link cursor-pointer"
             aria-expanded={judgementsOpen}
-            onClick={() => setJudgementsOpen((v) => !v)}
+            onClick={() => void toggleMatches()}
           >
             {judgementsOpen ? (
               <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -180,10 +205,19 @@ export function CrosswalkChipsBlock({
               <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
             )}
             <ShieldCheck className="h-3.5 w-3.5 text-ok-ink" aria-hidden="true" />
-            <span>How we matched these ID numbers ({judgements.length})</span>
+            <span>How we matched these ID numbers</span>
           </button>
+          {judgementsOpen && judgements.length === 0 && (
+            <p className="text-xs text-ink-secondary" role="status">
+              {loaded
+                ? 'These numbers come straight from the records of this name. No matching was needed.'
+                : matches === 'failed'
+                  ? 'This did not load. Open it again to retry.'
+                  : 'Loading…'}
+            </p>
+          )}
           <ul className="space-y-2">
-            {(judgementsOpen ? judgements : judgements.slice(0, 3)).map((j) => (
+            {(judgementsOpen ? judgements : []).map((j) => (
               <li
                 key={j.judgementId}
                 className="rounded-md border border-line-subtle bg-subtle p-2.5 text-xs space-y-1"
@@ -220,9 +254,11 @@ export function CrosswalkChipsBlock({
 
 export function DerivedControllerCard({
   controller,
+  loadReceipts,
   onNavigateEntity,
 }: {
   controller: DerivedUltimateController;
+  loadReceipts?: (relationshipKeys: readonly string[]) => Promise<EvidenceReceipt[]>;
   onNavigateEntity: (entityId: string) => void;
 }) {
   const statusInfo = CONTROL_STATUS_LABELS[controller.controlStatus];
@@ -329,13 +365,9 @@ export function DerivedControllerCard({
 
       <div className="rounded-md bg-card px-3.5 pb-3 pt-1 border border-line-subtle">
         <EvidenceReceiptList
-          receipts={controller.supportingReceipts}
+          load={loadReceipts && (() => loadReceipts(controller.supportingRelationshipKeys))}
           basis="derived"
-          summaryLabel={
-            controller.supportingReceipts.length > 0
-              ? `${countOf(controller.supportingReceipts.length, 'filing')} behind this`
-              : `${countOf(controller.supportingRelationshipKeys.length, 'connection')} behind this`
-          }
+          summaryLabel={`${countOf(controller.supportingRelationshipKeys.length, 'connection')} behind this`}
           emptyLabel={`Connection IDs: ${controller.supportingRelationshipKeys.join(', ') || 'none'}`}
         />
       </div>
@@ -343,11 +375,21 @@ export function DerivedControllerCard({
   );
 }
 
+export const connectionKey = (
+  item: Pick<DossierRelationship, 'relationshipType' | 'direction' | 'validFrom' | 'validThrough'> & { roleDetail?: string | null },
+  otherId: string
+): string => [item.relationshipType, item.direction, otherId, item.validFrom, item.validThrough, item.roleDetail].join('|');
+
+/** Finds the filings behind a connection to another name. */
+export type LoadEdgeReceipts = (otherId: string, relationshipType: string) => Promise<EvidenceReceipt[]>;
+
 export function OwnershipEdgeCard({
   edge,
+  loadReceipts,
   onNavigateEntity,
 }: {
   edge: DossierOwnershipEdge;
+  loadReceipts?: LoadEdgeReceipts;
   onNavigateEntity: (id: string) => void;
 }) {
   const epParts = formatEntityEpisodeMeta(edge);
@@ -387,8 +429,17 @@ export function OwnershipEdgeCard({
           </StatusBadge>
         ))}
       </div>
-      <EvidenceReceiptList receipts={edge.receipts} basis="primary" />
+      <EvidenceReceiptList load={loadReceipts && (() => loadReceipts(edge.entityId, edge.relationshipType))} />
     </li>
+  );
+}
+
+export function ShownOfTotal({ shown, total }: { shown: number; total: number }) {
+  if (shown >= total) return null;
+  return (
+    <p className="text-xs text-ink-muted">
+      Showing {shown.toLocaleString('en-US')} of {total.toLocaleString('en-US')}, the first of each kind by name.
+    </p>
   );
 }
 
@@ -396,13 +447,18 @@ export function RelationshipSection({
   title,
   eyebrow,
   items,
+  total,
   tone = 'default',
   emptyText,
+  loadReceipts,
   onNavigateEntity,
 }: {
   title: string;
   eyebrow: string;
   items: readonly DossierRelationship[];
+  /** All connections of this kind, of which `items` can be the first ones. */
+  total: number;
+  loadReceipts?: LoadEdgeReceipts;
   tone?: 'default' | 'destructive';
   emptyText: string;
   onNavigateEntity: (id: string) => void;
@@ -415,9 +471,10 @@ export function RelationshipSection({
           <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink"><GlossaryText text={title} /></h2>
         </div>
         <StatusBadge tone={tone === 'destructive' && items.length > 0 ? 'err' : 'neutral'}>
-          {items.length}
+          {total.toLocaleString('en-US')}
         </StatusBadge>
       </header>
+      <ShownOfTotal shown={items.length} total={total} />
       {items.length === 0 ? (
         <p className="text-sm text-ink-secondary"><GlossaryText text={emptyText} /></p>
       ) : (
@@ -426,7 +483,7 @@ export function RelationshipSection({
             const isAlert = tone === 'destructive' || rel.conflict;
             return (
               <li
-                key={`${rel.relationshipKey}-${rel.direction}-${rel.counterpartyId}`}
+                key={connectionKey(rel, rel.counterpartyId)}
                 className={`rounded-md border p-3.5 ${
                   isAlert ? 'border-err-line bg-err-bg' : 'border-line bg-card'
                 }`}
@@ -490,7 +547,7 @@ export function RelationshipSection({
                     </StatusBadge>
                   ))}
                 </div>
-                <EvidenceReceiptList receipts={rel.receipts} basis="primary" />
+                <EvidenceReceiptList load={loadReceipts && (() => loadReceipts(rel.counterpartyId, rel.relationshipType))} />
               </li>
             );
           })}

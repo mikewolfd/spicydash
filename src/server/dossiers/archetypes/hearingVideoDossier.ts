@@ -16,15 +16,17 @@ import { latestCopyPerHearing } from '../../../utils/hearingCopies.ts';
 import { readHearingDate } from '../../../utils/hearingDate.ts';
 import { normalizeHearingTitle } from '../../../utils/displayNormalization.ts';
 import { kindKey, type FiledTable, type LookupTable } from '../../core/lookupFiles.ts';
-import { readFiledRows, readKeyedRows } from '../keyedReads.ts';
+import { readFiledRows, readKeyedRows, readRowsByWord, type WordTable } from '../keyedReads.ts';
 import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
 import { buildHearingLinkTables, resolveHearingLinks, type HearingLinks } from './hearingLinks.ts';
-import { readCompleteDossierTable, readRequiredDossierTable } from '../fullTableReads.ts';
+import { readCompleteDossierTable } from '../fullTableReads.ts';
 import { isUnreadCoverage } from '../reportedValues.ts';
 import {
   buildSameNameChoicesDossier,
   containsAllNameWords,
   foldName,
+  isNameSearch,
+  nameWordKeys,
 } from '../sameNameChoices.ts';
 
 const EXCERPT_LENGTH = 2200;
@@ -142,6 +144,16 @@ export const HEARINGS: FiledTable = {
   keyColumn: 'hearing',
   columns: HEARING_COLUMNS,
   keysOf: (row) => [s(row.package_id), kindKey('title', foldName(s(row.title)))],
+};
+
+export const HEARINGS_BY_WORD: WordTable = {
+  table: 'hearing_transcripts',
+  keyColumn: 'word',
+  columns: ['package_id', 'congress', 'chamber', 'title', 'held_date', 'last_modified'],
+  keysOf: (row) => nameWordKeys(s(row.title)),
+  newestBy: 'held_date',
+  mostRowsPerKey: 400,
+  rowsPerFile: 60,
 };
 
 export const HEARING_COMMITTEES: FiledTable = {
@@ -275,17 +287,19 @@ export function transformHearingVideoDossier(
   };
 }
 
-/** Hearings by package ID or title. Only part of a title needs the list of all hearings. */
-async function readHearings(key: string): Promise<RawDossierRow[]> {
+/** Hearings by package ID or title. Part of a title is looked up by its words. */
+async function readHearings(key: string): Promise<{ rows: RawDossierRow[]; incomplete: boolean }> {
   const found = await readFiledRows(HEARINGS, [key]);
   requireReadableSource(found, 'Congressional hearings');
-  if (found.rows.length > 0) return latestCopyPerHearing(found.rows);
+  if (found.rows.length > 0) return { rows: latestCopyPerHearing(found.rows), incomplete: false };
   const sameTitle = await readFiledRows(HEARINGS, [`title:${foldName(key)}`]);
   // The newest copy of a hearing can have another title
   const copies = await readFiledRows(HEARINGS, [...new Set(sameTitle.rows.map((row) => s(row.package_id)))]);
   const hearings = latestCopyPerHearing(copies.rows);
-  if (findHearingCandidates(hearings, key).exact) return hearings;
-  return latestCopyPerHearing((await readRequiredDossierTable('Congressional hearings', 'hearing_transcripts', HEARING_COLUMNS)).rows);
+  if (!isNameSearch(key) || findHearingCandidates(hearings, key).exact) return { rows: hearings, incomplete: false };
+  const byWord = await readRowsByWord(HEARINGS_BY_WORD, nameWordKeys(key));
+  requireReadableSource(byWord, 'Congressional hearings');
+  return { rows: latestCopyPerHearing(byWord.rows), incomplete: byWord.incomplete };
 }
 
 export async function buildHearingVideoDossier(
@@ -293,7 +307,8 @@ export async function buildHearingVideoDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const { matches, exact } = findHearingCandidates(await readHearings(key), key);
+  const { rows, incomplete } = await readHearings(key);
+  const { matches, exact } = findHearingCandidates(rows, key);
   if (matches.length === 0) return null;
   if (!exact || matches.length > 1) {
     return buildSameNameChoicesDossier({
@@ -302,6 +317,7 @@ export async function buildHearingVideoDossier(
       requestedName: key,
       noun: { singular: 'hearing', plural: 'hearings' },
       exactName: exact,
+      incomplete,
       choices: matches
         .slice()
         .sort((a, b) => readHearingDate(b.held_date, b.congress).localeCompare(readHearingDate(a.held_date, a.congress)))

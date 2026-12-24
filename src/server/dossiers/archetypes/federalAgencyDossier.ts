@@ -18,6 +18,7 @@ import {
 } from '../../agencyRecordRules.ts';
 import { namesTable } from '../../directory.ts';
 import { getAgencyActivitySlices } from '../../graph/agencyActivitySlices.ts';
+import { readAgencyPassage } from '../../graph/agencyDescriptions.ts';
 import { getExecutiveOrderArchive } from '../../graph/eoArchive.ts';
 import { profileDestinations } from '../../graph/graphIndexBuilders.ts';
 import type {
@@ -185,9 +186,10 @@ export async function buildFederalAgencyDossier(
   const agencyNames = data.names.byId.get(orgId ?? '') ?? [];
   const subAgencies = data.agencies.filter((a) => a.parent === agency.resource_iri);
 
-  const [activitySlices, eoArchive, openDockets] = await Promise.all([
+  const [activitySlices, eoArchive, passage, openDockets] = await Promise.all([
     getAgencyActivitySlices(),
     getExecutiveOrderArchive(),
+    readAgencyPassage(agency.slug),
     getLiveManifest().then((manifest) => loadOpenDockets(manifest)).catch(warnEmpty('federalAgencyDossier', 'comment_periods')),
   ]);
   // Corrections without an order number are not orders, so they are not counted as such.
@@ -362,6 +364,7 @@ export async function buildFederalAgencyDossier(
     conflictCount: allMatchedEdges.filter((e) => e.conflict).length,
     plainSummary,
     whyItMatters: '',
+    ...(passage ? { passage } : {}),
     externalLinks,
     identifiersHeading: 'Agency record',
     identifiers,

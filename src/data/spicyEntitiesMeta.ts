@@ -406,40 +406,6 @@ export const OWNERSHIP_PARENT_TO_CHILD: ReadonlySet<string> = new Set([
   'sec_adv_indirect_owner_of',
 ]);
 
-export const ORG_CROSSWALK_COLUMN_SYSTEMS: Readonly<Record<string, string>> = {
-  uei: 'sam',
-  ein: 'ein',
-  sec_cik: 'sec',
-  fec_committee_id: 'fec_committee',
-  agency_id: 'federal_agencies',
-  agency_code: 'regulations_gov_agency',
-  regulations_gov_agency_codes: 'regulations_gov_agency',
-  lda_registrant_id: 'lda_registrant',
-  lda_client_id: 'lda_client',
-  lei: 'lei',
-  fdic_cert: 'fdic_cert',
-  ror: 'ror',
-  npi: 'npi',
-  cms_pac_id: 'cms_pac_id',
-  cms_ccn: 'cms_ccn',
-  fcc_frn: 'fcc_frn',
-  fara_reg: 'fara_reg',
-  ofac_uid: 'ofac_uid',
-  sam_exclusion_id: 'sam_exclusion_id',
-};
-
-export const PERSON_CROSSWALK_COLUMN_SYSTEMS: Readonly<Record<string, string>> = {
-  bioguide_id: 'bioguide',
-  fjc_nid: 'fjc',
-  courtlistener_person_id: 'courtlistener_person',
-  scdb_justice_id: 'scdb_justice',
-  fec_candidate_id: 'fec_candidate',
-  fec_candidate_ids: 'fec_candidate',
-  npi: 'nppes',
-  icpsr_id: 'icpsr',
-  icpsr_ids: 'icpsr',
-};
-
 export const MENTION_SOURCE_SYSTEMS: ReadonlySet<string> = new Set(['org_mention', 'person_mention']);
 
 export const AUDIENCE_REQUIRED_TABLES: ReadonlySet<string> = new Set([
@@ -456,11 +422,3 @@ export const AUDIENCE_REQUIRED_TABLES: ReadonlySet<string> = new Set([
   'government_unit_codes',
   'government_unit_events',
 ]);
-
-export const DIRECTORY_SOURCE_PRIORITY: Readonly<Record<string, number>> = {
-  organizations: 0,
-  people: 1,
-  entity_labels: 2,
-  entity_identifiers: 3,
-  entity_redirects: 4,
-};

@@ -462,7 +462,7 @@ function toStringArrayStrict(value: unknown, label: string): string[] {
 export function parseDerivedUltimateControllerRow(
   row: Record<string, unknown>,
   expectedSubjectId: string
-): Omit<DerivedUltimateController, 'ultimateControllerName' | 'conduitNames' | 'supportingReceipts'> {
+): Omit<DerivedUltimateController, 'ultimateControllerName' | 'conduitNames'> {
   if (row.assertion_basis !== 'derived') {
     throw new SpicyEntitiesClientError(
       `Fail-closed derived-table violation: expected assertion_basis="derived", got "${String(row.assertion_basis)}"`

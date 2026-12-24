@@ -82,3 +82,18 @@ export async function readFiledRows<Summary = undefined>(
     return { rows: [], coverage: UNREAD, summary: undefined };
   }
 }
+
+/** Filed under each word of a name. Pages use it for a search by part of a name. */
+export type WordTable = FiledTable & { mostRowsPerKey: number };
+
+/**
+ * Rows whose name can hold all the given words, from the file of the rarest one. The rows of a very
+ * common word are cut off, so a search for such words alone finds only some of the matches.
+ */
+export async function readRowsByWord(source: WordTable, wordKeys: readonly string[]): Promise<KeyedRows & { incomplete: boolean }> {
+  const found = await Promise.all(wordKeys.map((key) => readFiledRows(source, [key])));
+  const unread = found.find(({ coverage }) => coverage.state !== 'complete');
+  if (unread || found.length === 0) return { rows: [], coverage: unread?.coverage ?? UNREAD, incomplete: false };
+  const rarest = found.reduce((least, one) => (one.rows.length < least.rows.length ? one : least));
+  return { rows: rarest.rows, coverage: rarest.coverage, incomplete: rarest.rows.length === source.mostRowsPerKey };
+}

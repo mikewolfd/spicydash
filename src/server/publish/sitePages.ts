@@ -10,6 +10,7 @@ import {
   type ExplorerFirstPages,
 } from '../../utils/explorerPages.ts';
 import { agencyFileOf, shardOf } from '../../utils/siteData.ts';
+import { fileSearchNames } from '../../utils/siteSearch.ts';
 import { getLiveActivityFeed } from '../activity/feedService.ts';
 import { getCrsTopicBriefing, getCrsTopicsIndex } from '../crsTopicService.ts';
 import { buildFederalAgencyDossier } from '../dossiers/archetypes/federalAgencyDossier.ts';
@@ -39,6 +40,7 @@ import { getSourceDetail, getSourcesIndex } from '../sources/sourceCoverageServi
 import { getTopicDirectory } from '../topicDirectory.ts';
 import { buildDirectoryFiles } from './directoryFiles.ts';
 import { buildCompanyLobbyingFiles } from './companyLobbyingFiles.ts';
+import { buildEntityConnectionFiles } from './entityConnections.ts';
 import { buildLookupFiles } from './lookupTables.ts';
 import { buildRecordLists } from './recordLists.ts';
 import { loadPublicLaws } from './publicLaws.ts';
@@ -170,6 +172,7 @@ export async function buildSitePages(
     ['directory', () => buildDirectoryFiles(data, files)],
     ['lookups', () => buildLookupFiles(files, data)],
     ['company lobbying', () => buildCompanyLobbyingFiles(data, files)],
+    ['entities', () => buildEntityConnectionFiles(files)],
     [
       'record lists',
       async () => {
@@ -187,7 +190,9 @@ export async function buildSitePages(
         const connections = buildConnections(data);
         await page('connections', async () => connections);
         for (const [name, content] of packNeighborhoods(connections)) await files.addPage(name, content);
-        await page('names', async () => listSearchNames(data));
+        const { always, byWord } = fileSearchNames(listSearchNames(data));
+        await page('names', async () => always);
+        for (const [name, content] of byWord) await files.addPage(name, content);
         await page('public-laws', async () => loadPublicLaws(await getLiveManifest()));
         await page('open-dockets', async () => loadOpenDockets(await getLiveManifest()));
       },
