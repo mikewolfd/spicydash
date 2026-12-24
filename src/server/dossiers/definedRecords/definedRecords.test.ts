@@ -80,6 +80,18 @@ describe('pages that come from a definition', () => {
     assert.equal(roe.cellDestinations?.member, undefined, 'a member without an ID is plain text');
   });
 
+  it('names the nominee of a vote and says what the vote was on', () => {
+    const documents = [{ nomination_id: '119-pn-1272-6', name: 'PN1272-6', title: 'Jane Roe, of Ohio, to be Under Secretary of State' }];
+    const page = pageOf('roll-call-vote', '119-senate-2-9', { ...VOTE, vote_id: '119-senate-2-9', bill_id: null, question: 'On the Nomination PN1272-6', documents }, { positions: complete([]) });
+    assert.equal(page.title, 'Senate vote 9: On the Nomination, Jane Roe');
+    assert.match(page.plainSummary ?? '', /The vote was on the nomination of Jane Roe, of Ohio, to be Under Secretary of State\./);
+  });
+
+  it('says so when the source does not name who is nominated', () => {
+    const page = pageOf('nomination', '119-pn-1525', { nomination_id: '119-pn-1525', citation: 'PN1525', description: '', organization: 'Army', is_military: true, received_date: '2026-12-01' }, { votes: complete([]) });
+    assert.match(page.plainSummary ?? '', /^Our data does not say who the officers are, but Congress\.gov does\. /);
+  });
+
   it('names no bill when the sources disagree on it, and no yes or no when members chose a person', () => {
     assert.equal(factsOf(pageOf('roll-call-vote', VOTE.vote_id, { ...VOTE, conflict_count: 1n }, { positions: complete([]) })).Bill, undefined);
     const speaker = { ...VOTE, bill_id: null, question: 'Election of the Speaker', result: 'McCarthy', tally_kind: 'candidates', tallies: [{ choice: 'Jeffries', count: 212n }, { choice: 'McCarthy', count: 216n }] };

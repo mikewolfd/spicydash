@@ -359,7 +359,7 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
   - *Bad:* `"This dashboard failed to be retrieved from the public DDK catalog."`
   - *Good:* `"Couldn’t load this dashboard. Check your connection and try again."`
 - **`UX-43` `[SCRIPT]` — Zero Internal or Marketing Language:** Ban marketing hype (`"cutting-edge"`, `"revolutionary"`, `"unlock insights"`, `"seamless"`, `"powerful"`, `"comprehensive intelligence"`), AI self-references, and developer jargon (`"fetch"`, `"HTTP 400"`, `"JSON"`, `"null"`, `"undefined"`, `"schema"`, `"payload"`, `"endpoint"`) in primary reader copy. Technical SQL/JSON drawers may use precise query terms inside clearly labeled code panels.
-- **`UX-44` `[REVIEW]` — Consistent Casing, Numbers & Dates:** Follow `CL-VIS-1`: sentence case everywhere (no ALL CAPS entity names or uppercase labels), comma-grouped figures, `Dec 19, 2026` in prose, headers, captions, date ranges and lists of connections, and `2026-12-19` in table columns that hold one exact date (`VIS-45`). Show no more than the source knows: a source that records years gets `1987–2026`.
+- **`UX-44` `[REVIEW]` — Consistent Casing, Numbers & Dates:** Follow `CL-VIS-1`: sentence case everywhere (no ALL CAPS entity names or uppercase labels), comma-grouped figures, `Dec 19, 2026` everywhere on the page, tables included (`VIS-45`). Show no more than the source knows: a source that records years gets `1987–2026`.
 
 ---
 

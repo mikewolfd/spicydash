@@ -7,7 +7,8 @@ import { Card } from '../../ui/Card';
 import { ControlRow, TextInput } from '../../ui/ControlRow';
 
 const INITIAL_VISIBLE_SECTIONS = 3;
-const LONG_ORDER_WORD_THRESHOLD = 450;
+/** About six minutes of reading. A shorter order shows its first sections right away. */
+const LONG_ORDER_WORD_THRESHOLD = 1500;
 
 export interface EoDocumentBodySectionProps {
   content: ExecutiveOrderDocumentContent;

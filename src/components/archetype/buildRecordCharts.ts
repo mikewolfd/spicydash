@@ -1,5 +1,6 @@
 import type { LiveArchetypeDossier } from '../../types/entities';
 import type { DataTableRow, DataTableSection } from '../../types/visualizations';
+import { spellOutDates } from '../../utils/readerText';
 import { readNumberCell } from '../blocks/table/sortTableRows';
 
 export interface ChartSegment {
@@ -152,7 +153,7 @@ function buildBillVotesChart(dossier: LiveArchetypeDossier): RecordChart | null 
       return {
         id: r.id,
         label: `${r.cells.chamber}: ${r.cells.title}`,
-        sublabel: `${r.cells.date} · ${r.cells.result}`,
+        sublabel: `${spellOutDates(r.cells.date)} · ${r.cells.result}`,
         segments: [
           { label: 'Yes', value: readCell(r, 'yes'), valueLabel: r.cells.yes, color: YES_COLOR },
           { label: 'No', value: readCell(r, 'no'), valueLabel: r.cells.no, color: NO_COLOR },
@@ -289,7 +290,7 @@ function buildConfirmationChart(dossier: LiveArchetypeDossier): RecordChart | nu
       {
         id: r.id,
         label: r.cells.title,
-        sublabel: `Nominated ${r.cells.nominated} by ${r.cells.president}`,
+        sublabel: `Nominated ${spellOutDates(r.cells.nominated)} by ${r.cells.president}`,
         segments: [
           { label: 'Yes', value: Number(vote[1]), valueLabel: vote[1], color: YES_COLOR },
           { label: 'No', value: Number(vote[2]), valueLabel: vote[2], color: NO_COLOR },
