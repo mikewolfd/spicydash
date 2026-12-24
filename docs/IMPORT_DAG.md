@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **775** (594 app/script, 181 tests) |
-| Total lines of code | **150,078** |
+| Total lines of code | **150,087** |
 | Total internal edges | **4355** (3381 runtime/side-effect/dynamic, 974 type-only, 76 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -32,7 +32,7 @@ flowchart TD
   L6_composition_root["L6 composition-root\n3 files · 374 lines"]
   L7_root_config["L7 root-config\n1 files · 19 lines"]
   L7_test_helper["L7 test-helper\n4 files · 243 lines"]
-  L7_tooling_script["L7 tooling/script\n40 files · 10,647 lines"]
+  L7_tooling_script["L7 tooling/script\n40 files · 10,656 lines"]
   L2_data -->|18| L1_types
   L3_utils -->|8| L0_config
   L3_utils -->|124| L1_types
@@ -336,7 +336,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/browserGates.test.ts`, `scripts/check-coverage.ts`, `scripts/check-data.ts`, `scripts/check-ia.ts`, `scripts/check-page-weight.ts`, `scripts/check-visual.ts`, `scripts/checkIaPart3.ts`, `scripts/dataTruthCases.ts`, `scripts/liveGates.test.ts`
 
 ### `scripts/schemaCallSites.ts`
-- **Layer:** L7 tooling/script · **Lines:** 538 · **Fan-out:** 1 · **Fan-in:** 2
+- **Layer:** L7 tooling/script · **Lines:** 547 · **Fan-out:** 1 · **Fan-in:** 2
 - **Imports (internal):** `scripts/astShared.ts`
 - **Imported by:** `scripts/check-schemas.ts`, `scripts/schemaGate.test.ts`
 
