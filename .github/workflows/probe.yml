@@ -1,0 +1,25 @@
+name: probe
+on:
+  push:
+    branches: [claude/project-thread-4kk80d]
+permissions: { contents: read, actions: read }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --silent
+      - uses: actions/download-artifact@v4
+        with: { name: built-site, path: dist, run-id: , github-token: '${{ github.token }}' }
+      - run: npx playwright install --with-deps chromium > /dev/null
+      - run: npx tsx scripts/probe.ts
+  data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --silent
+      - run: npx tsx scripts/probe-data.ts
