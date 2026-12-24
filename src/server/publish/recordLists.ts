@@ -3,7 +3,7 @@
  * Types in `DEFINED_RECORD_TYPES` list themselves by their page description, people, organizations
  * and laws come from the directory, and the rest read the table behind their pages.
  */
-import { DEFINED_RECORD_TYPES, type DefinedRecordType, type EntityArchetypeId } from '../../types/navigation.ts';
+import { DEFINED_RECORD_TYPES, type EntityArchetypeId } from '../../types/navigation.ts';
 import type { ListedRecord, RecordList } from '../../types/recordLists.ts';
 import { asString as s, billWithCongress, formatIsoDate } from '../../utils/civicPrimitives.ts';
 import { normalizeCaseName, normalizeDisplayName, normalizeHearingTitle } from '../../utils/displayNormalization.ts';
@@ -11,7 +11,8 @@ import { US_STATE_BY_ABBR } from '../../utils/districtParser.ts';
 import { readHearingDate } from '../../utils/hearingDate.ts';
 import { scanReleaseTable } from '../core/parquetSlice.ts';
 import { dayOf, readField } from '../dossiers/definedRecords/buildDefinedRecord.ts';
-import { DEFINED_PAGES } from '../dossiers/definedRecords/index.ts';
+import { DEFINED_LOOKUPS, DEFINED_PAGES } from '../dossiers/definedRecords/index.ts';
+import type { PageSpec } from '../dossiers/definedRecords/pageSpec.ts';
 import { hasRulePage } from '../dossiers/archetypes/ruleDocuments.ts';
 import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
 import { titleCaseOrg } from '../insights/core/coreTypes.ts';
@@ -44,14 +45,14 @@ function firstOf(order: string, candidates: Iterable<Candidate>): RecordList {
   };
 }
 
-async function listDefined(type: DefinedRecordType, manifest: CatalogManifestCache, data: MultiCatalogDataCache): Promise<RecordList> {
-  const { source, list, newestBy, title, subtitle } = DEFINED_PAGES[type];
-  const joined = await joinTo(source.table, manifest, data);
-  const rows: Row[] = [];
-  const columns = source.columns.filter((column) => !list.without?.includes(column));
-  await scanReleaseTable(manifest, source.table, columns, (read) => {
-    for (const row of joined(read)) rows.push(source.shape ? source.shape.of(row) : row);
-  });
+/** What a list needs of a row. Long texts are dropped at once, so a whole table fits in memory. */
+function listedRow({ source, list }: PageSpec, row: Row): Row {
+  const short = { ...row };
+  for (const column of list.without ?? []) delete short[column];
+  return source.shape ? source.shape.of(short) : short;
+}
+
+function listDefined({ source, list, newestBy, title, subtitle }: PageSpec, rows: Row[]): RecordList {
   if (newestBy) rows.sort((a, b) => formatIsoDate(b[newestBy]).localeCompare(formatIsoDate(a[newestBy])));
   return firstOf(
     list.order,
@@ -69,13 +70,15 @@ async function listDefined(type: DefinedRecordType, manifest: CatalogManifestCac
 }
 
 interface TableList {
+  type: EntityArchetypeId;
   table: string;
   columns: string[];
   read: (row: Row) => Candidate | undefined;
 }
 
-const TABLE_LISTS: Partial<Record<EntityArchetypeId, TableList>> = {
-  'bill-diff': {
+const TABLE_LISTS: readonly TableList[] = [
+  {
+    type: 'bill-diff',
     table: 'congress_bills',
     columns: ['bill_id', 'title', 'latest_action_date', 'latest_action_text'],
     read: (row) => ({
@@ -85,7 +88,8 @@ const TABLE_LISTS: Partial<Record<EntityArchetypeId, TableList>> = {
       place: formatIsoDate(row.latest_action_date),
     }),
   },
-  'federal-rule': {
+  {
+    type: 'federal-rule',
     table: 'federal_register_documents',
     columns: ['document_number', 'type', 'publication_date', 'title'],
     read: (row) => {
@@ -94,7 +98,8 @@ const TABLE_LISTS: Partial<Record<EntityArchetypeId, TableList>> = {
       return { key: number, title: s(row.title).trim(), detail: join(s(row.type), dayOf(day)), place: day };
     },
   },
-  'executive-order': {
+  {
+    type: 'executive-order',
     table: 'executive_order_observations',
     columns: ['executive_order_number', 'document_number', 'signing_date', 'title', 'president_name'],
     read: (row) => {
@@ -107,7 +112,8 @@ const TABLE_LISTS: Partial<Record<EntityArchetypeId, TableList>> = {
       };
     },
   },
-  'court-case': {
+  {
+    type: 'court-case',
     table: 'scdb_cases',
     columns: ['case_id', 'case_name', 'date_decision', 'maj_votes', 'min_votes'],
     read: (row) => ({
@@ -120,7 +126,8 @@ const TABLE_LISTS: Partial<Record<EntityArchetypeId, TableList>> = {
       place: formatIsoDate(row.date_decision),
     }),
   },
-  'hearing-video': {
+  {
+    type: 'hearing-video',
     table: 'hearing_transcripts',
     columns: ['package_id', 'title', 'held_date', 'congress'],
     read: (row) => {
@@ -128,7 +135,8 @@ const TABLE_LISTS: Partial<Record<EntityArchetypeId, TableList>> = {
       return { key: s(row.package_id), title: normalizeHearingTitle(s(row.title)), detail: day ? `Held ${dayOf(day) || day}` : '', place: day };
     },
   },
-  'foreign-principal': {
+  {
+    type: 'foreign-principal',
     table: 'fara_foreign_principals',
     columns: ['registration_number', 'principal_name', 'country', 'registration_date'],
     read: (row) => ({
@@ -138,15 +146,7 @@ const TABLE_LISTS: Partial<Record<EntityArchetypeId, TableList>> = {
       place: formatIsoDate(row.registration_date),
     }),
   },
-};
-
-async function listTable(manifest: CatalogManifestCache, { table, columns, read }: TableList): Promise<RecordList> {
-  const found: Candidate[] = [];
-  await scanReleaseTable(manifest, table, columns, (rows) => {
-    for (const row of rows) found.push(...[read(row)].filter((candidate) => candidate !== undefined));
-  });
-  return firstOf(NEWEST_FIRST, found);
-}
+];
 
 /** Records of the directory, by type. */
 export function listDirectory(data: MultiCatalogDataCache): Map<EntityArchetypeId, RecordList> {
@@ -188,7 +188,22 @@ const listStates = (): RecordList => ({
 export async function buildRecordLists(manifest: CatalogManifestCache, data: MultiCatalogDataCache): Promise<Map<EntityArchetypeId, RecordList>> {
   const lists = listDirectory(data);
   lists.set('place-district', listStates());
-  for (const [type, list] of Object.entries(TABLE_LISTS) as [EntityArchetypeId, TableList][]) lists.set(type, await listTable(manifest, list));
-  for (const type of DEFINED_RECORD_TYPES) lists.set(type, await listDefined(type, manifest, data));
+  for (const list of TABLE_LISTS) {
+    const found: Candidate[] = [];
+    await scanReleaseTable(manifest, list.table, list.columns, (rows) => {
+      for (const row of rows) found.push(...[list.read(row)].filter((candidate) => candidate !== undefined));
+    });
+    lists.set(list.type, firstOf(NEWEST_FIRST, found));
+  }
+  for (const lookup of DEFINED_LOOKUPS) {
+    const type = DEFINED_RECORD_TYPES.find((defined) => DEFINED_PAGES[defined].source === lookup);
+    if (!type) continue;
+    const joined = await joinTo(lookup.table, manifest, data);
+    const rows: Row[] = [];
+    await scanReleaseTable(manifest, lookup.table, lookup.columns, (read) => {
+      for (const row of joined(read)) rows.push(listedRow(DEFINED_PAGES[type], row));
+    });
+    lists.set(type, listDefined(DEFINED_PAGES[type], rows));
+  }
   return lists;
 }

@@ -472,7 +472,11 @@ export class CallSiteScanner {
   /** The items of a constant list, or of a constant registry that a list of ids is looked up in. */
   private listItems(source: Source, node: AstNode | null): Located[] | null {
     const list = this.constant(source, node);
-    if (list?.node.type === 'ArrayExpression') return nodeList(list.node, 'elements').map((item) => ({ source: list.source, node: item }));
+    if (list?.node.type === 'ArrayExpression') {
+      return nodeList(list.node, 'elements').flatMap((item) =>
+        item.type === 'SpreadElement' ? (this.listItems(list.source, nodeField(item, 'argument')) ?? []) : [{ source: list.source, node: item }]
+      );
+    }
     if (list?.node.type !== 'CallExpression') return null;
     const callback = nodeList(list.node, 'arguments')[0];
     return isFunctionNode(callback) ? this.registryItems(list.source, nodeField(callback, 'body')) : null;

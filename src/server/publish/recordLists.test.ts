@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DirectoryNames, type Person } from '../directory.ts';
+import { DEFINED_RECORD_TYPES } from '../../types/navigation.ts';
+import type { LookupTable } from '../core/lookupFiles.ts';
+import { DEFINED_LOOKUPS, DEFINED_PAGES } from '../dossiers/definedRecords/index.ts';
 import type { MultiCatalogDataCache, OrgEntityMeta } from '../graph/graphTypes.ts';
 import { listDirectory } from './recordLists.ts';
 
@@ -37,4 +40,8 @@ test('the directory lists the best connected first, laws by number, and nobody w
   assert.deepEqual(titles('corporate-family'), ['Large Company', 'Small Company']);
   assert.deepEqual(titles('popular-act'), ['Newest Act', 'Newer Act', 'Older Act']);
   assert.equal(lists.get('popular-act')?.order, 'Newest first');
+});
+
+test('every defined type has a list, because its own lookup is one that the build reads', () => {
+  for (const type of DEFINED_RECORD_TYPES) assert.ok(DEFINED_LOOKUPS.includes(DEFINED_PAGES[type].source as LookupTable), type);
 });
