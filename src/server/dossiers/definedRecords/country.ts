@@ -90,7 +90,8 @@ export const COUNTRY: PageSpec = {
         related.clients.rows.length > CLIENTS_LISTED
           ? `${CLIENTS_LISTED} of ${countOf(related.clients.rows.length, 'client')} over the years, those still registered first.`
           : 'Clients of registered foreign agents over the years, those still registered first.',
-      rows: ({ related }) => related.clients.rows.slice(0, CLIENTS_LISTED),
+      rows: 'clients',
+      arrange: (clients) => clients.slice(0, CLIENTS_LISTED),
       fields: [
         { key: 'client', label: 'Client', value: (row) => titleCaseOrg(s(row.principal_name)), page: (row) => linkTo('foreign-principal', `${s(row.registration_number)}::${s(row.principal_name)}`), fullWidth: true },
         { key: 'since', label: 'Registered', value: 'registration_date', as: 'date', mono: true },
