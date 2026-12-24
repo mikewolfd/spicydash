@@ -19,6 +19,7 @@ import { CivicLink } from '../CivicLink';
 import { Card } from '../ui/Card';
 import { ControlRow } from '../ui/ControlRow';
 import { Notice } from '../ui/Notice';
+import { RecordHeading } from '../ui/RecordHeading';
 import { StaleDataBanner } from '../ui/StaleDataBanner';
 import { GlossaryText } from '../ui/TermDef';
 
@@ -130,9 +131,7 @@ export function DossierHeader({ archetype, opening, dossier, lead, omitHeading =
 
       <div className="mt-3 max-w-4xl">
         {!omitHeading && (
-          <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink leading-tight">
-            {formatDisplayRecordTitle(opening.title)}
-          </h1>
+          <RecordHeading title={formatDisplayRecordTitle(opening.title)} />
         )}
         {isCompactMetaSubtitle && (
           <p className={`${omitHeading ? '' : 'mt-1.5'} text-sm text-ink-secondary`}>

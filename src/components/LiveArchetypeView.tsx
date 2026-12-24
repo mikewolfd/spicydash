@@ -19,7 +19,7 @@ import {
   buildDossierPolicyTopics,
 } from '../utils/dossierAppearsIn';
 import { formatReadableDate } from '../utils/homepageFormatting';
-import { buildRecordNextQuestions } from '../utils/recordNextQuestions';
+import { buildRecordNextQuestions, shortRecordLabel } from '../utils/recordNextQuestions';
 import { findOfficialPage } from '../utils/officialRecordLinks';
 import { DossierEmptyNotice } from './archetype/DossierEmptyNotice';
 import { DossierEvidenceTable } from './archetype/DossierEvidenceTable';
@@ -41,6 +41,7 @@ import { Button } from './ui/Button';
 import { Card } from './ui/Card';
 import { SelectField } from './ui/ControlRow';
 import { NextQuestions } from './ui/NextQuestions';
+import { RecordHeading } from './ui/RecordHeading';
 import { GlossaryPageProvider } from './ui/TermDef';
 
 interface LiveArchetypeViewProps {
@@ -245,9 +246,7 @@ function StandaloneProfileShell({
             <span>{backLabel}</span>
           </button>
         </div>
-        <h1 className="mt-6 font-editorial font-normal text-2xl sm:text-3xl text-ink leading-tight">
-          {heading}
-        </h1>
+        <RecordHeading title={heading} className="mt-6" />
         {children}
       </main>
     </GlossaryPageProvider>
@@ -495,7 +494,7 @@ export function LiveArchetypeView({
           <ProfileAppearsInSection dossier={dossier} />
           <NextQuestions
             className="mt-8"
-            heading={`More about ${formatDisplayRecordTitle(dossier.title)}`}
+            heading={`More about ${shortRecordLabel(dossier)}`}
             questions={buildRecordNextQuestions(dossier)}
             onSelectQuestion={(item) => {
               if (!item.href.startsWith('#') || item.href.startsWith('#/')) return false;
@@ -536,7 +535,7 @@ function ProfileAppearsInSection({ dossier }: { dossier: LiveArchetypeDossier })
       <Card>
         <h2 id="profile-appears-in-heading" className="font-editorial text-xl font-semibold text-ink">Appears in</h2>
         <p className="mt-1 text-sm text-ink-secondary">
-          Dashboards and policy topics linked to {formatDisplayRecordTitle(dossier.title)}.
+          Dashboards and policy topics linked to {shortRecordLabel(dossier)}.
         </p>
         {appearsIn.length > 0 && (
           <ul className="mt-3 grid grid-cols-1 gap-x-8 md:grid-cols-2">

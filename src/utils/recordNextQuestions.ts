@@ -1,6 +1,6 @@
 import { fromDefinitions } from '../data/recordDefinitions.ts';
 import type { LiveArchetypeDossier, NextQuestionLink } from '../types/entities.ts';
-import type { EntityArchetypeId } from '../types/navigation.ts';
+import { DEFINED_RECORD_TYPES, type EntityArchetypeId } from '../types/navigation.ts';
 import type { DataTableSection } from '../types/visualizations.ts';
 import { formatDisplayRecordTitle } from './dataTypeVisuals.ts';
 import { US_STATE_BY_ABBR } from './districtParser.ts';
@@ -49,6 +49,9 @@ const SHORT_NOUNS: Partial<Record<EntityArchetypeId, string>> = {
   ...fromDefinitions(({ shortNoun }) => shortNoun),
 };
 
+/** Brackets at the end of these titles name something the document is about, not the document. */
+const DOCUMENTS = new Set<EntityArchetypeId>(['federal-rule', 'bill-diff', 'executive-order', 'hearing-video', 'court-case', ...DEFINED_RECORD_TYPES]);
+
 const PUBLIC_BODIES = new Set<EntityArchetypeId>([
   'federal-agency',
   'congressional-committee',
@@ -67,11 +70,12 @@ function withTheAct(name: string): string {
   return /\bAct(?: of \d{4})?$/.test(name) && !/^the\b/i.test(name) ? `the ${name}` : name;
 }
 
-function shortRecordLabel(dossier: LiveArchetypeDossier): string {
+/** How a sentence or question names the record: its name, or "this rule" when the title is long. */
+export function shortRecordLabel(dossier: LiveArchetypeDossier): string {
   const clean = formatDisplayRecordTitle(dossier.title).trim();
   // A short name in brackets needs a letter: "(2024)" is a year.
   const bracketed = clean.match(/\((?=[^)]*[A-Z])([A-Z0-9-]{2,8})\)$/);
-  if (bracketed) return bracketed[1];
+  if (bracketed && !DOCUMENTS.has(dossier.archetype)) return bracketed[1];
   if (clean && clean.length <= MAX_NAME_LENGTH) {
     if (PUBLIC_BODIES.has(dossier.archetype)) return withThe(clean);
     return dossier.archetype === 'popular-act' ? withTheAct(clean) : clean;
