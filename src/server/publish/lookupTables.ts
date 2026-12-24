@@ -66,6 +66,7 @@ import {
   PLACE_LEASES,
   PLACE_MEMBERS,
 } from '../dossiers/archetypes/placeDistrictDossier.ts';
+import { BILL_REPORTS } from '../dossiers/archetypes/reportsToCongress.ts';
 import { MAJOR_RULE_REPORTS, RULE_AGENDA } from '../dossiers/archetypes/ruleAgenda.ts';
 import { RULE_DOCUMENTS, RULE_HISTORY } from '../dossiers/archetypes/ruleDocuments.ts';
 import { DEFINED_FILED_TABLES, DEFINED_LOOKUPS, DEFINED_RUN_TABLES } from '../dossiers/definedRecords/index.ts';
@@ -130,6 +131,7 @@ export const FILED_TABLES: readonly FiledTable<unknown>[] = [
   SUPREME_COURT_CASES,
   HEARINGS,
   HEARING_COMMITTEES,
+  BILL_REPORTS,
   POLITICAL_GROUPS,
   POLITICAL_GROUP_REPORTS,
   POLITICAL_GROUP_GIFTS,

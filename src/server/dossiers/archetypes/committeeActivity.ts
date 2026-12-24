@@ -5,11 +5,15 @@ import { countOf } from '../../../utils/joinNames.ts';
 import { dossierIsoDay, groupRows, type RawDossierRow } from '../dossierHelpers.ts';
 import { loadSiteFile } from '../../../utils/siteData.ts';
 import { logDegradedRead } from '../../logger.ts';
+import { buildRelatedTable } from '../definedRecords/buildDefinedRecord.ts';
 import { readRequiredDossierTable } from '../fullTableReads.ts';
+
+import { COMMITTEE_LETTERS_TABLE, isAgencyReport } from './reportsToCongress.ts';
 
 type CommitteeActivity = Pick<LiveArchetypeDossier, 'tables' | 'stats' | 'ddkTables'>;
 
 const MAX_MEETINGS_SHOWN = 25;
+const MAX_LETTERS_SHOWN = 25;
 
 function meetingUrl(row: RawDossierRow): string | null {
   const congress = Number(row.congress);
@@ -28,10 +32,10 @@ function meetingStatus(row: RawDossierRow, today: string): string {
   return day >= today ? 'Upcoming' : 'Date has passed';
 }
 
-/** Every committee that holds a meeting. */
-function meetingCommittees(row: RawDossierRow): Set<string> {
+/** Every committee that holds a meeting or gets a letter. */
+function committeesOf(row: RawDossierRow): Set<string> {
   const others = Array.isArray(row.committees) ? row.committees.map((c) => (c as RawDossierRow | null)?.systemCode) : [];
-  return new Set([row.committee_system_code, ...others].map((code) => s(code).toLowerCase()).filter(Boolean));
+  return new Set([row.committee_system_code, row.referral_system_code, ...others].map((code) => s(code).toLowerCase()).filter(Boolean));
 }
 
 /** What a committee's page needs, picked in the build from every committee's meetings. */
@@ -42,15 +46,20 @@ export interface CommitteeRecord {
   /** The first Congress in the source. */
   firstCongress: number | null;
   subcommittees: { code: string; name: string }[];
+  /** The newest reports from agencies. */
+  letters: RawDossierRow[];
+  totalLetters: number;
 }
 
 export function pickCommitteeRecords(
   codes: string[],
   committees: RawDossierRow[],
   meetings: RawDossierRow[],
+  letters: RawDossierRow[],
   today: string = new Date().toISOString().slice(0, 10)
 ): Map<string, CommitteeRecord> {
-  const meetingsByCommittee = groupRows(meetings, meetingCommittees);
+  const meetingsByCommittee = groupRows(meetings, committeesOf);
+  const lettersByCommittee = groupRows(letters.filter(isAgencyReport), committeesOf);
   const current = committees.filter((row) => row.is_current === true);
   const subcommittees = groupRows(current, (row) => [s(row.parent_system_code).toLowerCase()]);
   const congresses = meetings.map((row) => Number(row.congress)).filter(Number.isInteger);
@@ -58,9 +67,12 @@ export function pickCommitteeRecords(
   return new Map(
     codes.map((code) => {
       const held = [...(meetingsByCommittee.get(code) ?? [])].sort((a, b) => s(b.meeting_date).localeCompare(s(a.meeting_date)));
+      const sent = [...(lettersByCommittee.get(code) ?? [])].sort((a, b) => s(b.congressional_record_date).localeCompare(s(a.congressional_record_date)));
       return [
         code,
         {
+          letters: sent.slice(0, MAX_LETTERS_SHOWN).map(({ committees: _, ...row }) => ({ ...row, congress: Number(row.congress) })),
+          totalLetters: sent.length,
           meetings: held
             .filter((row, i) => i < MAX_MEETINGS_SHOWN || dossierIsoDay(row.meeting_date) >= today)
             .map(({ committees: _, committee_system_code: __, ...row }) => ({ ...row, congress: Number(row.congress) })),
@@ -135,13 +147,21 @@ export function buildCommitteeActivity(
   record: CommitteeRecord,
   today: string = new Date().toISOString().slice(0, 10)
 ): CommitteeActivity {
-  const { meetings, totalMeetings, firstCongress, subcommittees } = record;
+  const { meetings, totalMeetings, firstCongress, subcommittees, letters, totalLetters } = record;
   const upcoming = meetings.filter((row) => meetingStatus(row, today) === 'Upcoming').length;
 
   return {
     tables: [
       ...(totalMeetings > 0 ? [buildCommitteeMeetingsTable(record, today)] : []),
       ...(subcommittees.length > 0 ? [buildSubcommitteesTable(subcommittees)] : []),
+      ...buildRelatedTable(
+        {
+          ...COMMITTEE_LETTERS_TABLE,
+          scopeNote: () => (totalLetters > letters.length ? `Showing the newest ${letters.length} of ${totalLetters.toLocaleString('en-US')}.` : undefined),
+        },
+        'house_communications',
+        { rows: letters, coverage: { state: 'complete', count: totalLetters } }
+      ),
     ],
     stats:
       totalMeetings > 0
@@ -163,20 +183,25 @@ export function buildCommitteeActivity(
     ddkTables: [
       { tableName: 'committee_meetings', plainRole: 'Scheduled committee meetings and hearings' },
       { tableName: 'committees', plainRole: 'Committees and their subcommittees' },
+      ...(totalLetters > 0 ? [{ tableName: 'house_communications', plainRole: 'Reports that agencies sent to House committees' }] : []),
     ],
   };
 }
 
 /** The record of each committee, for the build to publish. The list of all meetings is 3 MB in a browser. */
 export async function buildCommitteeRecords(codes: string[]): Promise<Map<string, CommitteeRecord>> {
-  const [committees, meetings] = await Promise.all([
+  const [committees, meetings, letters] = await Promise.all([
     readRequiredDossierTable('Committees', 'committees', ['system_code', 'name', 'parent_system_code', 'is_current']),
     readRequiredDossierTable('Committee meetings', 'committee_meetings', [
       'congress', 'chamber', 'event_id', 'title', 'meeting_type', 'meeting_status', 'meeting_date',
       'committee_system_code', 'committees', 'bill_ids',
     ]),
+    readRequiredDossierTable('Letters to the House', 'house_communications', [
+      'congress', 'communication_type', 'number', 'submitting_agency', 'report_nature', 'abstract', 'is_rulemaking',
+      'congressional_record_date', 'referral_date', 'referral_system_code', 'committees',
+    ]),
   ]);
-  return pickCommitteeRecords(codes.map((code) => code.trim().toLowerCase()), committees.rows, meetings.rows);
+  return pickCommitteeRecords(codes.map((code) => code.trim().toLowerCase()), committees.rows, meetings.rows, letters.rows);
 }
 
 export const committeeFileOf = (code: string): string => `committees/${code.trim().toLowerCase()}`;

@@ -51,6 +51,8 @@ export const DASHBOARD_BY_SOURCE_TABLE: Readonly<Record<string, DashboardTarget 
   hearing_bill_links: null,
   committees: null,
   committee_meetings: null,
+  committee_reports: null,
+  house_communications: null,
   gao_reports: null,
   unified_agenda: null,
   scdb_justice_votes: null,
