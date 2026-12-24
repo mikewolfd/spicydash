@@ -1,0 +1,24 @@
+name: Measure sizes
+on:
+  push:
+    branches: [claude/project-thread-nrpt9i]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - uses: actions/download-artifact@v4
+        with: { name: built-site, path: site, run-id: '${{ vars.X || 0 }}', github-token: '${{ github.token }}' }
+        if: false
+      - run: |
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17802841512/zip > a.zip
+          unzip -q a.zip -d site && rm a.zip && ls site | head
+        env: { GH_TOKEN: '${{ github.token }}' }
+      - run: node --max-old-space-size=12000 scripts/tmp/measure.mjs site
