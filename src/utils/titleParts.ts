@@ -1,7 +1,9 @@
+import { truncateText } from './civicPrimitives.ts';
+
 /** Titles up to this length stay in one piece. */
-const WHOLE_TITLE_LENGTH = 80;
-/** "Medicare Program" alone doesn't say what a rule is about, so a short start takes in the next part. */
-const MIN_HEADING_LENGTH = 30;
+const WHOLE_TITLE_LENGTH = 100;
+/** "Medicare and Medicaid Programs" alone doesn't say what a rule is about, so a short start takes in the next part. */
+const MIN_HEADING_LENGTH = 40;
 
 export interface TitlePart {
   text: string;
@@ -44,4 +46,15 @@ export function splitLongTitle(title: string): { heading: string; others: TitleP
     heading += next.joint + next.text;
   }
   return { heading, others };
+}
+
+/** A title with no semicolon to split at is cut here where it stands for its page. */
+const SHORT_TITLE_LENGTH = 180;
+
+/** How a title reads in a link or a list, where the page it opens gives every word. */
+export function shortenTitle(title: string): { text: string; more: number } {
+  const { heading, others } = splitLongTitle(title);
+  // Some lists hold only the start of a title, so its parts can't be counted.
+  if (others.length > 0 && title.endsWith('…')) return { text: `${heading}…`, more: 0 };
+  return { text: truncateText(heading, SHORT_TITLE_LENGTH), more: others.length };
 }
