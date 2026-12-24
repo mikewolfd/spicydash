@@ -128,6 +128,7 @@ const SOURCE_TABLES: Readonly<Record<string, SourceTableName>> = {
   irs527_form8871: { title: 'IRS Section 527 registrations', source: 'IRS Form 8871' },
   irs527_form8872: { title: 'IRS Section 527 reports', source: 'IRS Form 8872' },
   irs990_filings: { title: 'IRS Form 990 nonprofit filings', source: 'IRS 990' },
+  irs_eo_bmf: { title: 'IRS list of tax-exempt organizations', source: 'IRS' },
   irs990_grants: { title: 'Grants reported by nonprofits (IRS Form 990)', source: 'IRS 990' },
   irs990_officers: { title: 'Nonprofit officers (IRS Form 990)', source: 'IRS 990' },
   law_sections: { title: 'Sections of enacted laws', source: 'GovInfo' },

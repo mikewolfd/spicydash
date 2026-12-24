@@ -15,6 +15,7 @@ import {
   profileDestinations,
 } from '../../graph/graphIndexBuilders.ts';
 import { logDegradedRead } from '../../logger.ts';
+import { readNonprofitFinances, type NonprofitFinances } from '../definedRecords/nonprofit.ts';
 import {
   buildCandidateMatchesDossier,
   buildNotFoundDossier,
@@ -58,6 +59,18 @@ async function enrichCompany(resolved: ResolvedEntityGraphRecord): Promise<Enric
     uei: org.uei || undefined,
     isLobbyingFirm: org.orgKind === 'lda_registrant',
   });
+}
+
+/** Many universities, hospitals and associations also file as nonprofits. A failed read leaves the profile intact. */
+async function readFinances(resolved: ResolvedEntityGraphRecord): Promise<NonprofitFinances | undefined> {
+  const ein = resolved.resolvedOrg?.ein;
+  if (!ein) return undefined;
+  try {
+    return await readNonprofitFinances(ein);
+  } catch (err) {
+    logDegradedRead('multiCatalog', 'enrich:nonprofit', err);
+    return undefined;
+  }
 }
 
 /** FEC tables are read by committee ID only; a name could belong to another committee. */
@@ -225,9 +238,10 @@ export async function buildEntityGraphDossier(
     identifiers,
   };
   ctx.showOpening?.(opening);
-  const [enrichment, relationships] = await Promise.all([
+  const [enrichment, relationships, finances] = await Promise.all([
     loadEnrichment(ctx, resolved, resolvedArchetype),
     resolveRelationships(resolved, resolvedArchetype),
+    readFinances(resolved),
   ]);
   const extraLinks = (enrichment.externalLinks ?? []).filter(
     (extra) => !externalLinks.some((link) => link.url === extra.url)
@@ -240,6 +254,7 @@ export async function buildEntityGraphDossier(
 
   return {
     ...opening,
+    identifiers: identifiers.map((fact) => (finances && fact.system === 'ein' ? { ...fact, destination: finances.page } : fact)),
     key: canonicalEntityId || key,
     engineGroup: spec.engineGroup,
     suggestedSearchQuery: resolved.displayTitle,
@@ -268,11 +283,11 @@ export async function buildEntityGraphDossier(
     stats: [...stats.slice(0, 1), ...enrichment.stats, ...stats.slice(1)].slice(0, MAX_STATS),
     relationships,
     destinations: profileDestinations(data, relationships, resolved.notableTwoHopPaths),
-    tables: [...baseTables, ...enrichment.tables, ...buildNameTables(ctx, resolved)],
+    tables: [...baseTables, ...enrichment.tables, ...(finances?.tables ?? []), ...buildNameTables(ctx, resolved)],
     ddkTables: buildEntityGraphDdkTables(
       resolved,
       data.names.byId.get(canonicalEntityId ?? ''),
-      enrichment.ddkTables
+      [...enrichment.ddkTables, ...(finances?.ddkTables ?? [])]
     ),
   };
 }
