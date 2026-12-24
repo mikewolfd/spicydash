@@ -500,7 +500,7 @@ const RECORD_CASES: TruthCase[] = [
     shown: tableLength('cfr-part', 'cfr-sections'),
     truth: async (source) => {
       const [title, part] = sampleRecord('cfr-part').key.split('-cfr-');
-      const rows = (await source.rows('cfr_sections', ['title', 'part', 'section', 'edition_year'])).filter((r) => asText(r.title) === title && asText(r.part) === part);
+      const rows = await source.select('cfr_sections', ['title', 'part', 'section', 'edition_year'], (r) => asText(r.title) === title && asText(r.part) === part);
       const newest = rows.map((r) => asText(r.edition_year)).sort().at(-1);
       return rows.filter((r) => asText(r.edition_year) === newest && asText(r.section)).length;
     },
@@ -510,7 +510,7 @@ const RECORD_CASES: TruthCase[] = [
     what: 'years with a return',
     shown: tableLength('nonprofit', 'nonprofit-years'),
     truth: async (source) => {
-      const rows = (await source.rows('irs990_filings', ['ein', 'tax_period_end'])).filter((r) => asText(r.ein) === sampleRecord('nonprofit').key);
+      const rows = await source.select('irs990_filings', ['ein', 'tax_period_end'], (r) => asText(r.ein) === sampleRecord('nonprofit').key);
       return new Set(rows.map((r) => day(r.tax_period_end))).size;
     },
   },
