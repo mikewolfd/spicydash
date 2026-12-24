@@ -18,6 +18,7 @@ import { readSectionInForce } from '../definedRecords/usCodeSection.ts';
 import { buildSameNameChoicesDossier } from '../sameNameChoices.ts';
 import {
   describeEnactment,
+  findLawsPassedTogether,
   formatUscCitationKey,
   resolvePopularActMatches,
   type ResolvedPopularActMatches,
@@ -77,6 +78,32 @@ function buildPlacementTable(
         stafferNote: `Table III key ${a.table3_key || 'none'}; Code edition ${a.release_point || 'not given'}.`,
       };
     }),
+  };
+}
+
+/** A large public law often holds several named laws, so each one leads to the others. */
+function buildPassedTogetherTable(acts: RefspecPopularActRow[]): LiveArchetypeDossier['tables'][number] {
+  const enacted = describeEnactment(acts[0].table3_key);
+  return {
+    id: 'laws-passed-together',
+    title: `Other named laws in ${enacted}`,
+    subtitle: 'Congress passed these as parts of one public law. They are in the order in which they were printed.',
+    sourceTable: SOURCE_TABLE,
+    totalMatches: acts.length,
+    isSampled: false,
+    scopeNote:
+      acts.length > PLACEMENTS_SHOWN
+        ? `Showing the first ${PLACEMENTS_SHOWN} of ${acts.length.toLocaleString('en-US')}.`
+        : undefined,
+    columns: [
+      { key: 'act', label: 'Law' },
+      { key: 'usc', label: 'U.S. Code', mono: true },
+    ],
+    rows: acts.slice(0, PLACEMENTS_SHOWN).map((a, idx) => ({
+      id: `together-${idx}`,
+      cells: { act: a.name, usc: citeCode(a) || 'Not reported' },
+      cellDestinations: { act: { kind: 'archetype', archetype: 'popular-act', key: a.name } },
+    })),
   };
 }
 
@@ -220,7 +247,8 @@ function buildLawRecord(
   spec: ArchetypeSpec,
   archetype: EntityArchetypeId,
   rollupMode: RollupMode,
-  resolved: ResolvedPopularActMatches
+  resolved: ResolvedPopularActMatches,
+  passedTogether: RefspecPopularActRow[]
 ): LiveArchetypeDossier {
   const { displayName, crossRefNames, matchingActs } = resolved;
   const primary = matchingActs[0];
@@ -256,7 +284,10 @@ function buildLawRecord(
     identifiersHeading: 'Statutory record',
     identifiers: buildLawIdentifiers(primary, crossRefNames),
     stats: placesStat,
-    tables: [buildPlacementTable(matchingActs)],
+    tables: [
+      buildPlacementTable(matchingActs),
+      ...(passedTogether.length > 0 ? [buildPassedTogetherTable(passedTogether)] : []),
+    ],
     ddkTables: listSourceTables(`name = '${displayName.replace(/'/g, "''")}'`, primary?.usc_title),
   };
 }
@@ -275,7 +306,7 @@ export function assemblePopularActDossier(
         spec, archetype, rollupMode, resolved.matchingActs, resolved.citation
       );
     case 'law':
-      return buildLawRecord(spec, archetype, rollupMode, resolved);
+      return buildLawRecord(spec, archetype, rollupMode, resolved, findLawsPassedTogether(popularActs, resolved));
     case 'suggestions':
       return buildSameNameChoicesDossier({
         spec,

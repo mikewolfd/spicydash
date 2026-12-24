@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **770** (588 app/script, 182 tests) |
-| Total lines of code | **149,199** |
+| Total lines of code | **149,261** |
 | Total internal edges | **4324** (3355 runtime/side-effect/dynamic, 969 type-only, 75 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -22,11 +22,11 @@ flowchart TD
   L0_config["L0 config\n1 files · 63 lines"]
   L1_types["L1 types\n9 files · 2,267 lines"]
   L2_data["L2 data\n21 files · 4,063 lines"]
-  L3_utils["L3 utils\n155 files · 35,032 lines"]
+  L3_utils["L3 utils\n155 files · 35,036 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,554 lines"]
   L4_server_core["L4 server-core\n11 files · 1,963 lines"]
-  L5_server_domain["L5 server-domain\n328 files · 59,642 lines"]
+  L5_server_domain["L5 server-domain\n328 files · 59,700 lines"]
   L5_ui_components["L5 ui-components\n172 files · 30,038 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 255 lines"]
   L6_composition_root["L6 composition-root\n3 files · 369 lines"]
@@ -2191,18 +2191,18 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/dossiers/archetypes/addedRecords.test.ts`, `src/server/dossiers/archetypes/placeDistrictDossier.ts`
 
 ### `src/server/dossiers/archetypes/placesMoneyAndLaws.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 280 · **Fan-out:** 9 · **Fan-in:** 0
+- **Layer:** L5 server-domain · **Lines:** 292 · **Fan-out:** 9 · **Fan-in:** 0
 - **Imports (internal):** `src/data/archetypeRegistry.ts`, `src/server/dossiers/archetypes/hearingVideoDossier.ts`, `src/server/dossiers/archetypes/hospitalResearchDossier.ts`, `src/server/dossiers/archetypes/nonprofit527Dossier.ts`, `src/server/dossiers/archetypes/pacCommitteeDossier.ts`, `src/server/dossiers/archetypes/placeDistrictDossier.ts`, `src/server/dossiers/archetypes/popularActDossier.ts`, `src/server/graph/graphTypes.ts` *(type)*, `src/utils/hearingCopies.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/server/dossiers/archetypes/popularActDossier.ts`
-- **Layer:** L5 server-domain · **Lines:** 338 · **Fan-out:** 16 · **Fan-in:** 3
+- **Layer:** L5 server-domain · **Lines:** 369 · **Fan-out:** 16 · **Fan-in:** 3
 - **Imports (internal):** `src/data/archetypeRegistry.ts` *(type)*, `src/data/usCodeCitations.ts`, `src/server/dossiers/archetypes/popularActMatching.ts`, `src/server/dossiers/definedRecords/passages.ts`, `src/server/dossiers/definedRecords/usCodeSection.ts`, `src/server/dossiers/dossierContext.ts` *(type)*, `src/server/dossiers/sameNameChoices.ts`, `src/server/graph/directoryReader.ts`, `src/server/graph/graphIndexBuilders.ts`, `src/server/graph/graphTypes.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/officialRecordLinks.ts`, `src/utils/officialUrlComposer.ts`
 - **Imported by:** `src/server/dossiers/archetypes/placesMoneyAndLaws.test.ts`, `src/server/dossiers/dossierTransforms.test.ts`, `src/server/dossiers/registry.ts`
 
 ### `src/server/dossiers/archetypes/popularActMatching.ts`
-- **Layer:** L5 server-domain · **Lines:** 178 · **Fan-out:** 3 · **Fan-in:** 1
+- **Layer:** L5 server-domain · **Lines:** 193 · **Fan-out:** 3 · **Fan-in:** 1
 - **Imports (internal):** `src/server/dossiers/sameNameChoices.ts`, `src/server/graph/graphTypes.ts` *(type)*, `src/utils/popularActsMerge.ts`
 - **Imported by:** `src/server/dossiers/archetypes/popularActDossier.ts`
 
@@ -4129,7 +4129,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/checkSite.ts`, `src/components/recordOpening.test.tsx`, `src/main.tsx`, `src/server/recordOpenings.test.ts`, `src/server/recordPages.ts` *(type)*, `src/test/servedParts.ts`, `src/utils/multiCatalogClient.ts`
 
 ### `src/utils/recordQuestionCatalog.ts`
-- **Layer:** L3 utils · **Lines:** 448 · **Fan-out:** 3 · **Fan-in:** 3
+- **Layer:** L3 utils · **Lines:** 452 · **Fan-out:** 3 · **Fan-in:** 3
 - **Imports (internal):** `src/data/recordDefinitions.ts`, `src/types/navigation.ts` *(type)*, `src/utils/relationshipGrouping.ts` *(type)*
 - **Imported by:** `src/components/records/RecordTypeView.tsx`, `src/utils/profileCopy.test.ts`, `src/utils/recordNextQuestions.ts`
 

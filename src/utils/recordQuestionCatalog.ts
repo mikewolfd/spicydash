@@ -154,6 +154,10 @@ export const TABLE_QUESTIONS: Record<string, TableQuestion> = {
     question: (n) => `Which foreign clients has ${n} worked for?`,
     rows: ['registration', 'registrations'],
   },
+  'laws-passed-together': {
+    question: (n) => `What else did Congress pass along with ${n}?`,
+    rows: ['named law', 'named laws'],
+  },
   'fara-filings': {
     question: () => 'What has been filed with the Justice Department about this work?',
     rows: ['filing', 'filings'],

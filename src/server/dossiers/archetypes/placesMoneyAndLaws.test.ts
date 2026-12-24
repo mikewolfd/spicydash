@@ -261,6 +261,18 @@ describe('laws and U.S. Code sections', () => {
     assert.equal(d.identifiers.find((i) => i.label === 'Primary U.S. Code')?.value, '33 U.S.C. § 1251');
   });
 
+  it('leads from one law to the others in the same public law, and says nothing when it stands alone', () => {
+    const housing = [act('Helping Families Save Their Homes Act of 2009', '12', '5201', '111-22'), act('HEARTH Act', '42', '11301', '111-22')];
+    const d = assemblePopularActDossier(spec('popular-act'), 'popular-act', 'HEARTH Act', 'legal', [...acts, ...housing]);
+    const table = d.tables.find((t) => t.id === 'laws-passed-together');
+    assert.equal(table?.title, 'Other named laws in Public Law 111-22');
+    assert.deepEqual(table?.rows.map((r) => r.cellDestinations?.act), [
+      { kind: 'archetype', archetype: 'popular-act', key: 'Helping Families Save Their Homes Act of 2009' },
+    ]);
+    assert.equal(build('popular-act', 'Clean Water Act of 1977').tables.length, 1);
+    assert.equal(build('popular-act', 'Sports Agent Responsibility and Trust Act').tables.length, 1);
+  });
+
   it('opens with the words of the law', () => {
     const text = '(a) Restoration of waters\nThe objective of this chapter is to restore the Nation’s waters.';
     const passage = describeOpening('33 U.S.C. § 1251', { heading: 'Congressional declaration of goals', text });
