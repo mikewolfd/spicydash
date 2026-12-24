@@ -146,6 +146,7 @@ before(async () => {
     if (url.endsWith('manifest.json')) {
       return Response.json({
         release_id: `visit-${visits}`,
+        published_at: '2026-12-20T06:00:00Z',
         logical_tables: [...new Set(LOOKUP_TABLES.map(({ table }) => table))].map((table_name) => ({
           table_name,
           members: [{ url: sourceOf(table_name), size: 100, rows: ROWS[table_name]?.length ?? 0 }],
@@ -246,6 +247,10 @@ test('a member page reads small files only, and no whole source table', async ()
   assert.equal(page.unreadTables, undefined);
   assert.deepEqual(loadedFrom('http'), []);
   assert.equal(loadedFrom('member-scorecards/').length + loadedFrom('senate-trades/').length + loadedFrom('house-trades/').length, 3);
+});
+
+test('a page gives the date of the data release that it read', async () => {
+  assert.equal((await openPage('member-of-congress', SENATOR)).dataDate, 'Dec 20, 2026');
 });
 
 test('a member file that fails to load is named, and never shown as "none"', async () => {
