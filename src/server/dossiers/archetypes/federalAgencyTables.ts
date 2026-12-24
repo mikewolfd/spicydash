@@ -69,7 +69,7 @@ export function buildAgencyOiraTable(
     id: 'agency-oira-rules',
     title: 'White House rule reviews',
     subtitle:
-      'Draft rules reviewed by the Office of Information and Regulatory Affairs (OIRA). Open a title for the rule’s history, or a RIN for its Federal Register documents.',
+      'Draft rules reviewed by the Office of Information and Regulatory Affairs (OIRA). Open a title for the rule’s history and its Federal Register documents.',
     sourceTable: 'oira_reviews',
     totalMatches: uniqueOira.length,
     sampleSize: oiraSampleSize,
@@ -89,7 +89,6 @@ export function buildAgencyOiraTable(
     ],
     rows: uniqueOira.slice(0, MAX_RULES_SHOWN).map((r, i) => {
       const validRin = isPlaceholderEntityKey(r.rin) ? '' : r.rin;
-      const rinLink = validRin ? composeOfficialSourceLink(validRin, 'rin') : null;
       return {
         id: `oira-${validRin || i}-${i}`,
         cells: {
@@ -99,9 +98,6 @@ export function buildAgencyOiraTable(
           status: r.status,
           date: r.receivedDate || '—',
         },
-        cellHrefs: rinLink
-          ? { rin: { url: rinLink.url, label: rinLink.label, external: true } }
-          : undefined,
         cellDestinations: validRin
           ? {
               title: {

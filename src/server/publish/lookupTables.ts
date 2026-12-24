@@ -65,6 +65,7 @@ import {
   PLACE_MEMBERS,
 } from '../dossiers/archetypes/placeDistrictDossier.ts';
 import { MAJOR_RULE_REPORTS, RULE_AGENDA } from '../dossiers/archetypes/ruleAgenda.ts';
+import { RULE_DOCUMENTS, RULE_HISTORY } from '../dossiers/archetypes/ruleDocuments.ts';
 import { readTableToFile } from '../dossiers/keyedReads.ts';
 import { EXECUTIVE_ORDERS } from '../graph/eoArchive.ts';
 import { getLiveManifest, type CatalogManifestCache } from '../manifestService.ts';
@@ -101,6 +102,8 @@ export const LOOKUP_TABLES: readonly LookupTable[] = [
   { table: 'fec_financial_profiles', keyColumn: 'entity_id', columns: FEC_PROFILE_COLUMNS },
   FARA_FILINGS,
   RULE_AGENDA,
+  RULE_DOCUMENTS,
+  RULE_HISTORY,
   JUSTICE_VOTES,
   MEDICARE_PROVIDERS,
   INDUSTRY_PAYMENTS,

@@ -2,6 +2,12 @@ import type { CoverageState } from '../../../types/coverage.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import { asString as s, sanitizeExternalUrl, truncateText } from '../../../utils/civicPrimitives.ts';
 import type { FiledTable, LookupTable } from '../../core/lookupFiles.ts';
+import {
+  buildDocumentAbstractTable,
+  buildRuleHistoryTable,
+  type RuleDocument,
+  type RuleHistoryItem,
+} from './ruleDocuments.ts';
 import { dossierIsoDay, stripDossierHtml, type RawDossierRow } from '../dossierHelpers.ts';
 
 /** The agenda lists each rule once per edition, so a rule has at most a few dozen rows of 240,000. */
@@ -24,6 +30,10 @@ const ABSTRACT_LENGTH = 1500;
 export interface RuleBackground {
   agenda: { rows: RawDossierRow[]; coverage: CoverageState };
   gaoReports: { rows: RawDossierRow[]; coverage: CoverageState };
+  /** The published document that the page is about, when it is opened by a document number. */
+  document?: RuleDocument;
+  /** What was published under the rule number, newest first. */
+  history?: RuleHistoryItem[];
 }
 
 /** The government publishes its rule agenda each spring and fall: "202404" is spring 2024. */
@@ -90,8 +100,13 @@ export function buildRuleBackgroundTables(
   background: RuleBackground | undefined
 ): { first: DataTableSection[]; last: DataTableSection[] } {
   if (!background) return { first: [], last: [] };
+  const { document, history = [] } = background;
+  const published = document ? buildDocumentAbstractTable(document) : [];
   return {
-    first: buildAbstractTable(background.agenda.rows, rin),
+    first: [
+      ...(published.length > 0 ? published : buildAbstractTable(background.agenda.rows, rin)),
+      ...buildRuleHistoryTable(history, document),
+    ],
     last: buildMajorRuleTable(background.gaoReports.rows, rin),
   };
 }

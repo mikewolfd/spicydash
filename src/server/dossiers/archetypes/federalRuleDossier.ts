@@ -30,6 +30,15 @@ import {
   RULE_AGENDA,
   type RuleBackground,
 } from './ruleAgenda.ts';
+import {
+  openDocketOfDocument,
+  readRuleDocument,
+  readRuleHistory,
+  RULE_DOCUMENTS,
+  RULE_HISTORY,
+  summarizeRuleDocument,
+  type RuleDocument,
+} from './ruleDocuments.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
 export const OIRA_REVIEWS: FiledTable = {
@@ -162,7 +171,10 @@ function buildMeetingsTable(meetings: RawDossierRow[], coverage: CoverageState):
   };
 }
 
-/** A rule is identified only by its RIN. Words from a title belong in search. */
+/**
+ * A rule is identified by its RIN, or by the document number of its text in the Federal Register.
+ * Words from a title belong in search. A page needs a White House review or a published document.
+ */
 export function transformFederalRuleDossier(
   spec: ArchetypeSpec,
   key: string,
@@ -175,12 +187,15 @@ export function transformFederalRuleDossier(
   openDocket?: OpenDocket,
   meetingSpan: MeetingLogSpan | null = findMeetingLogSpan(meetingRows)
 ): LiveArchetypeDossier | null {
-  const rin = key.trim().toUpperCase();
-  if (isPlaceholderEntityKey(rin)) return null;
+  const { document, history = [] } = background ?? {};
+  const rin = document ? (document.rins[0] ?? '').toUpperCase() : key.trim().toUpperCase();
+  if (!document && isPlaceholderEntityKey(rin)) return null;
   const matchedReviews = reviewRows
     .filter((r) => s(r.rin).toUpperCase() === rin)
     .sort((a, b) => s(b.received_date).localeCompare(s(a.received_date)));
-  if (!matchedReviews.length) return null;
+  const hasReviews = matchedReviews.length > 0;
+  const newest = document ?? history[0];
+  if (!hasReviews && !newest) return null;
 
   const latest = matchedReviews[0];
   const matchedMeetings = meetingRows
@@ -201,10 +216,10 @@ export function transformFederalRuleDossier(
   const meetingsFmt = formatCoverageStatDisplay(effMeetingsCoverage);
   const notCovered = effMeetingsCoverage.state === 'not_covered';
 
-  const agencyName = s(latest.agency_name);
-  const stage = s(latest.stage);
+  const agencyName = document?.agency || s(latest?.agency_name) || newest?.agency || '';
+  const stage = document ? '' : s(latest?.stage);
   // Searches the Federal Register by rule number, so it works for a rule of any year.
-  const registerLink = composeOfficialSourceLink(rin, 'rin');
+  const registerLink = rin ? composeOfficialSourceLink(rin, 'rin') : null;
   const reviewPhrase = countOf(
     matchedReviews.length,
     'White House review',
@@ -218,36 +233,48 @@ export function transformFederalRuleDossier(
         : '';
 
   const { first, last } = buildRuleBackgroundTables(rin, background);
-  const tables = [...first, buildReviewsTable(matchedReviews, effReviewsCoverage)];
+  const tables = [...first, ...(hasReviews ? [buildReviewsTable(matchedReviews, effReviewsCoverage)] : [])];
   if (matchedMeetings.length > 0) {
     tables.push(buildMeetingsTable(matchedMeetings, effMeetingsCoverage));
   }
   tables.push(...last);
 
+  const documents = countOf(history.length, 'document', 'documents');
+  const summary = document
+    ? summarizeRuleDocument(document, new Date().toISOString().slice(0, 10))
+    : `This federal rule${agencyName ? ` from the ${agencyName.replace(/^the\s+/i, '')}` : ''} has ${hasReviews ? `${reviewPhrase} on record` : `${documents} in the Federal Register`}.${meetingPhrase}${openDocket ? ` You can comment on it until ${formatUtcShortDate(openDocket.closes)}.` : ''}`;
+
   return {
-    key: rin,
+    key: document?.number ?? rin,
     archetype: 'federal-rule',
     archetypeLabel: spec.label,
     engineGroup: spec.engineGroup,
-    title: s(latest.title) || `Federal rule ${rin}`,
-    subtitle: [agencyName, `RIN ${rin}`, stage].filter(Boolean).join(' · '),
+    title: document?.title || s(latest?.title) || newest?.title || `Federal rule ${rin || key}`,
+    subtitle: [agencyName, document ? `Document ${document.number}` : `RIN ${rin}`, stage].filter(Boolean).join(' · '),
     catalogSources: ['spicygov'],
-    servingTable: 'oira_reviews',
+    servingTable: hasReviews && !document ? 'oira_reviews' : 'federal_register_documents',
     rollupMode,
     supportsParentRollup: false,
     inConnectionGraph: false,
     notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
-    plainSummary: `This federal rule${agencyName ? ` from the ${agencyName.replace(/^the\s+/i, '')}` : ''} has ${reviewPhrase} on record.${meetingPhrase}${openDocket ? ` You can comment on it until ${formatUtcShortDate(openDocket.closes)}.` : ''}`,
+    plainSummary: summary,
     whyItMatters: '',
     externalLinks: [
       ...(openDocket ? [{ label: 'Comment on this rule at Regulations.gov', url: docketUrl(openDocket.id) }] : []),
-      ...(registerLink ? [{ label: 'Find this rule in the Federal Register', url: registerLink.url }] : []),
+      ...(document?.url ? [{ label: 'Read the full text in the Federal Register', url: document.url }] : []),
+      ...(registerLink && !document ? [{ label: 'Find this rule in the Federal Register', url: registerLink.url }] : []),
     ],
     identifiersHeading: 'Rulemaking docket',
     identifiers: [
-      { label: 'Rule RIN', value: rin, system: 'federal_register', href: registerLink?.url },
+      ...(document
+        ? [
+            { label: 'Document number', value: document.number, system: 'federal_register', href: document.url || undefined },
+            ...describeCfrParts(document.cfr),
+          ]
+        : []),
+      ...(rin ? [{ label: 'Rule RIN', value: rin, system: 'federal_register', href: registerLink?.url }] : []),
       ...(agencyName ? [{ label: 'Agency', value: agencyName, system: 'plain' }] : []),
       ...(stage ? [{ label: 'Latest stage', value: stage, system: 'plain' }] : []),
     ],
@@ -264,38 +291,84 @@ export function transformFederalRuleDossier(
             },
           ]
         : []),
-      {
-        label: 'White House reviews',
-        value: reviewsFmt.displayValue,
-        scopeNote: reviewsFmt.scopeNote,
-        coverage: effReviewsCoverage,
-        targetSectionId: 'rule-oira-reviews',
-        plainNote: 'Times the White House regulatory office (OIRA) received a draft of this rule.',
-        stafferNote: 'oira_reviews by rin (full table read).',
-      },
-      {
-        label: 'Meetings with outside groups',
-        value: meetingsFmt.displayValue,
-        scopeNote: meetingSpan ? `Meeting log covers ${describeLogYears(meetingSpan)} only` : meetingsFmt.scopeNote,
-        coverage: effMeetingsCoverage,
-        targetSectionId: matchedMeetings.length > 0 ? 'rule-oira-meetings' : undefined,
-        plainNote:
-          notCovered && meetingSpan
-            ? `We hold no meeting records outside ${describeLogYears(meetingSpan)}.`
-            : 'Meetings that outside groups held with White House reviewers.',
-        stafferNote: 'oira_meetings by rin (full table read).',
-      },
+      ...(hasReviews
+        ? [
+            {
+              label: 'White House reviews',
+              value: reviewsFmt.displayValue,
+              scopeNote: reviewsFmt.scopeNote,
+              coverage: effReviewsCoverage,
+              targetSectionId: 'rule-oira-reviews',
+              plainNote: 'Times the White House regulatory office (OIRA) received a draft of this rule.',
+              stafferNote: 'oira_reviews by rin (full table read).',
+            },
+            {
+              label: 'Meetings with outside groups',
+              value: meetingsFmt.displayValue,
+              scopeNote: meetingSpan ? `Meeting log covers ${describeLogYears(meetingSpan)} only` : meetingsFmt.scopeNote,
+              coverage: effMeetingsCoverage,
+              targetSectionId: matchedMeetings.length > 0 ? 'rule-oira-meetings' : undefined,
+              plainNote:
+                notCovered && meetingSpan
+                  ? `We hold no meeting records outside ${describeLogYears(meetingSpan)}.`
+                  : 'Meetings that outside groups held with White House reviewers.',
+              stafferNote: 'oira_meetings by rin (full table read).',
+            },
+          ]
+        : []),
     ],
     relationships: [],
     tables,
     ddkTables: [
-      { tableName: 'oira_reviews', plainRole: 'White House reviews of draft rules', filterHint: `rin = '${rin}'` },
-      { tableName: 'oira_meetings', plainRole: 'Outside groups that met White House reviewers', filterHint: `rin = '${rin}'` },
-      { tableName: 'unified_agenda', plainRole: 'Agencies’ descriptions of planned rules', filterHint: `rin = '${rin}'` },
-      { tableName: 'gao_reports', plainRole: 'GAO reports to Congress on major rules' },
+      ...(newest
+        ? [
+            {
+              tableName: 'federal_register_documents',
+              plainRole: 'Rules and notices as published',
+              ...(document ? { filterHint: `document_number = '${document.number}'` } : {}),
+            },
+          ]
+        : []),
+      ...(hasReviews
+        ? [
+            { tableName: 'oira_reviews', plainRole: 'White House reviews of draft rules', filterHint: `rin = '${rin}'` },
+            { tableName: 'oira_meetings', plainRole: 'Outside groups that met White House reviewers', filterHint: `rin = '${rin}'` },
+          ]
+        : []),
+      ...(rin && (!document || background?.history)
+        ? [
+            { tableName: 'unified_agenda', plainRole: 'Agencies’ descriptions of planned rules', filterHint: `rin = '${rin}'` },
+            { tableName: 'gao_reports', plainRole: 'GAO reports to Congress on major rules' },
+          ]
+        : []),
       ...(openDocket ? OPEN_COMMENT_SOURCES : []),
     ],
   };
+}
+
+const RIN_SHAPE = /^\d{4}-[a-z]{2}\d{2}$/i;
+const CFR_PARTS_NAMED = 3;
+
+function describeCfrParts(parts: string[]): LiveArchetypeDossier['identifiers'] {
+  if (parts.length === 0) return [];
+  const [title, part] = parts[0].split(' CFR Part ');
+  const more = parts.length - CFR_PARTS_NAMED;
+  return [
+    {
+      label: 'Regulations affected',
+      value: `${parts.slice(0, CFR_PARTS_NAMED).join(', ')}${more > 0 ? ` and ${more} more` : ''}`,
+      system: 'plain',
+      ...(parts.length === 1
+        ? { href: `https://www.ecfr.gov/current/title-${encodeURIComponent(title)}/part-${encodeURIComponent(part)}` }
+        : {}),
+    },
+  ];
+}
+
+async function readDocument(number: string): Promise<RuleDocument | undefined> {
+  const published = await readKeyedRows(RULE_DOCUMENTS, [number]);
+  requireReadableSource(published, 'Federal Register rules');
+  return readRuleDocument(published.rows, number);
 }
 
 export async function buildFederalRuleDossier(
@@ -303,15 +376,21 @@ export async function buildFederalRuleDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const rin = key.trim();
-  const [reviewsSlice, meetingsSlice, agenda, gaoReports, openDockets] = await Promise.all([
-    readFiledRows(OIRA_REVIEWS, [rin]),
-    readFiledRows(OIRA_MEETINGS, [rin]),
-    readKeyedRows(RULE_AGENDA, [rin]),
-    readFiledRows(MAJOR_RULE_REPORTS, [rin]),
+  const wanted = key.trim();
+  const document = RIN_SHAPE.test(wanted) ? undefined : await readDocument(wanted);
+  const rin = document ? (document.rins[0] ?? '') : wanted;
+  const reading = readKeyedRows(RULE_HISTORY, [rin]);
+  // What is on file under a number that many rules share is not about this document.
+  const keys = document && !readRuleHistory((await reading).rows) ? [] : [rin];
+  const [published, reviewsSlice, meetingsSlice, agenda, gaoReports, dockets] = await Promise.all([
+    reading,
+    readFiledRows(OIRA_REVIEWS, keys),
+    readFiledRows(OIRA_MEETINGS, keys),
+    readKeyedRows(RULE_AGENDA, keys),
+    readFiledRows(MAJOR_RULE_REPORTS, keys),
     loadPublishedOpenDockets().catch(warnEmpty('federalRuleDossier', 'comment_periods')),
   ]);
-  requireReadableSource(reviewsSlice, 'White House rule reviews');
+  if (!document) requireReadableSource(reviewsSlice, 'White House rule reviews');
 
   return transformFederalRuleDossier(
     spec,
@@ -321,8 +400,10 @@ export async function buildFederalRuleDossier(
     meetingsSlice.rows,
     reviewsSlice.coverage,
     meetingsSlice.coverage,
-    { agenda, gaoReports },
-    openDocketOfRule(openDockets, rin),
+    { agenda, gaoReports, document, history: readRuleHistory(published.rows) },
+    document
+      ? openDocketOfDocument(dockets, document, new Date().toISOString().slice(0, 10))
+      : openDocketOfRule(dockets, rin),
     meetingsSlice.summary
   );
 }

@@ -158,7 +158,7 @@ function isKnownPopularAct(
  */
 const ID_SHAPES: Partial<Record<EntityArchetypeId, RegExp>> = {
   'bill-diff': /^(?:\d{1,3}-(?:hr|s|[hs]jres|[hs]conres|[hs]res)-\d+|(?:hr|s|[hs]jres|[hs]conres|[hs]res)\d+-\d{1,3})$/i,
-  'federal-rule': /^\d{4}-[a-z0-9]{2,4}$/i,
+  'federal-rule': /^(?:\d{4}-[a-z0-9]{2,4}|(?:[a-z]\d-)?\d{4}-\d{1,5})$/i,
   'court-case': /^\d{4}-\d{3}(?:-\d{2})?$/,
   'healthcare-provider': /^\d{10}$/,
   'executive-order': /^(?:(?:eo|executive order)[\s-]*)?(?:\d{4,5}|[a-z0-9]{1,2}-\d{4}-\d+|[a-z]?\d{1,4}-\d+)$/i,

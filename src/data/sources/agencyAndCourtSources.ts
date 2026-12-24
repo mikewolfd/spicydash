@@ -27,7 +27,7 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
       'A few document numbers were used twice, so a number alone may not name one document.',
     ],
     dashboards: [],
-    shownOn: { text: 'Links from rule pages open these documents on the Federal Register’s own site.', href: '#/dashboard/agency-court-challenges', linkText: 'See which rules are cited most' },
+    shownOn: { text: 'Topic pages list rules by subject. Each rule since 2021 has a page with its summary, dates and earlier steps.', href: '#/topics', linkText: 'Browse topics' },
   },
   {
     id: 'regulations-gov',

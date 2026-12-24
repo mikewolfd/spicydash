@@ -59,7 +59,7 @@ The key is the part an engine is most likely to get wrong, because a wrong one o
 | `federal-judge` | FJC number (`1391841`) or directory ID (`person:…`) |
 | `corporate-family`, `hospital-research`, `court` | directory ID (`org:2c30ac312e8ac402`) |
 | `bill-diff` | `111-hr-3590` |
-| `federal-rule` | RIN (`2060-AV09`) |
+| `federal-rule` | RIN (`2060-AV09`), or the Federal Register document number of a rule published since 2021 (`2026-25227`) |
 | `executive-order` | order number, or the Federal Register document number if it has none |
 | `court-case` | Supreme Court Database case ID (`1972-048`) |
 | `popular-act` | the name of the law (`Clean Water Act`) |
