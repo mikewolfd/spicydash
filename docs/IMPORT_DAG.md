@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **804** (611 app/script, 193 tests) |
-| Total lines of code | **152,994** |
+| Total lines of code | **153,002** |
 | Total internal edges | **4507** (3511 runtime/side-effect/dynamic, 996 type-only, 76 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -32,7 +32,7 @@ flowchart TD
   L6_composition_root["L6 composition-root\n3 files · 374 lines"]
   L7_root_config["L7 root-config\n1 files · 26 lines"]
   L7_test_helper["L7 test-helper\n4 files · 243 lines"]
-  L7_tooling_script["L7 tooling/script\n41 files · 10,726 lines"]
+  L7_tooling_script["L7 tooling/script\n41 files · 10,734 lines"]
   L2_data -->|18| L1_types
   L3_utils -->|8| L0_config
   L3_utils -->|129| L1_types
@@ -319,7 +319,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/browserGates.test.ts`, `scripts/check-ia.ts`
 
 ### `scripts/internalLinks.test.ts`
-- **Layer:** L7 tooling/script · **Lines:** 20 · **Fan-out:** 1 · **Fan-in:** 0
+- **Layer:** L7 tooling/script · **Lines:** 28 · **Fan-out:** 1 · **Fan-in:** 0
 - **Imports (internal):** `src/utils/destinationModel.ts`
 - **Imports (external):** `node:assert/strict`, `node:fs`, `node:path`, `node:test`
 - **Imported by:** *(none)*
