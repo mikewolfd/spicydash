@@ -83,6 +83,9 @@ test('formatAllFilterOptionLabel properly pluralizes every explorer filter label
   assert.equal(formatAllFilterOptionLabel('SEC Form'), 'All SEC forms');
   assert.equal(formatAllFilterOptionLabel('U.S. Code Title'), 'All U.S. Code titles');
   assert.equal(formatAllFilterOptionLabel('Decade'), 'All decades');
+  for (const phrase of ['What the total covers', 'Congress covered', 'Agency or body', 'Status, or open by agency']) {
+    assert.equal(formatAllFilterOptionLabel(phrase), 'All records');
+  }
   assert.equal(formatAllFilterOptionLabel(''), 'All categories');
   assert.equal(formatAllFilterOptionLabel(undefined), 'All categories');
 });
