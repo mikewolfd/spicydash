@@ -37,10 +37,17 @@ const agencyOf = (row: RawDossierRow): string => s(row.agency_name).replace(/^(?
 
 const amountOf = (value: unknown): string => ((asOptionalNumber(value) ?? 0) > 1 ? fmtReportedUsd(value) : '');
 
+/** Agencies write a date decades away for a grant that takes applications at any time. */
+const YEARS_AHEAD = 10;
+const closingDayOf = (row: RawDossierRow): string => {
+  const day = formatIsoDate(row.close_date);
+  return Number(day.slice(0, 4)) > Number(currentDay().slice(0, 4)) + YEARS_AHEAD ? '' : day;
+};
+
 function describeDates(row: RawDossierRow): string {
-  const closes = formatIsoDate(row.close_date);
+  const closes = closingDayOf(row);
   if (s(row.notice_type) === 'forecast') return 'The agency plans this grant and does not take applications yet.';
-  if (!closes) return 'The notice gives no closing date.';
+  if (!closes) return formatIsoDate(row.close_date) ? 'It takes applications at any time.' : 'The notice gives no closing date.';
   return closes >= currentDay() ? `Applications are due by ${dayOf(closes)}.` : `It closed on ${dayOf(closes)}.`;
 }
 
@@ -61,7 +68,7 @@ export const GRANT_OPPORTUNITY: PageSpec = {
   factsHeading: 'Grant facts',
   facts: [
     { label: 'Agency', value: agencyOf, page: (row) => linkTo('federal-agency', agencyOf(row)) },
-    { label: 'Applications due', value: 'close_date', as: 'date' },
+    { label: 'Applications due', value: closingDayOf, as: 'date' },
     { label: 'Posted', value: 'post_date', as: 'date' },
     { label: 'Largest award', value: (row) => amountOf(row.award_ceiling) },
     { label: 'Smallest award', value: (row) => amountOf(row.award_floor) },
@@ -87,6 +94,6 @@ export const GRANT_OPPORTUNITY: PageSpec = {
   ],
   list: {
     order: 'Newest first', sortBy: 'post_date', without: ['description'],
-    detail: [{ label: 'Agency', value: agencyOf }, { label: 'Due', value: (row) => (dayOf(row.close_date) ? `Due ${dayOf(row.close_date)}` : '') }],
+    detail: [{ label: 'Agency', value: agencyOf }, { label: 'Due', value: (row) => (closingDayOf(row) ? `Due ${dayOf(closingDayOf(row))}` : '') }],
   },
 };

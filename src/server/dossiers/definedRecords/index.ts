@@ -6,6 +6,7 @@ import { AGENCY_LAWSUIT, LAWSUIT_LOOKUPS, LAWSUITS_BY_LAW } from './agencyLawsui
 import { buildDefinedRecord } from './buildDefinedRecord.ts';
 import { AMENDMENT, AMENDMENT_LOOKUPS, AMENDMENT_VOTES, BILL_AMENDMENTS } from './amendment.ts';
 import { CFR_LOOKUPS, CFR_PART } from './cfrPart.ts';
+import { COUNTRY, COUNTRY_LOOKUPS } from './country.ts';
 import { CRS_LOOKUPS, CRS_REPORT } from './crsReport.ts';
 import { DOCKET, DOCKET_LOOKUPS } from './docket.ts';
 import { FCC_LOOKUPS, FCC_PROCEEDING } from './fccProceeding.ts';
@@ -35,6 +36,7 @@ export const DEFINED_PAGES: Record<DefinedRecordType, PageSpec> = {
   sanction: SANCTION,
   'cfr-part': CFR_PART,
   nonprofit: NONPROFIT,
+  country: COUNTRY,
 };
 
 export const DEFINED_LOOKUPS: readonly LookupTable[] = [
@@ -53,6 +55,7 @@ export const DEFINED_LOOKUPS: readonly LookupTable[] = [
   ...SANCTION_LOOKUPS,
   ...CFR_LOOKUPS,
   ...NONPROFIT_LOOKUPS,
+  ...COUNTRY_LOOKUPS,
 ];
 
 export const DEFINED_FILED_TABLES: readonly FiledTable<unknown>[] = [NOMINATION_VOTES, LAWSUITS_BY_LAW, BILL_AMENDMENTS, AMENDMENT_VOTES];

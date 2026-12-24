@@ -118,14 +118,14 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
       countedBy: 'figures by the end of the period they cover',
       earliestYear: 1940,
     },
-    otherTables: [],
+    otherTables: ['foreign_assistance_snapshots'],
     knownLimits: [
       'Each record is a reported figure, not a single payment.',
       'The same aid is measured in four ways, so adding all the figures together counts it four times.',
       'Figures for recent years can still be revised by the agencies that report them.',
     ],
     dashboards: [],
-    shownOn: { text: 'No page on this site uses these records yet.' },
+    shownOn: { text: 'Each country has a page with the aid it received by year.', href: '#/records/country', linkText: 'See who gets the most' },
   },
   {
     id: 'house-spending',

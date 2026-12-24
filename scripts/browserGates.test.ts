@@ -443,7 +443,7 @@ test('options that select nothing are errors, and screenshot targets are real pa
   assert.throws(() => parseVisualOptions(['--viewports=watch']), /Unknown viewport/);
   assert.throws(() => parseVisualOptions(['--fliter=home']), /Unknown option/);
   assert.equal(parseVisualOptions(['--filter=federal-budget']).routes.length, 1);
-  assert.equal(screenshotRoutes(buildRouteMatrix()).size, 26);
+  assert.equal(screenshotRoutes(buildRouteMatrix()).size, 27);
   assert.throws(() => screenshotRoutes([{ label: 'Home', hash: '#/' }]), /not in the route list/);
 });
 

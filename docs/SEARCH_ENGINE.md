@@ -80,6 +80,7 @@ The key is the part an engine is most likely to get wrong, because a wrong one o
 | `grant-opportunity` | opportunity ID at Grants.gov (`112354`) |
 | `cfr-part` | title and part of the Code of Federal Regulations (`49-cfr-232`) |
 | `nonprofit` | EIN without the dash (`131788491`), for groups that take in $5 million or more a year |
+| `country` | code of the country at ForeignAssistance.gov (`egy`) |
 | `sanction` | ID on the Treasury's sanctions lists (`4633`) |
 
 ## Switching engines

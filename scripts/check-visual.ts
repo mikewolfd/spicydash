@@ -68,6 +68,7 @@ const SCREENSHOT_LABELS = [
   'Record: cfr-part',
   'Record: grant-opportunity',
   'Record: nonprofit',
+  'Record: country',
   'Records: gao-report',
   'Records: usc-section',
 ];
