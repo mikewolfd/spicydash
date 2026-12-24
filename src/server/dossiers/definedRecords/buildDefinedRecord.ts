@@ -46,7 +46,8 @@ function buildRow(fields: TableField[], row: RawDossierRow, id: string): DataTab
 
 function buildTable(spec: TableSpec, record: PageRecord, mainTable: string, sources: PageSpec['related']): DataTableSection[] {
   const related = typeof spec.rows === 'string' ? record.related[spec.rows] : undefined;
-  const rows = typeof spec.rows === 'string' ? (related?.rows ?? []) : spec.rows(record);
+  const read = typeof spec.rows === 'string' ? (related?.rows ?? []) : spec.rows(record);
+  const rows = spec.arrange?.(read) ?? read;
   const wasRead = !related || (related.coverage.state !== 'failed' && related.coverage.state !== 'not_loaded');
   // An empty list says nothing that the figures do not, but a list that did not load must show.
   if (rows.length === 0 && wasRead) return [];

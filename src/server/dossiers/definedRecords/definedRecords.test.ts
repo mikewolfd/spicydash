@@ -72,6 +72,16 @@ describe('pages that come from a definition', () => {
     assert.doesNotMatch(page.plainSummary ?? '', /recommendation/);
   });
 
+  it('names the source each list comes from, not only the main one, and says when a list did not load', () => {
+    const country = (clients: KeyedRows) => pageOf('country', 'eth', { recipient_code: 'ETH', region: 'Sub-Saharan Africa', year: 2025, paid: 5, years: [[2025, 4, 5, 5]] }, { clients });
+    const client = { principal_name: 'Ministry of Trade', registration_number: '1', registration_date: '2024-01-01', active: true };
+    const page = country(complete([client]));
+    assert.equal(tableOf(page, 'country-aid')!.sourceTable, 'foreign_assistance_observations');
+    assert.equal(tableOf(page, 'country-clients')!.sourceTable, 'fara_foreign_principals');
+    assert.equal(tableOf(country(complete([])), 'country-clients'), undefined);
+    assert.equal(tableOf(country(FAILED), 'country-clients')!.coverage?.state, 'failed');
+  });
+
   it('shows a vote with its split by party, its bill and every member', () => {
     const positions = complete([cast('R', 'yea', 'Moore (NC)'), cast('R', 'nay'), cast('D', 'nay', 'Roe', null), cast('D', 'not_voting')]);
     const page = pageOf('roll-call-vote', VOTE.vote_id, VOTE, { positions });

@@ -142,7 +142,8 @@ export const DOCKET: PageSpec = {
       id: 'docket-documents',
       title: 'Published in the Federal Register',
       subtitle: 'Rules, proposals and notices that name this docket, newest first.',
-      rows: ({ related }) => newestFirst(related.documents.rows, 'publication_date'),
+      rows: 'documents',
+      arrange: (documents) => newestFirst(documents, 'publication_date'),
       fields: [
         {
           key: 'title',
