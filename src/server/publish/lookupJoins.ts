@@ -145,6 +145,13 @@ async function joinCommenters(): Promise<LookupJoin> {
   };
 }
 
+/** Adds the name that another table gives to an ID. */
+const joinName = (idColumn: string, table: string, nameColumn: string, as: string) => async (manifest: CatalogManifestCache): Promise<LookupJoin> => {
+  const { rows } = await readFullTableColumns<Row>(manifest, table, [idColumn, nameColumn]);
+  const names = new Map(rows.map((row) => [s(row[idColumn]), s(row[nameColumn])]));
+  return (row) => ({ ...row, [as]: names.get(s(row[idColumn])) ?? '' });
+};
+
 async function joinLawTitles(manifest: CatalogManifestCache): Promise<LookupJoin> {
   const { rows } = await readFullTableColumns<Row>(manifest, 'laws', ['law_number', 'law_type', 'title', 'approved_date']);
   const laws = new Map(rows.filter((row) => !/priv/i.test(s(row.law_type))).map((row) => [s(row.law_number), row]));
@@ -160,6 +167,8 @@ export const LOOKUP_JOINS: Readonly<Record<string, (manifest: CatalogManifestCac
   dockets: joinCommentCounts,
   comments: joinCommenters,
   grants_opportunity_observations: async () => (row) => (isRecentGrant(row) ? row : undefined),
+  court_people_positions: joinName('court_id', 'court_courts', 'full_name', 'court_name'),
+  court_people_educations: joinName('school_id', 'court_people_schools', 'name', 'school_name'),
   table3_records: joinLawTitles,
   law_code_sections: joinLawTitles,
 };

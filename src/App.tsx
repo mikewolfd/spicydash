@@ -1,6 +1,6 @@
 import { REPORT_MISTAKE_URL, SITE_INDEPENDENCE_NOTE, SITE_NAME } from './data/siteName';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
-import { Header, type HeaderSection } from './components/Header';
+import { Header, type HeaderSection, type NavigableHeaderSection } from './components/Header';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AppMainRouter } from './components/AppMainRouter';
 import { ExternalLink } from './components/ui/ExternalLink';
@@ -88,6 +88,8 @@ function getHeaderSection(view: ParsedAppRoute): HeaderSection {
     case 'dashboards':
     case 'insight':
       return 'dashboards';
+    case 'entities':
+      return 'entities';
     case 'topics':
     case 'topic':
       return 'topics';
@@ -237,10 +239,11 @@ const HOME_HREF = '#/';
 const FOOTER_NAV_ITEMS: Array<{
   label: string;
   href: string;
-  section?: 'dashboards' | 'topics' | 'activity' | 'search';
+  section?: NavigableHeaderSection;
 }> = [
   { label: 'Home', href: HOME_HREF },
   { label: 'Dashboards', href: '#/dashboards', section: 'dashboards' },
+  { label: 'Entities', href: '#/entities', section: 'entities' },
   { label: 'Topics', href: '#/topics', section: 'topics' },
   { label: 'Activity', href: '#/activity', section: 'activity' },
   { label: 'Search', href: '#/search', section: 'search' },
@@ -253,7 +256,7 @@ function AppFooter({
   onGoToSection,
 }: {
   onGoHome: () => void;
-  onGoToSection: (section: 'dashboards' | 'topics' | 'activity' | 'search') => void;
+  onGoToSection: (section: NavigableHeaderSection) => void;
 }) {
   return (
     <footer className="border-t border-line bg-paper">

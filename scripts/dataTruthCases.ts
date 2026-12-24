@@ -210,6 +210,15 @@ const RECORD_CASES: TruthCase[] = [
   },
   {
     covers: 'federal-judge',
+    what: 'schools',
+    shown: tableLength('federal-judge', 'judge-education'),
+    truth: async (source) => {
+      const person = (await source.rows('court_people', ['person_id', 'fjc_id'])).find((r) => asText(r.fjc_id) === sampleRecord('federal-judge').key);
+      return (await source.rows('court_people_educations', ['person_id', 'school_id'])).filter((r) => r.school_id && asText(r.person_id) === asText(person?.person_id)).length;
+    },
+  },
+  {
+    covers: 'federal-judge',
     what: 'link to the official biography',
     shown: recordLinks('federal-judge', 'https://www.fjc.gov/'),
     truth: async (source) =>
