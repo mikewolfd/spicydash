@@ -13,6 +13,7 @@ import { SearchHomeView } from './SearchHomeView';
 import { SearchResultsView } from './SearchResultsView';
 import { AsyncState } from './ui/AsyncState';
 import { Breadcrumb } from './ui/Breadcrumb';
+import { RecordHeading } from './ui/RecordHeading';
 import { NextQuestions } from './ui/NextQuestions';
 
 const InsightDashboardView = lazy(() =>
@@ -460,9 +461,7 @@ function RecordRoute({ router, view, search, onOpenArchetypeDrawer }: RouteProps
           ]}
           className="mb-2"
         />
-        <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink leading-tight">
-          {heading}
-        </h1>
+        <RecordHeading title={heading} />
 
         <div className="min-h-screen">
           <Suspense

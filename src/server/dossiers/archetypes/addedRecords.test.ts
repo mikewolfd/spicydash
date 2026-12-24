@@ -11,7 +11,7 @@ import { ALL_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
 import { stripDossierHtml } from '../dossierHelpers.ts';
 import { buildMemberCampaignMoney, principalCommitteeIds } from './memberCampaignMoney.ts';
 import { buildPlaceMembersTable, findRepresentative, selectPlaceMembers } from './placeMembers.ts';
-import { agendaEditionLabel, buildRuleBackgroundTables } from './ruleAgenda.ts';
+import { agendaEditionLabel, buildRuleBackground } from './ruleAgenda.ts';
 
 const EMPTY = { rows: [], coverage: { state: 'confirmed_empty' as const } };
 const FAILED = { rows: [], coverage: { state: 'failed' as const, reason: 'Network timeout' } };
@@ -83,7 +83,7 @@ test('justices are named and grouped by side, and one who took no part is not a 
 test('a rule shows the newest description from the agency, without its markup', () => {
   assert.equal(agendaEditionLabel('202404'), 'spring 2024');
   assert.equal(agendaEditionLabel('202310'), 'fall 2023');
-  const { first, last } = buildRuleBackgroundTables('2060-AV09', {
+  const { passage, last } = buildRuleBackground('2060-AV09', {
     agenda: complete([
       { rin: '2060-AV09', agenda_edition: '202404', abstract: '<p>EPA has issued final &amp; binding standards.</p>' },
       { rin: '2060-AV09', agenda_edition: '202310', abstract: 'Older text' },
@@ -93,8 +93,8 @@ test('a rule shows the newest description from the agency, without its markup', 
       { report_id: 'x', title: 'Other', major_rule_rins: null },
     ]),
   });
-  assert.equal(first[0].rows[0].cells.text, 'EPA has issued final & binding standards.');
-  assert.match(first[0].subtitle, /spring 2024 agenda/);
+  assert.deepEqual(passage?.paragraphs, ['EPA has issued final & binding standards.']);
+  assert.match(passage?.credit ?? '', /spring 2024 agenda/);
   assert.deepEqual(last[0].rows.map((r) => r.cells.report), ['Major Rule Report']);
 });
 

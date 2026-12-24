@@ -74,9 +74,9 @@ describe('pages of published rules', () => {
     const page = openPage();
     assert.equal(page.key, '2026-25227');
     assert.equal(page.title, 'Brake System Safety Standards');
-    assert.deepEqual(page.tables.map((t) => t.id), ['rule-abstract', 'rule-documents']);
-    assert.equal(page.tables[0].rows[0].cells.text, 'Trains at 40 °F.');
-    const [proposal, old] = page.tables[1].rows;
+    assert.deepEqual(page.tables.map((t) => t.id), ['rule-documents']);
+    assert.deepEqual(page.passage?.paragraphs, ['Trains at 40 °F.']);
+    const [proposal, old] = page.tables[0].rows;
     assert.equal(proposal.cellDestinations?.title.kind === 'archetype' && proposal.cellDestinations.title.key, '2026-01002');
     assert.equal(old.cellDestinations, undefined);
     assert.equal(old.cellHrefs?.title.url, 'https://www.federalregister.gov/d/2019-01002');
@@ -93,7 +93,7 @@ describe('pages of published rules', () => {
     assert.equal(file['2120-aa64'].length, 60);
     const rows = file['2120-aa64'].map((values) => Object.fromEntries(RULE_HISTORY.shape!.columns.map((c, i) => [c, values[i]])));
     assert.equal(readRuleHistory(rows), undefined);
-    assert.deepEqual(openPage([]).tables.map((t) => t.id), ['rule-abstract']);
+    assert.deepEqual(openPage([]).tables, []);
   });
 
   it('opens a rule number without a White House review when something was published under it', () => {
