@@ -26,12 +26,12 @@ import type { RecordList } from '../types/recordLists.ts';
 import type { SourceDetailPayload, SourcesPayload } from '../types/sources.ts';
 
 import {
-  csvOfExplorer,
+  csvOfFile,
   EXPLORER_PAGE_SIZE,
-  pageOfExplorer,
+  pageOfFile,
   type ExplorerCsv,
+  type ExplorerFile,
   type ExplorerFirstPages,
-  type PublishedExplorer,
 } from './explorerPages.ts';
 import type { DashboardExploreParams } from './explorerRows.ts';
 import { getTrailsForContext } from './precomputedTrails.ts';
@@ -212,7 +212,7 @@ export async function fetchTablePreview(tableName: string): Promise<CatalogTable
 
 export type ExploreParams = Omit<DashboardExploreParams, 'insightId'>;
 
-/** The first page is a small file of its own; the whole table loads when the reader asks for more. */
+/** The first page is a small file of its own; more of the table loads when the reader asks for it. */
 async function loadFirstPage(
   insightId: string,
   tab: string | undefined,
@@ -222,13 +222,15 @@ async function loadFirstPage(
   return (tab && index.tabs[tab]) || index.tabs[index.defaultTab];
 }
 
-async function loadWholeTable(
+/** A table and the folder of its blocks, if it is a large one. */
+async function loadTable(
   insightId: string,
   tab: string | undefined,
   signal?: AbortSignal
-): Promise<PublishedExplorer> {
+): Promise<[file: ExplorerFile, folder: string]> {
   const { activeTab } = await loadFirstPage(insightId, tab, signal);
-  return loadSiteFile(`explore/${insightId}/${activeTab}`, signal);
+  const folder = `explore/${insightId}/${activeTab}`;
+  return [await loadSiteFile<ExplorerFile>(folder, signal), folder];
 }
 
 export async function fetchDashboardExplore(
@@ -239,7 +241,7 @@ export async function fetchDashboardExplore(
   const { query, filter, sort, page, pageSize, tab } = params;
   const isPlain = !query?.trim() && (!filter || filter === 'all') && !sort && (page ?? 1) === 1;
   if (isPlain && pageSize === EXPLORER_PAGE_SIZE) return loadFirstPage(insightId, tab, signal);
-  return pageOfExplorer(await loadWholeTable(insightId, tab, signal), { insightId, ...params });
+  return pageOfFile(...(await loadTable(insightId, tab, signal)), { insightId, ...params }, signal);
 }
 
 export async function fetchDashboardCsv(
@@ -247,7 +249,7 @@ export async function fetchDashboardCsv(
   params: ExploreParams,
   signal?: AbortSignal
 ): Promise<ExplorerCsv> {
-  return csvOfExplorer(await loadWholeTable(insightId, params.tab, signal), { insightId, ...params });
+  return csvOfFile(...(await loadTable(insightId, params.tab, signal)), { insightId, ...params }, signal);
 }
 
 export async function fetchEntityRelationshipsPage(

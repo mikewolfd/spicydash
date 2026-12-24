@@ -7,6 +7,7 @@ import {
 } from './civicPrimitives.ts';
 import {
   compareSortKeys,
+  pageRange,
   type DashboardExploreParams,
   type ExplorerRow,
 } from './explorerRows.ts';
@@ -45,6 +46,40 @@ function parseBillQuery(raw: string | undefined) {
   };
 }
 
+const searchedTextOf = (bill: CongressBill): string =>
+  [bill.billId, formatBillIdLabel(bill.billId), bill.title, bill.sponsor, bill.policyArea, ...bill.subjects].join(' ').toLowerCase();
+
+const billNumberOf = (bill: CongressBill): string => bill.billId.replace(/^\d+-|-/g, '');
+
+/**
+ * Bills as rows of a table that is cut into blocks. What the search compares exactly (a subject, a
+ * number, an ID) and the Congress are filter values, with their kind before them.
+ */
+export function billRowsForBlocks(index: PublishedBills): ExplorerRow[] {
+  return matchCongressBills(index, undefined, undefined).map((bill) => ({
+    ...toCongressBillRow(bill),
+    _filterVal: `congress:${bill.congress}`,
+    _extraFilterVals: [
+      `number:${billNumberOf(bill)}`,
+      ...new Set([bill.billId, bill.policyArea, ...bill.subjects].filter(Boolean).map((text) => `exact:${text.toLowerCase()}`)),
+    ],
+    _searchBlob: searchedTextOf(bill),
+  }));
+}
+
+/** The same rules as `matchCongressBills`, for rows cut into blocks. */
+export function billQuestion({ query, filter }: Pick<DashboardExploreParams, 'query' | 'filter'>) {
+  const { text, exactSubject, billNumber } = parseBillQuery(query);
+  const congress = filter && filter !== 'all' ? filter.match(/\d+/)?.[0] : undefined;
+  const exact = exactSubject ? `exact:${exactSubject}` : billNumber ? `number:${billNumber}` : '';
+  return {
+    filters: [congress ? `congress:${congress}` : '', exact].filter(Boolean),
+    words: exact ? '' : text,
+    /** Rows with this value come first, and are found even if the words are not. */
+    first: exact || !text ? undefined : `exact:${text}`,
+  };
+}
+
 /** Bills that fit the search text and the Congress filter, best and newest first. */
 export function matchCongressBills(
   index: PublishedBills,
@@ -65,7 +100,7 @@ export function matchCongressBills(
       continue;
     }
     if (billNumber) {
-      if (bill.billId.replace(/^\d+-|-/g, '') === billNumber) matches.push({ bill, exact: 1 });
+      if (billNumberOf(bill) === billNumber) matches.push({ bill, exact: 1 });
       continue;
     }
     if (terms.length === 0) {
@@ -76,16 +111,7 @@ export function matchCongressBills(
       matches.push({ bill, exact: 1 });
       continue;
     }
-    const searched = [
-      bill.billId,
-      formatBillIdLabel(bill.billId),
-      bill.title,
-      bill.sponsor,
-      bill.policyArea,
-      ...bill.subjects,
-    ]
-      .join(' ')
-      .toLowerCase();
+    const searched = searchedTextOf(bill);
     if (terms.every((t) => searched.includes(t))) matches.push({ bill, exact: 0 });
   }
   return matches
@@ -161,18 +187,13 @@ export function selectCongressBills(index: PublishedBills, params: DashboardExpl
     params.sort,
     params.dir
   );
-  const pageSize = Math.max(5, Math.min(100, params.pageSize ?? 25));
-  const totalPages = Math.max(1, Math.ceil(matches.length / pageSize));
-  const page = Math.max(1, Math.min(totalPages, params.page ?? 1));
+  const { start, end, ...page } = pageRange(matches.length, params);
   return {
+    ...page,
     // Written only when read: a page needs 25 rows, a download all of them.
     get matchingRows() {
       return matches.map(toCongressBillRow);
     },
-    pageRows: matches.slice((page - 1) * pageSize, page * pageSize).map(toCongressBillRow),
-    totalRows: matches.length,
-    page,
-    pageSize,
-    totalPages,
+    pageRows: matches.slice(start, end).map(toCongressBillRow),
   };
 }

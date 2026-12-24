@@ -4,6 +4,7 @@ import { DASHBOARD_CATALOG_26 } from '../../data/dashboardCatalog.ts';
 import { SOURCE_GUIDES } from '../../data/sourceRegistry.ts';
 import { packConnections, packNeighborhoods } from '../../utils/connectionFile.ts';
 import { fetchLiveDdkIndex } from '../../utils/ddkBridge.ts';
+import { cutExplorer } from '../../utils/explorerBlocks.ts';
 import {
   EXPLORER_PAGE_SIZE,
   pageOfExplorer,
@@ -119,7 +120,9 @@ async function buildExplorers(files: SiteFiles, page: PageBuilder): Promise<void
       }
       // Written once all have loaded, because a second attempt starts from the first tab.
       for (const [tab, table] of tables) {
-        await files.addPage(`explore/${insightId}/${tab}`, table);
+        const cut = cutExplorer(table);
+        await files.addPage(`explore/${insightId}/${tab}`, cut?.head ?? table);
+        for (const [name, content] of cut?.files ?? []) await files.addPage(`explore/${insightId}/${tab}/${name}`, content);
         first.tabs[tab] = pageOfExplorer(table, { insightId, tab, pageSize: EXPLORER_PAGE_SIZE });
       }
       return first;

@@ -6,11 +6,11 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 
 | Metric | Value |
 | --- | --- |
-| Total source files scanned | **811** (617 app/script, 194 tests) |
-| Total lines of code | **153,209** |
-| Total internal edges | **4551** (3549 runtime/side-effect/dynamic, 1002 type-only, 76 dynamic) |
+| Total source files scanned | **813** (618 app/script, 195 tests) |
+| Total lines of code | **153,593** |
+| Total internal edges | **4561** (3557 runtime/side-effect/dynamic, 1004 type-only, 76 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
-| All-edge dependency cycles (incl. type-only) | **0** |
+| All-edge dependency cycles (incl. type-only) | **1** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
 | Unresolved local specifiers | **0** |
 | Files exceeding CL-SPEC-1 hard ceiling (>800 lines) | **0** |
@@ -22,17 +22,17 @@ flowchart TD
   L0_config["L0 config\n1 files · 70 lines"]
   L1_types["L1 types\n10 files · 2,270 lines"]
   L2_data["L2 data\n30 files · 4,805 lines"]
-  L3_utils["L3 utils\n162 files · 35,377 lines"]
+  L3_utils["L3 utils\n164 files · 35,753 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,559 lines"]
   L4_server_core["L4 server-core\n11 files · 1,965 lines"]
-  L5_server_domain["L5 server-domain\n344 files · 61,937 lines"]
+  L5_server_domain["L5 server-domain\n344 files · 61,940 lines"]
   L5_ui_components["L5 ui-components\n179 files · 30,519 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 374 lines"]
   L7_root_config["L7 root-config\n1 files · 26 lines"]
   L7_test_helper["L7 test-helper\n4 files · 243 lines"]
-  L7_tooling_script["L7 tooling/script\n41 files · 10,777 lines"]
+  L7_tooling_script["L7 tooling/script\n41 files · 10,782 lines"]
   L2_data -->|18| L1_types
   L3_utils -->|8| L0_config
   L3_utils -->|131| L1_types
@@ -53,7 +53,7 @@ flowchart TD
   L5_server_domain -->|16| L0_config
   L5_server_domain -->|365| L1_types
   L5_server_domain -->|88| L2_data
-  L5_server_domain -->|545| L3_utils
+  L5_server_domain -->|546| L3_utils
   L5_server_domain -->|186| L4_server_core
   L5_ui_components -->|4| L0_config
   L5_ui_components -->|149| L1_types
@@ -85,7 +85,8 @@ flowchart TD
 
 - **Runtime cycles:** None (strict DAG at runtime).
 
-- **Additional type-only cycles:** None.
+### Additional Cycles Including Type-Only Edges (1)
+- (2 files) `src/utils/explorerBlocks.ts` ↔ `src/utils/explorerPages.ts`
 
 ## CL-SPEC-1 Layer Violations (Non-Test)
 
@@ -118,8 +119,8 @@ None detected.
 | File | Layer | Lines | Internal Imports | External Packages |
 | --- | --- | ---: | ---: | ---: |
 | `src/components/LiveArchetypeView.tsx` | L5 ui-components | 722 | 38 | 2 |
+| `src/server/publish/sitePages.ts` | L5 server-domain | 251 | 37 | 0 |
 | `src/server/publish/lookupTables.ts` | L5 server-domain | 234 | 36 | 0 |
-| `src/server/publish/sitePages.ts` | L5 server-domain | 248 | 36 | 0 |
 | `src/server/explorers/canonicalExplorerRegistry.ts` | L5 server-domain | 253 | 32 | 0 |
 | `src/components/AppMainRouter.tsx` | L5 ui-components | 541 | 29 | 1 |
 | `src/server/dossiers/registry.ts` | L5 server-domain | 160 | 28 | 0 |
@@ -215,7 +216,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-links.test.ts`
 
 ### `scripts/check-page-weight.ts`
-- **Layer:** L7 tooling/script · **Lines:** 208 · **Fan-out:** 8 · **Fan-in:** 1
+- **Layer:** L7 tooling/script · **Lines:** 213 · **Fan-out:** 8 · **Fan-in:** 1
 - **Imports (internal):** `scripts/browserGate.ts`, `scripts/checkSite.ts`, `scripts/sampleRecords.ts`, `src/config/catalogUrls.ts`, `src/server/core/sourceBlocks.ts`, `src/server/dossiers/definedRecords/index.ts`, `src/server/publish/lookupTables.ts`, `src/types/navigation.ts` *(type)*
 - **Imports (external):** `node:path`, `node:url`, `playwright`
 - **Imported by:** `scripts/liveGates.test.ts`
@@ -3477,8 +3478,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/build-data.ts`, `src/server/publish/billPageFiles.test.ts`, `src/server/publish/companyLobbyingFiles.ts` *(type)*, `src/server/publish/directoryFiles.test.ts`, `src/server/publish/directoryFiles.ts` *(type)*, `src/server/publish/entityConnections.ts` *(type)*, `src/server/publish/lookupTables.ts` *(type)*, `src/server/publish/rowRuns.ts` *(type)*, `src/server/publish/sitePages.ts` *(type)*, `src/server/recordOpenings.test.ts`
 
 ### `src/server/publish/sitePages.ts`
-- **Layer:** L5 server-domain · **Lines:** 248 · **Fan-out:** 36 · **Fan-in:** 1
-- **Imports (internal):** `src/data/archetypeRegistry.ts`, `src/data/dashboardCatalog.ts`, `src/data/sourceRegistry.ts`, `src/server/activity/feedService.ts`, `src/server/crsTopicService.ts`, `src/server/dossiers/archetypes/committeeActivity.ts`, `src/server/dossiers/archetypes/federalAgencyDossier.ts`, `src/server/dossiers/archetypes/memberDisclosures.ts`, `src/server/dossiers/archetypes/memberScorecards.ts`, `src/server/dossiers/archetypes/memberVotes.ts`, `src/server/dossiers/linkValidator.ts`, `src/server/explorers/explorerService.ts`, `src/server/graph/graphIndexBuilders.ts`, `src/server/graph/graphQueries.ts`, `src/server/graph/graphStore.ts`, `src/server/graph/graphTypes.ts` *(type)*, `src/server/liveInsightsService.ts`, `src/server/manifestService.ts`, `src/server/openCommentPeriods.ts`, `src/server/precomputedTrailsService.ts`, `src/server/publish/companyLobbyingFiles.ts`, `src/server/publish/directoryFiles.ts`, `src/server/publish/entityConnections.ts`, `src/server/publish/lookupTables.ts`, `src/server/publish/publicLaws.ts`, `src/server/publish/recordLists.ts`, `src/server/publish/searchNames.ts`, `src/server/publish/siteFiles.ts` *(type)*, `src/server/publish/topicNames.ts`, `src/server/sources/sourceCoverageService.ts`, `src/server/topicDirectory.ts`, `src/utils/connectionFile.ts`, `src/utils/ddkBridge.ts`, `src/utils/explorerPages.ts`, `src/utils/siteData.ts`, `src/utils/siteSearch.ts`
+- **Layer:** L5 server-domain · **Lines:** 251 · **Fan-out:** 37 · **Fan-in:** 1
+- **Imports (internal):** `src/data/archetypeRegistry.ts`, `src/data/dashboardCatalog.ts`, `src/data/sourceRegistry.ts`, `src/server/activity/feedService.ts`, `src/server/crsTopicService.ts`, `src/server/dossiers/archetypes/committeeActivity.ts`, `src/server/dossiers/archetypes/federalAgencyDossier.ts`, `src/server/dossiers/archetypes/memberDisclosures.ts`, `src/server/dossiers/archetypes/memberScorecards.ts`, `src/server/dossiers/archetypes/memberVotes.ts`, `src/server/dossiers/linkValidator.ts`, `src/server/explorers/explorerService.ts`, `src/server/graph/graphIndexBuilders.ts`, `src/server/graph/graphQueries.ts`, `src/server/graph/graphStore.ts`, `src/server/graph/graphTypes.ts` *(type)*, `src/server/liveInsightsService.ts`, `src/server/manifestService.ts`, `src/server/openCommentPeriods.ts`, `src/server/precomputedTrailsService.ts`, `src/server/publish/companyLobbyingFiles.ts`, `src/server/publish/directoryFiles.ts`, `src/server/publish/entityConnections.ts`, `src/server/publish/lookupTables.ts`, `src/server/publish/publicLaws.ts`, `src/server/publish/recordLists.ts`, `src/server/publish/searchNames.ts`, `src/server/publish/siteFiles.ts` *(type)*, `src/server/publish/topicNames.ts`, `src/server/sources/sourceCoverageService.ts`, `src/server/topicDirectory.ts`, `src/utils/connectionFile.ts`, `src/utils/ddkBridge.ts`, `src/utils/explorerBlocks.ts`, `src/utils/explorerPages.ts`, `src/utils/siteData.ts`, `src/utils/siteSearch.ts`
 - **Imported by:** `scripts/build-data.ts`
 
 ### `src/server/publish/topicNames.ts`
@@ -3710,9 +3711,9 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/utils/billExplorer.ts`
-- **Layer:** L3 utils · **Lines:** 179 · **Fan-out:** 4 · **Fan-in:** 3
+- **Layer:** L3 utils · **Lines:** 200 · **Fan-out:** 4 · **Fan-in:** 5
 - **Imports (internal):** `src/types/entities.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/explorerRows.ts`, `src/utils/officialUrlComposer.ts`
-- **Imported by:** `src/server/explorers/congressBills.test.ts`, `src/server/explorers/datasets/congressBillsExplorer.ts`, `src/utils/explorerPages.ts`
+- **Imported by:** `src/server/explorers/congressBills.test.ts`, `src/server/explorers/datasets/congressBillsExplorer.ts`, `src/utils/explorerBlocks.test.ts`, `src/utils/explorerBlocks.ts`, `src/utils/explorerPages.ts`
 
 ### `src/utils/chartMath.test.ts`
 - **Layer:** L3 utils · **Lines:** 79 · **Fan-out:** 1 · **Fan-in:** 0
@@ -4101,15 +4102,26 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imports (internal):** `src/types/entities.ts` *(type)*, `src/utils/civicPrimitives.ts`
 - **Imported by:** `src/utils/executiveOrderParser.ts`, `src/utils/executiveOrderReferences.test.ts`
 
+### `src/utils/explorerBlocks.test.ts`
+- **Layer:** L3 utils · **Lines:** 118 · **Fan-out:** 4 · **Fan-in:** 0
+- **Imports (internal):** `src/utils/billExplorer.ts`, `src/utils/explorerBlocks.ts`, `src/utils/explorerPages.ts` *(type)*, `src/utils/explorerRows.ts`
+- **Imports (external):** `node:assert/strict`, `node:test`
+- **Imported by:** *(none)*
+
+### `src/utils/explorerBlocks.ts`
+- **Layer:** L3 utils · **Lines:** 162 · **Fan-out:** 4 · **Fan-in:** 3
+- **Imports (internal):** `src/utils/billExplorer.ts`, `src/utils/explorerPages.ts` *(type)*, `src/utils/explorerRows.ts`, `src/utils/siteData.ts`
+- **Imported by:** `src/server/publish/sitePages.ts`, `src/utils/explorerBlocks.test.ts`, `src/utils/explorerPages.ts`
+
 ### `src/utils/explorerPages.ts`
-- **Layer:** L3 utils · **Lines:** 139 · **Fan-out:** 8 · **Fan-in:** 7
-- **Imports (internal):** `src/data/dashboardDirectory.ts`, `src/types/entities.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/billExplorer.ts`, `src/utils/coverageDisplay.ts`, `src/utils/downloadFile.ts`, `src/utils/explorerRows.ts`, `src/utils/tableCsv.ts`
-- **Imported by:** `src/components/blocks/explorer/ExplorerFilterBar.tsx` *(type)*, `src/components/blocks/table/dashboardTables.test.tsx` *(type)*, `src/hooks/useLiveExplorer.ts`, `src/server/explorers/explorerService.ts`, `src/server/publish/sitePages.ts`, `src/utils/multiCatalogClient.ts`, `src/utils/tableCsv.test.ts`
+- **Layer:** L3 utils · **Lines:** 190 · **Fan-out:** 9 · **Fan-in:** 9
+- **Imports (internal):** `src/data/dashboardDirectory.ts`, `src/types/entities.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/billExplorer.ts`, `src/utils/coverageDisplay.ts`, `src/utils/downloadFile.ts`, `src/utils/explorerBlocks.ts`, `src/utils/explorerRows.ts`, `src/utils/tableCsv.ts`
+- **Imported by:** `src/components/blocks/explorer/ExplorerFilterBar.tsx` *(type)*, `src/components/blocks/table/dashboardTables.test.tsx` *(type)*, `src/hooks/useLiveExplorer.ts`, `src/server/explorers/explorerService.ts`, `src/server/publish/sitePages.ts`, `src/utils/explorerBlocks.test.ts` *(type)*, `src/utils/explorerBlocks.ts` *(type)*, `src/utils/multiCatalogClient.ts`, `src/utils/tableCsv.test.ts`
 
 ### `src/utils/explorerRows.ts`
-- **Layer:** L3 utils · **Lines:** 153 · **Fan-out:** 1 · **Fan-in:** 4
+- **Layer:** L3 utils · **Lines:** 175 · **Fan-out:** 1 · **Fan-in:** 6
 - **Imports (internal):** `src/types/visualizations.ts` *(type)*
-- **Imported by:** `src/server/explorers/explorerCore.ts`, `src/utils/billExplorer.ts`, `src/utils/explorerPages.ts`, `src/utils/multiCatalogClient.ts` *(type)*
+- **Imported by:** `src/server/explorers/explorerCore.ts`, `src/utils/billExplorer.ts`, `src/utils/explorerBlocks.test.ts`, `src/utils/explorerBlocks.ts`, `src/utils/explorerPages.ts`, `src/utils/multiCatalogClient.ts` *(type)*
 
 ### `src/utils/federalAgencyMatching.ts`
 - **Layer:** L3 utils · **Lines:** 475 · **Fan-out:** 0 · **Fan-in:** 15
@@ -4214,7 +4226,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/ErrorBoundary.tsx`, `src/utils/pageNextQuestions.test.ts`
 
 ### `src/utils/multiCatalogClient.ts`
-- **Layer:** L3 utils · **Lines:** 263 · **Fan-out:** 16 · **Fan-in:** 17
+- **Layer:** L3 utils · **Lines:** 265 · **Fan-out:** 16 · **Fan-in:** 17
 - **Imports (internal):** `src/types/catalog.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/types/graph.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/types/recordLists.ts` *(type)*, `src/types/sources.ts` *(type)*, `src/utils/connectionFinder.ts` *(dyn)*, `src/utils/explorerPages.ts`, `src/utils/explorerRows.ts` *(type)*, `src/utils/precomputedTrails.ts`, `src/utils/recordPages.ts`, `src/utils/relationshipPages.ts`, `src/utils/siteData.ts`, `src/utils/siteSearch.ts` *(dyn)*, `src/utils/topicSlug.ts`, `src/utils/userSafeError.ts`
 - **Imported by:** `scripts/check-data.ts`, `scripts/checkSite.ts`, `src/components/archetype/MemberVotesSection.tsx`, `src/components/blocks/tracer/TracerNodeAutocomplete.tsx`, `src/components/blocks/tracer/TracerPathTab.tsx` *(type)*, `src/components/records/RecordTypeView.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/sources/SourcesIndexView.tsx`, `src/hooks/searchRequests.ts`, `src/hooks/useArchetypeDossier.ts`, `src/hooks/useCivicAppBootstrap.ts`, `src/hooks/useConnectionTracer.ts`, `src/hooks/useDdkDrawerState.ts`, `src/hooks/useLiveExplorer.ts`, `src/hooks/useTopicBriefing.ts`, `src/server/recordOpenings.test.ts`, `src/test/servedParts.ts`
 
@@ -4427,9 +4439,9 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/utils/siteData.ts`
-- **Layer:** L3 utils · **Lines:** 116 · **Fan-out:** 3 · **Fan-in:** 32
+- **Layer:** L3 utils · **Lines:** 116 · **Fan-out:** 3 · **Fan-in:** 33
 - **Imports (internal):** `src/utils/api.ts`, `src/utils/ttlCache.ts`, `src/utils/userSafeError.ts`
-- **Imported by:** `scripts/checkSite.ts`, `src/components/records/RecordTypeView.test.tsx`, `src/components/TopicLensView.test.tsx`, `src/server/core/lookupFiles.test.ts`, `src/server/core/lookupFiles.ts`, `src/server/core/rowRuns.ts`, `src/server/core/sourceBlocks.test.ts`, `src/server/dossiers/archetypes/agencyPage.ts`, `src/server/dossiers/archetypes/billDiffDossier.ts`, `src/server/dossiers/archetypes/committeeActivity.ts`, `src/server/dossiers/archetypes/companyLobbying.ts`, `src/server/dossiers/archetypes/memberDisclosures.ts`, `src/server/dossiers/archetypes/memberScorecards.ts`, `src/server/dossiers/searchByWord.test.ts`, `src/server/graph/directoryReader.ts`, `src/server/manifestService.test.ts`, `src/server/openCommentPeriods.ts`, `src/server/publish/billPageFiles.test.ts`, `src/server/publish/directoryFiles.test.ts`, `src/server/publish/directoryFiles.ts`, `src/server/publish/sitePages.ts`, `src/server/recordOpenings.test.ts`, `src/test/domSetup.ts`, `src/test/servedParts.ts`, `src/utils/connectionFile.ts`, `src/utils/connectionFinder.ts`, `src/utils/entities/connectionFiles.ts`, `src/utils/liveInsightsClient.ts`, `src/utils/multiCatalogClient.ts`, `src/utils/siteData.test.ts`, `src/utils/siteSearch.ts`, `src/utils/spicyEntitiesClient.test.ts`
+- **Imported by:** `scripts/checkSite.ts`, `src/components/records/RecordTypeView.test.tsx`, `src/components/TopicLensView.test.tsx`, `src/server/core/lookupFiles.test.ts`, `src/server/core/lookupFiles.ts`, `src/server/core/rowRuns.ts`, `src/server/core/sourceBlocks.test.ts`, `src/server/dossiers/archetypes/agencyPage.ts`, `src/server/dossiers/archetypes/billDiffDossier.ts`, `src/server/dossiers/archetypes/committeeActivity.ts`, `src/server/dossiers/archetypes/companyLobbying.ts`, `src/server/dossiers/archetypes/memberDisclosures.ts`, `src/server/dossiers/archetypes/memberScorecards.ts`, `src/server/dossiers/searchByWord.test.ts`, `src/server/graph/directoryReader.ts`, `src/server/manifestService.test.ts`, `src/server/openCommentPeriods.ts`, `src/server/publish/billPageFiles.test.ts`, `src/server/publish/directoryFiles.test.ts`, `src/server/publish/directoryFiles.ts`, `src/server/publish/sitePages.ts`, `src/server/recordOpenings.test.ts`, `src/test/domSetup.ts`, `src/test/servedParts.ts`, `src/utils/connectionFile.ts`, `src/utils/connectionFinder.ts`, `src/utils/entities/connectionFiles.ts`, `src/utils/explorerBlocks.ts`, `src/utils/liveInsightsClient.ts`, `src/utils/multiCatalogClient.ts`, `src/utils/siteData.test.ts`, `src/utils/siteSearch.ts`, `src/utils/spicyEntitiesClient.test.ts`
 
 ### `src/utils/sitePages.ts`
 - **Layer:** L3 utils · **Lines:** 11 · **Fan-out:** 1 · **Fan-in:** 3

@@ -79,6 +79,11 @@ const OTHER_PAGES: readonly WeightSample[] = [
   { hash: '#/', titleIncludes: 'Search across' },
   { hash: '#/dashboards', titleIncludes: 'Dashboards' },
   { hash: '#/dashboard/federal-budget', titleIncludes: 'Federal budget' },
+  // Large records tables: a search, a filter, an order and a later page
+  { hash: '#/dashboard/awards-and-leases?q=construction&tab=recipients', titleIncludes: 'award' },
+  { hash: '#/dashboard/awards-and-leases?filter=Special+Entity+Designation&tab=exclusions&page=50', titleIncludes: 'award' },
+  { hash: '#/dashboard/campaign-committees-and-groups?sort=name&dir=asc&page=40', titleIncludes: 'committee' },
+  { hash: '#/dashboard/bill-version-changes?q=medicare&tab=bills', titleIncludes: 'bill' },
   { hash: '#/topics', titleIncludes: 'Topics' },
   { hash: '#/topic/health', titleIncludes: 'Health' },
   { hash: '#/activity', titleIncludes: 'Recent activity' },
