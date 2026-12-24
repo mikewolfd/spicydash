@@ -1,3 +1,4 @@
+import { countOf } from './joinNames.ts';
 import { capitalize } from './civicPrimitives.ts';
 import type { EntityArchetypeId } from '../types/navigation.ts';
 import type { LiveArchetypeDossier } from '../types/entities.ts';
@@ -524,8 +525,11 @@ function buildTopicOrDrugAtAGlance(d: LiveArchetypeDossier): string {
   const terms = countNoun(completeStat(d.stats, /related term/i), 'related term');
   const listings = d.tables.find((t) => t.id === 'term-definitions')?.rows.map((r) => r.cells) ?? [];
   const defined = listings.find((l) => isReportedValue(l.meaning));
-  if (defined) return endSentence(`${defined.source} defines “${d.title.trim()}” as: ${truncateClause(defined.meaning, 260)}`);
-  if (listings.length === 1) return `“${d.title.trim()}” is a term on one official federal list, ${listings[0].source}. The list gives no definition.`;
+  // The opening carries a figure, because the page's tables follow it (check 0.1 of docs/IA_STANDARD.md).
+  if (defined) {
+    return `${endSentence(`${defined.source} defines “${d.title.trim()}” as: ${truncateClause(defined.meaning, 260)}`)} The term is on ${countOf(listings.length, 'official federal list')}.`;
+  }
+  if (listings.length === 1) return `“${d.title.trim()}” is a term on 1 official federal list, ${listings[0].source}. The list gives no definition.`;
   const facts = listedHere([classes, terms]);
   return `Term from an official federal list${facts ? '.' : ' in the public records index.'}${facts}`;
 }
