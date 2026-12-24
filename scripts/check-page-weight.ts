@@ -18,6 +18,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Browser } from 'playwright';
 import { DDK_ALLOWED_CATALOG_HOST } from '../src/config/catalogUrls.ts';
+import { MAX_BLOCK_BYTES } from '../src/server/core/sourceBlocks.ts';
+import { LOOKUP_TABLES } from '../src/server/publish/lookupTables.ts';
 import type { EntityArchetypeId } from '../src/types/navigation.ts';
 import { finishGate, launchGateBrowser, waitUntilSettled, type GateFailure } from './browserGate.ts';
 import { startSiteTarget } from './checkSite.ts';
@@ -34,6 +36,12 @@ const LIMITS: Partial<Record<EntityArchetypeId, number>> = {
 };
 
 export const MAX_SOURCE_TABLE_BYTES = 50 * KB;
+/**
+ * Tables that pages read directly, one block at a time (src/server/core/sourceBlocks.ts). Their blocks
+ * average at most MAX_BLOCK_BYTES, but they differ in size: Medicare's average 138 KB, and the sample's takes 229 KB.
+ */
+const MAX_DIRECT_READ_BYTES = 2 * MAX_BLOCK_BYTES;
+const DIRECT_TABLES = new Set(LOOKUP_TABLES.filter(({ inKeyOrder }) => inKeyOrder).map(({ table }) => table));
 
 export interface WeightSample extends Omit<SampleRecord, 'label'> {
   limit: number;
@@ -63,6 +71,8 @@ export interface Download {
 const inKb = (bytes: number): string => `${Math.round(bytes / KB).toLocaleString('en-US')} KB`;
 const isSourceTable = (url: string): boolean => new URL(url).host === DDK_ALLOWED_CATALOG_HOST && url.includes('.parquet');
 const RELEASE_MANIFEST = /\/ddk-catalogs\/spicy-regs\/releases\/.*manifest\.json$/;
+const tableOf = (url: string): string => new URL(url).pathname.split('/').at(-1)!.replace(/\.parquet$/, '');
+const sourceLimitOf = (url: string): number => (DIRECT_TABLES.has(tableOf(url)) ? MAX_DIRECT_READ_BYTES : MAX_SOURCE_TABLE_BYTES);
 export const isData = (url: string): boolean => new URL(url).host === DDK_ALLOWED_CATALOG_HOST || url.includes('/data/');
 
 /** What is wrong with one page, with the names of the files to look at first. */
@@ -76,7 +86,7 @@ export function findWeightProblems(
   const files = [...byUrl].sort(([, a], [, b]) => b - a);
   const total = files.reduce((sum, [, bytes]) => sum + bytes, 0);
   const problems = files
-    .filter(([url, bytes]) => isSourceTable(url) && bytes > MAX_SOURCE_TABLE_BYTES && !new URL(url).pathname.endsWith(`/${wholeTable}.parquet`))
+    .filter(([url, bytes]) => isSourceTable(url) && bytes > sourceLimitOf(url) && tableOf(url) !== wholeTable)
     .map(([url, bytes]) => `reads ${inKb(bytes)} of a source table: ${url}`);
   if (total === 0) problems.push('loaded no data, so nothing was measured');
   if (total > limit) {

@@ -1,12 +1,14 @@
 /** Makes the lookups and the table list (see core/lookupFiles.ts) that keep record pages light. */
 import {
+  blocksFileOf,
   createLookupFiler,
   sourcesOf,
   type FiledTable,
   type LookupTable,
   type PublishedLookup,
 } from '../core/lookupFiles.ts';
-import { columnBytes, getTableCongressRange, scanReleaseTable } from '../core/parquetSlice.ts';
+import { columnBytes, getTableCongressRange, openReleaseTableParts, scanReleaseTable } from '../core/parquetSlice.ts';
+import { canReadFromSource, describeSourcePart, type PublishedPart } from '../core/sourceBlocks.ts';
 import { BILL_COSPONSOR_COLUMNS } from '../dossiers/archetypes/billCosponsors.ts';
 import {
   BILL_ACTION_COLUMNS,
@@ -65,7 +67,7 @@ import {
 import { MAJOR_RULE_REPORTS, RULE_AGENDA } from '../dossiers/archetypes/ruleAgenda.ts';
 import { readTableToFile } from '../dossiers/keyedReads.ts';
 import { EXECUTIVE_ORDERS } from '../graph/eoArchive.ts';
-import { getLiveManifest } from '../manifestService.ts';
+import { getLiveManifest, type CatalogManifestCache } from '../manifestService.ts';
 import type { SiteFiles } from './siteFiles.ts';
 
 const ROWS_IN_A_FILE = 400;
@@ -84,9 +86,9 @@ export const LOOKUP_TABLES: readonly LookupTable[] = [
   { table: 'bill_subjects', keyColumn: 'bill_id', columns: BILL_SUBJECT_COLUMNS },
   { table: 'bill_committees', keyColumn: 'bill_id', columns: BILL_COMMITTEE_COLUMNS },
   { table: 'section_diffs', keyColumn: 'bill_id', columns: BILL_DIFF_COLUMNS },
-  { table: 'section_diff_items', keyColumn: 'bill_id', columns: BILL_DIFF_ITEM_COLUMNS },
+  { table: 'section_diff_items', keyColumn: 'bill_id', columns: BILL_DIFF_ITEM_COLUMNS, inKeyOrder: true },
   { table: 'bill_actions', keyColumn: 'bill_id', columns: BILL_ACTION_COLUMNS },
-  { table: 'bill_cosponsors', keyColumn: 'bill_id', columns: BILL_COSPONSOR_COLUMNS },
+  { table: 'bill_cosponsors', keyColumn: 'bill_id', columns: BILL_COSPONSOR_COLUMNS, inKeyOrder: true },
   { table: 'bill_versions', keyColumn: 'bill_id', columns: BILL_VERSION_COLUMNS },
   { table: 'bill_publisher_summaries', keyColumn: 'bill_id', columns: BILL_SUMMARY_COLUMNS },
   { table: 'roll_call_votes', keyColumn: 'bill_id', columns: BILL_VOTE_COLUMNS },
@@ -152,6 +154,17 @@ async function addLookup(files: SiteFiles, lookup: LookupTable, count: number, f
   }
 }
 
+/** The blocks of a source that pages can read directly, or undefined when its rows have to be copied. */
+async function listSourceBlocks(manifest: CatalogManifestCache, { table, keyColumn, columns }: LookupTable): Promise<PublishedPart[] | undefined> {
+  const entry = manifest.byTableName[table];
+  const urls = sourcesOf(entry);
+  const opened = await openReleaseTableParts(manifest, table);
+  const parts = opened.flatMap(({ file, meta }, i) => describeSourcePart({ url: urls[i], byteLength: file.byteLength }, meta, keyColumn, columns) ?? []);
+  if (parts.length === opened.length && canReadFromSource(parts)) return parts;
+  console.log(`[publish] ${table} is not in the order of ${keyColumn}, or its blocks are too large, so its rows are copied`);
+  return undefined;
+}
+
 export async function buildLookupFiles(files: SiteFiles): Promise<void> {
   const manifest = await getLiveManifest();
   const published: PublishedLookup[] = [];
@@ -162,11 +175,16 @@ export async function buildLookupFiles(files: SiteFiles): Promise<void> {
   };
   for (const lookup of LOOKUP_TABLES) {
     const description = describe(lookup);
-    const bytes = await columnBytes(manifest, lookup.table, lookup.columns);
-    const count = lookup.rowsPerFile
-      ? Math.ceil(description.totalRows / lookup.rowsPerFile)
-      : countLookupFiles(description.totalRows, bytes);
-    await addLookup(files, lookup, count, ({ add }) => scanReleaseTable(manifest, lookup.table, lookup.columns, add));
+    const blocks = lookup.inKeyOrder ? await listSourceBlocks(manifest, lookup) : undefined;
+    let count = 0;
+    if (blocks) await files.addPage(blocksFileOf(lookup), blocks);
+    else {
+      const bytes = await columnBytes(manifest, lookup.table, lookup.columns);
+      count = lookup.rowsPerFile
+        ? Math.ceil(description.totalRows / lookup.rowsPerFile)
+        : countLookupFiles(description.totalRows, bytes);
+      await addLookup(files, lookup, count, ({ add }) => scanReleaseTable(manifest, lookup.table, lookup.columns, add));
+    }
     published.push({
       ...description,
       files: count,
