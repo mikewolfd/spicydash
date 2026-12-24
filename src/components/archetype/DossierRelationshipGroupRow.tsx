@@ -8,6 +8,7 @@ import type { GroupedRelationship } from '../../utils/relationshipGrouping';
 import { CivicLink } from '../CivicLink';
 import { ExternalLink } from '../ui/ExternalLink';
 import { GlossaryText } from '../ui/TermDef';
+import { TitleText } from '../ui/TitleText';
 
 interface DossierRelationshipGroupRowProps {
   group: GroupedRelationship;
@@ -56,7 +57,7 @@ function RelationshipCounterpartLink({
         ariaLabel={nomLink.label}
         className="inline-flex items-baseline gap-1 text-link underline underline-offset-2 hover:text-accent-hover"
       >
-        <span>{cleanName}</span>
+        <span><TitleText text={cleanName} /></span>
       </ExternalLink>
     );
   }

@@ -92,12 +92,11 @@ function RuleRow({ rule }: { rule: TopicRuleItem }) {
   return (
     <li className="py-3">
       {rule.hasPage ? (
-        <a
-          href={buildDestinationHref({ kind: 'archetype', archetype: 'federal-rule', key: rule.id })}
-          className={RECORD_LINK}
-        >
-          {rule.title}
-        </a>
+        <CivicLink
+          text={rule.title}
+          destination={{ kind: 'archetype', archetype: 'federal-rule', key: rule.id }}
+          className="text-sm font-medium"
+        />
       ) : rule.url ? (
         <ExternalLink href={rule.url} className="font-medium">
           {rule.title}
@@ -182,12 +181,11 @@ export function TopicRules({ briefing }: SectionProps) {
 function BillRow({ bill }: { bill: TopicBillItem }) {
   return (
     <li className="py-3">
-      <a
-        href={buildDestinationHref({ kind: 'archetype', archetype: 'bill-diff', key: bill.id })}
-        className={`${RECORD_LINK} text-sm`}
-      >
-        {bill.title === bill.code ? bill.code : `${bill.code}: ${bill.title}`}
-      </a>
+      <CivicLink
+        text={bill.title === bill.code ? bill.code : `${bill.code}: ${bill.title}`}
+        destination={{ kind: 'archetype', archetype: 'bill-diff', key: bill.id }}
+        className="text-sm font-medium"
+      />
       <p className="mt-0.5 text-xs text-ink-secondary">
         {bill.status}
         {bill.date && ` · Last action ${formatReadableDate(bill.date)}`}

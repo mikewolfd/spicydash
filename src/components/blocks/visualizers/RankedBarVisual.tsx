@@ -8,6 +8,7 @@ import {
   isInteractiveChild,
 } from '../../ui/ChartFrame';
 import { computeBarDomain, NegativeBarNote, SignedBar } from '../charts/SignedBar';
+import { TitleText } from '../../ui/TitleText';
 
 export interface RankedBarVisualProps {
   title?: string;
@@ -104,7 +105,7 @@ export function RankedBarVisual({ title, legend, items, fullBar }: RankedBarVisu
                       targetRecordId={item.targetRecordId}
                       className="inline-flex items-center gap-1 font-semibold"
                     >
-                      <span>{item.label}</span>
+                      <span><TitleText text={item.label} /></span>
                       {item.targetRecordId && (
                         <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       )}
