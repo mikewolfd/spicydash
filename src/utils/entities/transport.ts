@@ -22,6 +22,7 @@ import type {
 import { strictBrowserFetch } from '../api.ts';
 import { discardBody } from '../ddkFetch.ts';
 import { exactParsers } from './exactParquet.ts';
+import { receiptOfTableRow } from './evidenceSources.ts';
 
 export const MAX_PARQUET_BYTES = 20 * 1024 * 1024; // 20 MiB hard browser shard limit
 export const MAX_MANIFEST_BYTES = 8 * 1024 * 1024; // 8 MiB hard JSON manifest/diff limit
@@ -753,6 +754,8 @@ export function parseEvidenceLocator(
       href: `${cleanBase}${trimmed.replace(/^raw\//, '')}`,
     };
   }
+  const tableRow = receiptOfTableRow(trimmed);
+  if (tableRow) return tableRow;
   const prefixMatch = /^([a-z0-9_-]{2,24})[:/|](.+)$/i.exec(trimmed);
   if (prefixMatch) {
     const prefix = prefixMatch[1].toLowerCase();

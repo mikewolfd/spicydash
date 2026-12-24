@@ -483,11 +483,26 @@ export function ShownOfTotal({ shown, total }: { shown: number; total: number })
   );
 }
 
+/** Says that a list leaves out connections that ended, and shows them. */
+export function HiddenConnections({ count, onShow }: { count: number; onShow: () => void }) {
+  if (count === 0) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 text-sm text-ink-secondary">
+      <span>{countOf(count, 'more connection')} ended or may have ended.</span>
+      <button type="button" className="min-h-9 font-semibold text-link hover:underline underline-offset-2 cursor-pointer" onClick={onShow}>
+        Include them
+      </button>
+    </p>
+  );
+}
+
 export function RelationshipSection({
   title,
   eyebrow,
   items,
   total,
+  hidden,
+  onShowHidden,
   tone = 'default',
   emptyText,
   loadReceipts,
@@ -498,6 +513,8 @@ export function RelationshipSection({
   items: readonly DossierRelationship[];
   /** All connections of this kind, of which `items` can be the first ones. */
   total: number;
+  hidden: number;
+  onShowHidden: () => void;
   loadReceipts?: LoadEdgeReceipts;
   tone?: 'default' | 'destructive';
   emptyText: string;
@@ -593,6 +610,7 @@ export function RelationshipSection({
           })}
         </ul>
       )}
+      <HiddenConnections count={hidden} onShow={onShowHidden} />
     </section>
   );
 }

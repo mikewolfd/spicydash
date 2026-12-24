@@ -133,9 +133,11 @@ export function EvidenceReceiptList({
                         ) : (
                           <span className="font-medium text-ink civic-id-wrap">{item.label}</span>
                         )}
-                        <code className="block font-mono text-xs text-ink-muted civic-id-wrap">
-                          {item.rawLocator}
-                        </code>
+                        {!item.isTableRow && (
+                          <code className="block font-mono text-xs text-ink-muted civic-id-wrap">
+                            {item.rawLocator}
+                          </code>
+                        )}
                         {hasMeta && (
                           <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-secondary">
                             {item.assertedBy && <span>Source: {formatEntitySource(item.assertedBy)}</span>}
@@ -154,7 +156,7 @@ export function EvidenceReceiptList({
                     <button
                       type="button"
                       className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border border-line bg-paper text-ink-secondary hover:border-accent-line hover:text-link cursor-pointer"
-                      aria-label={`Copy the reference ${item.rawLocator}`}
+                      aria-label={`Copy the reference of ${item.label}`}
                       onClick={() => void copyLocator(item.rawLocator)}
                     >
                       {copiedLocator === item.rawLocator ? (

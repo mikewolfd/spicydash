@@ -31,6 +31,7 @@ import {
   CrosswalkChipsBlock,
   DerivedControllerCard,
   EntityKindBadge,
+  HiddenConnections,
   LifecycleTimelineSection,
   OtherNamesBlock,
   OwnershipEdgeCard,
@@ -86,6 +87,10 @@ function EntityProfileArticle({
   const id = dossier.resolvedEntityId;
   const loadReceipts: LoadEdgeReceipts | undefined =
     manifest ? (otherId, type) => loadEdgeReceipts(manifest, id, otherId, type) : undefined;
+  const showHidden = () => {
+    onToggleAssumedOpen(true);
+    onToggleHistorical(true);
+  };
   return (
     <article className="space-y-6">
       {dossier.resolution.status === 'redirected' && (
@@ -176,11 +181,9 @@ function EntityProfileArticle({
             <span>Include past connections</span>
           </label>
         </div>
-        <span className="text-xs text-ink-muted">
-          {includeAssumedOpen
-            ? 'Also showing officers and directors whose filings report no end date'
-            : 'Showing current connections only'}
-        </span>
+        {!includeAssumedOpen && !includeHistorical && (
+          <span className="text-xs text-ink-muted">Showing current connections only</span>
+        )}
       </div>
 
       {dossier.warnings.length > 0 && (
@@ -205,7 +208,7 @@ function EntityProfileArticle({
         />
       )}
 
-      <EntityOwnershipSection dossier={dossier} loadReceipts={loadReceipts} onNavigateEntity={onNavigateEntity} />
+      <EntityOwnershipSection dossier={dossier} onShowHidden={showHidden} loadReceipts={loadReceipts} onNavigateEntity={onNavigateEntity} />
 
       {dossier.sanctionsAndExclusions.length > 0 && (
         <RelationshipSection
@@ -213,6 +216,8 @@ function EntityProfileArticle({
           eyebrow="Treasury sanctions list · Companies and people barred from federal contracts"
           items={dossier.sanctionsAndExclusions}
           total={dossier.totals.sanctions}
+          hidden={dossier.hidden.sanctions}
+          onShowHidden={showHidden}
           loadReceipts={loadReceipts}
           tone="destructive"
           emptyText="No active sanctions or contract bans in these records."
@@ -225,6 +230,8 @@ function EntityProfileArticle({
         eyebrow="From SEC filings, appointments and committee lists"
         items={dossier.leadershipAndRoles}
         total={dossier.totals.leadership}
+        hidden={dossier.hidden.leadership}
+        onShowHidden={showHidden}
         loadReceipts={loadReceipts}
         emptyText="No board, officer or government roles in this view."
         onNavigateEntity={onNavigateEntity}
@@ -235,6 +242,8 @@ function EntityProfileArticle({
         eyebrow="From lobbying reports and the Justice Department’s list of foreign agents"
         items={dossier.lobbyingAndFara}
         total={dossier.totals.lobbying}
+        hidden={dossier.hidden.lobbying}
+        onShowHidden={showHidden}
         loadReceipts={loadReceipts}
         emptyText="No lobbying or foreign agent registrations in this view."
         onNavigateEntity={onNavigateEntity}
@@ -246,6 +255,8 @@ function EntityProfileArticle({
           eyebrow="Treasury sanctions list · Companies and people barred from federal contracts"
           items={dossier.sanctionsAndExclusions}
           total={dossier.totals.sanctions}
+          hidden={dossier.hidden.sanctions}
+          onShowHidden={showHidden}
           loadReceipts={loadReceipts}
           tone="destructive"
           emptyText="No active sanctions or contract bans in these records."
@@ -253,14 +264,16 @@ function EntityProfileArticle({
         />
       )}
 
-      {dossier.otherRelationships.length > 0 && (
+      {dossier.totals.other + dossier.hidden.other > 0 && (
         <RelationshipSection
           title="Other connections"
           eyebrow="From other official records"
           items={dossier.otherRelationships}
           total={dossier.totals.other}
+          hidden={dossier.hidden.other}
+          onShowHidden={showHidden}
           loadReceipts={loadReceipts}
-          emptyText=""
+          emptyText="No other current connections in these records."
           onNavigateEntity={onNavigateEntity}
         />
       )}
@@ -291,14 +304,16 @@ function EntityProfileArticle({
 
 function EntityOwnershipSection({
   dossier,
+  onShowHidden,
   loadReceipts,
   onNavigateEntity,
 }: {
   dossier: EntityDossier;
+  onShowHidden: () => void;
   loadReceipts?: LoadEdgeReceipts;
   onNavigateEntity: (entityId: string) => void;
 }) {
-  const { totals, ownershipTree } = dossier;
+  const { totals, hidden, ownershipTree } = dossier;
   return (
     <section className="space-y-3 border-t border-line pt-6">
       <header className="flex flex-wrap items-end justify-between gap-2">
@@ -320,7 +335,7 @@ function EntityOwnershipSection({
           </h3>
           <ShownOfTotal shown={ownershipTree.parents.length} total={totals.parents} />
           {ownershipTree.parents.length === 0 ? (
-            <p className="text-sm text-ink-secondary">No owner found in these records.</p>
+            <p className="text-sm text-ink-secondary">No current owner in these records.</p>
           ) : (
             <ul className="space-y-2.5">
               {ownershipTree.parents.map((edge) => (
@@ -333,6 +348,7 @@ function EntityOwnershipSection({
               ))}
             </ul>
           )}
+          <HiddenConnections count={hidden.parents} onShow={onShowHidden} />
         </div>
 
         <div className="space-y-2.5">
@@ -341,7 +357,7 @@ function EntityOwnershipSection({
           </h3>
           <ShownOfTotal shown={ownershipTree.subsidiaries.length} total={totals.subsidiaries} />
           {ownershipTree.subsidiaries.length === 0 ? (
-            <p className="text-sm text-ink-secondary">No companies owned found in these records.</p>
+            <p className="text-sm text-ink-secondary">No companies owned now in these records.</p>
           ) : (
             <ul className="space-y-2.5">
               {ownershipTree.subsidiaries.map((edge) => (
@@ -354,6 +370,7 @@ function EntityOwnershipSection({
               ))}
             </ul>
           )}
+          <HiddenConnections count={hidden.subsidiaries} onShow={onShowHidden} />
         </div>
       </div>
     </section>
