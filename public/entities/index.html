@@ -11,17 +11,21 @@
         var id = (params.get('id') || '').trim();
         var src = (params.get('src') || '').trim();
         var dst = (params.get('dst') || '').trim();
-        var target = '../#/entities';
+        var base =
+          window.location.pathname.endsWith('/') || /\/index\.html$/i.test(window.location.pathname)
+            ? '../'
+            : './';
+        var target = base + '#/entities';
         if (view === 'paths' || view === 'six-degrees') {
           var q = new URLSearchParams();
           if (src) q.set('src', src);
           if (dst) q.set('dst', dst);
           var qs = q.toString();
-          target = qs ? '../#/entities/six-degrees?' + qs : '../#/entities/six-degrees';
+          target = qs ? base + '#/entities/six-degrees?' + qs : base + '#/entities/six-degrees';
         } else if (view === 'diff' || view === 'power-diff') {
-          target = '../#/entities/power-diff';
+          target = base + '#/entities/power-diff';
         } else if (id) {
-          target = '../#/entities/' + encodeURIComponent(id);
+          target = base + '#/entities/' + encodeURIComponent(id);
         }
         window.location.replace(target);
       })();

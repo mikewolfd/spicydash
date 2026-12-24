@@ -303,6 +303,7 @@ export function EgoNetworkPanel({
         setEgo(extractEgoNetwork(graph, egoOptions));
       } catch (err) {
         if (seq !== querySeqRef.current) return;
+        workerClientRef.current?.setLoadedShardKey(null);
         setEgo(null);
         setErrorMsg(formatEntitiesErrorForReader(err, 'this network neighborhood'));
       } finally {

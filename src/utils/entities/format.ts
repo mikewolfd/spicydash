@@ -92,28 +92,25 @@ export function entitiesRouteHref(options: {
  * Translates SpicyEntities client/graph failures into plain, citizen-safe sentences
  * so raw exception text or HTTP status dumps never reach rendered UI components.
  */
-export function formatEntitiesErrorForReader(
-  err: unknown,
-  subject: string,
-  options?: { proxyHint?: string }
-): string {
+export function formatEntitiesErrorForReader(err: unknown, subject: string): string {
   const raw = err instanceof Error ? err.message : '';
   if (/exceeds browser limit/i.test(raw)) {
-    const base =
-      'This full-network shard is larger than the 20 MB browser limit. Select a single relationship family to run the search locally in your browser.';
-    return options?.proxyHint ? `${base} ${options.proxyHint}` : base;
+    return 'This full-network shard is larger than the 20 MB browser limit. Select a single relationship family to run the search locally in your browser.';
   }
   if (/does not include CSR graph/i.test(raw)) {
     return 'This release does not include browser connection shards for path searches.';
   }
   if (/Invalid SpicyEntities ID/i.test(raw)) {
-    return 'That entity ID format is not recognized. Paste a canonical ID starting with org:, person:, gov_unit:, ref_org:, or ref_person:.';
+    return 'That entity ID format is not recognized. Paste a canonical organization, person, or government-unit ID, or choose a suggestion.';
   }
   if (/privacy/i.test(raw)) {
     return 'This release could not pass the public privacy verification check and was refused.';
   }
   if (/SHA-256 mismatch|row count mismatch|byte length mismatch/i.test(raw)) {
     return `The downloaded file for ${subject} failed integrity verification. Please try again.`;
+  }
+  if (/Graph shard .* is not loaded/i.test(raw)) {
+    return 'The browser connection shard expired from memory. Run the request again to reload it.';
   }
   return classifyFetchError(err, subject).userMessage;
 }

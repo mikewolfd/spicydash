@@ -20,6 +20,7 @@ import {
   loadEntityDossier,
   searchEntityShards,
 } from './entities/dossier.ts';
+import { formatEntitiesErrorForReader } from './entities/format.ts';
 import {
   parseDerivedUltimateControllerRow,
   parsePublicationV2,
@@ -37,6 +38,7 @@ import {
   parseEvidenceLocator,
   readVerifiedParquet,
 } from './entities/transport.ts';
+import { sanitizeUserErrorText } from './userSafeError.ts';
 
 interface RawFixtureEntry {
   b64: string;
@@ -1271,4 +1273,83 @@ test('sharded v2 searchEntities gracefully loads via bounded HTTP Byte-Range rea
   assert.equal(r1.status, 'fulfilled');
   assert.equal(r2.status, 'rejected');
   assert.match(String(r2.reason), /budget/);
+
+  let bodyCanceled = false;
+  const mismatchBuf = createBoundedRangeAsyncBuffer(fakePin, ORIGIN, {
+    fetchImpl: (async () => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array(16));
+        },
+        cancel() {
+          bodyCanceled = true;
+        },
+      });
+      return new Response(body, {
+        status: 206,
+        headers: {
+          'Content-Length': '16',
+          'Content-Range': `bytes 0-15/${fakePin.bytes + 1}`,
+        },
+      });
+    }) as typeof fetch,
+  });
+  await assert.rejects(async () => await mismatchBuf.slice(0, 16), /disagreed with pinned bytes/);
+  assert.equal(bodyCanceled, true, 'Expected Content-Range mismatch to discard response body before throwing');
+});
+
+test('formatEntitiesErrorForReader preserves every branch through sanitizeUserErrorText and EntityDossierView renders loading while manifest loads', () => {
+  const cases: Array<[string, Error, string]> = [
+    ['browser limit', new Error('Shard exceeds browser limit (20 MiB)'), 'shortest paths'],
+    ['missing CSR graph', new Error('Release does not include CSR graph shards'), 'shortest paths'],
+    ['invalid ID', new Error('Invalid SpicyEntities ID: bad_token'), 'this entity profile'],
+    ['privacy refusal', new Error('Refused due to privacy failure'), 'the public entity release'],
+    ['SHA-256 mismatch', new Error('SHA-256 mismatch on manifest'), 'this entity profile'],
+    ['row count mismatch', new Error('row count mismatch on shard'), 'this entity profile'],
+    ['byte length mismatch', new Error('byte length mismatch on shard'), 'this entity profile'],
+    ['worker shard expired', new Error('Graph shard "seed-v71:all" is not loaded.'), 'shortest paths'],
+    ['fallback network error', new TypeError('Failed to fetch'), 'this entity profile'],
+  ];
+
+  for (const [label, err, subject] of cases) {
+    const formatted = formatEntitiesErrorForReader(err, subject);
+    assert.equal(
+      sanitizeUserErrorText(formatted, subject),
+      formatted,
+      `Expected sanitizeUserErrorText to preserve "${label}" message: ${formatted}`
+    );
+  }
+
+  const deepLinkLoadingHtml = renderToStaticMarkup(
+    React.createElement(EntityDossierView, {
+      manifest: null,
+      manifestError: null,
+      entityId: 'org:apple_inc',
+      directory: [],
+      onNavigateEntity: () => undefined,
+      onOpenSixDegrees: () => undefined,
+    })
+  );
+  assert.match(deepLinkLoadingHtml, /Verifying publication shards/);
+
+  const comboboxHtml = renderToStaticMarkup(
+    React.createElement(SixDegreesView, {
+      manifest: null,
+      manifestError: null,
+      srcEntityId: '',
+      dstEntityId: '',
+      directory: [
+        {
+          entityId: 'org:apple_inc',
+          canonicalName: 'Apple Inc.',
+          entityKind: 'organization',
+          strictDegree: 4,
+          isTier2Ref: false,
+        },
+      ],
+      onUpdateQuery: () => undefined,
+      onNavigateEntity: () => undefined,
+    })
+  );
+  assert.doesNotMatch(comboboxHtml, /aria-controls=/);
 });

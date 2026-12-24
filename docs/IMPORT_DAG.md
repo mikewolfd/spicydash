@@ -7,8 +7,8 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **754** (576 app/script, 178 tests) |
-| Total lines of code | **147,344** |
-| Total internal edges | **4192** (3249 runtime/side-effect/dynamic, 943 type-only, 75 dynamic) |
+| Total lines of code | **147,447** |
+| Total internal edges | **4194** (3251 runtime/side-effect/dynamic, 943 type-only, 75 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -22,12 +22,12 @@ flowchart TD
   L0_config["L0 config\n1 files · 63 lines"]
   L1_types["L1 types\n9 files · 2,262 lines"]
   L2_data["L2 data\n20 files · 3,935 lines"]
-  L3_utils["L3 utils\n152 files · 34,719 lines"]
+  L3_utils["L3 utils\n152 files · 34,800 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,563 lines"]
   L4_server_core["L4 server-core\n11 files · 1,957 lines"]
   L5_server_domain["L5 server-domain\n319 files · 58,297 lines"]
-  L5_ui_components["L5 ui-components\n169 files · 30,032 lines"]
+  L5_ui_components["L5 ui-components\n169 files · 30,054 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 255 lines"]
   L6_composition_root["L6 composition-root\n3 files · 369 lines"]
   L7_root_config["L7 root-config\n1 files · 19 lines"]
@@ -884,7 +884,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/DdkEtlDrawer.tsx`
 
 ### `src/components/entities/EgoNetworkPanel.tsx`
-- **Layer:** L5 ui-components · **Lines:** 384 · **Fan-out:** 14 · **Fan-in:** 2
+- **Layer:** L5 ui-components · **Lines:** 385 · **Fan-out:** 14 · **Fan-in:** 2
 - **Imports (internal):** `src/components/ui/AsyncState.tsx`, `src/components/ui/Button.tsx`, `src/components/ui/Card.tsx`, `src/components/ui/FilterChip.tsx`, `src/components/ui/Notice.tsx`, `src/components/ui/StatusBadge.tsx`, `src/data/spicyEntitiesMeta.ts`, `src/types/spicyEntities.ts` *(type)*, `src/utils/destinationModel.ts`, `src/utils/entities/dossier.ts`, `src/utils/entities/format.ts`, `src/utils/entities/graphEgo.ts`, `src/utils/entities/transport.ts`, `src/utils/entities/workerBridge.ts`
 - **Imports (external):** `lucide-react`, `react`
 - **Imported by:** `src/components/entities/EntityDossierView.tsx`, `src/utils/spicyEntitiesClient.test.ts`
@@ -902,7 +902,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/entities/EntityDossierView.tsx`
 
 ### `src/components/entities/EntityDossierView.tsx`
-- **Layer:** L5 ui-components · **Lines:** 683 · **Fan-out:** 13 · **Fan-in:** 2
+- **Layer:** L5 ui-components · **Lines:** 688 · **Fan-out:** 13 · **Fan-in:** 2
 - **Imports (internal):** `src/components/entities/EgoNetworkPanel.tsx`, `src/components/entities/EntityDossierParts.tsx`, `src/components/entities/EvidenceReceiptList.tsx`, `src/components/ui/AsyncState.tsx`, `src/components/ui/Button.tsx`, `src/components/ui/Card.tsx`, `src/components/ui/Notice.tsx`, `src/components/ui/StatusBadge.tsx`, `src/types/spicyEntities.ts` *(type)*, `src/utils/destinationModel.ts`, `src/utils/entities/dossier.ts`, `src/utils/entities/format.ts`, `src/utils/entities/transport.ts`
 - **Imports (external):** `lucide-react`, `react`
 - **Imported by:** `src/components/entities/EntitiesExplorerView.tsx`, `src/utils/spicyEntitiesClient.test.ts`
@@ -920,7 +920,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/entities/EntitiesExplorerView.tsx`, `src/utils/spicyEntitiesClient.test.ts`
 
 ### `src/components/entities/SixDegreesView.tsx`
-- **Layer:** L5 ui-components · **Lines:** 736 · **Fan-out:** 17 · **Fan-in:** 2
+- **Layer:** L5 ui-components · **Lines:** 752 · **Fan-out:** 17 · **Fan-in:** 2
 - **Imports (internal):** `src/components/entities/EvidenceReceiptList.tsx`, `src/components/ui/AsyncState.tsx`, `src/components/ui/Button.tsx`, `src/components/ui/Card.tsx`, `src/components/ui/ControlRow.tsx`, `src/components/ui/FilterChip.tsx`, `src/components/ui/Notice.tsx`, `src/components/ui/StatusBadge.tsx`, `src/data/spicyEntitiesMeta.ts`, `src/types/spicyEntities.ts` *(type)*, `src/utils/destinationModel.ts`, `src/utils/entities/dossier.ts`, `src/utils/entities/format.ts`, `src/utils/entities/graphCore.ts`, `src/utils/entities/graphPaths.ts`, `src/utils/entities/transport.ts`, `src/utils/entities/workerBridge.ts`
 - **Imports (external):** `lucide-react`, `react`
 - **Imported by:** `src/components/entities/EntitiesExplorerView.tsx`, `src/utils/spicyEntitiesClient.test.ts`
@@ -3728,9 +3728,9 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/utils/entities/transport.ts`
 
 ### `src/utils/entities/format.ts`
-- **Layer:** L3 utils · **Lines:** 120 · **Fan-out:** 2 · **Fan-in:** 8
+- **Layer:** L3 utils · **Lines:** 117 · **Fan-out:** 2 · **Fan-in:** 9
 - **Imports (internal):** `src/types/spicyEntities.ts` *(type)*, `src/utils/userSafeError.ts`
-- **Imported by:** `src/components/archetype/DossierLead.tsx`, `src/components/entities/EgoNetworkPanel.tsx`, `src/components/entities/EntitiesExplorerView.tsx`, `src/components/entities/EntityDossierParts.tsx`, `src/components/entities/EntityDossierView.tsx`, `src/components/entities/EvidenceReceiptList.tsx`, `src/components/entities/PowerDiffView.tsx`, `src/components/entities/SixDegreesView.tsx`
+- **Imported by:** `src/components/archetype/DossierLead.tsx`, `src/components/entities/EgoNetworkPanel.tsx`, `src/components/entities/EntitiesExplorerView.tsx`, `src/components/entities/EntityDossierParts.tsx`, `src/components/entities/EntityDossierView.tsx`, `src/components/entities/EvidenceReceiptList.tsx`, `src/components/entities/PowerDiffView.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/utils/spicyEntitiesClient.test.ts`
 
 ### `src/utils/entities/graphCore.ts`
 - **Layer:** L3 utils · **Lines:** 452 · **Fan-out:** 2 · **Fan-in:** 7
@@ -3758,7 +3758,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/entities/PowerDiffView.tsx`, `src/utils/spicyEntitiesClient.test.ts`
 
 ### `src/utils/entities/transport.ts`
-- **Layer:** L3 utils · **Lines:** 692 · **Fan-out:** 6 · **Fan-in:** 10
+- **Layer:** L3 utils · **Lines:** 695 · **Fan-out:** 6 · **Fan-in:** 10
 - **Imports (internal):** `src/config/catalogUrls.ts`, `src/data/spicyEntitiesMeta.ts`, `src/types/spicyEntities.ts` *(type)*, `src/utils/api.ts`, `src/utils/ddkFetch.ts`, `src/utils/entities/exactParquet.ts`
 - **Imports (external):** `hyparquet`, `hyparquet-compressors`
 - **Imported by:** `src/components/entities/EgoNetworkPanel.tsx`, `src/components/entities/EntityDossierView.tsx`, `src/components/entities/EvidenceReceiptList.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/utils/entities/dossier.ts`, `src/utils/entities/dossierHelpers.ts`, `src/utils/entities/manifest.ts`, `src/utils/entities/powerDiff.ts`, `src/utils/entities/worker.ts`, `src/utils/spicyEntitiesClient.test.ts`
@@ -4168,8 +4168,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/archetype/UnreadSourcesNotice.tsx`, `src/server/sources/sourceCoverage.test.ts`, `src/utils/citation.ts`, `src/utils/homepageFormatting.test.ts`, `src/utils/homepageFormatting.ts`
 
 ### `src/utils/spicyEntitiesClient.test.ts`
-- **Layer:** L3 utils · **Lines:** 1275 · **Fan-out:** 11 · **Fan-in:** 0
-- **Imports (internal):** `src/components/entities/EgoNetworkPanel.tsx`, `src/components/entities/EntityDossierView.tsx`, `src/components/entities/EvidenceReceiptList.tsx`, `src/components/entities/PowerDiffView.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/data/spicyEntitiesMeta.ts`, `src/types/spicyEntities.ts` *(type)*, `src/utils/entities/dossier.ts`, `src/utils/entities/manifest.ts`, `src/utils/entities/powerDiff.ts`, `src/utils/entities/transport.ts`
+- **Layer:** L3 utils · **Lines:** 1356 · **Fan-out:** 13 · **Fan-in:** 0
+- **Imports (internal):** `src/components/entities/EgoNetworkPanel.tsx`, `src/components/entities/EntityDossierView.tsx`, `src/components/entities/EvidenceReceiptList.tsx`, `src/components/entities/PowerDiffView.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/data/spicyEntitiesMeta.ts`, `src/types/spicyEntities.ts` *(type)*, `src/utils/entities/dossier.ts`, `src/utils/entities/format.ts`, `src/utils/entities/manifest.ts`, `src/utils/entities/powerDiff.ts`, `src/utils/entities/transport.ts`, `src/utils/userSafeError.ts`
 - **Imports (external):** `node:assert/strict`, `node:crypto`, `node:fs`, `node:test`, `react`, `react-dom/server`
 - **Imported by:** *(none)*
 
@@ -4240,9 +4240,9 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/utils/userSafeError.ts`
-- **Layer:** L3 utils · **Lines:** 129 · **Fan-out:** 0 · **Fan-in:** 18
+- **Layer:** L3 utils · **Lines:** 129 · **Fan-out:** 0 · **Fan-in:** 19
 - **Imports (internal):** *(none)*
-- **Imported by:** `scripts/checkSite.ts`, `src/components/blocks/explorer/ExplorerFilterBar.tsx`, `src/components/recordOpening.test.tsx`, `src/components/ui/AsyncState.tsx`, `src/hooks/useArchetypeDossier.ts`, `src/hooks/useCivicAppBootstrap.ts`, `src/hooks/useConnectionTracer.ts`, `src/hooks/useDdkDrawerState.ts`, `src/hooks/useLazyResource.ts`, `src/hooks/useLiveExplorer.ts`, `src/hooks/useSearchBarState.ts`, `src/hooks/useSearchResults.ts`, `src/hooks/useTopicBriefing.ts`, `src/utils/api.ts`, `src/utils/entities/format.ts`, `src/utils/multiCatalogClient.ts`, `src/utils/siteData.ts`, `src/utils/userSafeError.test.ts`
+- **Imported by:** `scripts/checkSite.ts`, `src/components/blocks/explorer/ExplorerFilterBar.tsx`, `src/components/recordOpening.test.tsx`, `src/components/ui/AsyncState.tsx`, `src/hooks/useArchetypeDossier.ts`, `src/hooks/useCivicAppBootstrap.ts`, `src/hooks/useConnectionTracer.ts`, `src/hooks/useDdkDrawerState.ts`, `src/hooks/useLazyResource.ts`, `src/hooks/useLiveExplorer.ts`, `src/hooks/useSearchBarState.ts`, `src/hooks/useSearchResults.ts`, `src/hooks/useTopicBriefing.ts`, `src/utils/api.ts`, `src/utils/entities/format.ts`, `src/utils/multiCatalogClient.ts`, `src/utils/siteData.ts`, `src/utils/spicyEntitiesClient.test.ts`, `src/utils/userSafeError.test.ts`
 
 ### `vite.config.ts`
 - **Layer:** L7 root-config · **Lines:** 19 · **Fan-out:** 0 · **Fan-in:** 0

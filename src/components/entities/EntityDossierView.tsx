@@ -395,9 +395,11 @@ function EntityLookupHero({
             className="mt-1.5 divide-y divide-line-subtle rounded-lg border border-line bg-card"
           >
             {suggestions.map((hit) => (
-              <li key={hit.entityId}>
+              <li key={hit.entityId} role="presentation">
                 <button
                   type="button"
+                  role="option"
+                  aria-selected={false}
                   className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm hover:bg-subtle cursor-pointer"
                   onClick={() => onNavigateEntity(hit.entityId)}
                 >
@@ -551,7 +553,7 @@ export function EntityDossierView({
     if (!isValidEntityId(entityId)) {
       setDossier(null);
       setErrorMsg(
-        'That entity ID format is not recognized. Use canonical IDs such as org:..., person:..., gov_unit:..., ref_org:..., or ref_person:....'
+        'That entity ID format is not recognized. Paste a canonical organization, person, or government-unit ID, or choose a suggestion.'
       );
       setLoading(false);
       return;
@@ -595,9 +597,12 @@ export function EntityDossierView({
       return;
     }
     setErrorMsg(
-      'No matching entity was found in this release. Paste a canonical ID (org:, person:, gov_unit:, or ref_org:) or pick a suggestion.'
+      'No matching entity was found in this release. Paste a canonical organization, person, or government-unit ID, or choose a suggestion.'
     );
   }
+
+  const awaitingManifest =
+    !manifest && !manifestError && Boolean(entityId) && isValidEntityId(entityId) && !dossier;
 
   return (
     <div className="space-y-6">
@@ -622,7 +627,7 @@ export function EntityDossierView({
         />
       )}
 
-      {loading && (
+      {(loading || awaitingManifest) && (
         <AsyncState
           kind="loading"
           subject="verified entity records"

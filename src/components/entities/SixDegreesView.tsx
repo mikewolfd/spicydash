@@ -131,7 +131,7 @@ function EntityPicker({
         autoComplete="off"
         role="combobox"
         aria-expanded={open && hits.length > 0}
-        aria-controls={`${id}-listbox`}
+        aria-controls={open && hits.length > 0 ? `${id}-listbox` : undefined}
         aria-autocomplete="list"
         className="w-full min-h-11 sm:min-h-0 sm:h-10 rounded-md border border-line-strong bg-card px-3 text-sm text-ink focus:border-accent-line"
         onFocus={() => setOpen(true)}
@@ -145,12 +145,15 @@ function EntityPicker({
         <ul
           id={`${id}-listbox`}
           role="listbox"
+          aria-label={`${label} suggestions`}
           className="absolute left-0 right-0 z-20 mt-1 max-h-64 overflow-y-auto divide-y divide-line-subtle rounded-md border border-line bg-card shadow-sm"
         >
           {hits.map((hit) => (
-            <li key={hit.entityId} role="option" aria-selected={hit.entityId === value}>
+            <li key={hit.entityId} role="presentation">
               <button
                 type="button"
+                role="option"
+                aria-selected={hit.entityId === value}
                 className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-subtle cursor-pointer"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
@@ -530,6 +533,7 @@ export function SixDegreesView({
   const [loading, setLoading] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [proxyEndpoint, setProxyEndpoint] = useState<string | null>(null);
   const [result, setResult] = useState<SixDegreesSearchResult | null>(null);
 
   const workerClientRef = useRef<EntitiesWorkerClient | null>(null);
@@ -561,22 +565,26 @@ export function SixDegreesView({
       const cleanSrc = src.trim();
       const cleanDst = dst.trim();
       if (!isValidEntityId(cleanSrc) || !isValidEntityId(cleanDst)) {
+        setProxyEndpoint(null);
         setErrorMsg(
-          'Both source and target must be valid canonical entity IDs (org:, person:, gov_unit:, ref_org:, or ref_person:).'
+          'Both source and target must be valid canonical entity IDs. Paste an organization, person, or government-unit ID, or choose a suggestion.'
         );
         return;
       }
       if (!manifest) {
+        setProxyEndpoint(null);
         setErrorMsg('The public release manifest is still loading. Try again in a moment.');
         return;
       }
       if (!manifest.graphArtifacts) {
+        setProxyEndpoint(null);
         setErrorMsg('This SpicyEntities release does not include browser connection shards for Six Degrees.');
         return;
       }
 
       setLoading(true);
       setErrorMsg(null);
+      setProxyEndpoint(null);
       setStatusNote(null);
 
       const shardFamily: RelationshipFamily | 'all' =
@@ -639,19 +647,20 @@ export function SixDegreesView({
         setStatusNote(null);
       } catch (err) {
         if (searchSeq !== searchSeqRef.current) return;
-        let proxyHint: string | undefined;
+        workerClientRef.current?.setLoadedShardKey(null);
+        let nextProxyEndpoint: string | null = null;
         if (remoteWorkerUrl) {
           try {
-            const proxyUrl = buildEntitiesGraphWorkerUrl(
+            nextProxyEndpoint = buildEntitiesGraphWorkerUrl(
               remoteWorkerUrl,
               manifest.graphArtifacts.topology.path
             );
-            proxyHint = `Cross-family queries can also use the configured range proxy (${proxyUrl}).`;
           } catch {
             // Expected: invalid optional remoteWorkerUrl is ignored.
           }
         }
-        setErrorMsg(formatEntitiesErrorForReader(err, 'shortest paths', { proxyHint }));
+        setProxyEndpoint(nextProxyEndpoint);
+        setErrorMsg(formatEntitiesErrorForReader(err, 'shortest paths'));
       } finally {
         if (searchSeq === searchSeqRef.current) setLoading(false);
       }
@@ -715,7 +724,14 @@ export function SixDegreesView({
           title="Path search failed"
           detail={errorMsg}
           retryable={false}
-        />
+        >
+          {proxyEndpoint && (
+            <p className="mt-2 text-xs text-ink-secondary">
+              Cross-family queries can also use the configured range proxy:{' '}
+              <code className="font-mono break-all">{proxyEndpoint}</code>
+            </p>
+          )}
+        </AsyncState>
       )}
 
       {statusNote && (

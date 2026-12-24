@@ -374,21 +374,19 @@ function validateRangeHeaders(
   clampedEnd: number,
   totalBytes: number,
   label: string
-): boolean {
+): string | null {
   const cr = response.headers.get('content-range') ?? '';
   const crMatch = /^bytes (\d+)-(\d+)\/(\d+)$/i.exec(cr.trim());
   if (!crMatch) {
-    return false;
+    return `${label}: malformed Content-Range header "${cr}"`;
   }
   const rStart = Number(crMatch[1]);
   const rEnd = Number(crMatch[2]);
   const rTotal = Number(crMatch[3]);
   if (rStart !== clampedStart || rEnd !== clampedEnd - 1 || rTotal !== totalBytes) {
-    throw new SpicyEntitiesClientError(
-      `${label}: Content-Range "${cr}" disagreed with pinned bytes (${clampedStart}-${clampedEnd - 1}/${totalBytes})`
-    );
+    return `${label}: Content-Range "${cr}" disagreed with pinned bytes (${clampedStart}-${clampedEnd - 1}/${totalBytes})`;
   }
-  return true;
+  return null;
 }
 
 /**
@@ -467,11 +465,16 @@ export function createBoundedRangeAsyncBuffer(
           }
         }
         if (response.status === 206) {
-          if (!validateRangeHeaders(response, clampedStart, clampedEnd, artifact.bytes, label)) {
+          const rangeError = validateRangeHeaders(
+            response,
+            clampedStart,
+            clampedEnd,
+            artifact.bytes,
+            label
+          );
+          if (rangeError) {
             await discardBody(response);
-            throw new SpicyEntitiesClientError(
-              `${label}: malformed Content-Range header "${response.headers.get('content-range') ?? ''}"`
-            );
+            throw new SpicyEntitiesClientError(rangeError);
           }
           const ab = await readBoundedResponseBody(response, span, label);
           bytesRead += ab.byteLength;
