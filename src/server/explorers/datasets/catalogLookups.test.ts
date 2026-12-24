@@ -107,13 +107,14 @@ describe('samples and filings', () => {
     assert.deepEqual(payments.map((r) => [r.cells.recipient, r.cells.research]), [['Amy Small', 'Not reported'], ['Zed Rich', '$0']]);
   });
 
-  it('keeps FCC filers as plain text, puts the filing link on the date, and finds every filer', () => {
+  it('keeps FCC filers as plain text, puts the filing link on the date, and leaves out private people', () => {
     const [row] = transformFccFilingExplorerRows([
       { id_submission: '122', date_received: '2026-12-21T17:00:00.000Z', submission_type: 'COMMENT', filers: [{ name: 'Lumen' }, { name: 'Scott Wilson' }], proceedings: [{ name: '25-166' }], bureaus: [] },
     ]);
     assert.deepEqual(row.cellDestinations, { proceeding: { kind: 'archetype', archetype: 'fcc-proceeding', key: '25-166' } });
     assert.deepEqual(Object.keys(row.cellHrefs ?? {}), ['received']);
     assert.equal(row.cellSubtext?.filer, 'and 1 more filer');
-    assert.equal(filterSortPaginateExplorerRows([row], { query: 'scott wilson' }).totalRows, 1);
+    assert.equal(filterSortPaginateExplorerRows([row], { query: 'lumen' }).totalRows, 1);
+    assert.equal(filterSortPaginateExplorerRows([row], { query: 'scott wilson' }).totalRows, 0);
   });
 });

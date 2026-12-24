@@ -6,7 +6,7 @@ import { docketUrl, loadPublishedOpenDockets } from '../../openCommentPeriods.ts
 import { rulePageLink } from '../archetypes/ruleDocuments.ts';
 import { linkTo, type RawDossierRow } from '../dossierHelpers.ts';
 import { readKeyedRows, type KeyedRows } from '../keyedReads.ts';
-import { isOrganizationParty } from './agencyLawsuit.ts';
+import { isOrganizationParty } from '../../../utils/organizationNames.ts';
 import { dayOf } from './buildDefinedRecord.ts';
 import type { PageRecord, PageSpec } from './pageSpec.ts';
 
