@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **742** (564 app/script, 178 tests) |
-| Total lines of code | **137,089** |
+| Total lines of code | **137,120** |
 | Total internal edges | **4135** (3198 runtime/side-effect/dynamic, 937 type-only, 74 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -26,7 +26,7 @@ flowchart TD
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,516 lines"]
   L4_server_core["L4 server-core\n11 files · 1,963 lines"]
-  L5_server_domain["L5 server-domain\n326 files · 59,338 lines"]
+  L5_server_domain["L5 server-domain\n326 files · 59,369 lines"]
   L5_ui_components["L5 ui-components\n163 files · 26,732 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 255 lines"]
   L6_composition_root["L6 composition-root\n3 files · 366 lines"]
@@ -1708,7 +1708,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/server/catalogPreviewService.ts`
-- **Layer:** L5 server-domain · **Lines:** 144 · **Fan-out:** 5 · **Fan-in:** 2
+- **Layer:** L5 server-domain · **Lines:** 149 · **Fan-out:** 5 · **Fan-in:** 2
 - **Imports (internal):** `src/server/core/parquetSlice.ts`, `src/server/logger.ts`, `src/server/manifestService.ts`, `src/types/catalog.ts` *(type)*, `src/utils/ttlCache.ts`
 - **Imports (external):** `hyparquet`, `hyparquet-compressors`
 - **Imported by:** `src/server/catalogPreviewService.test.ts`, `src/server/recordPages.ts`
@@ -2422,7 +2422,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/chartTableFilters.test.ts`, `src/server/explorers/canonicalExplorerRegistry.ts`, `src/server/explorers/datasetTruth.test.ts`, `src/server/explorers/explorerTransforms.test.ts`
 
 ### `src/server/explorers/datasets/corporateDistressExplorer.ts`
-- **Layer:** L5 server-domain · **Lines:** 284 · **Fan-out:** 10 · **Fan-in:** 3
+- **Layer:** L5 server-domain · **Lines:** 297 · **Fan-out:** 10 · **Fan-in:** 3
 - **Imports (internal):** `src/server/explorers/explorerCore.ts`, `src/server/explorers/explorerEntityLinking.ts`, `src/server/graph/graphStore.ts`, `src/server/reportedText.ts`, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/civicLabelFormatters.ts`, `src/utils/civicPrimitives.ts`, `src/utils/displayNormalization.ts`, `src/utils/formatters.ts`
 - **Imported by:** `src/server/chartTableFilters.test.ts`, `src/server/explorers/canonicalExplorerRegistry.ts`, `src/server/explorers/datasetTruth.test.ts`
 
@@ -2590,7 +2590,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/explorers/datasets/moneyAndOffices.test.ts`, `src/server/explorers/datasets/moneyInfluenceExplorer.ts`
 
 ### `src/server/explorers/datasetTruth.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 411 · **Fan-out:** 15 · **Fan-in:** 0
+- **Layer:** L5 server-domain · **Lines:** 424 · **Fan-out:** 15 · **Fan-in:** 0
 - **Imports (internal):** `src/server/explorers/canonicalExplorerRegistry.ts`, `src/server/explorers/datasets/awardRecipients.ts`, `src/server/explorers/datasets/budgetExplorer.ts`, `src/server/explorers/datasets/contractingAtlasExplorer.ts`, `src/server/explorers/datasets/corporateDistressExplorer.ts`, `src/server/explorers/datasets/execLegFrictionExplorer.ts`, `src/server/explorers/datasets/fecFaraEnforcementExplorer.ts`, `src/server/explorers/datasets/foreignFootprintExplorer.ts`, `src/server/explorers/datasets/gaoOversightExplorer.ts`, `src/server/explorers/datasets/healthcareExplorer.ts`, `src/server/explorers/datasets/hearingIntelligenceExplorer.ts`, `src/server/explorers/datasets/hospitalCostReports.ts`, `src/server/explorers/explorerCore.ts`, `src/server/explorers/lifecycleExplorer.ts`, `src/utils/tableCsv.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
