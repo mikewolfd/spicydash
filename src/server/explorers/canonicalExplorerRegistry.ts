@@ -76,7 +76,7 @@ async function loadLobbyingAndOutsideSpendingExplorer(
     dataset,
     LOBBYING_AND_OUTSIDE_SPENDING_TABS,
     activeTab,
-    'Explore lobbying, outside spending, and FEC legal matters'
+    'Lobbying, outside spending and election law cases'
   );
 }
 
@@ -99,7 +99,7 @@ async function loadCampaignCommitteesExplorer(
     dataset,
     CAMPAIGN_COMMITTEES_TABS,
     activeTab,
-    'Explore campaign committees, PACs, and IRS 527 groups'
+    'Campaign committees, PACs and Section 527 groups'
   );
 }
 
@@ -120,7 +120,7 @@ async function loadCompanyOwnershipExplorer(
     dataset,
     COMPANY_OWNERSHIP_TABS,
     activeTab,
-    'Explore company ownership, boards, and connected PACs'
+    'Company owners, boards and connected PACs'
   );
 }
 
@@ -138,7 +138,7 @@ async function loadSecCorporateReportsExplorer(
     dataset,
     SEC_CORPORATE_TABS,
     activeTab,
-    'Explore Company reports to the SEC'
+    'Company reports to the SEC'
   );
 }
 
@@ -169,7 +169,7 @@ async function loadOfficialFinancialDisclosuresExplorer(
     dataset,
     OFFICIAL_DISCLOSURES_TABS,
     activeTab,
-    'Explore official financial disclosures across all 3 branches'
+    'Trades, gifts and trips officials reported'
   );
 }
 
@@ -190,7 +190,7 @@ async function loadFormerOfficialsExplorer(
     dataset,
     FORMER_OFFICIALS_TABS,
     activeTab,
-    'Explore former federal officials and source disagreements'
+    'Former officials, and facts sources disagree on'
   );
 }
 
@@ -211,7 +211,7 @@ async function loadHearingsAndWitnessesExplorer(
     dataset,
     HEARINGS_AND_WITNESSES_TABS,
     activeTab,
-    'Explore congressional hearings and witness appearances'
+    'Hearings and the witnesses who spoke'
   );
 }
 

@@ -100,7 +100,7 @@ export async function loadPreFlaggedConflictsExplorer(): Promise<ExplorerDataset
   ]);
   const rows = transformSourceConflictRows(multi.edges, evidence);
   return {
-    title: 'Explore former officials and source disagreements',
+    title: 'Former officials, and facts sources disagree on',
     subtitle:
       'Links where two federal records give different dates for the same relationship. This is a data check, not a finding of misconduct.',
     searchPlaceholder: 'Search person, organization, or source…',

@@ -113,8 +113,8 @@ export function buildLifecycleExplorerDataset(
   const filterValues = rows.map((r) => r._filterVal || '');
   return {
     title: isAgencies
-      ? 'Explore federal agency reorganizations and lineage'
-      : 'Explore organization name and identifier changes',
+      ? 'How federal agencies were reorganized'
+      : 'Organizations that changed name, merged or closed',
     subtitle: isAgencies
       ? 'Which agency replaced which, and when. Each row pairs one earlier agency with the agency that followed it.'
       : 'Colleges, companies, agencies and lobbyist records that closed, merged, split or changed names.',

@@ -147,7 +147,7 @@ export async function loadFecFaraEnforcementExplorer(
     );
     const rows = transformLd203ConvictionRows(raw);
     return {
-      title: 'Explore FEC enforcement and LD-203 conviction disclosures',
+      title: 'Election law cases and lobbyist convictions',
       subtitle: 'Federal lobbyist conviction disclosures filed under the Honest Leadership and Open Government Act (LD-203).',
       searchPlaceholder: 'Search lobbyist name, offense, or year…',
       sourceTable: 'lobbying_conviction_disclosures',
@@ -188,7 +188,7 @@ export async function loadFecFaraEnforcementExplorer(
   );
   const rows = transformFecLegalMatterRows(raw);
   return {
-    title: 'Explore FEC enforcement and LD-203 conviction disclosures',
+    title: 'Election law cases and lobbyist convictions',
     subtitle: 'Federal Election Commission cases, fines and advisory opinions in our data, largest fine first. The FEC may have more.',
     searchPlaceholder: 'Search case title, committee, or MUR number…',
     sourceTable: 'fec_legal_matters',

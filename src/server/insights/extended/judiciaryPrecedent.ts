@@ -61,7 +61,6 @@ export function transformJudiciaryPrecedent(
   updatedDate: string,
   scdbCases: ExtendedTableSlice,
   justiceVotesTotal: number,
-  docketsTotal: number,
   justiceVotes: Record<string, unknown>[] = []
 ): InsightDashboard {
   const recentCases = [...scdbCases.rows]
@@ -113,7 +112,7 @@ export function transformJudiciaryPrecedent(
     stats: [
       countStat({
         key: 'decisions',
-        label: 'SCOTUS decisions',
+        label: 'Supreme Court decisions',
         value: scdbCases.totalRows,
         plainNote: `Decided in the ${terms} terms`,
         stafferNote: 'scdb_cases · rows',
@@ -131,13 +130,6 @@ export function transformJudiciaryPrecedent(
         value: justiceVotesTotal,
         plainNote: 'One vote by one justice in one case',
         stafferNote: 'scdb_justice_votes · rows',
-      }),
-      countStat({
-        key: 'dockets',
-        label: 'Court dockets',
-        value: docketsTotal,
-        plainNote: 'A selection of lower-court cases, not all of them',
-        stafferNote: 'court_dockets · rows',
       }),
     ],
     comparisonChart: {
@@ -174,7 +166,6 @@ export function transformJudiciaryPrecedent(
 export async function buildJudiciaryPrecedentInsight(
   ctx: ExtendedInsightContext
 ): Promise<InsightDashboard> {
-  const dockets = ctx.count('court_dockets');
   const scdbCases = await ctx.read(
     'scdb_cases',
     [
@@ -201,7 +192,6 @@ export async function buildJudiciaryPrecedentInsight(
     ctx.updatedDate,
     scdbCases,
     justiceVotes.totalRows,
-    dockets.totalRows,
     justiceVotes.rows
   );
 }

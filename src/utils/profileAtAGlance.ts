@@ -120,7 +120,9 @@ function relationshipSentences(dossier: LiveArchetypeDossier, alreadyNamed = fal
   const complete = relationshipsAreComplete(dossier);
   const sentences: string[] = [];
   for (const role of ROLE_SENTENCES) {
-    const edges = edgesForRole(dossier, role.type, role.side);
+    const edges = edgesForRole(dossier, role.type, role.side)
+      // Funds file as directors of companies where one of their people sits on the board.
+      .filter((e) => role.type !== 'director_of' || role.side === 'subject' || e.subjectKind === 'person');
     const names = counterpartNames(edges, role.side);
     if (names.length === 0) continue;
     // Several registrations or filings can share one name, so say how many records there are.
@@ -270,6 +272,24 @@ function buildHospitalResearchAtAGlance(d: LiveArchetypeDossier): string {
   return buildOrganizationAtAGlance(d);
 }
 
+const TOP_POST = /^(?:(?:deputy |under )?secretary|attorney general|administrator|director|commissioner|chair(?:man|woman|person)?|ambassador)\b/i;
+
+/** "Secretary of the Treasury; vice Jacob Lew · PN26 (115th Congress)" names the post first. */
+function nominatedPosts(d: LiveArchetypeDossier): string[] {
+  const posts = edgesForRole(d, 'appointed_to', 'subject')
+    .map((e) => (e.roleDetail ?? '').split(/;| · |, for (?:a|the) (?:term|remainder)/)[0].replace(/^(?:of [^,]+, )?to be (?:an? |the )?/i, '').trim())
+    .filter((post) => /^[A-Z][^|]{3,110}$/.test(post) && !/^PN\d/.test(post));
+  // Several come with one job: a Treasury Secretary is also a governor of development banks.
+  return [...new Set(posts)].sort((a, b) => Number(TOP_POST.test(b)) - Number(TOP_POST.test(a)));
+}
+
+function buildOfficialAtAGlance(d: LiveArchetypeDossier): string {
+  const [first, ...others] = nominatedPosts(d);
+  if (!first) return buildPersonAtAGlance(d);
+  const more = countNoun(others.length, 'other post');
+  return `${d.title.trim()} was nominated by the President to be ${first.replace(/^Member\b/, 'a member')}${more ? `, and to ${more}` : ''}.`;
+}
+
 function buildPersonAtAGlance(d: LiveArchetypeDossier): string {
   const facts = relationshipSentences(d);
   if (facts.length > 0) return facts.join(' ');
@@ -390,10 +410,21 @@ function buildCourtCaseAtAGlance(d: LiveArchetypeDossier): string {
   const altered = /altered/i.test(completeStat(d.stats, /precedent|earlier rulings/i) ?? '');
   if (split || decided) {
     return endSentence(`${when} Supreme Court ${split ? `ruled ${votes}` : 'decided the case'} in ${name}`)
+      + courtCaseResult(d)
       + (altered ? ' The ruling changed one of the Court’s earlier decisions.' : '');
   }
   const sub = splitSubtitle(d).join(', ');
   return sub ? `Court case (${sub}).` : 'Court case.';
+}
+
+/** What the ruling did to the one before it, and what the case was about. */
+function courtCaseResult(d: LiveArchetypeDossier): string {
+  const outcome = d.stats.find((s) => s.label === 'Outcome')?.plainNote;
+  const issue = completeStat(d.stats, /^issue area$/i);
+  const subject = issue && !/^miscellaneous$/i.test(issue)
+    ? `The case was about ${/^First Amendment$/.test(issue) ? 'the First Amendment' : issue.toLowerCase()}.`
+    : '';
+  return [outcome, subject].filter(Boolean).map((part) => ` ${part}`).join('');
 }
 
 function buildExecutiveOrderAtAGlance(d: LiveArchetypeDossier): string {
@@ -491,6 +522,10 @@ function buildTopicOrDrugAtAGlance(d: LiveArchetypeDossier): string {
   }
   const classes = countNoun(completeStat(d.stats, /classification/i), 'official classification');
   const terms = countNoun(completeStat(d.stats, /related term/i), 'related term');
+  const listings = d.tables.find((t) => t.id === 'term-definitions')?.rows.map((r) => r.cells) ?? [];
+  const defined = listings.find((l) => isReportedValue(l.meaning));
+  if (defined) return endSentence(`${defined.source} defines “${d.title.trim()}” as: ${truncateClause(defined.meaning, 260)}`);
+  if (listings.length === 1) return `“${d.title.trim()}” is a term on one official federal list, ${listings[0].source}. The list gives no definition.`;
   const facts = listedHere([classes, terms]);
   return `Term from an official federal list${facts ? '.' : ' in the public records index.'}${facts}`;
 }
@@ -504,7 +539,7 @@ type ProfileSummaryBuilder = (dossier: LiveArchetypeDossier) => string;
 const PROFILE_SUMMARY_TEMPLATES: Partial<Record<EntityArchetypeId, ProfileSummaryBuilder>> = {
   'member-of-congress': buildMemberAtAGlance,
   'federal-judge': buildJudgeAtAGlance,
-  'executive-official': buildPersonAtAGlance,
+  'executive-official': buildOfficialAtAGlance,
   'lobbyist-witness': buildPersonAtAGlance,
   'corporate-insider': buildPersonAtAGlance,
   court: buildCourtAtAGlance,

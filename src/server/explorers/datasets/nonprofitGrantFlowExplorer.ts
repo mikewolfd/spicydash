@@ -143,7 +143,7 @@ async function load527ContributionsTab(ctx: ExplorerLoaderContext): Promise<Expl
   );
   const rows = transformIrs527ContributionRows(raw);
   return {
-    title: 'Explore IRS Section 527 political organizations',
+    title: 'Section 527 political groups',
     subtitle: 'A sample of the donations that Section 527 political groups itemized for the IRS (Schedule A).',
     searchPlaceholder: 'Filter this sample by organization, donor, or employer…',
     sourceTable: 'irs527_contributions',
@@ -175,7 +175,7 @@ async function load527ExpendituresTab(ctx: ExplorerLoaderContext): Promise<Explo
   );
   const rows = transformIrs527ExpenditureRows(raw);
   return {
-    title: 'Explore IRS Section 527 political organizations',
+    title: 'Section 527 political groups',
     subtitle: 'A sample of the payments that Section 527 political groups itemized for the IRS (Schedule B).',
     searchPlaceholder: 'Filter this sample by organization, recipient, or purpose…',
     sourceTable: 'irs527_expenditures',
@@ -207,7 +207,7 @@ async function load527OrganizationsTab(ctx: ExplorerLoaderContext): Promise<Expl
   ]);
   const rows = transformIrs527OrgRows(raw);
   return {
-    title: 'Explore IRS Section 527 political organizations',
+    title: 'Section 527 political groups',
     subtitle: 'Political groups registered with the IRS under Section 527. Each group is shown as in its latest registration, most recent first.',
     searchPlaceholder: 'Search organization name, EIN, city, or custodian…',
     sourceTable: 'irs527_form8871',

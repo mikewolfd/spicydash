@@ -125,7 +125,7 @@ export async function loadForeignFootprintExplorer(
     );
     const rows = transformLdaForeignEntityRows(raw);
     return {
-      title: 'Explore foreign agent registrations (FARA and LDA)',
+      title: 'Agents of foreign governments and companies',
       subtitle: 'Foreign parent companies and affiliates disclosed on domestic Senate lobbying filings.',
       searchPlaceholder: 'Search foreign company or country…',
       sourceTable: 'lobbying_foreign_entities',
@@ -164,7 +164,7 @@ export async function loadForeignFootprintExplorer(
   ]);
   const rows = transformFaraPrincipalExplorerRows(fpRows, regRows);
   return {
-    title: 'Explore foreign agent registrations (FARA and LDA)',
+    title: 'Agents of foreign governments and companies',
     subtitle: 'Foreign governments, parties and companies, and the U.S. agents registered to represent them. Entries with no end date reported come first; that does not mean they are still active.',
     searchPlaceholder: 'Search foreign client, country, or U.S. lobbying firm…',
     sourceTable: 'fara_foreign_principals',

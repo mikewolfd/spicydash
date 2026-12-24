@@ -99,7 +99,7 @@ export async function loadHearingIntelligenceExplorer(
   ]);
   const rows = transformHearingTranscriptRows(raw, (code) => multi.committees.lookup(code)?.name);
   return {
-    title: 'Explore congressional hearing transcripts',
+    title: 'Hearing transcripts',
     subtitle: 'Published transcripts of House, Senate, and joint committee hearings, newest first.',
     searchPlaceholder: 'Search hearing title, topic, or committee…',
     sourceTable: 'hearing_transcripts',

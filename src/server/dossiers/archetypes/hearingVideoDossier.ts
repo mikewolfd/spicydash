@@ -224,9 +224,6 @@ export function transformHearingVideoDossier(
       ...(s(matched.congress)
         ? [{ label: 'Congress', value: formatOrdinal(s(matched.congress)), system: 'plain' }]
         : []),
-      ...(s(matched.jacket_number)
-        ? [{ label: 'Jacket number', value: s(matched.jacket_number), system: 'plain' }]
-        : []),
     ],
     stats: [
       ...(held || published
@@ -264,8 +261,8 @@ export function transformHearingVideoDossier(
     ],
     relationships: [],
     tables: [
-      ...buildHearingLinkTables(links),
       ...(witnesses.length > 0 ? [buildWitnessTable(witnesses)] : []),
+      ...buildHearingLinkTables(links),
       ...buildTranscriptTable(s(matched.opening), transcriptCoverage),
     ],
     ddkTables: [

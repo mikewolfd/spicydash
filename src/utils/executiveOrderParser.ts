@@ -212,13 +212,21 @@ export function parseExecutiveOrderSections(rawBodyText: string): {
 
   // Build a complete-sentence lead summary from Section 1 (or preamble) without mid-word truncation
   const firstPara = sections[0]?.paragraphs[0] ?? '';
-  const summarySource =
-    firstPara.endsWith(':') && firstPara.length >= 60
+  const says = findOperativeSentence(sections);
+  const summarySource = says ||
+    (firstPara.endsWith(':') && firstPara.length >= 60
       ? firstPara
-      : sections[0]?.paragraphs.join(' ') || preamble || cleanFull;
+      : sections[0]?.paragraphs.join(' ') || preamble || cleanFull);
   const leadSummary = extractCompleteSentenceSummary(summarySource, 480);
 
   return { preamble, sections: annex ? [...sections, annex] : sections, wordCount, leadSummary };
+}
+
+/** Many orders open with an argument. This finds the sentence that says what the order does. */
+function findOperativeSentence(sections: ExecutiveOrderSection[]): string {
+  const text = sections.slice(0, 3).flatMap((section) => section.paragraphs.slice(0, 6)).join(' ');
+  const start = text.search(/(?<=^|[.;:]\s+)(?:This order (?:\w+ly )?(?!shall|is not|may|does not)\w+s\b|It is (?:therefore |hereby )?the policy of )/);
+  return start >= 0 ? text.slice(start) : '';
 }
 
 function splitParagraphs(raw: string): string[] {

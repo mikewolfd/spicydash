@@ -94,6 +94,16 @@ const SANCTIONS: LookupTable = {
 
 export const SANCTION_LOOKUPS = [SANCTIONS];
 
+/** "IRAN-EO13846" is the Treasury's short form of a country and an order. */
+const programOf = (code: string): string => {
+  const [, place, order] = code.match(/^([A-Z]+)-EO(\d{5})$/) ?? [];
+  return order ? `${normalizeDisplayName(place)}, Executive Order ${order}` : code;
+};
+
+const DETAIL_NAMES: Record<string, string> = { 'Organization Established Date': 'Established', 'Organization Type': 'Kind of organization', 'Target Type': 'Kind of target' };
+/** The Treasury writes days as "27 Mar 2024". */
+const detailText = (value: string): string => (/^\d{1,2} [A-Z][a-z]{2} \d{4}$/.test(value) ? dayOf(new Date(`${value} UTC`).toISOString()) : value);
+
 const KINDS: Record<string, string> = { Entity: 'Organization', Individual: 'Person', Vessel: 'Ship', Aircraft: 'Aircraft' };
 const kindOf = (row: RawDossierRow): string => KINDS[s(row.kind)] ?? s(row.kind);
 /** The main list blocks property. The others forbid only some kinds of business. */
@@ -119,7 +129,7 @@ export const SANCTION: PageSpec = {
     { label: 'Kind', value: kindOf },
     { label: 'List', value: (row) => (isBlocked(row) ? 'Specially Designated Nationals (SDN), the main list' : joinNames(readTextList(row.lists))) },
     { label: 'Listed', value: 'listed_on', as: 'date' },
-    { label: 'Program', value: (row) => readTextList(row.programs).join(', ') },
+    { label: 'Program', value: (row) => readTextList(row.programs).map(programOf).join('; ') },
     { label: 'Places', value: (row) => joinNamesUpTo(readTextList(row.places), 4, 'places') },
     { label: 'Treasury ID', value: 'entity_id' },
   ],
@@ -164,8 +174,8 @@ export const SANCTION: PageSpec = {
       subtitle: 'What the Treasury publishes to tell this one apart.',
       rows: ({ row }) => row.details as RawDossierRow[],
       fields: [
-        { key: 'type', label: 'Detail', value: 'type' },
-        { key: 'value', label: 'Value', value: 'value' },
+        { key: 'type', label: 'Detail', value: (row) => DETAIL_NAMES[s(row.type)] ?? s(row.type) },
+        { key: 'value', label: 'Value', value: (row) => detailText(s(row.value)) },
       ],
     },
   ],

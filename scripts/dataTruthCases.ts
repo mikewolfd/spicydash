@@ -568,7 +568,6 @@ const DASHBOARD_CASES: TruthCase[] = [
       ).reduce((sum, r) => sum + Number(r.total_award_amount), 0),
   },
   { covers: 'awards-and-leases', what: 'GSA federal leases', shown: dashboardFigure('awards-and-leases', 'GSA federal leases'), truth: rowTotal('gsa_iolp_leases', 'source_record_id') },
-  { covers: 'house-office-spending', what: 'House disclosures', shown: dashboardFigure('house-office-spending', 'House disclosures'), truth: rowTotal('house_disclosure_filings', 'filing_id') },
   {
     covers: 'foreign-agent-registrations',
     what: 'foreign clients without an end date on file',

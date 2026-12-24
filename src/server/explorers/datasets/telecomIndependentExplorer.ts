@@ -97,7 +97,7 @@ export async function loadTelecomIndependentExplorer(
   const rows = transformFccFilingExplorerRows(raw);
   const oldest = rows[rows.length - 1]?.cells.received;
   return {
-    title: 'Explore FCC ECFS proceedings and filings',
+    title: 'All FCC filings',
     subtitle: `Comments, notices, and other papers filed with the Federal Communications Commission${oldest && oldest !== NOT_REPORTED ? ` since ${oldest}` : ''}.`,
     searchPlaceholder: 'Search proceeding topic, docket number, filer, or bureau…',
     sourceTable: 'fcc_filings',

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ALL_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
 import type { EntityArchetypeId } from '../../../types/navigation.ts';
-import { selectBestBillSummary, summarizeSectionChanges, transformBillDiffDossier, buildBillDiffDossier } from './billDiffDossier.ts';
+import { readBillSummary, selectBestBillSummary, summarizeSectionChanges, transformBillDiffDossier, buildBillDiffDossier } from './billDiffDossier.ts';
 import { transformCorporateFamilyEnrichment } from './corporateFamilyEnricher.ts';
 import { transformCourtCaseDossier } from './courtCaseDossier.ts';
 import { assembleExecutiveOrderDossier, matchExecutiveOrderByKey } from './executiveOrderDossier.ts';
@@ -163,6 +163,14 @@ describe('foreign principal pages', () => {
     assert.equal(open('6840')?.title, 'Ruder Finn');
     assert.equal(open('6840')?.key, '6840');
     assert.equal(filingStat('6840')?.value, '23');
+  });
+
+  it('lists the clients on the page of a firm, without naming the firm on every row', () => {
+    const firm = open('6840');
+    const [clients] = firm?.tables ?? [];
+    assert.deepEqual(clients.columns.map((c) => c.key), ['principal', 'country', 'registered', 'status']);
+    assert.equal(firm?.stats.find((x) => x.label === 'Foreign clients')?.value, '2');
+    assert.equal(firm?.stats.some((x) => x.label === 'Registered U.S. agents'), false);
   });
 
   it('builds a country page only from rows of that country', () => {
@@ -404,4 +412,11 @@ describe('executive order pages', () => {
     assert.equal(page.identifiers.find((i) => i.label === 'Corrected')?.value, '2026-03-04');
     assert.ok(page.externalLinks?.some((l) => l.url.endsWith('/R1-2026-03829')));
   });
+});
+
+it('a bill summary starts with what the bill does', () => {
+  const says = 'This bill lowers the cost of housing.';
+  assert.equal(readBillSummary(`<p><strong>Housing Act</strong></p><p>${says}</p>`), says);
+  assert.equal(readBillSummary(`<p><b>Housing Act</b></p><p>The following analysis is based on draft bill text posted by the committee. ${says}</p>`), says);
+  assert.equal(readBillSummary('<p><strong>Only a title</strong></p>'), 'Only a title');
 });

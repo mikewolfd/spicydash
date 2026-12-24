@@ -43,6 +43,14 @@ describe('dockets, amendments and changes to the U.S. Code', () => {
     ]);
   });
 
+  it('joins the lines of a summary that was pasted from a printed page', () => {
+    const abstract = 'The Department proposes to\namend its rules to set a standard\nthat applies to all.\n\n(a) It covers schools.\nSchools must report:\nyearly totals.';
+    const page = pageOf('docket', DOCKET.docket_id, { ...DOCKET, abstract }, { counts: complete([]), open: complete([]), commenters: complete([]), documents: complete([]) });
+    assert.deepEqual(page.passage?.paragraphs, [
+      'The Department proposes to amend its rules to set a standard that applies to all.', '(a) It covers schools.', 'Schools must report:', 'yearly totals.',
+    ]);
+  });
+
   it('names no person among those who commented', () => {
     assert.deepEqual(['Blue Origin Florida, LLC', 'Jane Roe', 'N/A', 'Citizen'].map(isCommentingOrganization), [true, false, false, false]);
   });
@@ -55,8 +63,9 @@ describe('dockets, amendments and changes to the U.S. Code', () => {
   it('shows what an amendment would do, and to which bill', () => {
     const page = pageOf('amendment', AMENDMENT.amendment_id, AMENDMENT, { votes: complete([]) });
     assert.equal(page.title, 'House Amendment 71: To exempt livestock haulers.');
-    assert.equal(page.plainSummary, 'A member of the House proposed this change to H.R. 3684 on Jun 30, 2021. Latest action, Jun 30, 2021: The amendment was withdrawn.');
+    assert.equal(page.plainSummary, 'Rep. Kat Cammack proposed this change to H.R. 3684 on Jun 30, 2021. Latest action, Jun 30, 2021: The amendment was withdrawn.');
     assert.deepEqual(page.identifiers.find(({ label }) => label === 'Bill it would change')?.destination, { kind: 'archetype', archetype: 'bill-diff', key: '117-hr-3684' });
+    assert.equal(page.identifiers.find(({ label }) => label === 'Sponsor')?.value, 'Rep. Kat Cammack (R-FL-3)');
     const [table] = buildRelatedTable(BILL_AMENDMENTS_TABLE, 'amendments', complete([AMENDMENT]));
     assert.deepEqual(table.rows[0].cellDestinations?.amendment, { kind: 'archetype', archetype: 'amendment', key: '117-hamdt-71' });
   });
@@ -115,6 +124,16 @@ describe('GAO decisions, grants and sanctions', () => {
     const links = page.tables.flatMap(({ rows }) => rows.map((row) => row.cellDestinations?.name));
     assert.deepEqual(links.map((link) => link && 'key' in link && link.key), ['13692', '4633', undefined]);
     assert.ok(!JSON.stringify(page).includes('1952'));
+  });
+
+  it('writes out the short forms of the sanctions list', () => {
+    const row = {
+      entity_id: '59391', kind: 'Entity', name: 'Aacen Shipping', programs: ['IRAN-EO13846', 'SDGT'], lists: ['SDN List'], listed_on: '2026-12-18', ties: [],
+      details: [{ type: 'Organization Established Date', value: '27 Mar 2024' }],
+    };
+    const page = pageOf('sanction', '59391', row, {});
+    assert.equal(page.identifiers.find(({ label }) => label === 'Program')?.value, 'Iran, Executive Order 13846; SDGT');
+    assert.deepEqual(page.tables.find(({ id }) => id === 'sanction-details')?.rows[0].cells, { type: 'Established', value: 'Mar 27, 2024' });
   });
 });
 

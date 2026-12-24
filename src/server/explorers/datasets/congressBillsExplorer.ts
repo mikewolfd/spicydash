@@ -93,7 +93,7 @@ export async function loadPublishedBills(
 export function buildCongressBillsDataset(bills: PublishedBills, totalBills: number): ExplorerDataset {
   const count = (n: number) => n.toLocaleString('en-US');
   return {
-    title: 'Explore congressional bills and resolutions',
+    title: 'Bills and resolutions',
     subtitle: 'Browse legislation by title, sponsor, policy subject, bill number, or Congress. Select any bill to open its legislative profile.',
     searchPlaceholder: 'Search a title, sponsor, subject or bill number (e.g. Medicare, H.R. 1)…',
     sourceTable: 'congress_bills',

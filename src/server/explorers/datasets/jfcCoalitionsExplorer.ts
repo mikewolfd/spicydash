@@ -62,7 +62,7 @@ export async function loadJfcCoalitionsExplorer(
   ]);
   const rows = transformFecCommitteeExplorerRows(raw);
   return {
-    title: 'Explore FEC committees, joint fundraisers, and leadership PACs',
+    title: 'Campaign committees and leadership PACs',
     subtitle: 'Every political committee registered with the FEC, including joint fundraising and party committees. The most recent filers come first.',
     searchPlaceholder: 'Search committee name, FEC ID, treasurer, or state…',
     sourceTable: 'fec_committees',
