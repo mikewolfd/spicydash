@@ -132,6 +132,8 @@ export interface BoundedRangeReadOptions extends ClientRequestOptions {
 
 export interface EvidenceReceipt {
   rawLocator: string;
+  /** Set when the locator is the key of a table row, which says nothing to a reader. */
+  isTableRow?: true;
   sourceTag: string;
   label: string;
   href?: string;
@@ -269,6 +271,8 @@ export interface EntityDossier {
   otherRelationships: DossierRelationship[];
   /** How many connections each list has in all. A list shows only the first ones of each kind. */
   totals: Record<DossierList, number>;
+  /** Connections of each list that the page leaves out, because they ended or may have ended. */
+  hidden: Record<DossierList, number>;
   /** The release that the connections come from, when it is not the one that the rest comes from. */
   connectionsReleaseId: string | null;
   /** What did not load. */

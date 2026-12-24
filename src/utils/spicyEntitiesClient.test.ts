@@ -816,6 +816,15 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
   assert.equal(archive.sourceTag, 'Archive');
   assert.ok(archive.href?.startsWith('https://data.spicygov.ai/spicyregs/raw/'));
 
+  const rowOf = (table: string, key: string) => parseEvidenceLocator(`${table}@sha256:${'a'.repeat(64)}#${key}`);
+  const subsidiary = rowOf('spicy-regs:pudl_ex21_subsidiaries', '{"child":"x","filing":"4904/0000004904-08-000022"}');
+  assert.equal(subsidiary.label, 'List of subsidiaries in an annual report, filing 0000004904-08-000022');
+  assert.equal(subsidiary.href, 'https://www.sec.gov/Archives/edgar/data/4904/000000490408000022/0000004904-08-000022-index.htm');
+  assert.equal(rowOf('sec-dera:sec_dera_13f_managers', '{"accession_number":"0002085853-26-001042"}').href, undefined);
+  assert.equal(rowOf('gleif:gleif_relationships', '{"child_lei":"529900MK41ZVLIL4E204"}').href, 'https://search.gleif.org/#/record/529900MK41ZVLIL4E204');
+  assert.equal(rowOf('spicy-regs:nominations', '111-pn-839').href, 'https://www.congress.gov/nomination/111th-congress/839');
+  assert.equal(rowOf('spicy-regs:some_new_table', '{"cut').label, 'Some new table');
+
   const unsafeJs = parseEvidenceLocator('javascript:alert(1)');
   assert.equal(unsafeJs.href, undefined);
 
@@ -836,7 +845,8 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
   assert.doesNotMatch(sanitizedHtml, /href="data:/i);
   assert.doesNotMatch(sanitizedHtml, /href="vbscript:/i);
   assert.match(sanitizedHtml, /4 filings/);
-  assert.equal((sanitizedHtml.match(/good-https/g) ?? []).length, 2);
+  assert.equal((sanitizedHtml.match(/good-https/g) ?? []).length, 1);
+  assert.doesNotMatch(sanitizedHtml, /Duplicate filing/);
 
   const primaryHtml = renderToStaticMarkup(
     React.createElement(EvidenceReceiptList, {

@@ -34,7 +34,7 @@ import {
 
 type Connections = Pick<
   EntityDossier,
-  'ownershipTree' | 'leadershipAndRoles' | 'lobbyingAndFara' | 'sanctionsAndExclusions' | 'otherRelationships' | 'totals'
+  'ownershipTree' | 'leadershipAndRoles' | 'lobbyingAndFara' | 'sanctionsAndExclusions' | 'otherRelationships' | 'totals' | 'hidden'
 >;
 
 const LIST_OF_FAMILY: Partial<Record<DossierRelationship['family'], DossierList>> = {
@@ -51,7 +51,9 @@ function listConnections(
 ): Connections {
   const isShown = (state: number): boolean =>
     (includeAssumedOpen || !(state & ASSUMED_OPEN)) && (includeHistorical || Boolean(state & CURRENT));
-  const totals: Connections['totals'] = { parents: 0, subsidiaries: 0, leadership: 0, lobbying: 0, sanctions: 0, other: 0 };
+  const noneYet = { parents: 0, subsidiaries: 0, leadership: 0, lobbying: 0, sanctions: 0, other: 0 };
+  const totals: Connections['totals'] = { ...noneYet };
+  const hidden: Connections['hidden'] = { ...noneYet };
   const owners: Record<'parents' | 'subsidiaries', DossierOwnershipEdge[]> = { parents: [], subsidiaries: [] };
   const others: Record<Exclude<DossierList, 'parents' | 'subsidiaries'>, DossierRelationship[]> = {
     leadership: [],
@@ -64,7 +66,9 @@ function listConnections(
     const isOwnership = OWNERSHIP_CHILD_TO_PARENT.has(type) || OWNERSHIP_PARENT_TO_CHILD.has(type);
     const isParent = direction === (OWNERSHIP_CHILD_TO_PARENT.has(type) ? 'outgoing' : 'incoming');
     const list: DossierList = isOwnership ? (isParent ? 'parents' : 'subsidiaries') : LIST_OF_FAMILY[family] ?? 'other';
-    totals[list] += counts.reduce((sum, count, state) => sum + (isShown(state) ? count : 0), 0);
+    counts.forEach((count, state) => {
+      (isShown(state) ? totals : hidden)[list] += count;
+    });
     for (const [id, name, state, validFrom, validThrough, episodeCount, datePrecision, roleDetail, assertedBy] of rows) {
       if (!isShown(state)) continue;
       const shared = {
@@ -100,6 +104,7 @@ function listConnections(
     sanctionsAndExclusions: others.sanctions,
     otherRelationships: others.other,
     totals,
+    hidden,
   };
 }
 

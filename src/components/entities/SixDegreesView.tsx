@@ -532,6 +532,7 @@ export function SixDegreesView({
 
       setLoading(true);
       setErrorMsg(null);
+      setResult(null);
       setProxyEndpoint(null);
       setStatusNote(null);
 
