@@ -145,7 +145,7 @@ export function DataTableBlock({
       <div className="flex flex-col md:flex-row md:flex-wrap md:items-start md:justify-between gap-3 md:gap-x-6">
         <div className="min-w-0 md:min-w-80 md:flex-1">
           <h2 className="font-editorial font-semibold text-xl text-ink">
-            <GlossaryText text={section.title} />
+            <GlossaryText text={section.title} as="label" />
           </h2>
           <p className="mt-1 font-sans text-sm text-ink-secondary max-w-prose">
             <GlossaryText text={section.subtitle} />

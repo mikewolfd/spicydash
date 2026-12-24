@@ -11,6 +11,7 @@ import { CardChart } from './blocks/charts/CardChart';
 import { PageToolbar, type PageSearchProps } from './PageToolbar';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { NextQuestions } from './ui/NextQuestions';
+import { GlossaryText } from './ui/TermDef';
 
 interface DashboardsIndexViewProps extends PageSearchProps {
   onGoHome: () => void;
@@ -100,7 +101,7 @@ export function DashboardsIndexView({
                 {group.title}
               </h2>
               <p className="mt-1 max-w-2xl text-sm text-ink-secondary leading-relaxed">
-                {group.summary}
+                <GlossaryText text={group.summary} />
               </p>
 
               <ul className="mt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

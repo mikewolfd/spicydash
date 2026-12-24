@@ -24,7 +24,7 @@ export function CollapsedTableCard({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-editorial font-semibold text-xl text-ink">
-            <GlossaryText text={table.title} />
+            <GlossaryText text={table.title} as="label" />
           </h2>
           <p className="mt-0.5 font-sans text-xs text-ink-secondary">
             {total > loaded

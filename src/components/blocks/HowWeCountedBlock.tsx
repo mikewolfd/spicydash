@@ -1,6 +1,7 @@
 import { findSourceGuideForTable, findSourceGuidesForDashboard } from '../../data/sourceRegistry';
 import { Card } from '../ui/Card';
 import { SectionHeader } from '../ui/SectionHeader';
+import { GlossaryText } from '../ui/TermDef';
 
 /** More sources than this make a list that nobody reads; the rest have their own pages. */
 const MAX_SOURCES = 3;
@@ -33,8 +34,7 @@ export function HowWeCountedBlock({
               </a>
             </dt>
             <dd className="mt-1 text-ink-secondary">
-              One record is one {guide.records.singular}.{' '}
-              {guide.knownLimits.join(' ')}
+              <GlossaryText text={`One record is one ${guide.records.singular}. ${guide.knownLimits.join(' ')}`} />
             </dd>
           </div>
         ))}

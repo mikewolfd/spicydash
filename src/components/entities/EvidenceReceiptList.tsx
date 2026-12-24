@@ -74,7 +74,7 @@ export function EvidenceReceiptList({
         )}
         <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span>{label}</span>
-        <StatusBadge tone={basis === 'derived' ? 'info' : 'ok'}>
+        <StatusBadge tone={basis === 'derived' ? 'info' : 'ok'} inControl>
           {basis === 'derived' ? 'Supporting primary filings' : 'Primary source'}
         </StatusBadge>
       </button>

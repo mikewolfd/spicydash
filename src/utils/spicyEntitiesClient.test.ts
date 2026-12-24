@@ -423,12 +423,15 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
   assert.match(populatedHtml, /Redirected \(1-hop canonical resolution\)/);
   assert.match(populatedHtml, /ref_org:ct_0001234/);
   assert.match(populatedHtml, /data-assertion-basis="derived"/);
-  assert.match(populatedHtml, /Derived \(α-ICON v1\)/);
+  // The words, without the markup that explains some of them
+  assert.match(populatedHtml.replace(/<[^>]+>/g, ''), /Derived \(α-ICON v1\)/);
   assert.match(populatedHtml, /64\.2%/);
   assert.match(populatedHtml, /Cycle-solved majority/);
   assert.match(populatedHtml, /Acme Holding Shell LLC/);
   assert.match(populatedHtml, /Primary source/);
   assert.match(populatedHtml, /Sanction \/ Exclusion/);
+  // An explained word is a button, so it must not sit inside a link or another button
+  assert.doesNotMatch(populatedHtml, /<(?:a|button)\b(?:(?!<\/(?:a|button)>).)*<button\b/s);
   assert.match(populatedHtml, /<h2[^>]*>Acme Corporation<\/h2>/);
   assert.doesNotMatch(populatedHtml, /<h1[^>]*>Acme Corporation<\/h1>/);
 
@@ -808,7 +811,7 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
     })
   );
   assert.match(primaryHtml, /Primary source/);
-  assert.match(primaryHtml, /SEC EDGAR/);
+  assert.match(primaryHtml.replace(/<[^>]+>/g, ''), /SEC EDGAR/);
 
   const derivedHtml = renderToStaticMarkup(
     React.createElement(EvidenceReceiptList, {
@@ -837,9 +840,9 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
     'Sanctions &amp; Exclusions',
     'Revolving Door &amp; Hearings',
   ]) {
-    assert.ok(sixHtml.includes(label), `SixDegreesView missing family chip ${label}`);
+    assert.ok(sixHtml.replace(/<[^>]+>/g, '').includes(label), `SixDegreesView missing family chip ${label}`);
   }
-  assert.match(sixHtml, /Conflicts &amp; quarantined cycles never traversed/);
+  assert.match(sixHtml.replace(/<[^>]+>/g, ''), /Conflicts &amp; quarantined cycles never traversed/);
   assert.doesNotMatch(sixHtml, /type="checkbox"[^>]*checked=""/);
 
   const profileHtml = renderToStaticMarkup(
@@ -861,7 +864,7 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
     })
   );
   assert.match(profileHtml, /Public Entity Profile/);
-  assert.match(profileHtml, /derived α-ICON ultimate/);
+  assert.match(profileHtml.replace(/<[^>]+>/g, ''), /derived α-ICON ultimate/);
 
   const diffHtml = renderToStaticMarkup(
     React.createElement(PowerDiffView, {

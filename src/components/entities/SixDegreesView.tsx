@@ -35,6 +35,7 @@ import { SelectField } from '../ui/ControlRow.tsx';
 import { FilterChip } from '../ui/FilterChip.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
+import { GlossaryText } from '../ui/TermDef.tsx';
 import { EvidenceReceiptList } from './EvidenceReceiptList.tsx';
 
 export interface SixDegreesViewProps {
@@ -163,7 +164,7 @@ function EntityPicker({
               >
                 <span className="flex items-center gap-1.5 font-medium text-ink truncate">
                   <span className="truncate">{hit.canonicalName}</span>
-                  {hit.isTier2Ref && <StatusBadge tone="warn">Tier-2</StatusBadge>}
+                  {hit.isTier2Ref && <StatusBadge tone="warn" inControl>Tier-2</StatusBadge>}
                 </span>
                 <code className="shrink-0 font-mono text-ink-muted">{hit.entityId}</code>
               </button>
@@ -241,7 +242,7 @@ function HopCard({
           ) : (
             <ArrowLeftRight className="h-3.5 w-3.5 text-link" aria-hidden="true" />
           )}
-          <StatusBadge tone={hop.assumedOpen ? 'warn' : 'ok'}>
+          <StatusBadge tone={hop.assumedOpen ? 'warn' : 'ok'} inControl>
             {hop.assumedOpen ? 'Assumed open' : 'Strict link'}
           </StatusBadge>
         </button>
@@ -307,13 +308,13 @@ function SixDegreesResultsPanel({
             <span className="tabular-nums">{result.elapsedMs.toFixed(1)} ms</span>
           </StatusBadge>
         </div>
-        <p className="text-sm text-ink-secondary">{result.hubCapExplanation}</p>
+        <p className="text-sm text-ink-secondary"><GlossaryText text={result.hubCapExplanation} /></p>
       </Card>
 
       {result.paths.length === 0 ? (
         <Card className="space-y-2">
           <h3 className="font-editorial text-lg text-ink">
-            No verified connection within {maxHops} hops
+            <GlossaryText text={`No verified connection within ${maxHops} hops`} />
           </h3>
           <p className="text-sm text-ink-secondary">
             Try enabling additional relationship families or increasing the hop limit. Disputed and
@@ -405,7 +406,7 @@ function SixDegreesSearchForm({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-xs font-semibold text-ink-muted">
-              Two-Tier Progressive Hub-Capped BiBFS
+              <GlossaryText text="Two-Tier Progressive Hub-Capped BiBFS" as="label" />
             </p>
             <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
               Six Degrees of Power

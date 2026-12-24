@@ -255,7 +255,7 @@ function DirectoryMatchCard({ match, isTop = false, onOpenArchetype }: Directory
             <span className="font-semibold truncate">{match.archetypeLabel}</span>
           </span>
           {isTop && <span className="font-semibold text-link">Best match</span>}
-          {match.conflictFlag && <StatusBadge tone="info">Source disagreement</StatusBadge>}
+          {match.conflictFlag && <StatusBadge tone="info" inControl>Source disagreement</StatusBadge>}
         </div>
         <div
           className={`mt-2 font-editorial text-ink group-hover:text-link leading-snug ${isTop ? 'text-2xl' : 'text-lg'}`}

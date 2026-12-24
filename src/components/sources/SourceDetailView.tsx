@@ -21,6 +21,7 @@ import { SectionHeader } from '../ui/SectionHeader';
 import { ShowTheData } from '../ui/ShowTheData';
 import { StatGrid } from '../ui/StatGrid';
 import { StatTile } from '../ui/StatTile';
+import { GlossaryText } from '../ui/TermDef';
 
 interface SourceDetailViewProps extends PageSearchProps {
   guide: SourceGuide;
@@ -77,7 +78,7 @@ function SourcePage({ guide, backLabel, onBack, onGoHome, ...search }: SourceDet
             {guide.name}
           </h1>
           <p className="mt-2 max-w-3xl text-sm sm:text-base text-ink-secondary leading-relaxed">
-            {guide.about} Published by {guide.publisher}.
+            <GlossaryText text={`${guide.about} Published by ${guide.publisher}.`} />
           </p>
           {guide.officialUrl && (
             <ExternalLink href={guide.officialUrl} className="mt-1 text-sm font-semibold">
@@ -126,7 +127,7 @@ function SourceFigures({ guide, detail }: { guide: SourceGuide; detail: SourceDe
     <>
       <div className="max-w-3xl space-y-2">
         <p data-lead-insight="true" className="text-base sm:text-lg text-ink leading-relaxed">
-          {describeSourceLead(guide, coverage, asOf)}
+          <GlossaryText text={describeSourceLead(guide, coverage, asOf)} />
         </p>
         <p className="text-xs text-ink-secondary">
           Source: {formatHumanSourceTableName(guide.records.table)}
@@ -190,7 +191,7 @@ function LimitsCard({ guide, detail }: { guide: SourceGuide; detail: SourceDetai
       <SectionHeader title="What to keep in mind" subtitle="Known gaps and limits of these records." />
       <ul className="mt-4 max-w-3xl list-disc space-y-2 pl-5 text-sm text-ink leading-relaxed">
         {[...dateGaps, ...guide.knownLimits].map((limit) => (
-          <li key={limit}>{limit}</li>
+          <li key={limit}><GlossaryText text={limit} /></li>
         ))}
       </ul>
       <p className="mt-4 text-xs text-ink-secondary">

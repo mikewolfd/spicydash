@@ -253,6 +253,14 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
 - **`UX-30` `[REVIEW]` — First-Use Explanation in Place:** Every unfamiliar federal acronym or technical term listed in Section 8.1 MUST either be spelled out on first visible use on a page (e.g., `"Office of Information and Regulatory Affairs (OIRA)"`) **or** wrapped in a reusable accessible `<TermDef term="OIRA" />` component (dotted underline, tap/hover/focus popover or `<abbr title="…">` plus keyboard-reachable button popover — never hover-only on touch).
 - **`UX-31` `[SCRIPT]` — Ban Internal Jargon in Reader Copy:** Replace `"entity graph"` and `"linked records"` → `"connections"`, or the records themselves ("committee seats", "lobbying filings"), `"DDK"` (in prose) → `"source data catalog"`, `"archetype"` → `"record type"`, `"dossier"` → `"profile"`, `"rollup"` → `"totals including child offices"`, `"verified trails"` → `"multi-table query recipes"` (only inside the data drawer), `"direct joins"` → `"connected tables"`.
 
+### 8.0 How the dictionary works
+
+- **One dictionary.** Every definition lives in `src/data/glossary/` (`acronyms.ts`, `connections.ts`, `money.ts`, `government.ts`). A page never carries its own definitions. The `#/glossary` page lists them all.
+- **Applied by the shared parts, not by pages.** Titles, stat tiles, tables, charts and lists pass their text through `<GlossaryText>`, which finds dictionary terms by itself. Adding an entry explains the term everywhere it appears, including on page types added later. A new shared part that shows text MUST do the same.
+- **Two modes.** `as="prose"` explains the first mention on a page. `as="label"` explains a tile label or column heading every time. Text inside a link or button uses `inControl`, which explains on hover and keyboard focus only, so that a tap still follows the link.
+- **How it opens.** Hover with a mouse, tap on a touch screen, or focus and press Enter with a keyboard. Escape closes it.
+- **Writing an entry.** One or two plain sentences, true for how this site uses the term. List other wordings in `forms`. Use `prosePattern` when the words also have an everyday meaning.
+
 ### 8.1 Mandatory Interface Glossary (Grounded in `src/` Scan)
 
 | Term | Plain Expansion | One-Line Reader Definition (for `<TermDef>`) |
@@ -449,6 +457,6 @@ These six points were open while this standard was a draft. This is how the site
 | 1 | Typos (`UX-07`) | Results for the corrected word are shown at once, with a notice that says so. |
 | 2 | ZIP codes (`20001`) | Not searchable. The page says so and suggests what to search for instead. |
 | 3 | Well-known records that the source does not hold | A plain note says what the source covers. No other record is put in first place. |
-| 4 | Glossary (`UX-30`) | Both ways: names are spelled out where there is room, and a tap-to-open definition (`src/components/ui/TermDef.tsx`) explains the term elsewhere. |
+| 4 | Glossary (`UX-30`) | Both ways: names are spelled out where there is room, and a definition that opens on hover or tap (`src/components/ui/TermDef.tsx`, Section 8.0) explains the term elsewhere. |
 | 5 | Tables on large profiles (`UX-27`) | Decided by the owner's core concept: all full tables sit one click down. |
 | 6 | Names in capital letters (`UX-04`) | Shown in normal case by rule, keeping acronyms such as LLC, PAC and EPA. |

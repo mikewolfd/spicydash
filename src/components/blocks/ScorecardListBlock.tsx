@@ -1,6 +1,7 @@
 import type { ScorecardItem } from '../../types/visualizations';
 import { CivicLink } from '../CivicLink';
 import { Card } from '../ui/Card';
+import { GlossaryText } from '../ui/TermDef';
 
 interface ScorecardListBlockProps {
   title: string;
@@ -16,7 +17,7 @@ export function ScorecardListBlock({
   return (
     <Card as="section">
       <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
-        {title}
+        <GlossaryText text={title} as="label" />
       </h2>
 
       <p className="mt-1 text-sm text-ink-secondary">
@@ -80,7 +81,7 @@ export function ScorecardListBlock({
                 </svg>
 
                 <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
-                  {sc.plainNote}
+                  <GlossaryText text={sc.plainNote} />
                 </p>
               </div>
             );

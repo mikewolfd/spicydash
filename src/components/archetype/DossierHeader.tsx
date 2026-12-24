@@ -51,7 +51,7 @@ function renderDossierIdentifierRow(ident: RecordOpening['identifiers'][number],
       key={`${ident.label}-${ident.value}`}
       className="flex items-baseline justify-between gap-3 min-w-0"
     >
-      <dt className="shrink-0 text-ink-secondary">{ident.label}</dt>
+      <dt className="shrink-0 text-ink-secondary"><GlossaryText text={ident.label} as="label" /></dt>
       <dd className={`flex min-w-0 items-center justify-end gap-1.5 text-right text-ink ${ident.system && ident.system !== 'plain' ? 'font-mono' : 'font-medium'}`}>
         {page ? (
           <CivicLink text={value} destination={page} />
@@ -194,7 +194,7 @@ function DossierIdentifiersAside({
   return (
     <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-line-subtle pt-4 lg:pt-0 lg:pl-5">
       <div className="text-xs font-semibold text-ink-muted">
-        {heading ?? 'Official IDs'}
+        <GlossaryText text={heading ?? 'Official IDs'} as="label" />
       </div>
       <dl className="mt-2 space-y-1.5 text-xs">
         {identifiers.map((ident) => renderDossierIdentifierRow(ident, archetype))}

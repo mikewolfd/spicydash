@@ -45,7 +45,6 @@ import { Card } from './ui/Card';
 import { SelectField } from './ui/ControlRow';
 import { NextQuestions } from './ui/NextQuestions';
 import { RecordHeading } from './ui/RecordHeading';
-import { GlossaryPageProvider } from './ui/TermDef';
 
 interface LiveArchetypeViewProps {
   archetype: EntityArchetypeId;
@@ -220,14 +219,12 @@ function CollapsedTracerCard({
 }
 
 function StandaloneProfileShell({
-  resetKey,
   backLabel,
   onBack,
   heading,
   omitShellHeading,
   children,
 }: {
-  resetKey: string;
   backLabel: string;
   onBack: () => void;
   heading: string;
@@ -235,25 +232,23 @@ function StandaloneProfileShell({
   children: React.ReactNode;
 }) {
   if (omitShellHeading) {
-    return <GlossaryPageProvider resetKey={resetKey}>{children}</GlossaryPageProvider>;
+    return <>{children}</>;
   }
   return (
-    <GlossaryPageProvider resetKey={resetKey}>
-      <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-5 pb-20">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-line">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-link rounded-sm cursor-pointer"
-          >
-            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{backLabel}</span>
-          </button>
-        </div>
-        <RecordHeading title={heading} className="mt-6" />
-        {children}
-      </main>
-    </GlossaryPageProvider>
+    <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-5 pb-20">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-line">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-link rounded-sm cursor-pointer"
+        >
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{backLabel}</span>
+        </button>
+      </div>
+      <RecordHeading title={heading} className="mt-6" />
+      {children}
+    </main>
   );
 }
 
@@ -515,7 +510,6 @@ export function LiveArchetypeView({
 
   return (
     <StandaloneProfileShell
-      resetKey={`${archetype}:${entityKey}`}
       backLabel={backLabel}
       onBack={onBack}
       heading={persistentHeading}

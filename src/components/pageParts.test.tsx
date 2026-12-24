@@ -268,7 +268,7 @@ describe('page parts', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: /filter table/i }));
     assert.deepEqual(explored, [{ query: 'Department of Defense', filter: 'open', page: 1 }]);
-    assert.ok(screen.getByText('Open recommendations by year'));
+    assert.ok(screen.getByRole('heading', { name: /by year$/ }));
     assert.ok(screen.getByText(/marked 12 of them as a priority/));
   });
 });

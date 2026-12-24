@@ -70,6 +70,9 @@ export function resolveDocumentTitle(
     case 'about':
       name = 'About';
       break;
+    case 'glossary':
+      name = 'Glossary';
+      break;
     case 'sources':
       name = 'Sources';
       break;
@@ -123,6 +126,8 @@ export function resolveBackLabel(
     }
     case 'about':
       return backTo('About');
+    case 'glossary':
+      return backTo('Glossary');
     case 'sources':
       return 'Back to sources';
     case 'source': {
