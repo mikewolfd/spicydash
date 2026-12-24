@@ -1,5 +1,7 @@
 import { asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
+import { NAME_NOT_SHOWN, shownFilerName } from '../../../utils/organizationNames.ts';
+import { spellOutDates } from '../../../utils/readerText.ts';
 import {
   buildSearchBlob,
   topFilterOptions,
@@ -31,8 +33,8 @@ function andMore(others: number, noun: string): string {
 }
 
 /**
- * One row per filing. Filers stay plain text: the FCC gives a typed name and no ID, and names
- * such as "Lumen" or "Scott Wilson" also belong to unrelated companies.
+ * One row per filing. Filers stay plain text: the FCC gives a typed name and no ID, and a name
+ * such as "Lumen" also belongs to unrelated companies. Private people are not named.
  */
 export function transformFccFilingExplorerRows(raw: RawRow[]): ExplorerRow[] {
   return sortDescendingBy(raw, (r) => s(r.date_received)).map((r, i): ExplorerRow => {
@@ -40,7 +42,8 @@ export function transformFccFilingExplorerRows(raw: RawRow[]): ExplorerRow[] {
     const [proceeding = {}] = proceedings;
     const dockets = proceedings.map((p) => s(p.name || p.id_proceeding)).filter(Boolean);
     const filers = asRows(r.filers)
-      .map((f) => formatFccLabelCase(normalizeDisplayName(s(f.name))))
+      .map((f) => shownFilerName(s(f.name)))
+      .map((name) => (name === NAME_NOT_SHOWN ? name : formatFccLabelCase(normalizeDisplayName(name))))
       .filter(Boolean);
     const [bureau = NOT_REPORTED, ...otherBureaus] = parseFccFilingRow(r).bureauNames.map(formatFccLabelCase);
     const subId = s(r.id_submission);
@@ -98,7 +101,7 @@ export async function loadTelecomIndependentExplorer(
   const oldest = rows[rows.length - 1]?.cells.received;
   return {
     title: 'All FCC filings',
-    subtitle: `Comments, notices, and other papers filed with the Federal Communications Commission${oldest && oldest !== NOT_REPORTED ? ` since ${oldest}` : ''}.`,
+    subtitle: `Comments, notices, and other papers filed with the Federal Communications Commission${oldest && oldest !== NOT_REPORTED ? ` since ${spellOutDates(oldest)}` : ''}.`,
     searchPlaceholder: 'Search proceeding topic, docket number, filer, or bureau…',
     sourceTable: 'fcc_filings',
     activeTab: 'default',

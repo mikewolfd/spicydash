@@ -88,7 +88,7 @@ export const FCC_PROCEEDING: PageSpec = {
           ? `The newest ${FILINGS_SHOWN} comments and other papers. The FCC’s site lists them all.`
           : `${countOf(related.filings.rows.length, 'comment or other paper', 'comments and other papers')} that people and companies sent to the FCC.`,
       rows: 'filings',
-      scopeNote: () => 'Only recent filings are in this data. The FCC’s site has older ones.',
+      scopeNote: () => 'Only recent filings are in this data. A name that may be a private person’s is not shown. The FCC’s site has both.',
       fields: [
         { key: 'filer', label: 'From', value: 'filer', url: (row) => composeFccFilingUrl(s(row.id)) },
         { key: 'type', label: 'Type', value: (row) => { const type = s(row.type).toLowerCase(); return type.charAt(0).toUpperCase() + type.slice(1); } },
