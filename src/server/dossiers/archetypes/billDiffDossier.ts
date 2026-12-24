@@ -37,6 +37,7 @@ import { BILL_AMENDMENTS, BILL_AMENDMENTS_TABLE } from '../definedRecords/amendm
 import { buildRelatedTable } from '../definedRecords/buildDefinedRecord.ts';
 import { readSectionsOfLaw } from '../definedRecords/lawChanges.ts';
 import { readFiledRows } from '../keyedReads.ts';
+import { BILL_REPORTS, BILL_REPORTS_TABLE } from './reportsToCongress.ts';
 import { BILL_COST_ESTIMATE_COLUMNS, buildBillReviewTables, type BillReviewRows } from './billReviews.ts';
 import { BILL_COSPONSOR_COLUMNS, buildBillCosponsors } from './billCosponsors.ts';
 import { readBillRowsComplete, readPolicyStatements } from './billSourceReads.ts';
@@ -682,6 +683,7 @@ export async function buildBillDiffDossier(
     costEstimates,
     policy,
     amendments,
+    reports,
     codeSections,
   ] = await Promise.all([
     readBillRowsComplete(manifest, 'section_diffs', [billKey], BILL_DIFF_COLUMNS, congressNum),
@@ -708,6 +710,7 @@ export async function buildBillDiffDossier(
     readBillRowsComplete(manifest, 'cbo_cost_estimates', [billKey], BILL_COST_ESTIMATE_COLUMNS, null),
     readPolicyStatements(manifest, billKey),
     readFiledRows(BILL_AMENDMENTS, [billKey]),
+    readFiledRows(BILL_REPORTS, [billKey]),
     readSectionsOfLaw(law ?? s(named?.latest_action_text).match(/Public Law No: (\d+-\d+)/i)?.[1]),
   ]);
 
@@ -751,7 +754,11 @@ export async function buildBillDiffDossier(
       cosponsors: cosponsorsRes,
       textVersions: buildBillTextVersions(versionsRes.rows, versionsRes.coverage, matchedBill?.signed_date),
       review: { costEstimates, ...policy },
-      more: [...codeSections, ...buildRelatedTable(BILL_AMENDMENTS_TABLE, BILL_AMENDMENTS.table, amendments)],
+      more: [
+        ...buildRelatedTable(BILL_REPORTS_TABLE, BILL_REPORTS.table, reports),
+        ...codeSections,
+        ...buildRelatedTable(BILL_AMENDMENTS_TABLE, BILL_AMENDMENTS.table, amendments),
+      ],
     }
   );
 }

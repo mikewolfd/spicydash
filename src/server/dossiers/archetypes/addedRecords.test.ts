@@ -100,6 +100,7 @@ test('a rule shows the newest description from the agency, without its markup', 
 
 test('a past meeting is never called scheduled or held, and only current subcommittees are listed', () => {
   const meeting = { congress: 119, chamber: 'House', committee_system_code: 'hsif00', meeting_status: 'Scheduled' };
+  const letter = { congress: '119', communication_type: 'ec', referral_system_code: 'hsif00', is_rulemaking: false };
   const records = pickCommitteeRecords(
     ['hsif00', 'hsif14'],
     [
@@ -114,6 +115,11 @@ test('a past meeting is never called scheduled or held, and only current subcomm
       { ...meeting, event_id: '4', title: 'Elsewhere', meeting_date: '2026-07-01', committee_system_code: 'hsvr00' },
       { ...meeting, event_id: '5', title: 'Joint hearing', meeting_date: '2026-06-01', committee_system_code: 'hsvr00', committees: [{ systemCode: 'hsif14' }] },
     ],
+    [
+      { ...letter, number: '7', submitting_agency: 'Department of Energy', report_nature: 'A report on the grid', referral_date: '2026-12-01' },
+      { ...letter, number: '8', submitting_agency: 'Department of Energy', report_nature: 'A final rule', is_rulemaking: true },
+      { ...letter, number: '9', communication_type: 'pt', submitting_agency: null, report_nature: 'A petition' },
+    ],
     '2026-12-23'
   );
   const { tables, stats } = buildCommitteeActivity(records.get('hsif00')!, '2026-12-23');
@@ -124,6 +130,8 @@ test('a past meeting is never called scheduled or held, and only current subcomm
   ]);
   assert.equal(tables[0].rows[1].cellHrefs?.title.url, 'https://www.congress.gov/event/119th-congress/house-event/1');
   assert.deepEqual(tables[1].rows.map((r) => r.cells.name), ['Health Subcommittee']);
+  assert.deepEqual(tables[2].rows.map((r) => [r.cells.date, r.cells.agency, r.cells.report]), [['Dec 1, 2026', 'Department of Energy', 'A report on the grid']]);
+  assert.equal(tables[2].rows[0].cellHrefs?.report.url, 'https://www.congress.gov/house-communication/119th-congress/executive-communication/7');
   assert.equal(stats[0].value, '3');
   assert.deepEqual(records.get('hsif14')?.meetings.map((r) => r.title), ['Joint hearing'], 'a meeting counts for every committee that holds it');
 });
@@ -133,7 +141,7 @@ test('a committee file keeps the newest meetings and all that are to come, and c
   const past = Array.from({ length: 40 }, (_, i) => on(i, `2026-01-${String((i % 28) + 1).padStart(2, '0')}`));
   const ahead = Array.from({ length: 30 }, (_, i) => on(100 + i, `2027-01-${String(i + 1).padStart(2, '0')}`));
   const committee = [{ system_code: 'ssap00', name: 'Appropriations', is_current: true }];
-  const record = pickCommitteeRecords(['ssap00'], committee, [...past, ...ahead], '2026-12-23').get('ssap00')!;
+  const record = pickCommitteeRecords(['ssap00'], committee, [...past, ...ahead], [], '2026-12-23').get('ssap00')!;
   assert.deepEqual([record.meetings.length, record.totalMeetings], [30, 70]);
   const { tables, stats } = buildCommitteeActivity(record, '2026-12-23');
   assert.equal(tables[0].scopeNote, 'Showing the newest 25 of 70.');

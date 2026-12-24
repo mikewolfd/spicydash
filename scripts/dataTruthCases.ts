@@ -355,6 +355,31 @@ const RECORD_CASES: TruthCase[] = [
   },
   {
     covers: 'bill-diff',
+    what: 'committee reports on 119-hr-3978',
+    shown: async (site) => {
+      const table = (await site.record('bill-diff', '119-hr-3978'))?.tables.find((t) => t.id === 'bill-reports');
+      return table ? { kind: 'list', items: table.rows.map((r) => r.cellHrefs?.report.url.split('/').at(-1) ?? '') } : null;
+    },
+    truth: async (source) => (await source.rows('committee_reports', ['bill_id', 'package_id'])).filter((r) => r.bill_id === '119-hr-3978').map((r) => asText(r.package_id)),
+  },
+  {
+    covers: 'congressional-committee',
+    what: 'newest report from an agency',
+    shown: async (site) => {
+      const table = (await site.record('congressional-committee', sampleRecord('congressional-committee').key))?.tables.find((t) => t.id === 'committee-letters');
+      return table ? { kind: 'text', text: table.rows[0].cells.agency } : null;
+    },
+    truth: async (source) => {
+      const columns = ['submitting_agency', 'is_rulemaking', 'committees', 'congressional_record_date'];
+      const sent = (await source.rows('house_communications', columns)).filter(
+        (r) => asText(r.submitting_agency) && r.is_rulemaking !== true && JSON.stringify(r.committees ?? '').includes('hsif00')
+      );
+      const newest = latest(sent.map((r) => day(r.congressional_record_date)));
+      return asText(sent.find((r) => day(r.congressional_record_date) === newest)?.submitting_agency);
+    },
+  },
+  {
+    covers: 'bill-diff',
     what: 'Policy subjects',
     shown: recordFigure('bill-diff', 'Policy subjects'),
     truth: async (source) =>
