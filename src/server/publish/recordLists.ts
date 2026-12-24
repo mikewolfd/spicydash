@@ -3,8 +3,8 @@
  * Types in `DEFINED_RECORD_TYPES` list themselves by their page description, people, organizations
  * and laws come from the directory, and the rest read the table behind their pages.
  */
-import { DEFINED_RECORD_TYPES, type EntityArchetypeId } from '../../types/navigation.ts';
-import type { ListedRecord, RecordList } from '../../types/recordLists.ts';
+import { DEFINED_RECORD_TYPES, type DefinedRecordType, type EntityArchetypeId } from '../../types/navigation.ts';
+import type { ListedRecord, RecordList, RecordNames } from '../../types/recordLists.ts';
 import { asString as s, billWithCongress, formatIsoDate } from '../../utils/civicPrimitives.ts';
 import { normalizeCaseName, normalizeDisplayName, normalizeHearingTitle } from '../../utils/displayNormalization.ts';
 import { countOf } from '../../utils/joinNames.ts';
@@ -250,8 +250,22 @@ const listStates = (): RecordList => ({
     .sort((a, b) => a.title.localeCompare(b.title)),
 });
 
-/** One list for each record type that has records to list. */
-export async function buildRecordLists(manifest: CatalogManifestCache, data: MultiCatalogDataCache): Promise<Map<EntityArchetypeId, RecordList>> {
+export interface BuiltRecordLists {
+  /** One list for each record type that has records to list. */
+  lists: Map<EntityArchetypeId, RecordList>;
+  names: RecordNames;
+}
+
+/** The records of a type that search finds by name, as its page description picks them. */
+export function nameRecords({ source, list, title, subtitle }: PageSpec, rows: Row[]): RecordNames[DefinedRecordType] {
+  return rows.filter((row) => list.inSearch?.(row)).map((row) => {
+    const key = s(row[source.keyColumn]);
+    return [key, title({ key, row }), join(...subtitle.map((field) => readField(field, row)))];
+  });
+}
+
+export async function buildRecordLists(manifest: CatalogManifestCache, data: MultiCatalogDataCache): Promise<BuiltRecordLists> {
+  const names: RecordNames = {};
   const lists = listDirectory(data);
   lists.set('place-district', listStates());
   for (const list of TABLE_LISTS) {
@@ -272,6 +286,7 @@ export async function buildRecordLists(manifest: CatalogManifestCache, data: Mul
       for (const row of joined(read)) if (lookup.keysOf?.(row).length !== 0) rows.push(listedRow(DEFINED_PAGES[type], row));
     });
     lists.set(type, listDefined(DEFINED_PAGES[type], rows));
+    if (DEFINED_PAGES[type].list.inSearch) names[type] = nameRecords(DEFINED_PAGES[type], rows);
   }
-  return lists;
+  return { lists, names };
 }

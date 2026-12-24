@@ -16,6 +16,8 @@ interface Return {
   name: string;
   /** The last day of the year that it covers. */
   end: string;
+  /** Fewer than 12 when a nonprofit starts, closes or moves its accounting year. */
+  months: number;
   revenue: number;
   expenses: number;
   grants: number;
@@ -35,13 +37,21 @@ export type NonprofitSource = Pick<MultiCatalogDataCache, 'externalEntityIdMap'>
 /** Some filers write zeros or nines for a number that they do not know. */
 export const isRealEin = (ein: string): boolean => /^\d{9}$/.test(ein) && !/^(\d)\1{8}$/.test(ein);
 
+const DAYS_IN_A_MONTH = 30.44;
+/** A year when the return does not say when it starts. */
+const monthsBetween = (begin: string, end: string): number =>
+  begin ? Math.max(1, Math.min(12, Math.round((Date.parse(end) - Date.parse(begin)) / 86_400_000 / DAYS_IN_A_MONTH))) : 12;
+
+/** The newest return for a whole year, or the newest of all. */
+export const headlineOf = (own: Return[]): Return => own.find(({ months }) => months === 12) ?? own[0];
+
 /** The returns of each filer, newest first. An amended return takes the place of the one it corrects. */
 export function newestReturns(rows: Iterable<Row>, byEin = new Map<string, Return[]>()): Map<string, Return[]> {
   for (const row of rows) {
     const [ein, id, end] = [s(row.ein), s(row.filing_id), formatIsoDate(row.tax_period_end)];
     if (!isRealEin(ein) || !end) continue;
     const own = byEin.get(ein) ?? [];
-    const filed = { id, name: s(row.organization_name), end, revenue: n(row.revenue_usd), expenses: n(row.expenses_usd), grants: n(row.grants_paid_usd) };
+    const filed = { id, name: s(row.organization_name), end, months: monthsBetween(formatIsoDate(row.tax_period_begin), end), revenue: n(row.revenue_usd), expenses: n(row.expenses_usd), grants: n(row.grants_paid_usd) };
     const same = own.findIndex((known) => known.end === end);
     // The number of a filing starts with the date on which the IRS took it in.
     if (same < 0) own.push(filed);
@@ -56,7 +66,7 @@ async function readReturns(manifest: CatalogManifestCache): Promise<Map<string, 
   await scanReleaseTable(
     manifest,
     'irs990_filings',
-    ['ein', 'filing_id', 'organization_name', 'tax_period_end', 'revenue_usd', 'expenses_usd', 'grants_paid_usd'],
+    ['ein', 'filing_id', 'organization_name', 'tax_period_begin', 'tax_period_end', 'revenue_usd', 'expenses_usd', 'grants_paid_usd'],
     (rows) => void newestReturns(rows, byEin)
   );
   return byEin;
@@ -111,7 +121,7 @@ async function readRegistrations(manifest: CatalogManifestCache, kept: ReadonlyS
 
 async function describeNonprofits(manifest: CatalogManifestCache, { externalEntityIdMap }: NonprofitSource): Promise<Map<string, Row>> {
   const returns = await readReturns(manifest);
-  const kept = new Set([...returns].filter(([, [newest]]) => newest.revenue >= SMALLEST_REVENUE).map(([ein]) => ein));
+  const kept = new Set([...returns].filter(([, own]) => headlineOf(own).revenue >= SMALLEST_REVENUE).map(([ein]) => ein));
   const pairs = (await readGrants(manifest, returns, kept)).sort((a, b) => b.total - a.total);
   const [given, received, registrations] = [largestOf(pairs, 'giver', kept), largestOf(pairs, 'taker', kept), await readRegistrations(manifest, kept)];
   const nameOf = (ein: string): string => normalizeDisplayName(returns.get(ein)?.[0].name ?? '');
@@ -132,9 +142,9 @@ async function describeNonprofits(manifest: CatalogManifestCache, { externalEnti
           field: s(registration.ntee_code),
           since: s(registration.ruling_month).match(/^(?:19|20)\d{2}/)?.[0] ?? '',
           organization: externalEntityIdMap.get(`ein:${ein}`) ?? '',
-          end: own[0].end,
-          revenue: own[0].revenue,
-          years: own.map((year) => [year.end, year.revenue, year.expenses, year.grants]),
+          end: headlineOf(own).end,
+          revenue: headlineOf(own).revenue,
+          years: own.map((year) => [year.end, year.revenue, year.expenses, year.grants, year.months]),
           recipients: gifts?.count ?? 0,
           given: (gifts?.pairs ?? []).map((pair) => [linkable(pair.taker), nameOf(pair.taker) || normalizeDisplayName(pair.takerName), pair.total, pair.last]),
           givers: income?.count ?? 0,
