@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, Copy, FileText } from 'lucide-react';
 import type { EvidenceReceipt } from '../../types/spicyEntities.ts';
-import { isSafeHttpsHref } from '../../utils/entities/format.ts';
+import {
+  formatEntityDateSpan,
+  formatEntityEpisodeMeta,
+  formatEntitySource,
+  isSafeHttpsHref,
+} from '../../utils/entities/format.ts';
+import { countOf } from '../../utils/joinNames.ts';
 import { parseEvidenceLocator } from '../../utils/entities/transport.ts';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
 
@@ -21,7 +27,7 @@ export function EvidenceReceiptList({
   locators,
   basis = 'primary',
   defaultOpen = false,
-  emptyLabel = 'No primary filing receipt attached in this shard.',
+  emptyLabel = 'We could not find the filing in the data loaded here.',
   summaryLabel,
 }: EvidenceReceiptListProps) {
   const [open, setOpen] = useState(defaultOpen);
@@ -45,7 +51,7 @@ export function EvidenceReceiptList({
   const count = items.length;
   const label =
     summaryLabel ??
-    (count === 0 ? 'No receipts' : count === 1 ? '1 filing receipt' : `${count} filing receipts`);
+    (count === 0 ? 'No filings' : countOf(count, 'filing'));
 
   async function copyLocator(raw: string) {
     try {
@@ -75,7 +81,7 @@ export function EvidenceReceiptList({
         <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span>{label}</span>
         <StatusBadge tone={basis === 'derived' ? 'info' : 'ok'} inControl>
-          {basis === 'derived' ? 'Supporting primary filings' : 'Primary source'}
+          {basis === 'derived' ? 'Used in our calculation' : 'Official source'}
         </StatusBadge>
       </button>
 
@@ -125,20 +131,15 @@ export function EvidenceReceiptList({
                         </code>
                         {hasMeta && (
                           <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-secondary">
-                            {item.assertedBy && <span>Asserted by {item.assertedBy}</span>}
+                            {item.assertedBy && <span>Source: {formatEntitySource(item.assertedBy)}</span>}
                             {(item.validFrom || item.validThrough) && (
                               <span>
-                                {item.validFrom && item.validThrough
-                                  ? `${item.validFrom} – ${item.validThrough}`
-                                  : item.validFrom
-                                    ? `${item.validFrom} – open`
-                                    : `Through ${item.validThrough}`}
+                                {formatEntityDateSpan(item.validFrom ?? null, item.validThrough ?? null, false, item.datePrecision)}
                               </span>
                             )}
-                            {item.datePrecision && <span>Precision: {item.datePrecision}</span>}
-                            {item.dateBasis && <span>Basis: {item.dateBasis.replace(/_/g, ' ')}</span>}
-                            {item.endKind && <span>End: {item.endKind.replace(/_/g, ' ')}</span>}
-                            {item.observedAt && <span>Observed {item.observedAt}</span>}
+                            {formatEntityEpisodeMeta(item).map((part) => (
+                              <span key={part}>{part}</span>
+                            ))}
                           </div>
                         )}
                       </div>
@@ -146,7 +147,7 @@ export function EvidenceReceiptList({
                     <button
                       type="button"
                       className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border border-line bg-paper text-ink-secondary hover:border-accent-line hover:text-link cursor-pointer"
-                      aria-label={`Copy locator ${item.rawLocator}`}
+                      aria-label={`Copy the reference ${item.rawLocator}`}
                       onClick={() => void copyLocator(item.rawLocator)}
                     >
                       {copiedLocator === item.rawLocator ? (

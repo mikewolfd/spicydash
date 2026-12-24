@@ -7,10 +7,6 @@ export const CONNECTION_TERMS: GlossaryEntry[] = [
     definition: 'The owner at the top of a chain of companies. SpicyGov works it out from ownership filings, so no single filing has to say it.',
   },
   {
-    term: 'α-ICON',
-    definition: 'The method used to work out who controls a company. It adds up what each owner holds directly and through other companies.',
-  },
-  {
     term: 'Integrated share',
     definition: 'How much of a company one owner holds in total: what it owns directly plus what it owns through other companies.',
     forms: ['integrated direct and indirect'],
@@ -24,22 +20,14 @@ export const CONNECTION_TERMS: GlossaryEntry[] = [
     definition: 'A stake of at least 25% that is not a majority. A stake that size can often stop major company decisions.',
   },
   {
-    term: 'Ownership cycle',
-    definition: 'Companies that own shares in each other, so the chain of owners loops back on itself. Working out who is in control takes extra steps.',
-    forms: ['cycle-solved majority', 'crossed cycle', 'quarantined cycle', 'cyclic cross-shareholding'],
+    term: 'Less certain',
+    definition: 'A name known from a weaker source, such as a state company registration, with no federal record confirming it. It is kept apart from the others.',
+    prosePattern: '(?<![\\w-])Less certain(?: identity)?(?![\\w-])',
   },
   {
-    term: 'Holding conduit',
-    definition: 'A company in the middle of an ownership chain, between a company and its ultimate controller.',
-  },
-  {
-    term: 'Direct parent',
-    definition: 'The company one step up in the ownership chain.',
-  },
-  {
-    term: 'Crosswalk identifier',
-    definition: 'The ID numbers that different agencies and registries use for the same organization or person, matched to each other.',
-    forms: ['crosswalk'],
+    term: 'May have ended',
+    definition: 'A company role from SEC insider filings with no recorded end. It is treated as current, but the person may have left.',
+    prosePattern: '(?<![\\w-])May have ended(?![\\w-])',
   },
   {
     term: 'E1',
@@ -72,46 +60,6 @@ export const CONNECTION_TERMS: GlossaryEntry[] = [
     prosePattern: '(?!)',
   },
   {
-    term: 'Tier-2',
-    expansion: 'Less certain identity',
-    definition: 'A name known from a weaker source, such as a state company registration, with no federal record confirming it. It is kept apart from the others.',
-    forms: ['Tier-2 reference'],
-  },
-  {
-    term: 'Assumed open',
-    definition: 'A company role from SEC insider filings with no recorded end. It is treated as current, but the person may have left.',
-    forms: ['assumed_open', 'inferred-open'],
-  },
-  {
-    term: 'Strict link',
-    definition: 'A current connection that does not rely on an assumption and that sources do not dispute.',
-  },
-  {
-    term: 'Primary source',
-    definition: 'The connection comes from an official filing or registry. SpicyGov did not calculate it.',
-  },
-  {
-    term: 'Hop',
-    definition: 'One step from a name to another it is directly connected to. Two names that share a connection are two hops apart.',
-    prosePattern: '(?<![\\w-])(?:\\d+[- ][Hh]ops?|[Mm]ax hops|[Hh]op limit)(?![\\w-])',
-  },
-  {
-    term: 'Hub cap',
-    definition: 'Names with more connections than this are skipped when looking for a path, because a link through them says little.',
-    forms: ['hub-capped'],
-  },
-  {
-    term: 'BiBFS',
-    expansion: 'Bidirectional breadth-first search',
-    definition: 'A way to find the shortest path between two names: search outward from both at once until the searches meet.',
-  },
-  {
-    term: 'DBA',
-    expansion: 'Doing business as',
-    definition: 'A trade name a company uses that differs from its legal name.',
-    forms: ['DBAs'],
-  },
-  {
     term: 'LEI',
     expansion: 'Legal Entity Identifier',
     definition: 'A 20-character ID, used worldwide, for companies and other organizations that take part in financial deals.',
@@ -125,11 +73,5 @@ export const CONNECTION_TERMS: GlossaryEntry[] = [
     term: 'ROR',
     expansion: 'Research Organization Registry',
     definition: 'A public list that gives universities and other research organizations an ID.',
-  },
-  {
-    term: 'CHOW',
-    expansion: 'Change of ownership',
-    definition: 'The sale or transfer of a health care provider, such as a hospital or nursing home, reported to Medicare.',
-    prosePattern: '(?<![\\w-])CHOWs?(?![\\w-])',
   },
 ];

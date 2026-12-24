@@ -420,16 +420,16 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
       onOpenSixDegrees: () => undefined,
     })
   );
-  assert.match(populatedHtml, /Redirected \(1-hop canonical resolution\)/);
+  assert.match(populatedHtml, /This record was merged into another/);
   assert.match(populatedHtml, /ref_org:ct_0001234/);
   assert.match(populatedHtml, /data-assertion-basis="derived"/);
   // The words, without the markup that explains some of them
-  assert.match(populatedHtml.replace(/<[^>]+>/g, ''), /Derived \(α-ICON v1\)/);
+  assert.match(populatedHtml.replace(/<[^>]+>/g, ''), /Worked out by SpicyGov/);
   assert.match(populatedHtml, /64\.2%/);
-  assert.match(populatedHtml, /Cycle-solved majority/);
+  assert.match(populatedHtml, /through a loop/);
   assert.match(populatedHtml, /Acme Holding Shell LLC/);
-  assert.match(populatedHtml, /Primary source/);
-  assert.match(populatedHtml, /Sanction \/ Exclusion/);
+  assert.match(populatedHtml, /Official filing/);
+  assert.match(populatedHtml, /Sanction or ban/);
   // An explained word is a button, so it must not sit inside a link or another button
   assert.doesNotMatch(populatedHtml, /<(?:a|button)\b(?:(?!<\/(?:a|button)>).)*<button\b/s);
   assert.match(populatedHtml, /<h2[^>]*>Acme Corporation<\/h2>/);
@@ -494,7 +494,7 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
       onOpenSixDegrees: () => undefined,
     })
   );
-  assert.match(tier2Html, /Tier-2 Reference/);
+  assert.match(tier2Html, /Less certain identity/);
 });
 
 test('parseDerivedUltimateControllerRow fails closed on assertion_basis, audience, self-controller, and missing receipts', () => {
@@ -800,7 +800,7 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
   assert.doesNotMatch(sanitizedHtml, /href="javascript:/i);
   assert.doesNotMatch(sanitizedHtml, /href="data:/i);
   assert.doesNotMatch(sanitizedHtml, /href="vbscript:/i);
-  assert.match(sanitizedHtml, /4 filing receipts/);
+  assert.match(sanitizedHtml, /4 filings/);
   assert.equal((sanitizedHtml.match(/good-https/g) ?? []).length, 2);
 
   const primaryHtml = renderToStaticMarkup(
@@ -810,7 +810,7 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
       defaultOpen: true,
     })
   );
-  assert.match(primaryHtml, /Primary source/);
+  assert.match(primaryHtml, /Official source/);
   assert.match(primaryHtml.replace(/<[^>]+>/g, ''), /SEC EDGAR/);
 
   const derivedHtml = renderToStaticMarkup(
@@ -820,7 +820,7 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
       defaultOpen: true,
     })
   );
-  assert.match(derivedHtml, /Supporting primary filings/);
+  assert.match(derivedHtml, /Used in our calculation/);
 
   const sixHtml = renderToStaticMarkup(
     React.createElement(SixDegreesView, {
@@ -834,15 +834,15 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
     })
   );
   for (const label of [
-    'Lobbying &amp; FARA',
-    'Boards &amp; Leadership',
-    'Ownership &amp; Control',
-    'Sanctions &amp; Exclusions',
-    'Revolving Door &amp; Hearings',
+    'Lobbying and foreign agents',
+    'Boards and officers',
+    'Ownership',
+    'Sanctions and contract bans',
+    'Government jobs and hearings',
   ]) {
     assert.ok(sixHtml.replace(/<[^>]+>/g, '').includes(label), `SixDegreesView missing family chip ${label}`);
   }
-  assert.match(sixHtml.replace(/<[^>]+>/g, ''), /Conflicts &amp; quarantined cycles never traversed/);
+  assert.match(sixHtml.replace(/<[^>]+>/g, ''), /Disputed connections are never used/);
   assert.doesNotMatch(sixHtml, /type="checkbox"[^>]*checked=""/);
 
   const profileHtml = renderToStaticMarkup(
@@ -863,8 +863,8 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
       onOpenSixDegrees: () => undefined,
     })
   );
-  assert.match(profileHtml, /Public Entity Profile/);
-  assert.match(profileHtml.replace(/<[^>]+>/g, ''), /derived α-ICON ultimate/);
+  assert.match(profileHtml, /See who owns a company/);
+  assert.match(profileHtml.replace(/<[^>]+>/g, ''), /with the filing behind each one/);
 
   const diffHtml = renderToStaticMarkup(
     React.createElement(PowerDiffView, {
@@ -872,7 +872,7 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
       onNavigateEntity: () => undefined,
     })
   );
-  assert.match(diffHtml, /Weekly Power-Diff/);
+  assert.match(diffHtml, /What changed since the last version/);
 });
 
 test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (11) match canonical spicyentities edge directions', async () => {
@@ -1101,15 +1101,15 @@ test('dark seed-v71 tables (entity_judgements, entity_lifecycle_events, full ent
   assert.match(html, /data-evidence-grade="e1"/);
   assert.match(html, /anchor:direct@v1/);
   assert.match(html, /Direct publisher CIK-FARA registration crosswalk/);
-  assert.match(html, /Lifecycle Timeline/);
-  assert.match(html, /2018-04-01/);
+  assert.match(html, /History/);
+  assert.match(html, /Apr 1, 2018/);
   assert.match(html, /Department of Clean Energy/);
   assert.match(html, /Historical Alias 10/);
-  assert.match(html, /2010-01-01 – 2018-03-31/);
+  assert.match(html, /2010 to Mar 31, 2018/);
   assert.doesNotMatch(html, /secret_matching_token/);
-  assert.match(html, /Ego Network &amp; Shared Neighbors/);
+  assert.match(html, /Who this name is connected to/);
   assert.match(html, /Grid Oversight Corp/);
-  assert.match(html, /2 shared/);
+  assert.match(html, /2 in common/);
 
   const unsafeChipHtml = renderToStaticMarkup(
     React.createElement(EntityDossierView, {
@@ -1333,7 +1333,7 @@ test('formatEntitiesErrorForReader preserves every branch through sanitizeUserEr
       onOpenSixDegrees: () => undefined,
     })
   );
-  assert.match(deepLinkLoadingHtml, /Verifying publication shards/);
+  assert.match(deepLinkLoadingHtml, /Loading public records/);
 
   const comboboxHtml = renderToStaticMarkup(
     React.createElement(SixDegreesView, {
