@@ -864,7 +864,7 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
     })
   );
   assert.match(profileHtml, /Public Entity Profile/);
-  assert.match(profileHtml, /derived α-ICON ultimate/);
+  assert.match(profileHtml.replace(/<[^>]+>/g, ''), /derived α-ICON ultimate/);
 
   const diffHtml = renderToStaticMarkup(
     React.createElement(PowerDiffView, {
