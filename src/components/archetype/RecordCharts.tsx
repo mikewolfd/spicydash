@@ -2,6 +2,7 @@ import { BarList } from '../blocks/charts/BarList';
 import { ColumnChart } from '../blocks/charts/ColumnChart';
 import { SplitBar } from '../blocks/charts/SplitBar';
 import { Card } from '../ui/Card';
+import { SourceLine } from '../ui/SourceLine';
 import { GlossaryText } from '../ui/TermDef';
 import type { RecordChart, SplitRow } from './buildRecordCharts';
 
@@ -31,6 +32,7 @@ function RecordChartCard({ chart, compact }: { chart: RecordChart; compact: bool
       <p className="mt-1 max-w-prose text-sm text-ink-secondary">
         <GlossaryText text={chart.finding} />
       </p>
+      <SourceLine sourceTable={chart.sourceTable} />
       {chart.kind === 'split' && <SplitRows rows={chart.rows} />}
       {chart.kind === 'bars' && <BarList className="mt-4" bars={chart.bars} />}
       {chart.kind === 'columns' && (

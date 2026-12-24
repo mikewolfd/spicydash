@@ -12,7 +12,7 @@
  * - Never overrides or monkeypatches `globalThis.fetch`
  */
 
-import { ALLOWED_DDK_HOSTS } from '../config/catalogUrls.ts';
+import { ALLOWED_DDK_HOSTS, FOREIGN_AID_PAYMENTS_URL } from '../config/catalogUrls.ts';
 import { createStallGuard, readBodyChunks, type StallGuard } from './stallGuard.ts';
 
 export const SITE_USER_AGENT = 'SpicyGov/1.0';
@@ -46,6 +46,8 @@ export class DdkRequestRefusedError extends Error {
 
 export function assertAllowedDdkUrl(rawUrl: string): URL {
   const parsed = new URL(rawUrl);
+  // Its host serves everyone's files, so only this one address is allowed there.
+  if (parsed.href === FOREIGN_AID_PAYMENTS_URL) return parsed;
   if (parsed.protocol !== 'https:' || !ALLOWED_DDK_HOSTS.has(parsed.hostname)) {
     throw new DdkRequestRefusedError(`Disallowed DDK host: ${parsed.hostname}`);
   }

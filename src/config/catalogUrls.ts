@@ -51,6 +51,9 @@ export const CONGRESS_ROSTER_URLS = {
   committees: 'https://unitedstates.github.io/congress-legislators/committee-membership-current.json',
 } as const;
 
+/** Every U.S. aid payment, from ForeignAssistance.gov's own download page. Read by the build only. */
+export const FOREIGN_AID_PAYMENTS_URL = 'https://s3.amazonaws.com/files.explorer.devtechlab.com/us_foreign_aid_complete.csv';
+
 export const ALLOWED_DDK_HOSTS: ReadonlySet<string> = new Set([
   'data.spicygov.ai',
   'ddk.spicygov.ai',

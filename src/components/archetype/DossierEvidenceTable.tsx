@@ -10,7 +10,6 @@ import type {
   DataTableSection,
 } from '../../types/visualizations';
 import { describeTableRowCount, formatCoverageEmptyMessage } from '../../utils/coverageDisplay';
-import { formatSourceAttributionLine } from '../../utils/homepageFormatting';
 import { linkOfCell } from '../../utils/officialRecordLinks';
 import { spellOutDates } from '../../utils/readerText';
 import { ActionDestination } from '../ActionDestination';
@@ -22,6 +21,7 @@ import { Card } from '../ui/Card';
 import { CellSourceToggle } from '../ui/CellSourceToggle';
 import { CollapsedTableCard } from '../ui/CollapsedTableCard';
 import { ResponsiveDataTable } from '../ui/ResponsiveDataTable';
+import { SourceLine } from '../ui/SourceLine';
 import { ShowMore } from '../ui/ShowMore';
 import { GlossaryText } from '../ui/TermDef';
 import { EvidenceTableControls } from './EvidenceTableControls';
@@ -215,6 +215,7 @@ export function DossierEvidenceTable({
           <p className="mt-1 font-sans text-sm text-ink-secondary max-w-prose">
             <GlossaryText text={tbl.subtitle} />
           </p>
+          <EvidenceTableAttribution tbl={tbl} dataDateLabel={dataDateLabel} fallbackSourceTable={fallbackSourceTable} />
           {tbl.scopeNote && (
             <p className="mt-2 inline-block rounded-md bg-subtle px-3 py-1.5 font-sans text-xs text-ink-secondary">
               <GlossaryText text={spellOutDates(tbl.scopeNote)} />
@@ -300,11 +301,6 @@ export function DossierEvidenceTable({
           <ActionDestination destination={tbl.allRows.destination} text={tbl.allRows.text} />
         </p>
       )}
-      <EvidenceTableAttribution
-        tbl={tbl}
-        dataDateLabel={dataDateLabel}
-        fallbackSourceTable={fallbackSourceTable}
-      />
     </Card>
   );
 }
@@ -324,16 +320,5 @@ function EvidenceTableAttribution({
       : typeof tbl.totalMatches === 'number' && tbl.totalMatches > tbl.rows.length
         ? `Loaded ${tbl.rows.length.toLocaleString('en-US')} of ${tbl.totalMatches.toLocaleString('en-US')} matches`
         : undefined;
-  const attribution = formatSourceAttributionLine({
-    sourceTable: tbl.sourceTable,
-    fallbackSourceTable,
-    dataDateLabel,
-    sampledNote,
-  });
-  if (!attribution) return null;
-  return (
-    <p className="mt-3 pt-2.5 border-t border-line-subtle font-sans text-xs text-ink-muted">
-      {attribution}
-    </p>
-  );
+  return <SourceLine sourceTable={tbl.sourceTable} fallbackSourceTable={fallbackSourceTable} dataDateLabel={dataDateLabel} sampledNote={sampledNote} />;
 }

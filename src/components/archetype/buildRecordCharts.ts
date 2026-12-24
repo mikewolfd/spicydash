@@ -30,6 +30,7 @@ interface RecordChartText {
   title: string;
   /** What the chart shows, in one sentence worked out from the same rows. */
   finding: string;
+  sourceTable?: string;
 }
 
 /**
@@ -175,6 +176,7 @@ function buildBillVotesChart(dossier: LiveArchetypeDossier): RecordChart | null 
   const all = recorded > rows.length ? ` The bill had ${describeCount(recorded, 'roll-call vote')} in all.` : '';
   return {
     kind: 'split',
+    sourceTable: tbl.sourceTable,
     id: 'bill-votes-split',
     title: deciding.length > 0 ? 'How the deciding votes went' : 'How the latest votes went',
     finding:
@@ -219,6 +221,7 @@ function buildCosponsorChart(dossier: LiveArchetypeDossier): RecordChart | null 
       : [];
   return {
     kind: 'split',
+    sourceTable: tbl.sourceTable,
     id: 'bill-cosponsor-parties',
     title: 'Who signed on, by party',
     finding:
@@ -249,6 +252,7 @@ function buildSponsoredBillsChart(dossier: LiveArchetypeDossier): RecordChart | 
     : `the ${formatCount(rows.length)} most recent sponsored bills with a policy area, out of ${formatCount(tbl.totalMatches ?? 0)}`;
   return {
     kind: 'bars',
+    sourceTable: tbl.sourceTable,
     id: 'member-bill-areas',
     title: complete ? 'What their bills are about' : 'What their recent bills are about',
     finding: `${topArea} leads with ${formatCount(topCount)}. Counts ${basis}.`,
@@ -308,6 +312,7 @@ function buildConfirmationChart(dossier: LiveArchetypeDossier): RecordChart | nu
   if (margin <= 0) return null;
   return {
     kind: 'split',
+    sourceTable: tbl.sourceTable,
     id: 'judge-confirmation-votes',
     title: 'Senate confirmation votes',
     finding: `Confirmed ${rows.length > 1 ? 'to the most recent seat ' : ''}by a margin of ${describeCount(margin, 'vote')}.`,
@@ -325,9 +330,34 @@ function buildRecordsByYearChart(
   if (bars.length === 0) return null;
   return {
     kind: 'columns',
+    sourceTable: tbl.sourceTable,
     id: `${config.tableId}-by-year`,
     title: config.title,
     finding: describePeak(bars, config.singular, config.plural),
+    bars,
+  };
+}
+
+/** Amounts by year. A year with a note under it isn't complete, so it is left out. */
+function buildAmountsByYearChart(
+  dossier: LiveArchetypeDossier,
+  config: { tableId: string; yearKey: string; amountKey: string; title: string }
+): RecordChart | null {
+  const tbl = findFilledTable(dossier, config.tableId);
+  if (!tbl || !holdsEveryRow(tbl)) return null;
+  const bars = tbl.rows
+    .filter((r) => !r.cellSubtext?.[config.yearKey])
+    .map((r) => ({ id: r.id, label: r.cells[config.yearKey], value: Math.max(0, readCell(r, config.amountKey)), valueLabel: r.cells[config.amountKey] }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  if (bars.length < 3) return null;
+  const most = bars.reduce((a, b) => (b.value > a.value ? b : a));
+  if (most.value === 0) return null;
+  return {
+    kind: 'columns',
+    sourceTable: tbl.sourceTable,
+    id: `${config.tableId}-by-year`,
+    title: config.title,
+    finding: `The most in one year was ${most.valueLabel}, in ${most.label}. The latest full year, ${bars[bars.length - 1].label}, had ${bars[bars.length - 1].valueLabel}.`,
     bars,
   };
 }
@@ -344,6 +374,7 @@ function buildCountChart(
   if (counts.length < 2) return null;
   return {
     kind: 'bars',
+    sourceTable: tbl.sourceTable,
     id: `${config.tableId}-by-${config.key}`,
     title: config.title,
     finding: config.finding(counts[0][0], counts[0][1], tbl.rows.length),
@@ -367,6 +398,7 @@ function buildReviewLengthChart(dossier: LiveArchetypeDossier): RecordChart | nu
   const longest = bars.reduce((a, b) => (b.value > a.value ? b : a));
   return {
     kind: 'bars',
+    sourceTable: tbl.sourceTable,
     id: 'rule-review-length',
     title: 'How long each White House review took',
     finding: `The longest took ${longest.valueLabel}. Newest review first.`,
@@ -395,6 +427,7 @@ function buildOutsideSpendingChart(dossier: LiveArchetypeDossier): RecordChart |
   );
   return {
     kind: 'split',
+    sourceTable: tbl.sourceTable,
     id: 'pac-support-oppose',
     title: 'Outside spending for and against candidates',
     finding:
@@ -447,6 +480,7 @@ function buildElectionChart(dossier: LiveArchetypeDossier): RecordChart | null {
   const closest = margins.indexOf(Math.min(...margins));
   return {
     kind: 'split',
+    sourceTable: tbl.sourceTable,
     id: 'district-election-shares',
     title: 'How close the general elections were',
     finding:
@@ -473,6 +507,7 @@ function buildLeaseChart(dossier: LiveArchetypeDossier): RecordChart | null {
   if (bars.length < 2) return null;
   return {
     kind: 'bars',
+    sourceTable: tbl.sourceTable,
     id: 'district-lease-sizes',
     title: 'Largest buildings with federal leases',
     finding: 'Size of the whole building. The government may rent only part of it.',
@@ -495,6 +530,7 @@ function build527Chart(dossier: LiveArchetypeDossier): RecordChart | null {
   const most = spent.reduce((a, b) => (b.value > a.value ? b : a));
   return {
     kind: 'bars',
+    sourceTable: tbl.sourceTable,
     id: 'irs527-spending',
     title: 'Reported spending by period',
     finding: `The most reported for one of these periods was ${most.valueLabel}. Newest period first.`,
@@ -524,6 +560,12 @@ export function buildRecordCharts(dossier: LiveArchetypeDossier): RecordChart[] 
       dateKey: 'registered',
       title: 'New registrations by year',
       singular: 'registration',
+    }),
+    buildAmountsByYearChart(dossier, {
+      tableId: 'country-aid',
+      yearKey: 'year',
+      amountKey: 'adjusted',
+      title: 'U.S. aid paid out by year, adjusted for inflation',
     }),
     buildReviewLengthChart(dossier),
     buildCountChart(dossier, {

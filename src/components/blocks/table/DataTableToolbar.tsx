@@ -4,6 +4,7 @@ import type { DataTableSection } from '../../../types/visualizations';
 import { describeTableRowCount } from '../../../utils/coverageDisplay';
 import { Button } from '../../ui/Button';
 import { ControlRow, TextInput } from '../../ui/ControlRow';
+import { PhoneTableTools } from './PhoneTableTools';
 import { SortSelect } from './SortSelect';
 import { isShortList, showsWholeList } from './tableDisplay';
 
@@ -85,7 +86,9 @@ export function DataTableToolbar({
           </div>
         )}
 
-        {showTools && (useRecords || isPhone) && (
+        {showTools && (
+          <PhoneTableTools tableTitle={section.title} inUse={hasFilterActive || sortCol !== null}>
+        {(useRecords || isPhone) && (
           <SortSelect
             tableTitle={section.title}
             columns={section.columns}
@@ -95,8 +98,6 @@ export function DataTableToolbar({
           />
         )}
 
-        {showTools && (
-          <>
             <TextInput
               type="text"
               value={filterText}
@@ -116,10 +117,6 @@ export function DataTableToolbar({
                 </Button>
               </>
             )}
-          </>
-        )}
-
-        {showTools && (
           <Button
             variant="secondary"
             disabled={!visibleRowCount}
@@ -129,6 +126,7 @@ export function DataTableToolbar({
             <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>CSV</span>
           </Button>
+          </PhoneTableTools>
         )}
 
         {section.trailId && onInspectTrail && (
