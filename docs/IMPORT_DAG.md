@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **698** (530 app/script, 168 tests) |
-| Total lines of code | **131,724** |
+| Total lines of code | **131,737** |
 | Total internal edges | **3774** (2914 runtime/side-effect/dynamic, 860 type-only, 72 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -27,7 +27,7 @@ flowchart TD
   L4_hooks["L4 hooks\n23 files · 4,509 lines"]
   L4_server_core["L4 server-core\n7 files · 1,571 lines"]
   L5_server_domain["L5 server-domain\n300 files · 55,781 lines"]
-  L5_ui_components["L5 ui-components\n159 files · 26,354 lines"]
+  L5_ui_components["L5 ui-components\n159 files · 26,367 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 255 lines"]
   L6_composition_root["L6 composition-root\n3 files · 365 lines"]
   L7_root_config["L7 root-config\n1 files · 19 lines"]
@@ -652,13 +652,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/archetype/DossierStatsStrip.tsx`, `src/components/blocks/charts/honestCharts.test.tsx` *(dyn)*, `src/components/blocks/DashboardShell.tsx`
 
 ### `src/components/blocks/table/dashboardTables.test.tsx`
-- **Layer:** L5 ui-components · **Lines:** 306 · **Fan-out:** 9 · **Fan-in:** 0
+- **Layer:** L5 ui-components · **Lines:** 322 · **Fan-out:** 9 · **Fan-in:** 0
 - **Imports (internal):** `src/components/blocks/DataTableBlock.tsx` *(dyn)*, `src/components/blocks/explorer/ExplorerFilterBar.tsx` *(dyn)*, `src/components/blocks/table/sortTableRows.ts`, `src/components/blocks/UnifiedLiveExplorerBlock.tsx` *(dyn)*, `src/test/domSetup.ts`, `src/types/entities.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/destinationModel.ts` *(type)*, `src/utils/explorerPages.ts` *(type)*
 - **Imports (external):** `@testing-library/react`, `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/components/blocks/table/DataTableCell.tsx`
-- **Layer:** L5 ui-components · **Lines:** 105 · **Fan-out:** 5 · **Fan-in:** 2
+- **Layer:** L5 ui-components · **Lines:** 102 · **Fan-out:** 5 · **Fan-in:** 2
 - **Imports (internal):** `src/components/ActionDestination.tsx`, `src/components/CivicLink.tsx`, `src/components/ui/CellSourceToggle.tsx`, `src/types/visualizations.ts` *(type)*, `src/utils/officialUrlComposer.ts`
 - **Imported by:** `src/components/blocks/DataTableBlock.tsx`, `src/components/blocks/UnifiedLiveExplorerBlock.tsx`
 

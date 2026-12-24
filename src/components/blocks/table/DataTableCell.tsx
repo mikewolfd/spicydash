@@ -72,11 +72,8 @@ export function DataTableCell({
 
   return (
     <>
-      <div
-        className={`inline-flex items-center gap-1.5 ${
-          colIdx === 0 ? 'font-medium text-ink' : 'text-ink-secondary'
-        }`}
-      >
+      {/* Not a flex box: ClampedCell counts lines, and a flex box is one line however tall it is. */}
+      <div className={colIdx === 0 ? 'font-medium text-ink' : 'text-ink-secondary'}>
         {sourceLink ? (
           <CellSourceToggle
             link={sourceLink}
