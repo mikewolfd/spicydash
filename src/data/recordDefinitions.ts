@@ -4,7 +4,7 @@
  * here, so nothing else has to name them. What a page shows is defined by the source tables'
  * columns, in `src/server/dossiers/definedRecords/`.
  */
-import { Ban, BookOpenText, FilePenLine, FileSearch, FileStack, FolderOpen, Gavel, HandCoins, Scale, RadioTower, ScrollText, UserPlus, Vote, type LucideIcon } from 'lucide-react';
+import { Ban, BookOpenText, FilePenLine, FileSearch, FileStack, FolderOpen, Gavel, HandCoins, HandHeart, Scale, RadioTower, ScrollText, UserPlus, Vote, type LucideIcon } from 'lucide-react';
 import { DEFINED_RECORD_TYPES, type ArchetypeEngineGroup, type DefinedRecordType } from '../types/navigation.ts';
 import { CFR_KEY, cfrKeyOf } from './cfrCitations.ts';
 import { isRegulationsGovDocket } from './docketNumbers.ts';
@@ -342,6 +342,27 @@ export const RECORD_DEFINITIONS: Record<DefinedRecordType, RecordDefinition> = {
       hint: 'Browse registered foreign agents and their clients.',
     },
     sample: { key: '4633', label: 'Bank Maskan', titleIncludes: 'Bank Maskan' },
+  },
+  nonprofit: {
+    label: 'Nonprofit',
+    singular: 'nonprofit',
+    plural: 'nonprofits',
+    shortNoun: 'this nonprofit',
+    engineGroup: 'organizations',
+    Icon: HandHeart,
+    table: 'irs990_filings',
+    keyShape: /^\d{2}-?\d{7}$/,
+    toKey: (value) => value.trim().match(/^(\d{2}-?\d{7})$/)?.[1].replace('-', ''),
+    // Most tax numbers belong to groups without a page here, so a column of them does not link.
+    needsHint: /^nonprofit$/i,
+    officialPage: (key) => ({ url: `https://projects.propublica.org/nonprofits/organizations/${key.replace('-', '')}`, publisher: 'ProPublica, with the full returns' }),
+    searchRank: 60,
+    question: {
+      question: 'Which political groups report to the IRS?',
+      href: '#/dashboard/campaign-committees-and-groups',
+      hint: 'Browse political groups and their money.',
+    },
+    sample: { key: '131788491', label: 'American Cancer Society', titleIncludes: 'American Cancer Society' },
   },
 };
 

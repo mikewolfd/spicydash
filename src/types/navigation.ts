@@ -58,6 +58,7 @@ export const DEFINED_RECORD_TYPES = [
   'grant-opportunity',
   'sanction',
   'cfr-part',
+  'nonprofit',
 ] as const;
 
 export type DefinedRecordType = (typeof DEFINED_RECORD_TYPES)[number];

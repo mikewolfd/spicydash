@@ -276,13 +276,13 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
       countedBy: 'returns by tax year',
       earliestYear: 1990,
     },
-    otherTables: [],
+    otherTables: ['irs990_grants', 'irs_eo_bmf'],
     knownLimits: [
       'Nonprofits file months after their year ends, so the latest tax years are incomplete.',
       'Only returns filed electronically are here, which leaves out many small groups in early years.',
     ],
     dashboards: [],
-    shownOn: { text: 'No page on this site uses these records yet.' },
+    shownOn: { text: 'Each nonprofit that takes in $5 million or more a year has a page with its money and grants.', href: '#/records/nonprofit', linkText: 'See the largest' },
   },
   {
     id: 'sec-filings',

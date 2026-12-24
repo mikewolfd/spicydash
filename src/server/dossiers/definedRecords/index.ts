@@ -14,6 +14,7 @@ import { GAO_LOOKUPS, GAO_REPORT } from './gaoReport.ts';
 import { GRANT_LOOKUPS, GRANT_OPPORTUNITY } from './grantOpportunity.ts';
 import { LAW_CHANGE_LOOKUPS } from './lawChanges.ts';
 import { NOMINATION, NOMINATION_LOOKUPS } from './nomination.ts';
+import { NONPROFIT, NONPROFIT_LOOKUPS } from './nonprofit.ts';
 import type { PageSpec } from './pageSpec.ts';
 import { NOMINATION_VOTES, ROLL_CALL_VOTE, VOTE_LOOKUPS, VOTE_POSITIONS } from './rollCallVote.ts';
 import { SANCTION, SANCTION_LOOKUPS } from './sanction.ts';
@@ -33,6 +34,7 @@ export const DEFINED_PAGES: Record<DefinedRecordType, PageSpec> = {
   'grant-opportunity': GRANT_OPPORTUNITY,
   sanction: SANCTION,
   'cfr-part': CFR_PART,
+  nonprofit: NONPROFIT,
 };
 
 export const DEFINED_LOOKUPS: readonly LookupTable[] = [
@@ -50,6 +52,7 @@ export const DEFINED_LOOKUPS: readonly LookupTable[] = [
   ...GRANT_LOOKUPS,
   ...SANCTION_LOOKUPS,
   ...CFR_LOOKUPS,
+  ...NONPROFIT_LOOKUPS,
 ];
 
 export const DEFINED_FILED_TABLES: readonly FiledTable<unknown>[] = [NOMINATION_VOTES, LAWSUITS_BY_LAW, BILL_AMENDMENTS, AMENDMENT_VOTES];

@@ -17,7 +17,7 @@ import {
 
 describe('recordTypeLabels', () => {
   it('provides natural singular and plural labels for all 35 record types', () => {
-    assert.equal(ALL_ARCHETYPES.length, 35);
+    assert.equal(ALL_ARCHETYPES.length, 36);
     for (const spec of ALL_ARCHETYPES) {
       const entry = RECORD_TYPE_LABELS[spec.id];
       assert.ok(entry, `Missing recordTypeLabels entry for ${spec.id}`);
