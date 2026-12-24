@@ -48,8 +48,9 @@ export const POLITICAL_GROUPS: FiledTable = {
 };
 
 export const POLITICAL_GROUPS_BY_WORD: WordTable = {
-  ...POLITICAL_GROUPS,
+  table: 'irs527_form8871',
   keyColumn: 'word',
+  columns: NOTICE_COLUMNS,
   keysOf: (row) => nameWordKeys(s(row.organization_name)),
   newestBy: 'insert_datetime_raw',
   mostRowsPerKey: 400,
