@@ -50,7 +50,7 @@ Record pages read the data in the reader's browser, so every visitor downloads w
 | `src/server/explorers/datasets/contractingAtlasExplorer.ts` | `readExplorerSliceRows` | `sam_opportunity_observations` | 2,000 |
 | `src/server/explorers/datasets/contractingAtlasExplorer.ts` | `readExplorerSliceRows` | `usaspending_recipients` | 1,500 |
 | `src/server/explorers/datasets/contractingAtlasExplorer.ts` | `readExplorerSliceRows` | `usaspending_transactions` | 1,500 |
-| `src/server/explorers/datasets/corporateDistressExplorer.ts` | `readExplorerSliceRows` | `courtlistener_bankruptcy_dockets` | 2,000 |
+| `src/server/explorers/datasets/corporateDistressExplorer.ts` | `readExplorerSliceRows` | `courtlistener_bankruptcy_dockets` | (BANKRUPTCY_ROWS_READ), (BANKRUPTCY_ROWS_READ) |
 | `src/server/explorers/datasets/corporateDistressExplorer.ts` | `readExplorerSliceRows` | `sec_filings` | 600 |
 | `src/server/explorers/datasets/corporateDistressExplorer.ts` | `readExplorerSliceRows` | `sec_reported_facts` | 200 |
 | `src/server/explorers/datasets/execLegFrictionExplorer.ts` | `readExplorerSliceRows` | `administration_policy_statements` | 2,000 |
