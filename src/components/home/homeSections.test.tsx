@@ -305,11 +305,17 @@ describe('Home sections', () => {
   it('points search examples at published identifiers, not ids the catalog generates', async () => {
     const { screen } = await import('@testing-library/react');
     await renderHero(390);
-    const links = screen.getByRole('group', { name: 'Explore examples' }).querySelectorAll('a');
+    const links = screen.getByRole('group', { name: 'Try an example:' }).querySelectorAll('a');
     assert.equal(links.length, 7);
     for (const link of links) {
       assert.doesNotMatch(decodeURIComponent(link.getAttribute('href') ?? ''), /\/org:/);
     }
+  });
+
+  it('labels the search examples in words everyone can see', async () => {
+    const { screen } = await import('@testing-library/react');
+    await renderHero(390);
+    assert.ok(screen.getByText('Try an example:').closest('.sr-only') === null);
   });
 
   it('explains data access without catalog jargon or release hashes', async () => {
