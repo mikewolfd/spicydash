@@ -7,8 +7,17 @@ test('the prompt names the list of tables and DuckDB, and leaves room for a ques
   const blank = buildAskAiPrompt('  ');
   assert.ok(blank.includes(AI_CATALOG_URL));
   assert.match(blank, /DuckDB/);
-  assert.ok(blank.endsWith('My question: '));
-  assert.ok(buildAskAiPrompt(' Who runs the FCC? ').endsWith('My question: Who runs the FCC?'));
+  assert.ok(blank.endsWith('My first question: '));
+  assert.ok(buildAskAiPrompt(' Who runs the FCC? ').endsWith('My first question: Who runs the FCC?'));
+});
+
+test('the prompt holds for later questions, and explains the comments table only when asked about comments', () => {
+  const plain = buildAskAiPrompt('Who runs the FCC?');
+  assert.match(plain, /every question I ask after it in this chat/);
+  assert.doesNotMatch(plain, /comments-index/);
+  const comments = buildAskAiPrompt('Who commented on this rule?');
+  assert.match(comments, /comments-index/);
+  assert.match(comments, /Don't name private people/);
 });
 
 test('buildProposeDashboardGithubUrl generates a valid static GitHub issue draft URL', () => {

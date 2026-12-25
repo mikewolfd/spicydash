@@ -50,6 +50,7 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
       'A comment that was posted twice is counted twice.',
       'Documents that an agency later took down can still be here.',
       'Blank text can mean the text could not be read, not that nothing was written.',
+      'Few comments include the text of attached files.',
     ],
     dashboards: [],
     shownOn: { text: 'Each docket has a page with its documents, its number of comments and the organizations that commented.', href: '#/entity/docket/EPA-HQ-OAR-2023-0072', linkText: 'See one docket' },

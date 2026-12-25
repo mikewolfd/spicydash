@@ -11,6 +11,8 @@ import { formatUsdCompact } from '../../utils/formatters';
 import { formatHumanSourceTableName, formatReadableDate } from '../../utils/homepageFormatting';
 import { countOf } from '../../utils/joinNames';
 import { findRecordPageAtUrl } from '../../utils/officialRecordLinks';
+import { ASK_COMMENTS_LABEL, commentStarterOfTopic } from '../../utils/commentQuestions';
+import { AskAiButton } from '../ai/AskAiButton';
 import { CivicLink } from '../CivicLink';
 import { BarList } from '../blocks/charts/BarList';
 import { ColumnChart } from '../blocks/charts/ColumnChart';
@@ -157,6 +159,16 @@ export function TopicRules({ briefing }: SectionProps) {
               )}
             </SubCard>
           </div>
+          <SubCard heading="Who commented on a rule?">
+            <p className="mt-2 max-w-3xl text-sm leading-relaxed text-ink-secondary">
+              Companies, advocacy groups and members of the public write to agencies about their
+              proposals. Your AI app can search those comments and sum up who asked for what. We
+              write the prompt for you.
+            </p>
+            <div className="mt-3">
+              <AskAiButton label={ASK_COMMENTS_LABEL} starter={commentStarterOfTopic(name)} />
+            </div>
+          </SubCard>
           <SubCard heading="Rules by year">
             <ColumnChart
               readoutTestId="topic-rules-readout"

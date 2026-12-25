@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { AI_EXAMPLE_QUESTIONS, buildAskAiPrompt } from '../../utils/aiPromptBuilder';
+import type { AskAiStarter } from '../../utils/commentQuestions';
 import { ChipRow } from '../ui/ChipRow';
 import { CopyButton } from '../ui/CopyButton';
 import { FilterChip } from '../ui/FilterChip';
@@ -8,8 +9,8 @@ const FIELD_CLASS =
   'mt-1.5 w-full rounded-md border border-line-strong bg-card px-3 py-2 text-ink focus:border-accent-line';
 
 /** Writes one prompt around the reader's question. The window and the About page both use it. */
-export function AskAiPrompt() {
-  const [question, setQuestion] = useState('');
+export function AskAiPrompt({ starter }: { starter?: AskAiStarter }) {
+  const [question, setQuestion] = useState(starter?.question ?? '');
   const [copyResult, setCopyResult] = useState<'copied' | 'failed' | null>(null);
   const [showPrompt, setShowPrompt] = useState(false);
   const questionId = useId();
@@ -29,22 +30,28 @@ export function AskAiPrompt() {
         </label>
         <textarea
           id={questionId}
-          rows={3}
+          rows={starter ? 6 : 3}
           value={question}
           onChange={(event) => changeQuestion(event.target.value)}
           className={`${FIELD_CLASS} text-base sm:text-sm`}
         />
-        <p className="mt-2 text-xs text-ink-secondary">Or start with an example:</p>
-        <ChipRow label="Example questions" className="mt-1">
-          {AI_EXAMPLE_QUESTIONS.map((example) => (
-            <FilterChip
-              key={example.label}
-              label={example.label}
-              selected={question === example.question}
-              onClick={() => changeQuestion(example.question)}
-            />
-          ))}
-        </ChipRow>
+        {starter ? (
+          <p className="mt-2 text-sm leading-relaxed text-ink-secondary">{starter.note}</p>
+        ) : (
+          <>
+            <p className="mt-2 text-xs text-ink-secondary">Or start with an example:</p>
+            <ChipRow label="Example questions" className="mt-1">
+              {AI_EXAMPLE_QUESTIONS.map((example) => (
+                <FilterChip
+                  key={example.label}
+                  label={example.label}
+                  selected={question === example.question}
+                  onClick={() => changeQuestion(example.question)}
+                />
+              ))}
+            </ChipRow>
+          </>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -73,6 +80,11 @@ export function AskAiPrompt() {
             ? 'Now open your AI app, paste, and send.'
             : 'Now open your AI app and paste. Type your question at the end, then send.')}
         {copyResult === 'failed' && 'This browser blocked copying. Select the prompt below and copy it.'}
+      </p>
+
+      <p className="text-sm leading-relaxed text-ink-secondary">
+        You can ask follow-up questions in the same chat. For a new subject, or if the app starts
+        using other websites, start a new chat with a new prompt from here.
       </p>
 
       {showPrompt && (

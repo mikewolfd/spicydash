@@ -282,6 +282,7 @@ describe('TopicLensView states', () => {
     const older = screen.getByRole('link', { name: /Older rule/ });
     assert.equal(older.getAttribute('href'), 'https://www.federalregister.gov/d/r2');
     assert.ok(screen.getByText('Comments close Jan 30, 2027'));
+    assert.ok(screen.getByRole('button', { name: 'Ask AI who commented' }));
     assert.equal(screen.getByRole('link', { name: 'H.R. 9: Medicare Card Act' }).getAttribute('href'), '#/entity/bill-diff/119-hr-9');
     assert.ok(screen.getByText('GAO priority'));
     assert.ok(screen.getByText('Some rules on Medicare are missing here.'));
