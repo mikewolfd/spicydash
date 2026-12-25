@@ -98,7 +98,7 @@ function listConnections(
     counts.forEach((count, state) => {
       (isShown(state) ? totals : hidden)[list] += count;
     });
-    for (const [id, name, state, validFrom, validThrough, episodeCount, datePrecision, roleDetail, assertedBy] of rows) {
+    for (const { otherId, otherName, state, validFrom, validThrough, episodeCount, datePrecision, detail, assertedBy } of rows) {
       if (!isShown(state)) continue;
       const shared = {
         relationshipType: type,
@@ -110,17 +110,17 @@ function listConnections(
         conflict: Boolean(state & CONFLICT),
         episodeCount,
         datePrecision,
+        roleDetail: detail,
       };
       if (list === 'parents' || list === 'subsidiaries') {
-        owners[list].push({ ...shared, entityId: id, canonicalName: name ?? id });
+        owners[list].push({ ...shared, entityId: otherId, canonicalName: otherName });
       } else {
         others[list].push({
           ...shared,
           family,
-          counterpartyId: id,
-          counterpartyName: name ?? id,
-          counterpartyKind: entityKindFromId(id),
-          roleDetail,
+          counterpartyId: otherId,
+          counterpartyName: otherName,
+          counterpartyKind: entityKindFromId(otherId),
           assertedBy,
         });
       }
