@@ -1,5 +1,5 @@
 import { SISTER_SITES, type SisterSite } from '../data/sisterSites.ts';
-import type { EntityArchetypeId } from '../types/navigation.ts';
+import type { LiveArchetypeDossier } from '../types/entities.ts';
 import { US_STATE_BY_ABBR } from './districtParser.ts';
 
 /** One line that sends a reader to the page of a sister site that carries on from this one. */
@@ -47,14 +47,26 @@ function billLink(key: string): SisterLink | undefined {
   };
 }
 
+/** The line for a hearing: its own page there when we know which meeting it was, else that Congress's list. */
+function hearingLink(key: string, congressEventId?: string): SisterLink | undefined {
+  const congress = key.match(/^CHRG-(\d{3})/i)?.[1];
+  if (!congress || Number(congress) < FIRST_CONGRESS_COVERED) return undefined;
+  if (!congressEventId) return hearingsLink(`hearings/${congress}/`);
+  const site = SISTER_SITES.congress;
+  return {
+    site,
+    question: 'What else is on record for this hearing?',
+    action: 'See its witnesses, their documents and its bills',
+    url: `${site.url}hearings/${encodeURIComponent(congressEventId)}/`,
+  };
+}
+
+type RecordFacts = Pick<LiveArchetypeDossier, 'archetype' | 'key' | 'congressEventId'>;
+
 /** The line for a record's page, or nothing where neither site has more on it. */
-export function sisterLinkOfRecord(archetype: EntityArchetypeId, key: string): SisterLink | undefined {
+export function sisterLinkOfRecord({ archetype, key, congressEventId }: RecordFacts): SisterLink | undefined {
   if (archetype === 'bill-diff') return billLink(key);
-  if (archetype === 'hearing-video') {
-    // That site numbers hearings by meeting, and ours by transcript, so the link opens the list for that Congress
-    const congress = key.match(/^CHRG-(\d{3})/i)?.[1];
-    return Number(congress) >= FIRST_CONGRESS_COVERED ? hearingsLink(`hearings/${congress}/`) : undefined;
-  }
+  if (archetype === 'hearing-video') return hearingLink(key, congressEventId);
   if (archetype === 'place-district') {
     const state = key.slice(0, 2).toUpperCase();
     const name = US_STATE_BY_ABBR[state]?.name;
