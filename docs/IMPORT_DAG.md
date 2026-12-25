@@ -7,8 +7,8 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **821** (624 app/script, 197 tests) |
-| Total lines of code | **156,865** |
-| Total internal edges | **4597** (3591 runtime/side-effect/dynamic, 1006 type-only, 76 dynamic) |
+| Total lines of code | **156,884** |
+| Total internal edges | **4599** (3593 runtime/side-effect/dynamic, 1006 type-only, 76 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -21,18 +21,18 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 flowchart TD
   L0_config["L0 config\n1 files · 74 lines"]
   L1_types["L1 types\n10 files · 2,283 lines"]
-  L2_data["L2 data\n30 files · 4,924 lines"]
-  L3_utils["L3 utils\n168 files · 38,462 lines"]
+  L2_data["L2 data\n30 files · 4,927 lines"]
+  L3_utils["L3 utils\n168 files · 38,472 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,559 lines"]
   L4_server_core["L4 server-core\n11 files · 1,965 lines"]
   L5_server_domain["L5 server-domain\n344 files · 62,058 lines"]
-  L5_ui_components["L5 ui-components\n180 files · 30,706 lines"]
+  L5_ui_components["L5 ui-components\n180 files · 30,709 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 381 lines"]
   L7_root_config["L7 root-config\n1 files · 26 lines"]
   L7_test_helper["L7 test-helper\n4 files · 243 lines"]
-  L7_tooling_script["L7 tooling/script\n44 files · 10,897 lines"]
+  L7_tooling_script["L7 tooling/script\n44 files · 10,900 lines"]
   L2_data -->|18| L1_types
   L3_utils -->|9| L0_config
   L3_utils -->|133| L1_types
@@ -75,7 +75,7 @@ flowchart TD
   L7_test_helper -->|7| L3_utils
   L7_tooling_script -->|5| L0_config
   L7_tooling_script -->|16| L1_types
-  L7_tooling_script -->|15| L2_data
+  L7_tooling_script -->|16| L2_data
   L7_tooling_script -->|25| L3_utils
   L7_tooling_script -->|4| L4_server_core
   L7_tooling_script -->|7| L5_server_domain
@@ -138,7 +138,7 @@ None detected.
 
 - `index.html` (L6 composition-root, 63 lines)
 - `scripts/build-data.ts` (L7 tooling/script, 40 lines)
-- `scripts/build-share-pages.ts` (L7 tooling/script, 39 lines)
+- `scripts/build-share-pages.ts` (L7 tooling/script, 42 lines)
 - `vite.config.ts` (L7 root-config, 26 lines)
 
 ## Complete File-by-File Inventory
@@ -181,8 +181,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `scripts/build-share-pages.ts`
-- **Layer:** L7 tooling/script · **Lines:** 39 · **Fan-out:** 4 · **Fan-in:** 0
-- **Imports (internal):** `src/data/dashboardCatalog.ts`, `src/types/entities.ts` *(type)*, `src/utils/readerText.ts`, `src/utils/sharePages.ts`
+- **Layer:** L7 tooling/script · **Lines:** 42 · **Fan-out:** 5 · **Fan-in:** 0
+- **Imports (internal):** `src/data/dashboardCatalog.ts`, `src/data/siteName.ts`, `src/types/entities.ts` *(type)*, `src/utils/readerText.ts`, `src/utils/sharePages.ts`
 - **Imports (external):** `node:fs`, `node:path`, `node:zlib`
 - **Imported by:** *(none)*
 
@@ -412,8 +412,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/App.test.tsx` *(dyn)*, `src/main.tsx`
 
 ### `src/components/AboutView.tsx`
-- **Layer:** L5 ui-components · **Lines:** 253 · **Fan-out:** 13 · **Fan-in:** 1
-- **Imports (internal):** `src/components/ai/AiAppGuide.tsx`, `src/components/ai/AskAiPrompt.tsx`, `src/components/PageToolbar.tsx`, `src/components/ui/Breadcrumb.tsx`, `src/components/ui/Card.tsx`, `src/components/ui/CopyButton.tsx`, `src/components/ui/ExternalLink.tsx`, `src/components/ui/NextQuestions.tsx`, `src/data/siteName.ts`, `src/types/entities.ts` *(type)*, `src/utils/aiPromptBuilder.ts`, `src/utils/ddkBridge.ts`, `src/utils/pageNextQuestions.ts`
+- **Layer:** L5 ui-components · **Lines:** 256 · **Fan-out:** 14 · **Fan-in:** 1
+- **Imports (internal):** `src/components/ai/AiAppGuide.tsx`, `src/components/ai/AskAiPrompt.tsx`, `src/components/PageToolbar.tsx`, `src/components/ShareButton.tsx`, `src/components/ui/Breadcrumb.tsx`, `src/components/ui/Card.tsx`, `src/components/ui/CopyButton.tsx`, `src/components/ui/ExternalLink.tsx`, `src/components/ui/NextQuestions.tsx`, `src/data/siteName.ts`, `src/types/entities.ts` *(type)*, `src/utils/aiPromptBuilder.ts`, `src/utils/ddkBridge.ts`, `src/utils/pageNextQuestions.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/components/AppMainRouter.tsx` *(dyn)*
 
@@ -1169,10 +1169,10 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/components/ShareButton.tsx`
-- **Layer:** L5 ui-components · **Lines:** 50 · **Fan-out:** 3 · **Fan-in:** 3
+- **Layer:** L5 ui-components · **Lines:** 50 · **Fan-out:** 3 · **Fan-in:** 4
 - **Imports (internal):** `src/components/ui/Button.tsx`, `src/components/ui/CopyButton.tsx`, `src/utils/sharePages.ts`
 - **Imports (external):** `lucide-react`, `react`
-- **Imported by:** `src/components/InsightDashboardView.tsx`, `src/components/ShareButton.test.tsx` *(dyn)*, `src/components/TopicLensView.tsx`
+- **Imported by:** `src/components/AboutView.tsx`, `src/components/InsightDashboardView.tsx`, `src/components/ShareButton.test.tsx` *(dyn)*, `src/components/TopicLensView.tsx`
 
 ### `src/components/sources/SourceCoverageMap.tsx`
 - **Layer:** L5 ui-components · **Lines:** 147 · **Fan-out:** 4 · **Fan-in:** 1
@@ -1574,9 +1574,9 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/data/siteName.ts`
-- **Layer:** L2 data · **Lines:** 21 · **Fan-out:** 0 · **Fan-in:** 12
+- **Layer:** L2 data · **Lines:** 24 · **Fan-out:** 0 · **Fan-in:** 13
 - **Imports (internal):** *(none)*
-- **Imported by:** `scripts/iaDomChecks.ts`, `src/App.tsx`, `src/components/AboutView.tsx`, `src/components/App.test.tsx`, `src/components/Header.tsx`, `src/data/siteName.test.ts`, `src/hooks/routeLabels.ts`, `src/hooks/useArchetypeDossier.ts`, `src/utils/citation.ts`, `src/utils/sharePages.test.ts`, `src/utils/sharePages.ts`, `src/utils/sourceTableNames.ts`
+- **Imported by:** `scripts/build-share-pages.ts`, `scripts/iaDomChecks.ts`, `src/App.tsx`, `src/components/AboutView.tsx`, `src/components/App.test.tsx`, `src/components/Header.tsx`, `src/data/siteName.test.ts`, `src/hooks/routeLabels.ts`, `src/hooks/useArchetypeDossier.ts`, `src/utils/citation.ts`, `src/utils/sharePages.test.ts`, `src/utils/sharePages.ts`, `src/utils/sourceTableNames.ts`
 
 ### `src/data/sourceRegistry.ts`
 - **Layer:** L2 data · **Lines:** 39 · **Fan-out:** 4 · **Fan-in:** 14
@@ -4468,13 +4468,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/directory.ts` *(type)*, `src/server/publish/searchNames.ts` *(type)*, `src/test/rankSearchFixtures.ts`, `src/utils/searchIntelligence.test.ts`, `src/utils/siteSearch.ts`, `src/utils/stateSearch.test.ts` *(type)*, `src/utils/stateSearch.ts` *(type)*
 
 ### `src/utils/sharePages.test.ts`
-- **Layer:** L3 utils · **Lines:** 34 · **Fan-out:** 3 · **Fan-in:** 0
+- **Layer:** L3 utils · **Lines:** 41 · **Fan-out:** 3 · **Fan-in:** 0
 - **Imports (internal):** `src/data/siteName.ts`, `src/utils/destinationModel.ts`, `src/utils/sharePages.ts`
 - **Imports (external):** `node:assert/strict`, `node:fs`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/utils/sharePages.ts`
-- **Layer:** L3 utils · **Lines:** 63 · **Fan-out:** 1 · **Fan-in:** 3
+- **Layer:** L3 utils · **Lines:** 66 · **Fan-out:** 1 · **Fan-in:** 3
 - **Imports (internal):** `src/data/siteName.ts`
 - **Imported by:** `scripts/build-share-pages.ts`, `src/components/ShareButton.tsx`, `src/utils/sharePages.test.ts`
 

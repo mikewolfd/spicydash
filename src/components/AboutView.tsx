@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { REPORT_MISTAKE_URL, SITE_CODE_URL, SITE_INDEPENDENCE_NOTE, SITE_NAME } from '../data/siteName';
+import { REPORT_MISTAKE_URL, SITE_CODE_URL, SITE_INDEPENDENCE_NOTE, SITE_PURPOSE } from '../data/siteName';
 import type { NextQuestionLink } from '../types/entities';
 import { DDK_CATALOG_WEB_URL } from '../utils/ddkBridge';
 import { EXPLAIN_PAGE_PROMPT } from '../utils/aiPromptBuilder';
@@ -7,6 +7,7 @@ import { withGeneralQuestions } from '../utils/pageNextQuestions';
 import { AiAppList, ConnectAiSteps } from './ai/AiAppGuide';
 import { AskAiPrompt } from './ai/AskAiPrompt';
 import { PageToolbar, type PageSearchProps } from './PageToolbar';
+import { ShareButton } from './ShareButton';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { Card } from './ui/Card';
 import { CopyButton } from './ui/CopyButton';
@@ -162,9 +163,11 @@ export function AboutView({ onGoHome, ...search }: PageSearchProps & { onGoHome:
             About
           </h1>
           <p data-lead-insight="true" className="mt-2 max-w-3xl text-base sm:text-lg text-ink leading-relaxed">
-            {SITE_NAME} lets you look up what the federal government does: who voted for what, where
-            the money goes, and who is trying to influence it. {SITE_INDEPENDENCE_NOTE}
+            {SITE_PURPOSE} {SITE_INDEPENDENCE_NOTE}
           </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <ShareButton page={{ kind: 'about' }} title="How to use SpicyGov" />
+          </div>
           <nav aria-label="On this page" className="mt-3 flex flex-wrap gap-x-5 text-sm">
             {ON_THIS_PAGE.map((section) => (
               <button
