@@ -240,6 +240,8 @@ export interface DossierOwnershipEdge {
   conflict: boolean;
   episodeCount: number | null;
   datePrecision: string | null;
+  /** In words, such as the share owned. */
+  roleDetail: string | null;
   direction: 'outgoing' | 'incoming';
 }
 

@@ -1,8 +1,10 @@
 /** Files every connection under both of its names, and lists the names for search (see utils/entities/connectionFiles.ts). */
 import type { ClientRequestOptions, PublicationArtifactPin, PublicationV2Manifest } from '../../types/spicyEntities.ts';
 import {
+  addressOf,
   ASSUMED_OPEN,
   CONFLICT,
+  countByStanding,
   CURRENT,
   ENTITY_CONNECTION_FILES,
   EXAMPLE_NAMES_FILE,
@@ -12,12 +14,13 @@ import {
   MOST_CONNECTIONS_FILED,
   nameFilesOf,
   type EntityConnectionFile,
-  type FiledConnection,
   type FiledConnectionGroup,
   type FiledController,
-  type FiledEntity,
+  packNames,
   type FiledName,
+  type FiledNames,
 } from '../../utils/entities/connectionFiles.ts';
+import { connectionDetail } from '../../utils/entities/connectionDetail.ts';
 import { trimmedText } from '../../utils/entities/dossierHelpers.ts';
 import { fetchPublicationV2, parseDerivedUltimateControllerRow } from '../../utils/entities/manifest.ts';
 import {
@@ -51,6 +54,8 @@ const MOST_NAMES_IN_A_FILE = 1500;
 const EXAMPLES = 6;
 const NOTHING = -1;
 
+const compareTexts = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 /** Gives each different text a number, because the same few repeat in millions of rows. */
 function createTextList() {
   const numbers = new Map<string, number>();
@@ -70,9 +75,16 @@ function createTextList() {
   };
 }
 
+/** Connections of one kind that a file lists, as row numbers. `counts` is 0 when none are left out. */
+interface ListedGroup extends Pick<FiledConnectionGroup, 'type' | 'direction'> {
+  counts: number[] | 0;
+  rows: number[];
+}
+
 /** Holds the connections as numbers: as objects, two million of them would fill the memory of the build. */
 export function createConnectionTable(names: ReadonlyMap<string, string>, mostRows: number) {
   const ids = [...names.keys()];
+  const nameTexts = [...names.values()];
   const positions = new Map(ids.map((id, i) => [id, i]));
   const texts = createTextList();
   const types = createTextList();
@@ -85,7 +97,7 @@ export function createConnectionTable(names: ReadonlyMap<string, string>, mostRo
   const throughs = column();
   const episodes = column();
   const precisions = column();
-  const roles = column();
+  const details = column();
   const sources = column();
   // Each name's connections form a chain, so that no list per name is needed.
   const nextOfSubject = column();
@@ -96,45 +108,118 @@ export function createConnectionTable(names: ReadonlyMap<string, string>, mostRo
   const controllers = new Map<string, FiledController>();
   let count = 0;
 
-  const nameAt = (position: number): string => names.get(ids[position])!;
   const textAt = (number: number): string | null => (number === NOTHING ? null : texts.texts[number]);
 
-  function connectionAt(row: number, other: number, isNamed: boolean): FiledConnection {
-    return [
-      ids[other],
-      isNamed ? nameAt(other) : null,
-      states[row],
-      textAt(froms[row]),
-      textAt(throughs[row]),
-      episodes[row] === NOTHING ? null : episodes[row],
-      textAt(precisions[row]),
-      textAt(roles[row]),
-      textAt(sources[row]),
-    ];
+  /** The connections that a name's file lists. The rows of a kind are in order of the other name. */
+  function groupsOf(position: number): ListedGroup[] {
+    const groups: ListedGroup[] = [];
+    for (const direction of ['outgoing', 'incoming'] as const) {
+      const [last, next, others] =
+        direction === 'outgoing' ? [lastOfSubject, nextOfSubject, objects] : [lastOfObject, nextOfObject, subjects];
+      const rowsByKind = new Map<number, number[]>();
+      for (let row = last[position]; row !== NOTHING; row = next[row]) {
+        const rows = rowsByKind.get(kinds[row]);
+        if (rows) rows.push(row);
+        else rowsByKind.set(kinds[row], [row]);
+      }
+      for (const [kind, rows] of rowsByKind) {
+        const kept = [0, 0, 0, 0];
+        const listed = rows
+          .map((row) => ({ row, name: nameTexts[others[row]] }))
+          .sort((a, b) => compareTexts(a.name, b.name) || a.row - b.row)
+          .filter(({ row }) => ++kept[states[row] & ~CONFLICT] <= MOST_CONNECTIONS_FILED);
+        groups.push({
+          type: types.texts[kind],
+          direction,
+          counts: listed.length === rows.length ? 0 : countByStanding(rows.map((row) => states[row])),
+          rows: listed.map(({ row }) => row),
+        });
+      }
+    }
+    return groups;
   }
 
-  function groupsOf(position: number, direction: FiledConnectionGroup['direction']): FiledConnectionGroup[] {
-    const [last, next, others] =
-      direction === 'outgoing' ? [lastOfSubject, nextOfSubject, objects] : [lastOfObject, nextOfObject, subjects];
-    const rowsByKind = new Map<number, number[]>();
-    for (let row = last[position]; row !== NOTHING; row = next[row]) {
-      const rows = rowsByKind.get(kinds[row]);
-      if (rows) rows.push(row);
-      else rowsByKind.set(kinds[row], [row]);
-    }
-    return [...rowsByKind].map(([kind, rows]) => {
-      const counts = [0, 0, 0, 0];
-      const byName = rows
-        .map((row) => ({ row, other: others[row], name: nameAt(others[row]) }))
-        .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.row - b.row));
-      const kept = byName.filter(({ row }) => ++counts[states[row] & ~CONFLICT] <= MOST_CONNECTIONS_FILED);
-      return {
-        type: types.texts[kind],
-        direction,
-        counts,
-        rows: kept.map(({ row, other }) => connectionAt(row, other, degrees[position] > FEW_CONNECTIONS)),
-      };
+  /** Finds where each name and each of its listed connections will be, so that other files can lead there. */
+  function placeConnections() {
+    const positionsOfFile: number[][] = Array.from({ length: ENTITY_CONNECTION_FILES }, () => []);
+    const fileNumbers = new Map(positionsOfFile.map((_, n) => [entityConnectionFileAt(n), n]));
+    ids.forEach((id, position) => positionsOfFile[fileNumbers.get(entityConnectionFileOf(id))!].push(position));
+    const addresses = new Int32Array(ids.length);
+    positionsOfFile.forEach((positions, file) => {
+      // Names in order of the alphabet compress better.
+      positions.sort((a, b) => compareTexts(nameTexts[a], nameTexts[b]));
+      positions.forEach((position, i) => (addresses[position] = addressOf(file, i)));
     });
+    const placeOfSubject = column().fill(NOTHING);
+    const placeOfObject = column().fill(NOTHING);
+    ids.forEach((_, position) => {
+      let place = 0;
+      for (const { direction, rows } of groupsOf(position)) {
+        const places = direction === 'outgoing' ? placeOfSubject : placeOfObject;
+        for (const row of rows) places[row] = place++;
+      }
+    });
+    return { positionsOfFile, addresses, placeOfSubject, placeOfObject };
+  }
+
+  const hasFew = (position: number): boolean => degrees[position] <= FEW_CONNECTIONS;
+
+  function packFile(releaseId: string, positionsInFile: number[], placed: ReturnType<typeof placeConnections>): EntityConnectionFile {
+    const fileTexts = createTextList();
+    const kindNumbers = new Map<string, number>();
+    const file: EntityConnectionFile = {
+      releaseId,
+      ids: positionsInFile.map((position) => ids[position]),
+      names: positionsInFile.map((position) => nameTexts[position]),
+      groupsPerName: [],
+      groupKinds: [],
+      groupRows: [],
+      groupCounts: [],
+      kinds: [],
+      others: [],
+      otherNames: [],
+      places: [],
+      packed: { states: [], froms: [], throughs: [], episodes: [], precisions: [], details: [], sources: [] },
+      texts: fileTexts.texts,
+      controllers: {},
+    };
+    const { packed } = file;
+    for (const position of positionsInFile) {
+      const groups = groupsOf(position);
+      file.groupsPerName.push(groups.length);
+      const controller = controllers.get(ids[position]);
+      if (controller) file.controllers[ids[position]] = controller;
+      for (const { type, direction, counts, rows } of groups) {
+        const isOutgoing = direction === 'outgoing';
+        const kind = `${type} ${direction}`;
+        if (!kindNumbers.has(kind)) kindNumbers.set(kind, file.kinds.push([type, direction]) - 1);
+        file.groupKinds.push(kindNumbers.get(kind)!);
+        file.groupRows.push(rows.length);
+        file.groupCounts.push(counts);
+        for (const row of rows) {
+          const other = isOutgoing ? objects[row] : subjects[row];
+          if (hasFew(position)) {
+            // When both names have few, the file of the first one says it.
+            const isSaidThere = !hasFew(other) || !isOutgoing;
+            const place = isSaidThere ? (isOutgoing ? placed.placeOfObject : placed.placeOfSubject)[row] : NOTHING;
+            file.others.push(placed.addresses[other]);
+            file.places.push(place);
+            if (place !== NOTHING) continue;
+          } else {
+            file.others.push(ids[other]);
+            file.otherNames.push(nameTexts[other]);
+          }
+          packed.states.push(states[row]);
+          packed.froms.push(fileTexts.add(textAt(froms[row])));
+          packed.throughs.push(fileTexts.add(textAt(throughs[row])));
+          packed.episodes.push(episodes[row]);
+          packed.precisions.push(fileTexts.add(textAt(precisions[row])));
+          packed.details.push(fileTexts.add(textAt(details[row])));
+          packed.sources.push(fileTexts.add(textAt(sources[row])));
+        }
+      }
+    }
+    return file;
   }
 
   return {
@@ -155,7 +240,7 @@ export function createConnectionTable(names: ReadonlyMap<string, string>, mostRo
       throughs[at] = texts.add(row.valid_through);
       episodes[at] = isPosSafeInt(episodeCount) ? episodeCount : NOTHING;
       precisions[at] = texts.add(row.date_precision);
-      roles[at] = texts.add(row.role_detail);
+      details[at] = texts.add(connectionDetail(row.role_detail));
       sources[at] = texts.add(row.asserted_by);
       nextOfSubject[at] = lastOfSubject[subject];
       lastOfSubject[subject] = at;
@@ -185,23 +270,20 @@ export function createConnectionTable(names: ReadonlyMap<string, string>, mostRo
         conduitNames: Object.fromEntries(core.conduitEntityIds.map((id) => [id, names.get(id)!])),
       });
     },
-    entityOf(id: string): FiledEntity | undefined {
-      const position = positions.get(id);
-      if (position === undefined) return undefined;
-      const controller = controllers.get(id);
-      return {
-        name: nameAt(position),
-        groups: [...groupsOf(position, 'outgoing'), ...groupsOf(position, 'incoming')],
-        ...(controller && { controller }),
-      };
+    /** Every file of connections, one at a time. */
+    *connectionFiles(releaseId: string): Generator<[name: string, file: EntityConnectionFile]> {
+      const placed = placeConnections();
+      for (const [n, positionsInFile] of placed.positionsOfFile.entries()) {
+        yield [entityConnectionFileAt(n), packFile(releaseId, positionsInFile, placed)];
+      }
     },
     /** Names by search file. A crowded file keeps the names that are certain and have the most connections. */
-    searchFiles(): Map<string, FiledName[]> {
+    searchFiles(): Map<string, FiledNames> {
       const files = new Map<string, FiledName[]>();
       ids.forEach((id, i) => {
         if (degrees[i] === 0) return;
-        const entry: FiledName = [id, nameAt(i), degrees[i]];
-        for (const file of nameFilesOf(nameAt(i))) {
+        const entry: FiledName = [id, nameTexts[i], degrees[i]];
+        for (const file of nameFilesOf(nameTexts[i])) {
           const entries = files.get(file);
           if (entries) entries.push(entry);
           else files.set(file, [entry]);
@@ -209,11 +291,11 @@ export function createConnectionTable(names: ReadonlyMap<string, string>, mostRo
       });
       for (const [file, entries] of files) {
         entries.sort((a, b) => Number(isTier2ReferenceId(a[0])) - Number(isTier2ReferenceId(b[0])) || b[2] - a[2]);
-        files.set(file, entries.slice(0, MOST_NAMES_IN_A_FILE));
+        files.set(file, entries.slice(0, MOST_NAMES_IN_A_FILE).sort((a, b) => compareTexts(a[1], b[1])));
       }
-      const examples = ids.flatMap((id, i): FiledName[] => (id.startsWith('org:') && degrees[i] > 0 ? [[id, nameAt(i), degrees[i]]] : []));
+      const examples = ids.flatMap((id, i): FiledName[] => (id.startsWith('org:') && degrees[i] > 0 ? [[id, nameTexts[i], degrees[i]]] : []));
       files.set(EXAMPLE_NAMES_FILE, examples.sort((a, b) => b[2] - a[2]).slice(0, EXAMPLES));
-      return files;
+      return new Map([...files].map(([file, entries]) => [file, packNames(entries)]));
     },
   };
 }
@@ -272,13 +354,7 @@ export async function fileConnections(
   if (filed === 0) throw new Error('None of the connections could be filed');
   for (const row of controllers) table.addController(row, publicKeys);
 
-  const idsByFile = new Map<string, string[]>();
-  for (let n = 0; n < ENTITY_CONNECTION_FILES; n++) idsByFile.set(entityConnectionFileAt(n), []);
-  for (const id of names.keys()) idsByFile.get(entityConnectionFileOf(id))!.push(id);
-  for (const [name, ids] of idsByFile) {
-    const entities = Object.fromEntries(ids.map((id) => [id, table.entityOf(id)!]));
-    await files.addPage(name, { releaseId: manifest.releaseId, entities } satisfies EntityConnectionFile);
-  }
+  for (const [name, file] of table.connectionFiles(manifest.releaseId)) await files.addPage(name, file);
   for (const [name, entries] of table.searchFiles()) await files.addPage(name, entries);
   console.log(`[publish] entities: ${filed} of ${connections.rows} connections between ${names.size} names`);
 }

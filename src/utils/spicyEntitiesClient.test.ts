@@ -20,7 +20,7 @@ import {
 } from '../data/spicyEntitiesMeta.ts';
 import type { EntityDossier, PublicationV2Manifest } from '../types/spicyEntities.ts';
 import { createConnectionTable, fileConnections } from '../server/publish/entityConnections.ts';
-import { entityConnectionFileOf, MOST_CONNECTIONS_FILED, searchEntityNames } from './entities/connectionFiles.ts';
+import { loadFiledEntity, MOST_CONNECTIONS_FILED, searchEntityNames } from './entities/connectionFiles.ts';
 import { loadEdgeReceipts, loadEntityDossier, loadOtherNames, loadReceiptsByKeys } from './entities/dossier.ts';
 import { loadEntityJudgements, readPublishableTableRows } from './entities/dossierHelpers.ts';
 import { partitionMissingOrgIds } from './entities/dossierRelationships.ts';
@@ -249,22 +249,24 @@ async function serveConnections(t: TestContext, manifest: PublicationV2Manifest,
   if (manifest.tables.projected_relationships) {
     await fileConnections({ addPage: async (name, content) => void files.set(name, content) }, manifest, names, { fetchImpl });
   } else {
-    for (const [id, name] of names) {
-      files.set(entityConnectionFileOf(id), { releaseId: manifest.releaseId, entities: { [id]: { name, groups: [] } } });
-    }
+    for (const [name, file] of createConnectionTable(names, 0).connectionFiles(manifest.releaseId)) files.set(name, file);
   }
+  serveFiles(t, files);
+  return files;
+}
+
+/** Serves built files to the page. */
+function serveFiles(t: TestContext, files: ReadonlyMap<string, unknown>): void {
   const realFetch = globalThis.fetch;
   forgetSiteFiles();
   globalThis.fetch = (async (url: string) => {
-    const name = url.replace(/^data\/|\.json\.gz$/g, '');
-    const content = files.get(name) ?? (name.startsWith('entity-connections/') && { releaseId: manifest.releaseId, entities: {} });
+    const content = files.get(url.replace(/^data\/|\.json\.gz$/g, ''));
     return content ? Response.json(content) : new Response('', { status: 404 });
   }) as typeof fetch;
   t.after(() => {
     globalThis.fetch = realFetch;
     forgetSiteFiles();
   });
-  return files;
 }
 
 test('parsePublicationV2 enforces fail-closed privacyAudit, audience, same-origin, forbidden tables, and non-boolean counts', () => {
@@ -1431,7 +1433,7 @@ test('a company page reads its rows by byte range, and the search files find nam
   assert.deepEqual(await idsFor('nothing like it'), []);
 });
 
-test('a name with many connections files the first ones of each kind and counts them all', () => {
+test('a name with many connections files the first ones of each kind and counts them all', async (t) => {
   const names = new Map([['org:owner', 'Owner Inc']]);
   for (let i = 0; i < 100; i++) names.set(`org:c${i}`, `Company ${String(i).padStart(3, '0')}`);
   const table = createConnectionTable(names, 101);
@@ -1446,13 +1448,68 @@ test('a name with many connections files the first ones of each kind and counts 
   }
   const hidden = { relationship_type: 'gleif_direct_parent', subject_entity_id: 'org:secret', object_entity_id: 'org:owner', audience: 'publishable' };
   assert.equal(table.addConnection(hidden), false);
-  const [group] = table.entityOf('org:owner')!.groups;
+  serveFiles(t, new Map(table.connectionFiles('r1')));
+  const [group] = (await loadFiledEntity('org:owner')).entity!.groups;
   assert.equal(group.direction, 'incoming');
   assert.deepEqual(group.counts, [10, 90, 0, 0]);
   assert.equal(group.rows.length, MOST_CONNECTIONS_FILED + 10);
-  assert.equal(group.rows[0][1], 'Company 000');
-  // A company with one connection finds the other name in the file of its owner.
-  assert.deepEqual(table.entityOf('org:c1')!.groups[0].rows[0].slice(0, 2), ['org:owner', null]);
+  assert.equal(group.rows[0].otherName, 'Company 000');
+});
+
+test('names with few connections find what their file leaves out in the file of the other name', async (t) => {
+  const names = new Map([['org:funder', 'Funder'], ['org:a', 'A'], ['org:b', 'B'], ['org:self', 'Self']]);
+  for (let i = 0; i < 200; i++) names.set(`org:g${i}`, `Grantee ${String(i).padStart(3, '0')}`);
+  const table = createConnectionTable(names, 203);
+  const add = (type: string, subject: string, object: string, more = {}) =>
+    assert.equal(
+      table.addConnection({ relationship_type: type, subject_entity_id: subject, object_entity_id: object, audience: 'publishable', ...more }),
+      true
+    );
+  for (let i = 0; i < 200; i++) {
+    add('granted_to', 'org:funder', `org:g${i}`, {
+      role_detail: `tax_year=2024;total_cash_usd=${1000 + i};grant_count=1;filing_id=20254318934930${i}`,
+      valid_from: '2024-01-01',
+      episode_count: 2,
+      asserted_by: 'irs990:schedule-i-grants',
+      conflict: i === 1,
+    });
+  }
+  add('lobbies_for', 'org:a', 'org:b', { valid_through: '2020-12-31', is_current: true });
+  add('gleif_direct_parent', 'org:b', 'org:g7', { role_detail: '{"fraction_owned":0.5}' });
+  add('lobbies_for', 'org:self', 'org:self', { role_detail: 'in_house' });
+  serveFiles(t, new Map(table.connectionFiles('r1')));
+
+  const groupsOf = async (id: string) => (await loadFiledEntity(id)).entity!.groups;
+  // The funder lists 60 of its grants, so one grantee's file leads there and the other's says it all.
+  for (const [n, money] of [[1, '$1,001'], [150, '$1,150']] as const) {
+    const [group] = await groupsOf(`org:g${n}`);
+    assert.deepEqual([group.type, group.direction, group.counts], ['granted_to', 'incoming', [1, 0, 0, 0]]);
+    assert.deepEqual(group.rows, [
+      {
+        otherId: 'org:funder',
+        otherName: 'Funder',
+        state: n === 1 ? 4 : 0,
+        validFrom: '2024-01-01',
+        validThrough: null,
+        episodeCount: 2,
+        datePrecision: null,
+        detail: `${money} in tax year 2024`,
+        assertedBy: 'irs990:schedule-i-grants',
+      },
+    ]);
+  }
+  const [lobbied, owner] = await groupsOf('org:b');
+  assert.deepEqual([lobbied, owner].map(({ type, direction, rows }) => [type, direction, rows[0].otherId, rows[0].detail]).sort(), [
+    ['gleif_direct_parent', 'outgoing', 'org:g7', '50% owned'],
+    ['lobbies_for', 'incoming', 'org:a', null],
+  ]);
+  assert.equal((await groupsOf('org:a'))[0].rows[0].validThrough, '2020-12-31');
+  assert.deepEqual((await groupsOf('org:g7')).map(({ rows }) => rows[0].otherName).sort(), ['B', 'Funder']);
+  assert.deepEqual((await groupsOf('org:self')).map(({ rows }) => [rows[0].otherId, rows[0].detail]), [
+    ['org:self', 'Own staff'],
+    ['org:self', 'Own staff'],
+  ]);
+  assert.equal((await loadFiledEntity('org:nobody')).entity, undefined);
 });
 
 test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipts, oversized graph notice, and dynamic release counts', () => {
