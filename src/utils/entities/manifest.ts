@@ -465,18 +465,21 @@ export function parseDerivedUltimateControllerRow(
 ): Omit<DerivedUltimateController, 'ultimateControllerName' | 'conduitNames'> {
   if (row.assertion_basis !== 'derived') {
     throw new SpicyEntitiesClientError(
-      `Fail-closed derived-table violation: expected assertion_basis="derived", got "${String(row.assertion_basis)}"`
+      `Fail-closed derived-table violation: expected assertion_basis="derived", got "${String(row.assertion_basis)}"`,
+      'integrity'
     );
   }
   if (row.audience !== 'publishable') {
     throw new SpicyEntitiesClientError(
-      `Fail-closed privacy refusal: derived_ultimate_controllers row has audience="${String(row.audience)}"`
+      `Fail-closed privacy refusal: derived_ultimate_controllers row has audience="${String(row.audience)}"`,
+      'security'
     );
   }
   const subjectEntityId = String(row.subject_entity_id ?? '').trim();
   if (!isValidEntityId(subjectEntityId) || subjectEntityId !== expectedSubjectId) {
     throw new SpicyEntitiesClientError(
-      `Invalid subject_entity_id in derived_ultimate_controllers: "${subjectEntityId}"`
+      `Invalid subject_entity_id in derived_ultimate_controllers: "${subjectEntityId}"`,
+      'integrity'
     );
   }
   const ucRaw = row.ultimate_controller_entity_id;
@@ -484,38 +487,43 @@ export function parseDerivedUltimateControllerRow(
   if (ultimateControllerEntityId !== null) {
     if (!isValidEntityId(ultimateControllerEntityId)) {
       throw new SpicyEntitiesClientError(
-        `Invalid ultimate_controller_entity_id: "${ultimateControllerEntityId}"`
+        `Invalid ultimate_controller_entity_id: "${ultimateControllerEntityId}"`,
+        'integrity'
       );
     }
     if (ultimateControllerEntityId === subjectEntityId) {
-      throw new SpicyEntitiesClientError('Invalid self-controller row in derived_ultimate_controllers');
+      throw new SpicyEntitiesClientError(
+        'Invalid self-controller row in derived_ultimate_controllers',
+        'integrity'
+      );
     }
   }
   if (typeof row.method_version !== 'string' || !row.method_version.trim()) {
     throw new SpicyEntitiesClientError(
-      'Fail-closed derived-table violation: derived_ultimate_controllers row is missing method_version'
+      'Fail-closed derived-table violation: derived_ultimate_controllers row is missing method_version',
+      'integrity'
     );
   }
   const alphaThreshold = row.alpha_threshold;
   if (!isFiniteNumber(alphaThreshold) || alphaThreshold <= 0 || alphaThreshold > 1) {
-    throw new SpicyEntitiesClientError(`Invalid alpha_threshold: ${String(alphaThreshold)}`);
+    throw new SpicyEntitiesClientError(`Invalid alpha_threshold: ${String(alphaThreshold)}`, 'integrity');
   }
   const share = row.integrated_ownership_share;
   if (!isFiniteNumber(share) || share < 0 || share > 1.000001) {
-    throw new SpicyEntitiesClientError(`Invalid integrated_ownership_share: ${String(share)}`);
+    throw new SpicyEntitiesClientError(`Invalid integrated_ownership_share: ${String(share)}`, 'integrity');
   }
   const status = String(row.control_status ?? '') as ControlStatus;
   if (!VALID_CONTROL_STATUSES.has(status)) {
-    throw new SpicyEntitiesClientError(`Invalid control_status: "${status}"`);
+    throw new SpicyEntitiesClientError(`Invalid control_status: "${status}"`, 'integrity');
   }
   const hopCountRaw = typeof row.hop_count === 'bigint' ? Number(row.hop_count) : row.hop_count;
   if (!isNonNegSafeInt(hopCountRaw)) {
-    throw new SpicyEntitiesClientError(`Invalid hop_count: ${String(row.hop_count)}`);
+    throw new SpicyEntitiesClientError(`Invalid hop_count: ${String(row.hop_count)}`, 'integrity');
   }
   const conduitEntityIds = toStringArrayStrict(row.conduit_entity_ids ?? [], 'conduit_entity_ids');
   for (const cid of conduitEntityIds) {
     if (!isValidEntityId(cid) || cid === subjectEntityId) {
-      throw new SpicyEntitiesClientError(`Invalid conduit_entity_id: "${cid}"`);
+      throw new SpicyEntitiesClientError(`Invalid conduit_entity_id: "${cid}"`, 'integrity');
     }
   }
   const supportingRelationshipKeys = toStringArrayStrict(
@@ -524,7 +532,8 @@ export function parseDerivedUltimateControllerRow(
   );
   if (ultimateControllerEntityId !== null && supportingRelationshipKeys.length === 0) {
     throw new SpicyEntitiesClientError(
-      'Resolved derived ultimate controller is missing supporting_relationship_keys'
+      'Resolved derived ultimate controller is missing supporting_relationship_keys',
+      'integrity'
     );
   }
 

@@ -117,7 +117,7 @@ const ENTITY_DIRECTIONAL_LABELS: Readonly<
   },
   cms_managing_control_of: { fromSubject: 'Manages', fromObject: 'Managed by (Medicare)' },
   sec_ncen_adviser_of: { fromSubject: 'SEC N-CEN advised by', fromObject: 'SEC N-CEN adviser to' },
-  sec_13f_manager_of: { fromSubject: 'SEC 13F holding', fromObject: 'SEC 13F manager' },
+  sec_13f_manager_of: { fromSubject: 'SEC 13F co-manager', fromObject: 'SEC 13F filing manager' },
   affiliated_committee: { fromSubject: 'Affiliated committee', fromObject: 'Affiliated committee' },
   // Ownership, funds, and mergers
   epa_tri_parent_of: { fromSubject: 'EPA TRI facility of parent', fromObject: 'EPA TRI facility' },

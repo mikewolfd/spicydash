@@ -1480,6 +1480,8 @@ test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipt
   assert.equal(formatEntityRelLabel('ror_successor_of', 'object'), 'ROR successor of');
   assert.equal(formatEntityRelLabel('sec_ncen_adviser_of', 'subject'), 'SEC N-CEN advised by');
   assert.equal(formatEntityRelLabel('sec_ncen_adviser_of', 'object'), 'SEC N-CEN adviser to');
+  assert.equal(formatEntityRelLabel('sec_13f_manager_of', 'subject'), 'SEC 13F co-manager');
+  assert.equal(formatEntityRelLabel('sec_13f_manager_of', 'object'), 'SEC 13F filing manager');
   assert.equal(formatEntityRelLabel('lobbyist_connected_pac', 'subject'), 'Lobbyist-connected PAC registered with');
   assert.equal(formatEntityRelLabel('lobbyist_connected_pac', 'object'), 'Lobbyist-connected PAC');
   assert.equal(formatEntityRelLabel('lobbied_agency', 'subject'), 'Lobbied federal agency');
@@ -2061,21 +2063,130 @@ test('readPublishableTableRows and live-Parquet fallback enforce fail-closed re-
     `Expected explicit incoming-omitted warning, got: ${JSON.stringify(partialRelDossier.warnings)}`
   );
 
-  // 5c. When oversized projected_relationships fails all Range reads (416), derived controller omits cleanly with warning
-  const relBlockedFetch = makeRangeFixtureFetch((urlStr, rh) => {
-    if (urlStr === rangeRelUrl && rh) return new Response('range not satisfiable', { status: 416 });
-    return undefined;
+  // 5c. When oversized projected_relationships fails all Range reads (416 or transient 503), derived controller omits cleanly with warning
+  for (const status of [416, 503]) {
+    const relBlockedFetch = makeRangeFixtureFetch((urlStr, rh) => {
+      if (urlStr === rangeRelUrl && rh) return new Response('unavailable', { status });
+      return undefined;
+    });
+    const omittedDucDossier = await loadEntityDossier(rangeManifest, 'org:acme_corp', {
+      fetchImpl: relBlockedFetch,
+      maxParquetBytes: 6000,
+    });
+    assert.equal(omittedDucDossier.found, true);
+    assert.equal(omittedDucDossier.derivedUltimateController, null);
+    assert.ok(
+      omittedDucDossier.warnings.some((w) => /Computed ultimate controller omitted/i.test(w)),
+      `Expected derived-controller omission warning on HTTP ${status}, got: ${JSON.stringify(omittedDucDossier.warnings)}`
+    );
+  }
+
+  // 5c-2. Transient HTTP 503 on Range-backed entity_identifiers degrades via orWarn without crashing dossier;
+  //       whereas 206 Content-Range mismatch and 302 redirect still fail closed through loadEntityDossier
+  const idPartUrl = manifest.tables.entity_identifiers.parts[0].url;
+  const id503Dossier = await loadEntityDossier(manifest, 'org:acme_corp', {
+    maxParquetBytes: 1,
+    fetchImpl: makeRangeFetch((urlStr, rh) => {
+      if (urlStr === idPartUrl && rh) return new Response('service unavailable', { status: 503 });
+      return undefined as unknown as Response;
+    }),
   });
-  const omittedDucDossier = await loadEntityDossier(rangeManifest, 'org:acme_corp', {
-    fetchImpl: relBlockedFetch,
-    maxParquetBytes: 6000,
-  });
-  assert.equal(omittedDucDossier.found, true);
-  assert.equal(omittedDucDossier.derivedUltimateController, null);
-  assert.ok(
-    omittedDucDossier.warnings.some((w) => /Computed ultimate controller omitted/i.test(w)),
-    `Expected derived-controller omission warning, got: ${JSON.stringify(omittedDucDossier.warnings)}`
+  assert.equal(id503Dossier.found, true);
+  assert.ok(id503Dossier.warnings.includes('ID numbers'), JSON.stringify(id503Dossier.warnings));
+  assert.deepEqual(id503Dossier.crosswalk, []);
+
+  await assert.rejects(
+    loadEntityDossier(manifest, 'org:acme_corp', {
+      maxParquetBytes: 1,
+      fetchImpl: makeRangeFetch((urlStr, rh) => {
+        if (urlStr === idPartUrl && rh) {
+          return new Response(new Uint8Array(16), {
+            status: 206,
+            headers: { 'Content-Length': '16', 'Content-Range': 'bytes 0-15/999999' },
+          });
+        }
+        return undefined as unknown as Response;
+      }),
+    }),
+    /disagreed with pinned bytes/
   );
+  await assert.rejects(
+    loadEntityDossier(manifest, 'org:acme_corp', {
+      maxParquetBytes: 1,
+      fetchImpl: makeRangeFetch((urlStr, rh) => {
+        if (urlStr === idPartUrl && rh) {
+          return new Response(null, { status: 302, headers: { Location: 'https://evil.example/' } });
+        }
+        return undefined as unknown as Response;
+      }),
+    }),
+    /redirects are refused/
+  );
+  // Non-publishable derived_ultimate_controllers row still fails closed even through orWarn
+  const ducBadAud = fixtures.duc_bad_controller;
+  const badAudManifest = parsePublicationV2(
+    buildValidManifest({
+      derivedTables: {
+        audience: 'publishable',
+        ultimate_controllers: {
+          assertionBasis: 'derived',
+          methodVersion: 'alpha-icon@v1',
+          path: 'releases/seed-v71/derived_ultimate_controllers.parquet',
+          url: `${ORIGIN}/spicyentities/releases/seed-v71/derived_ultimate_controllers.parquet`,
+          sha256: ducBadAud.sha256,
+          bytes: ducBadAud.bytes,
+          rows: ducBadAud.rows,
+        },
+      },
+    }),
+    MANIFEST_URL
+  );
+  await assert.rejects(
+    loadEntityDossier(badAudManifest, 'org:acme_corp', {
+      fetchImpl: makeRangeFetch((urlStr) =>
+        urlStr === badAudManifest.derivedTables!.ultimate_controllers!.url
+          ? new Response(new Uint8Array(ducBadAud.buf), {
+              status: 200,
+              headers: { 'Content-Length': String(ducBadAud.bytes) },
+            })
+          : (undefined as unknown as Response)
+      ),
+    }),
+    /org:internal_only/
+  );
+  assert.throws(
+    () => parseDerivedUltimateControllerRow({ assertion_basis: 'derived', audience: 'internal_evidence_only' }, 'org:acme_corp'),
+    (err: unknown) => err instanceof Error && 'code' in err && (err as { code: string }).code === 'security'
+  );
+  assert.throws(
+    () => parseDerivedUltimateControllerRow({ assertion_basis: 'primary', audience: 'publishable' }, 'org:acme_corp'),
+    (err: unknown) => err instanceof Error && 'code' in err && (err as { code: string }).code === 'integrity'
+  );
+
+  // 5c-3. P2: readPublishableTableRows always unions 'audience' even for tables outside AUDIENCE_REQUIRED_TABLES
+  const extraAudManifest = parsePublicationV2(
+    buildValidManifest({
+      tables: {
+        ...buildValidManifest().tables,
+        entity_lifecycle_events: {
+          ...buildValidManifest().tables.organizations,
+          parts: [
+            {
+              ...buildValidManifest().tables.organizations.parts[0],
+              url: manifest.tables.organizations.parts[0].url,
+            },
+          ],
+        },
+      },
+    }),
+    MANIFEST_URL
+  );
+  const nonReqRows = await readPublishableTableRows(extraAudManifest, 'entity_lifecycle_events', {
+    fetchImpl: makeRangeFetch(),
+    columns: ['canonical_name'],
+  });
+  assert.ok(nonReqRows.length > 0);
+  assert.equal(nonReqRows.every((r) => r.audience === 'publishable'), true);
 
   // 5d. NIT 1: An unrelated oversized granted_to partition failing 416 must NOT mask a missing ownership supporting key
   const badDuc = fixtures.duc_bad_rel;

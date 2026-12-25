@@ -541,7 +541,7 @@ export function createBoundedRangeAsyncBuffer(
         await discardBody(response);
         throw new SpicyEntitiesClientError(
           `${label}: HTTP ${response.status} on Range request`,
-          response.status === 416 ? 'range_unavailable' : 'integrity'
+          'range_unavailable'
         );
       } catch (error) {
         bytesReserved = Math.max(bytesRead, bytesReserved - reservedForCall);

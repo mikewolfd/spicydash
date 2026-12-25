@@ -198,7 +198,11 @@ export async function loadEntityDossier(
       if (isFailClosedClientError(err, options.signal)) throw err;
       // Expected: prebuilt entity-connections files may be absent; fall back to bounded live Parquet reads.
       if (manifest.tables.projected_relationships) {
-        live = await loadLiveParquetConnections(manifest, id, options, warnings);
+        live = await orWarn(
+          'connections',
+          loadLiveParquetConnections(manifest, id, options, warnings),
+          undefined
+        );
       } else if (!warnings.includes('connections')) {
         warnings.push('connections');
       }

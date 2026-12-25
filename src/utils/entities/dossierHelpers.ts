@@ -82,13 +82,7 @@ export async function readPublishableTableRows(
   const requireAudience = AUDIENCE_REQUIRED_TABLES.has(tableName);
   const out: TableRow[] = [];
   const requestedColumns = options.columns
-    ? Array.from(
-        new Set([
-          ...options.columns,
-          ...(requireAudience ? ['audience'] : []),
-          ...(options.keyLookup?.columns ?? []),
-        ])
-      )
+    ? Array.from(new Set([...options.columns, 'audience', ...(options.keyLookup?.columns ?? [])]))
     : undefined;
 
   for (const part of table.parts) {
