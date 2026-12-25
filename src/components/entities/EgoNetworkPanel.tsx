@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Clock, GitFork, Network, Users } from 'lucide-react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { Network } from 'lucide-react';
 import { RELATIONSHIP_FAMILIES } from '../../data/spicyEntitiesMeta.ts';
 import type {
   EgoNeighborItem,
@@ -7,10 +7,9 @@ import type {
   PublicationV2Manifest,
   RelationshipFamily,
 } from '../../types/spicyEntities.ts';
-import { isPlainLeftClick } from '../../utils/destinationModel.ts';
 import {
-  entitiesRouteHref,
   formatEntitiesErrorForReader,
+  formatEntityName,
   formatEntityRelLabel,
 } from '../../utils/entities/format.ts';
 import {
@@ -23,20 +22,22 @@ import { countOf } from '../../utils/joinNames.ts';
 import { createEntitiesWorkerClient, type EntitiesWorkerClient } from '../../utils/entities/workerBridge.ts';
 import { AsyncState } from '../ui/AsyncState.tsx';
 import { Button } from '../ui/Button.tsx';
-import { Card } from '../ui/Card.tsx';
+import { ChipRow } from '../ui/ChipRow.tsx';
 import { FilterChip } from '../ui/FilterChip.tsx';
 import { Notice } from '../ui/Notice.tsx';
-import { GlossaryText } from '../ui/TermDef.tsx';
-import { StatusBadge } from '../ui/StatusBadge.tsx';
+import { ConnectionBadges, ConnectionRow, LIST_ROW_CLASS } from './ConnectionRow.tsx';
+import { EntityLink } from './EntityLink.tsx';
+import { ListCard } from './ListCard.tsx';
 
 export interface EgoNetworkPanelProps {
   manifest: PublicationV2Manifest | null;
   entityId: string;
   includeAssumedOpen: boolean;
   initialEgoNetwork?: EgoNetworkResult | null;
-  onNavigateEntity: (entityId: string) => void;
   onOpenSixDegreesPair?: (srcEntityId: string, dstEntityId: string) => void;
 }
+
+const FIRST_NAMES = 5;
 
 const perspectiveOf = (direction: 'outgoing' | 'incoming' | 'both') =>
   direction === 'both' ? undefined : direction === 'outgoing' ? 'subject' : 'object';
@@ -47,159 +48,89 @@ function formatNeighborRelTypes(nb: EgoNeighborItem): string {
     .join(', ');
 }
 
-function EgoClustersCard({
-  ego,
-  onNavigateEntity,
-}: {
-  ego: EgoNetworkResult;
-  onNavigateEntity: (entityId: string) => void;
-}) {
-  return (
-    <Card padding="compact" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle pb-2.5">
-        <h3 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
-          <GitFork className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
-          <span>Directly connected</span>
-        </h3>
-        <span className="text-xs text-ink-muted tabular-nums">
-          {countOf(ego.totalDirectNeighbors, 'name')}
-        </span>
-      </div>
+type DirectRow = EgoNeighborItem & { family: string };
 
-      {ego.clusters.length === 0 ? (
-        <p className="text-sm text-ink-secondary">
-          No current connections of this kind.
-        </p>
-      ) : (
-        <div className="space-y-4">
-          {ego.clusters.map((cluster) => (
-            <div key={cluster.family} className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <strong className="text-xs font-semibold text-ink-secondary"><GlossaryText text={cluster.label} as="label" /></strong>
-                <StatusBadge tone="neutral">{cluster.totalCount}</StatusBadge>
-              </div>
-              <ul className="space-y-1.5">
-                {cluster.neighbors.map((nb) => (
-                  <li
-                    key={`${cluster.family}-${nb.entityId}`}
-                    className="rounded-md bg-subtle px-3 py-2 text-sm"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <a
-                        href={entitiesRouteHref({ entityId: nb.entityId })}
-                        className="font-semibold text-link hover:underline underline-offset-2"
-                        onClick={(e) => {
-                          if (!isPlainLeftClick(e)) return;
-                          e.preventDefault();
-                          onNavigateEntity(nb.entityId);
-                        }}
-                      >
-                        {nb.canonicalName}
-                      </a>
-                      {nb.isTier2Ref && <StatusBadge tone="warn">Less certain</StatusBadge>}
-                      {nb.assumedOpenOnly && <StatusBadge tone="warn">May have ended</StatusBadge>}
-                    </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-secondary">
-                      <span><GlossaryText text={formatNeighborRelTypes(nb)} /></span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">{countOf(nb.degree, 'connection')} in all</span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
+function DirectNamesCard({ ego }: { ego: EgoNetworkResult }) {
+  const rows: DirectRow[] = ego.clusters.flatMap(({ family, neighbors }) =>
+    neighbors.map((neighbor) => ({ ...neighbor, family }))
+  );
+  return (
+    <ListCard
+      title="Directly connected"
+      headingLevel="h3"
+      note={
+        rows.length < ego.totalDirectNeighbors
+          ? `${countOf(ego.totalDirectNeighbors, 'name')}. This list holds the ${rows.length} with the most connections of each kind.`
+          : countOf(ego.totalDirectNeighbors, 'name')
+      }
+      items={rows}
+      initial={FIRST_NAMES}
+      noun={['name', 'names']}
+      emptyText="No current connections of this kind."
+      renderItem={(row) => (
+        <li key={`${row.family}-${row.entityId}`} className={LIST_ROW_CLASS}>
+          <ConnectionRow
+            entityId={row.entityId}
+            name={row.canonicalName}
+            relation={formatNeighborRelTypes(row)}
+            badges={<ConnectionBadges assumedOpen={row.assumedOpenOnly} lessCertain={row.isTier2Ref} />}
+            meta={[`${countOf(row.degree, 'connection')} in all`]}
+          />
+        </li>
       )}
-    </Card>
+    />
   );
 }
 
-function EgoSharedPeersCard({
+function SharedNamesCard({
   ego,
-  onNavigateEntity,
   onOpenSixDegreesPair,
 }: {
   ego: EgoNetworkResult;
-  onNavigateEntity: (entityId: string) => void;
   onOpenSixDegreesPair?: (srcEntityId: string, dstEntityId: string) => void;
 }) {
   return (
-    <Card padding="compact" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle pb-2.5">
-        <h3 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
-          <Users className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
-          <span>Linked through someone else</span>
-        </h3>
-        <span className="text-xs text-ink-muted">
-          {`Skips names with over ${ego.hubCap.toLocaleString('en-US')} connections`}
-          {ego.hubNeighborsSkippedForShared > 0
-            ? ` (${ego.hubNeighborsSkippedForShared.toLocaleString('en-US')} skipped)`
-            : ''}
-          {ego.sharedPeersTruncated ? ' · Not every link was checked' : ''}
-        </span>
-      </div>
-
-      {ego.sharedPeers.length === 0 ? (
-        <p className="text-sm text-ink-secondary">
-          No other names share a connection with this one, apart from very widely connected ones.
-        </p>
-      ) : (
-        <ul className="space-y-2">
-          {ego.sharedPeers.map((peer) => (
-            <li key={peer.entityId} className="rounded-md bg-subtle p-3 text-sm space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <a
-                    href={entitiesRouteHref({ entityId: peer.entityId })}
-                    className="font-semibold text-link hover:underline underline-offset-2"
-                    onClick={(e) => {
-                      if (!isPlainLeftClick(e)) return;
-                      e.preventDefault();
-                      onNavigateEntity(peer.entityId);
-                    }}
-                  >
-                    {peer.canonicalName}
-                  </a>
-                  {peer.isDirectNeighbor && <StatusBadge tone="ok">Also connected directly</StatusBadge>}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <StatusBadge tone="neutral">{peer.sharedCount} in common</StatusBadge>
-                  {onOpenSixDegreesPair && (
-                    <Button
-                      variant="secondary"
-                      size="compact"
-                      onClick={() => onOpenSixDegreesPair(ego.centerEntityId, peer.entityId)}
-                      title={`See how ${ego.centerName} and ${peer.canonicalName} are connected`}
-                    >
-                      <Network className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>See how</span>
-                    </Button>
-                  )}
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-secondary">
-                <span className="font-medium text-ink-muted">Through:</span>
-                {peer.sharedConnectors.map((conn) => (
-                  <a
-                    key={conn.entityId}
-                    href={entitiesRouteHref({ entityId: conn.entityId })}
-                    className="rounded-sm border border-line bg-card px-2 py-0.5 font-medium text-link hover:border-accent-line hover:underline underline-offset-2"
-                    onClick={(e) => {
-                      if (!isPlainLeftClick(e)) return;
-                      e.preventDefault();
-                      onNavigateEntity(conn.entityId);
-                    }}
-                  >
-                    {conn.canonicalName}
-                  </a>
-                ))}
-              </div>
-            </li>
-          ))}
-        </ul>
+    <ListCard
+      title="Connected through someone else"
+      headingLevel="h3"
+      note={`Names that share a connection with this one, not counting shared names with over ${ego.hubCap.toLocaleString('en-US')} connections.${
+        ego.sharedPeersTruncated ? ' Not every link was checked.' : ''
+      }`}
+      items={ego.sharedPeers}
+      initial={FIRST_NAMES}
+      noun={['name', 'names']}
+      emptyText="No other name shares a connection with this one."
+      renderItem={(peer) => (
+        <li key={peer.entityId} className={LIST_ROW_CLASS}>
+          <div className="flex items-start justify-between gap-3">
+            <ConnectionRow
+              entityId={peer.entityId}
+              name={peer.canonicalName}
+              relation={`${peer.sharedCount} in common${peer.isDirectNeighbor ? ', and connected directly' : ''}`}
+            />
+            {onOpenSixDegreesPair && (
+              <Button
+                size="compact"
+                className="shrink-0"
+                aria-label={`See how ${formatEntityName(ego.centerName)} and ${formatEntityName(peer.canonicalName)} are connected`}
+                onClick={() => onOpenSixDegreesPair(ego.centerEntityId, peer.entityId)}
+              >
+                See how
+              </Button>
+            )}
+          </div>
+          <p className="text-xs leading-relaxed text-ink-secondary">
+            Through{' '}
+            {peer.sharedConnectors.map((shared, idx) => (
+              <Fragment key={shared.entityId}>
+                {idx > 0 && ', '}
+                <EntityLink entityId={shared.entityId} name={shared.canonicalName} className="font-medium" />
+              </Fragment>
+            ))}
+          </p>
+        </li>
       )}
-    </Card>
+    />
   );
 }
 
@@ -208,7 +139,6 @@ export function EgoNetworkPanel({
   entityId,
   includeAssumedOpen,
   initialEgoNetwork = null,
-  onNavigateEntity,
   onOpenSixDegreesPair,
 }: EgoNetworkPanelProps) {
   const [userSelectedFamily, setUserSelectedFamily] = useState<RelationshipFamily | 'all' | null>(null);
@@ -321,46 +251,32 @@ export function EgoNetworkPanel({
 
   return (
     <section className="space-y-4 border-t border-line pt-6" aria-labelledby="se-ego-heading">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold text-ink-muted">From all the records we connect</p>
-          <h2 id="se-ego-heading" className="font-editorial font-normal text-xl sm:text-2xl text-ink">
-            Who this name is connected to
-          </h2>
-        </div>
-        {ego && (
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge tone="neutral">{ego.totalDirectNeighbors.toLocaleString('en-US')} direct</StatusBadge>
-            <StatusBadge tone="neutral">{ego.sharedPeers.length} through others</StatusBadge>
-            <StatusBadge tone="info" icon={<Clock className="h-3 w-3" aria-hidden="true" />}>
-              <span className="tabular-nums">{ego.elapsedMs.toFixed(1)} ms</span>
-            </StatusBadge>
-          </div>
-        )}
-      </header>
+      <div className="space-y-1">
+        <h2 id="se-ego-heading" className="font-editorial text-xl font-semibold text-ink">
+          Who this name is connected to
+        </h2>
+        <p className="max-w-prose text-sm text-ink-secondary">
+          See which names share an owner, a director or a client with this one.
+        </p>
+      </div>
 
       {!browserCanLoad && !ego && (
         <Notice tone="info" role="note">
-          <p className="text-sm">
+          <p>
             This version of the data is too large to search shared connections inside a browser. Direct connections for this name are listed above.
           </p>
         </Notice>
       )}
 
       {browserCanLoad && !isAsked && !ego && (
-        <div className="space-y-3">
-          <p className="text-sm text-ink-secondary">
-            See which names share an owner, a director or a client with this one.
-          </p>
-          <Button variant="secondary" onClick={() => setIsAsked(true)}>
-            <Network className="h-4 w-4" aria-hidden="true" />
-            <span>Find shared connections</span>
-          </Button>
-        </div>
+        <Button onClick={() => setIsAsked(true)}>
+          <Network className="h-4 w-4" aria-hidden="true" />
+          <span>Find shared connections</span>
+        </Button>
       )}
 
       {browserCanLoad && manifest?.graphArtifacts && (isAsked || ego) && (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by kind of connection">
+        <ChipRow label="Filter by kind of connection">
           <FilterChip
             label="All kinds"
             selected={selectedFamily === 'all'}
@@ -374,32 +290,21 @@ export function EgoNetworkPanel({
               onClick={() => { setIsAsked(true); setUserSelectedFamily(fam.id); }}
             />
           ))}
-        </div>
+        </ChipRow>
       )}
 
-      {loading && (
-        <AsyncState
-          kind="loading"
-          subject="connections"
-          variant="cards"
-          rows={2}
-        />
-      )}
+      {loading && <AsyncState kind="loading" subject="connections" variant="cards" rows={2} />}
 
       {errorMsg && (
         <Notice tone="warn" title="The connections did not load">
-          <p className="text-sm">{errorMsg}</p>
+          <p>{errorMsg}</p>
         </Notice>
       )}
 
       {ego && !loading && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <EgoClustersCard ego={ego} onNavigateEntity={onNavigateEntity} />
-          <EgoSharedPeersCard
-            ego={ego}
-            onNavigateEntity={onNavigateEntity}
-            onOpenSixDegreesPair={onOpenSixDegreesPair}
-          />
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          <DirectNamesCard ego={ego} />
+          <SharedNamesCard ego={ego} onOpenSixDegreesPair={onOpenSixDegreesPair} />
         </div>
       )}
     </section>

@@ -477,12 +477,14 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
   assert.match(populatedHtml, /64\.2%/);
   assert.match(populatedHtml, /through a loop/);
   assert.match(populatedHtml, /Acme Holding Shell LLC/);
-  assert.match(populatedHtml, /Official filing/);
-  assert.match(populatedHtml, /Sanction or ban/);
+  // Every connection comes from a filing, and not every one in that list is a sanction
+  assert.doesNotMatch(populatedHtml, /Official filing|Sanction or ban/);
+  assert.match(populatedHtml, /Sanctions, contract bans and enforcement/);
   // An explained word is a button, so it must not sit inside a link or another button
   assert.doesNotMatch(populatedHtml, /<(?:a|button)\b(?:(?!<\/(?:a|button)>).)*<button\b/s);
-  assert.match(populatedHtml, /<h2[^>]*>Acme Corporation<\/h2>/);
-  assert.doesNotMatch(populatedHtml, /<h1[^>]*>Acme Corporation<\/h1>/);
+  // The name is the one title of its page
+  assert.equal(populatedHtml.match(/<h1/g)?.length, 1);
+  assert.match(populatedHtml, /<h1[^>]*><span[^>]*>Acme Corporation<\/span><\/h1>/);
 
   const splitDossier = await loadEntityDossier(manifest, 'org:split_old', { fetchImpl: mockFetch });
   assert.equal(splitDossier.found, false);
@@ -858,7 +860,7 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
   assert.doesNotMatch(sanitizedHtml, /href="data:/i);
   assert.doesNotMatch(sanitizedHtml, /href="vbscript:/i);
   assert.match(sanitizedHtml, /4 filings/);
-  assert.equal((sanitizedHtml.match(/good-https/g) ?? []).length, 1);
+  assert.equal((sanitizedHtml.match(/>Good filing</g) ?? []).length, 1);
   assert.doesNotMatch(sanitizedHtml, /Duplicate filing/);
 
   const primaryHtml = renderToStaticMarkup(
@@ -868,7 +870,6 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
       defaultOpen: true,
     })
   );
-  assert.match(primaryHtml, /Official source/);
   assert.match(primaryHtml.replace(/<[^>]+>/g, ''), /SEC EDGAR/);
 
   const derivedHtml = renderToStaticMarkup(
@@ -883,12 +884,10 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
   const sixHtml = renderToStaticMarkup(
     React.createElement(SixDegreesView, {
       manifest: null,
-      manifestError: null,
       srcEntityId: '',
       dstEntityId: '',
       examples: [],
       onUpdateQuery: () => undefined,
-      onNavigateEntity: () => undefined,
     })
   );
   for (const label of [
@@ -927,7 +926,6 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
   const diffHtml = renderToStaticMarkup(
     React.createElement(PowerDiffView, {
       manifest: null,
-      onNavigateEntity: () => undefined,
     })
   );
   assert.match(diffHtml, /What changed since the last version/);
@@ -1276,7 +1274,6 @@ test('dark seed-v71 tables (entity_judgements, entity_lifecycle_events, full ent
       entityId: 'org:target_agency',
       includeAssumedOpen: false,
       initialEgoNetwork: null,
-      onNavigateEntity: () => undefined,
     })
   );
   assert.equal(egoHtml, '');
@@ -1379,7 +1376,6 @@ test('formatEntitiesErrorForReader preserves every branch through sanitizeUserEr
   const comboboxHtml = renderToStaticMarkup(
     React.createElement(SixDegreesView, {
       manifest: null,
-      manifestError: null,
       srcEntityId: '',
       dstEntityId: '',
       examples: [
@@ -1392,7 +1388,6 @@ test('formatEntitiesErrorForReader preserves every branch through sanitizeUserEr
         },
       ],
       onUpdateQuery: () => undefined,
-      onNavigateEntity: () => undefined,
     })
   );
   assert.doesNotMatch(comboboxHtml, /aria-controls=/);
@@ -1693,19 +1688,16 @@ test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipt
       manifest: tooBigGraph,
       entityId: 'org:acme_corp',
       includeAssumedOpen: false,
-      onNavigateEntity: () => undefined,
     })
   );
   assert.match(egoNoticeHtml, /too large to search shared connections inside a browser/);
   const sixNoticeHtml = renderToStaticMarkup(
     React.createElement(SixDegreesView, {
       manifest: tooBigGraph,
-      manifestError: null,
       srcEntityId: '',
       dstEntityId: '',
       examples: [],
       onUpdateQuery: () => undefined,
-      onNavigateEntity: () => undefined,
     })
   );
   assert.match(sixNoticeHtml, /too large for browser search/);
@@ -2355,7 +2347,6 @@ test('readPublishableTableRows and live-Parquet fallback enforce fail-closed re-
         ],
         sharedPeers: [],
       },
-      onNavigateEntity: () => undefined,
     })
   );
   assert.match(mixedEgoHtml, /Awarded grant to, Lobbied by/);

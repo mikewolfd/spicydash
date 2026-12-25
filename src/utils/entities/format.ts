@@ -1,4 +1,5 @@
-import type { EntitiesTab, PublicationV2Manifest } from '../../types/spicyEntities.ts';
+import type { EntitiesTab, PublicationV2Manifest, SpicyEntityKind } from '../../types/spicyEntities.ts';
+import { normalizeDisplayName } from '../displayNormalization.ts';
 import { findDirectionalLabel, type RelationshipPerspective } from '../formatters.ts';
 import { formatRecordDate, formatRecordDateRange } from '../recordDates.ts';
 import { classifyFetchError } from '../userSafeError.ts';
@@ -283,10 +284,63 @@ export function formatMergeReason(code: string): string {
 
 const SOURCE_NAMES: Readonly<Record<string, string>> = {
   'sec:forms345': 'SEC insider filings',
+  'sam:exclusions': 'SAM.gov exclusions list',
+  'fec:committee-master': 'FEC committee registrations',
+  'opm:plum-book': 'OPM list of appointees',
+  'doj:fara-short-forms': 'Justice Department foreign agent registrations',
+  'irs990:schedule-i-grants': 'IRS nonprofit tax returns',
+  'congress-legislators:membership': 'Congress committee lists',
 };
 
+/** Who publishes the records whose code begins with these letters. */
+const SOURCE_PUBLISHERS: ReadonlyArray<readonly [prefix: string, publisher: string]> = [
+  ['congress', 'Congress'],
+  ['courtlistener', 'CourtListener'],
+  ['openstates', 'Open States'],
+  ['regulations', 'Regulations.gov'],
+  ['cms', 'Medicare'],
+  ['doj', 'Justice Department'],
+  ['epa', 'EPA'],
+  ['fara', 'Justice Department foreign agent registrations'],
+  ['fcc', 'FCC'],
+  ['fec', 'FEC'],
+  ['fjc', 'Federal Judicial Center'],
+  ['gao', 'GAO'],
+  ['gleif', 'GLEIF'],
+  ['irs', 'IRS'],
+  ['lda', 'Senate lobbying reports'],
+  ['ofac', 'Treasury sanctions list'],
+  ['opm', 'OPM'],
+  ['pudl', 'SEC annual reports'],
+  ['ror', 'ROR'],
+  ['sam', 'SAM.gov'],
+  ['sec', 'SEC'],
+  ['senate', 'Senate lobbying reports'],
+  ['treasury', 'Treasury Department'],
+];
+
+/** The publisher behind a code such as "sam:exclusions", in words. */
 export function formatEntitySource(code: string): string {
-  return SOURCE_NAMES[code] ?? code;
+  const known = SOURCE_NAMES[code];
+  if (known) return known;
+  const system = code.toLowerCase().split(':')[0];
+  const publisher = SOURCE_PUBLISHERS.find(([prefix]) => new RegExp(`^${prefix}(?![a-z])`).test(system));
+  if (publisher) return publisher[1];
+  const words = code.replace(/[:_-]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** SEC adds the state of a company to its name: "BANK OF AMERICA CORP /DE/". */
+const SEC_NAME_ENDING_RE = /\s*\/[A-Z]{2,4}\/?$/;
+
+/** A name as a reader would write it. The records hold many in capitals only. */
+export function formatEntityName(name: string): string {
+  return normalizeDisplayName(name.replace(SEC_NAME_ENDING_RE, '')) || name;
+}
+
+export function formatEntityKind(kind: SpicyEntityKind): string {
+  if (kind === 'person') return 'Public person';
+  return kind === 'government_unit' ? 'Government unit' : 'Organization';
 }
 
 export function formatEntityDateSpan(

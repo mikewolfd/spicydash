@@ -6,7 +6,6 @@ import type {
   EntitiesTab,
   PublicationV2Manifest,
 } from '../../types/spicyEntities.ts';
-import { isPlainLeftClick } from '../../utils/destinationModel.ts';
 import { loadExampleNames } from '../../utils/entities/connectionFiles.ts';
 import {
   entitiesRouteHref,
@@ -15,12 +14,15 @@ import {
   formatReleaseName,
 } from '../../utils/entities/format.ts';
 import { fetchPublicationV2 } from '../../utils/entities/manifest.ts';
+import { joinNames } from '../../utils/joinNames.ts';
 import { withGeneralQuestions } from '../../utils/pageNextQuestions.ts';
 import { formatRecordDate } from '../../utils/recordDates.ts';
+import { CopyCitation } from '../CopyCitation.tsx';
 import { PageToolbar, type PageSearchProps } from '../PageToolbar.tsx';
+import { AsyncState } from '../ui/AsyncState.tsx';
 import { Breadcrumb } from '../ui/Breadcrumb.tsx';
+import { ControlRow } from '../ui/ControlRow.tsx';
 import { NextQuestions } from '../ui/NextQuestions.tsx';
-import { StatusBadge } from '../ui/StatusBadge.tsx';
 import { EntityDossierView } from './EntityDossierView.tsx';
 import { PowerDiffView } from './PowerDiffView.tsx';
 import { SixDegreesView } from './SixDegreesView.tsx';
@@ -35,6 +37,8 @@ export interface EntitiesExplorerViewProps extends PageSearchProps {
     next: { tab: EntitiesTab; entityId?: string; src?: string; dst?: string },
     replace?: boolean
   ) => void;
+  /** Names the page in the browser tab, once it is known. */
+  onTitleResolved?: (title: string) => void;
 }
 
 const PUBLICATION_URL =
@@ -47,12 +51,11 @@ const REMOTE_WORKER_URL =
 const EXPLORER_TABS: ReadonlyArray<{
   id: EntitiesTab;
   label: string;
-  href: string;
   Icon: typeof FileSearch;
 }> = [
-  { id: 'dossier', label: 'Look up a name', href: '#/entities', Icon: FileSearch },
-  { id: 'six-degrees', label: 'Find a connection', href: '#/entities/six-degrees', Icon: Network },
-  { id: 'power-diff', label: 'What changed', href: '#/entities/power-diff', Icon: GitCompareArrows },
+  { id: 'dossier', label: 'Look up a name', Icon: FileSearch },
+  { id: 'six-degrees', label: 'Find a connection', Icon: Network },
+  { id: 'power-diff', label: 'What changed', Icon: GitCompareArrows },
 ];
 
 export function EntitiesExplorerView({
@@ -62,10 +65,12 @@ export function EntitiesExplorerView({
   dst = '',
   onGoHome,
   onNavigateEntities,
+  onTitleResolved,
   ...search
 }: EntitiesExplorerViewProps) {
   const [manifest, setManifest] = useState<PublicationV2Manifest | null>(null);
   const [manifestError, setManifestError] = useState<string | null>(null);
+  const [profileTitle, setProfileTitle] = useState<{ entityId: string; title: string } | null>(null);
   const [examples, setExamples] = useState<DirectoryEntityItem[]>([]);
 
   useEffect(() => {
@@ -114,87 +119,62 @@ export function EntitiesExplorerView({
     [onNavigateEntities]
   );
 
-  const releaseCounts = manifest ? formatEntitiesReleaseCounts(manifest) : [];
+  const isProfile = tab === 'dossier' && Boolean(entityId);
+  // Kept with its ID, so the next page never shows the last one's name.
+  const pageTitle = isProfile && profileTitle?.entityId === entityId ? profileTitle.title : null;
+  const reportTitle = useCallback(
+    (title: string) => {
+      setProfileTitle({ entityId, title });
+      onTitleResolved?.(title);
+    },
+    [entityId, onTitleResolved]
+  );
+  const tabLabel = EXPLORER_TABS.find(({ id }) => id === tab)?.label ?? 'Entities';
+  const counts = manifest ? formatEntitiesReleaseCounts(manifest) : [];
 
   return (
     <div className="pb-16">
-      <PageToolbar search={search} relatedLink={{ label: 'All dashboards', href: '#/dashboards' }} />
+      <PageToolbar
+        search={search}
+        relatedLink={
+          isProfile
+            ? { label: 'Look up another name', href: '#/entities' }
+            : { label: 'All dashboards', href: '#/dashboards' }
+        }
+      />
 
       <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-7 space-y-6">
-        <div className="space-y-4">
+        <div>
           <Breadcrumb
             items={[
               { label: 'Home', href: '#/', onClick: onGoHome },
-              { label: 'Entities' },
+              ...(isProfile
+                ? [{ label: 'Entities', href: '#/entities' }, { label: pageTitle ?? 'Entity' }]
+                : [{ label: 'Entities' }]),
             ]}
+            className={isProfile ? '' : 'mb-3'}
           />
-
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-xs font-semibold text-ink-muted">
-                Who owns, runs and lobbies for whom, from public records
+          {!isProfile && (
+            <>
+              <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">Entities</h1>
+              <p className="mt-2 max-w-3xl text-sm sm:text-base text-ink-secondary leading-relaxed">
+                Who owns, runs and lobbies for whom
+                {counts.length > 0 ? `: ${joinNames(counts)}` : ''}, from public records.
               </p>
-              <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">
-                Entities
-              </h1>
-            </div>
-
-            <nav aria-label="Entities explorer views" className="flex flex-wrap gap-2">
-              {EXPLORER_TABS.map(({ id, label, href, Icon }) => {
-                const isCurrent = tab === id;
-                const resolvedHref =
-                  id === 'dossier' && entityId
-                    ? entitiesRouteHref({ tab: 'dossier', entityId })
-                    : id === 'six-degrees' && (src || dst)
-                      ? entitiesRouteHref({ tab: 'six-degrees', src, dst })
-                      : href;
-                return (
-                  <a
-                    key={id}
-                    href={resolvedHref}
-                    aria-current={isCurrent ? 'page' : undefined}
-                    onClick={(e) => {
-                      if (!isPlainLeftClick(e)) return;
-                      e.preventDefault();
-                      onNavigateEntities({
-                        tab: id,
-                        entityId: id === 'dossier' ? entityId || undefined : undefined,
-                        src: id === 'six-degrees' ? src || undefined : undefined,
-                        dst: id === 'six-degrees' ? dst || undefined : undefined,
-                      });
-                    }}
-                    className={`inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center gap-1.5 rounded-md border px-3 text-sm transition-colors ${
-                      isCurrent
-                        ? 'border-accent-line bg-tint font-semibold text-link'
-                        : 'border-line-strong bg-card font-medium text-ink hover:border-accent-line hover:bg-subtle'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{label}</span>
-                  </a>
-                );
-              })}
-            </nav>
-          </div>
-
-          {manifest && (
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-y border-line-subtle py-2.5 text-xs text-ink-secondary">
-              <span className="civic-id-wrap">
-                <span title={manifest.releaseId}>{formatReleaseName(manifest.releaseId)}</span> of the data
-              </span>
-              {releaseCounts.length > 0 && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="tabular-nums">{releaseCounts.join(' · ')}</span>
-                </>
-              )}
-              <span aria-hidden="true">·</span>
-              <span>Published {formatRecordDate(manifest.publishedAt.slice(0, 10), 'exact_day')}</span>
-              <span aria-hidden="true">·</span>
-              <StatusBadge tone="ok">Private individuals are left out</StatusBadge>
-            </div>
+              <ExplorerTabs current={tab} />
+            </>
           )}
         </div>
+
+        {manifestError && !isProfile && (
+          <AsyncState
+            kind="failed"
+            subject="the public records"
+            title="The data did not load"
+            detail={manifestError}
+            retryable={false}
+          />
+        )}
 
         {tab === 'dossier' && (
           <EntityDossierView
@@ -205,28 +185,93 @@ export function EntitiesExplorerView({
             onNavigateEntity={navigateEntity}
             onOpenSixDegrees={openSixDegreesFrom}
             onOpenSixDegreesPair={openSixDegreesPair}
+            onTitleResolved={reportTitle}
           />
         )}
 
         {tab === 'six-degrees' && (
           <SixDegreesView
             manifest={manifest}
-            manifestError={manifestError}
             srcEntityId={src}
             dstEntityId={dst}
             examples={examples}
             remoteWorkerUrl={REMOTE_WORKER_URL}
             onUpdateQuery={updateSixDegreesQuery}
-            onNavigateEntity={navigateEntity}
           />
         )}
 
-        {tab === 'power-diff' && (
-          <PowerDiffView manifest={manifest} onNavigateEntity={navigateEntity} />
+        {tab === 'power-diff' && <PowerDiffView manifest={manifest} />}
+
+        {manifest && (
+          <EntitiesSources
+            manifest={manifest}
+            title={isProfile ? (pageTitle ?? 'Entity') : `Entities: ${tabLabel}`}
+            entityId={pageTitle ? entityId : undefined}
+          />
         )}
 
         <NextQuestions questions={withGeneralQuestions([], '#/entities')} className="pt-4" />
       </main>
     </div>
+  );
+}
+
+function ExplorerTabs({ current }: { current: EntitiesTab }) {
+  return (
+    <nav aria-label="Entities views" className="mt-5 grid grid-cols-3 gap-2 sm:flex">
+      {EXPLORER_TABS.map(({ id, label, Icon }) => (
+        <a
+          key={id}
+          href={entitiesRouteHref({ tab: id })}
+          aria-current={current === id ? 'page' : undefined}
+          className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border px-1 text-center text-xs transition-colors sm:min-h-9 sm:px-3 sm:text-sm ${
+            current === id
+              ? 'border-accent-line bg-tint font-semibold text-link'
+              : 'border-line-strong bg-card font-medium text-ink hover:border-accent-line hover:bg-subtle'
+          }`}
+        >
+          <Icon className="h-4 w-4 shrink-0 max-sm:hidden" aria-hidden="true" />
+          <span>{label}</span>
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+/** The end of every entities page: what the data is, what it leaves out and how to cite it. */
+function EntitiesSources({
+  manifest,
+  title,
+  entityId,
+}: {
+  manifest: PublicationV2Manifest;
+  title: string;
+  entityId?: string;
+}) {
+  const version = formatReleaseName(manifest.releaseId);
+  const published = formatRecordDate(manifest.publishedAt.slice(0, 10), 'exact_day');
+  return (
+    <section aria-labelledby="entities-sources-heading" className="border-t border-line pt-5">
+      <h2 id="entities-sources-heading" className="text-sm font-semibold text-ink">
+        Check or cite this page
+      </h2>
+      <p className="mt-1 max-w-prose text-xs leading-relaxed text-ink-muted">
+        {version} of the data, published {published}. Private individuals and records that are still being checked are
+        left out. So are campaign contributions and officials’ financial disclosures, because federal law limits how
+        those can be used.
+      </p>
+      {entityId && (
+        <p className="mt-1 text-xs text-ink-muted">
+          SpicyGov ID: <span className="font-mono civic-id-wrap">{entityId}</span>
+        </p>
+      )}
+      <ControlRow className="mt-3">
+        <CopyCitation
+          source={{ publisher: 'SpicyGov', title: 'Entities, from public filings' }}
+          coverage={`${version.toLowerCase()}, published ${published}`}
+          title={title}
+        />
+      </ControlRow>
+    </section>
   );
 }

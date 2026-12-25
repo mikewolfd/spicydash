@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowUpRight, Check, ChevronDown, ChevronRight, Copy, FileText } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { ArrowUpRight, ChevronDown, ChevronRight, FileText } from 'lucide-react';
 import type { EvidenceReceipt } from '../../types/spicyEntities.ts';
 import {
   formatEntityDateSpan,
@@ -9,7 +9,8 @@ import {
 } from '../../utils/entities/format.ts';
 import { countOf } from '../../utils/joinNames.ts';
 import { parseEvidenceLocator } from '../../utils/entities/transport.ts';
-import { StatusBadge } from '../ui/StatusBadge.tsx';
+import { CopyButton } from '../ui/CopyButton.tsx';
+import { MetaLine } from './MetaLine.tsx';
 import { useLoadOnOpen } from './useLoadOnOpen.ts';
 
 export { isSafeHttpsHref };
@@ -21,6 +22,12 @@ export interface EvidenceReceiptListProps {
   defaultOpen?: boolean;
   emptyLabel?: string;
   summaryLabel?: string;
+  /** Stands on the same line as the button. */
+  heading?: ReactNode;
+  /** Whose filings these are, read out after the button text. */
+  about?: string;
+  /** Between that line and the opened list. */
+  children?: ReactNode;
   /** Finds the filings when the reader opens the list. */
   load?: () => Promise<readonly EvidenceReceipt[]>;
 }
@@ -32,10 +39,12 @@ export function EvidenceReceiptList({
   defaultOpen = false,
   emptyLabel = 'We could not find the filing in the data loaded here.',
   summaryLabel,
+  heading,
+  about,
+  children,
   load,
 }: EvidenceReceiptListProps) {
   const { open, loaded, status, toggle } = useLoadOnOpen(load, null, defaultOpen);
-  const [copiedLocator, setCopiedLocator] = useState<string | null>(null);
 
   const known = loaded ?? receipts;
   const rawItems: EvidenceReceipt[] =
@@ -60,118 +69,92 @@ export function EvidenceReceiptList({
   const emptyText =
     status === 'loading' ? 'Finding the filings…' : status === 'failed' ? 'The filings did not load. Open this again to retry.' : emptyLabel;
 
-  async function copyLocator(raw: string) {
-    try {
-      await navigator.clipboard.writeText(raw);
-      setCopiedLocator(raw);
-      window.setTimeout(() => {
-        setCopiedLocator((prev) => (prev === raw ? null : prev));
-      }, 1800);
-    } catch {
-      // Expected: Clipboard API may be unavailable in restricted contexts.
-    }
-  }
+  const toggleButton = (
+    <button
+      type="button"
+      className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-sm text-xs font-semibold text-ink-secondary hover:text-link sm:min-h-8 cursor-pointer"
+      aria-expanded={open}
+      onClick={() => void toggle()}
+    >
+      <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span>
+        {label}
+        {about && <span className="sr-only"> about {about}</span>}
+      </span>
+      {open ? (
+        <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      ) : (
+        <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      )}
+    </button>
+  );
 
   return (
-    <div className="mt-2.5 border-t border-line-subtle pt-2.5">
-      <button
-        type="button"
-        className="inline-flex min-h-9 flex-wrap items-center gap-1.5 rounded-sm text-xs font-medium text-ink-secondary hover:text-link cursor-pointer"
-        aria-expanded={open}
-        onClick={() => void toggle()}
-      >
-        {open ? (
-          <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        ) : (
-          <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        )}
-        <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span>{label}</span>
-        <StatusBadge tone={basis === 'derived' ? 'info' : 'ok'} inControl>
-          {basis === 'derived' ? 'Used in our calculation' : 'Official source'}
-        </StatusBadge>
-      </button>
+    <div>
+      {heading ? (
+        <div className="flex items-start justify-between gap-3">
+          {heading}
+          {toggleButton}
+        </div>
+      ) : (
+        toggleButton
+      )}
+      {children}
 
       {open && (
-        <div className="mt-2 rounded-md border border-line-subtle bg-subtle p-3">
+        <div className="mt-2 rounded-md bg-subtle px-3 py-1">
+          {basis === 'derived' && count > 0 && (
+            <p className="pt-2 text-xs font-semibold text-ink-secondary">Used in our calculation</p>
+          )}
           {count === 0 ? (
-            <p className="text-xs text-ink-secondary" role="status">{emptyText}</p>
+            <p className="py-2 text-xs text-ink-secondary" role="status">{emptyText}</p>
           ) : (
-            <ul className="space-y-2">
-              {items.map((item) => {
-                const safeHref = isSafeHttpsHref(item.href) ? item.href : undefined;
-                const hasMeta = Boolean(
-                  item.assertedBy ||
-                    item.datePrecision ||
-                    item.dateBasis ||
-                    item.endKind ||
-                    item.observedAt ||
-                    item.validFrom ||
-                    item.validThrough
-                );
-                return (
-                  <li
-                    key={item.rawLocator}
-                    className="flex items-start justify-between gap-2.5 rounded-md border border-line-subtle bg-card p-2.5 text-xs"
-                  >
-                    <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-start sm:gap-2.5">
-                      <StatusBadge tone="neutral" className="shrink-0 self-start">
-                        {item.sourceTag}
-                      </StatusBadge>
-                      <div className="min-w-0 flex-1 space-y-1">
-                        {safeHref ? (
-                          <a
-                            href={safeHref}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 font-medium text-link underline underline-offset-2 hover:text-accent-hover civic-id-wrap"
-                          >
-                            <span>{item.label}</span>
-                            <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span className="sr-only"> (opens in new tab)</span>
-                          </a>
-                        ) : (
-                          <span className="font-medium text-ink civic-id-wrap">{item.label}</span>
-                        )}
-                        {!item.isTableRow && (
-                          <code className="block font-mono text-xs text-ink-muted civic-id-wrap">
-                            {item.rawLocator}
-                          </code>
-                        )}
-                        {hasMeta && (
-                          <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-secondary">
-                            {item.assertedBy && <span>Source: {formatEntitySource(item.assertedBy)}</span>}
-                            {(item.validFrom || item.validThrough) && (
-                              <span>
-                                {formatEntityDateSpan(item.validFrom ?? null, item.validThrough ?? null, false, item.datePrecision)}
-                              </span>
-                            )}
-                            {formatEntityEpisodeMeta(item).map((part) => (
-                              <span key={part}>{part}</span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border border-line bg-paper text-ink-secondary hover:border-accent-line hover:text-link cursor-pointer"
-                      aria-label={`Copy the reference of ${item.label}`}
-                      onClick={() => void copyLocator(item.rawLocator)}
-                    >
-                      {copiedLocator === item.rawLocator ? (
-                        <Check className="h-3.5 w-3.5 text-ok-ink" aria-hidden="true" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
+            <ul className="divide-y divide-line-subtle">
+              {items.map((item) => (
+                <ReceiptRow key={item.rawLocator} item={item} />
+              ))}
             </ul>
           )}
         </div>
       )}
     </div>
+  );
+}
+
+function ReceiptRow({ item }: { item: EvidenceReceipt }) {
+  const safeHref = isSafeHttpsHref(item.href) ? item.href : undefined;
+  const facts = [
+    item.sourceTag,
+    item.assertedBy && formatEntitySource(item.assertedBy),
+    (item.validFrom || item.validThrough) &&
+      formatEntityDateSpan(item.validFrom ?? null, item.validThrough ?? null, false, item.datePrecision),
+    ...formatEntityEpisodeMeta(item),
+  ];
+  return (
+    <li className="flex items-start justify-between gap-3 py-2 text-xs">
+      <div className="min-w-0 space-y-1">
+        {safeHref ? (
+          <a
+            href={safeHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-6 items-center gap-1 font-medium text-link underline underline-offset-2 hover:text-accent-hover civic-id-wrap"
+          >
+            <span>{item.label}</span>
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="sr-only"> (opens in new tab)</span>
+          </a>
+        ) : (
+          <span className="font-medium text-ink civic-id-wrap">{item.label}</span>
+        )}
+        <MetaLine parts={facts} />
+      </div>
+      <CopyButton
+        size="compact"
+        text={item.rawLocator}
+        label="Copy reference"
+        ariaLabel={`Copy the reference of ${item.label}`}
+      />
+    </li>
   );
 }
