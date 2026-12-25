@@ -3,7 +3,7 @@ import test from 'node:test';
 import { normalizeRowFields } from '../../server/publish/entityConnectionPacker.ts';
 import { ASSUMED_OPEN, CURRENT } from './connectionFiles.ts';
 import { formatEntityDateSpan } from './format.ts';
-import { mayHaveEnded, presidentialTermStart } from './standing.ts';
+import { isUndatedAppointment, mayHaveEnded, presidentialTermStart } from './standing.ts';
 
 const confirmed = {
   valid_from: '2005-01-20',
@@ -33,6 +33,23 @@ test('an old confirmation alone does not show that an official is still in offic
   // A known end is not a doubt.
   assert.equal(mayHaveEnded({ ...confirmed, valid_through: '2009-01-20', is_current: false }), false);
   assert.equal(mayHaveEnded({ ...confirmed, asserted_by: 'sec:forms345', assumed_open: true }), true);
+});
+
+test('a judge who serves for life keeps the seat, and one with a fixed term does not', () => {
+  const post = (role_detail: string) => mayHaveEnded({ ...confirmed, role_detail });
+  assert.equal(post('Chief Justice of the United States; vice William H. Rehnquist'), false);
+  assert.equal(post('an Associate Justice of the Supreme Court of the United States; vice David H. Souter, retired'), false);
+  assert.equal(post('United States District Judge for the Southern District of Texas; vice a new position'), false);
+  assert.equal(post('a Judge of the United States Court of International Trade; vice Richard W. Goldberg'), false);
+  assert.equal(post('a Judge of the United States Tax Court for a term of fifteen years'), true);
+  assert.equal(post('Inspector General, Department of Justice; vice Glenn A. Fine, resigned'), true);
+  // Officials with a term that still runs often left early, and the records do not say so.
+  assert.equal(post('Director of the Federal Bureau of Investigation for a term of ten years'), true);
+
+  assert.equal(isUndatedAppointment('appointed_to', 'Elena Kagan', 'Supreme Court of the United States'), false);
+  assert.equal(isUndatedAppointment('appointed_to', 'District Court, S.D. New York', 'Pat Roe'), false);
+  assert.equal(isUndatedAppointment('appointed_to', 'Pat Roe', 'Department of Education'), true);
+  assert.equal(isUndatedAppointment('judge_of', 'Pat Roe', 'Tax Court'), false);
 });
 
 test('a date that is only a confirmation is written as one', () => {

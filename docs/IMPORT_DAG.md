@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **846** (642 app/script, 204 tests) |
-| Total lines of code | **160,078** |
+| Total lines of code | **160,113** |
 | Total internal edges | **4735** (3714 runtime/side-effect/dynamic, 1021 type-only, 76 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
@@ -22,7 +22,7 @@ flowchart TD
   L0_config["L0 config\n1 files · 76 lines"]
   L1_types["L1 types\n10 files · 2,334 lines"]
   L2_data["L2 data\n32 files · 5,179 lines"]
-  L3_utils["L3 utils\n179 files · 40,874 lines"]
+  L3_utils["L3 utils\n179 files · 40,909 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,549 lines"]
   L4_server_core["L4 server-core\n11 files · 1,965 lines"]
@@ -4142,7 +4142,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/entities/SixDegreesView.tsx`, `src/utils/entities/connectionLists.ts`, `src/utils/entities/graphEgo.ts`, `src/utils/entities/graphPaths.ts`, `src/utils/entities/graphSession.test.ts`, `src/utils/entities/graphSession.ts`, `src/utils/entities/worker.ts`, `src/utils/spicyEntitiesGraph.test.ts`
 
 ### `src/utils/entities/graphEgo.ts`
-- **Layer:** L3 utils · **Lines:** 316 · **Fan-out:** 5 · **Fan-in:** 2
+- **Layer:** L3 utils · **Lines:** 318 · **Fan-out:** 5 · **Fan-in:** 2
 - **Imports (internal):** `src/data/connectionGroups.ts`, `src/data/spicyEntitiesMeta.ts`, `src/types/spicyEntities.ts` *(type)*, `src/utils/entities/graphCore.ts`, `src/utils/entities/standing.ts`
 - **Imported by:** `src/utils/entities/graphSession.ts`, `src/utils/spicyEntitiesGraph.test.ts`
 
@@ -4152,7 +4152,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/utils/entities/graphPaths.ts`
 
 ### `src/utils/entities/graphPaths.ts`
-- **Layer:** L3 utils · **Lines:** 608 · **Fan-out:** 6 · **Fan-in:** 2
+- **Layer:** L3 utils · **Lines:** 610 · **Fan-out:** 6 · **Fan-in:** 2
 - **Imports (internal):** `src/data/spicyEntitiesMeta.ts`, `src/types/spicyEntities.ts` *(type)*, `src/utils/entities/graphCore.ts`, `src/utils/entities/graphPathDag.ts`, `src/utils/entities/standing.ts`, `src/utils/joinNames.ts`
 - **Imported by:** `src/utils/entities/graphSession.ts`, `src/utils/spicyEntitiesGraph.test.ts`
 
@@ -4178,13 +4178,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/entities/PowerDiffView.tsx`, `src/utils/spicyEntitiesClient.test.ts`
 
 ### `src/utils/entities/standing.test.ts`
-- **Layer:** L3 utils · **Lines:** 45 · **Fan-out:** 4 · **Fan-in:** 0
+- **Layer:** L3 utils · **Lines:** 62 · **Fan-out:** 4 · **Fan-in:** 0
 - **Imports (internal):** `src/server/publish/entityConnectionPacker.ts`, `src/utils/entities/connectionFiles.ts`, `src/utils/entities/format.ts`, `src/utils/entities/standing.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/utils/entities/standing.ts`
-- **Layer:** L3 utils · **Lines:** 40 · **Fan-out:** 1 · **Fan-in:** 6
+- **Layer:** L3 utils · **Lines:** 54 · **Fan-out:** 1 · **Fan-in:** 6
 - **Imports (internal):** `src/utils/entities/dossierHelpers.ts`
 - **Imported by:** `src/server/publish/entityConnectionPacker.ts`, `src/utils/entities/dossierRelationships.ts`, `src/utils/entities/format.ts`, `src/utils/entities/graphEgo.ts`, `src/utils/entities/graphPaths.ts`, `src/utils/entities/standing.test.ts`
 
