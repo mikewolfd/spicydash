@@ -104,13 +104,16 @@ export function HomeHeroSection({
         </h1>
 
         <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-secondary">
-          <GlossaryText text="Search federal agencies, lawmakers, judges, bills, rules, court cases, lobbying, and public spending." />{' '}
-          <a href="#/about" className="font-medium text-link underline-offset-2 hover:underline">
-            New here? See how to use it, with or without AI.
-          </a>
+          <GlossaryText text="Search federal agencies, lawmakers, judges, bills, rules, court cases, lobbying, and public spending." />
         </p>
+        <a
+          href="#/about"
+          className="mt-1 inline-flex min-h-11 items-center text-base font-medium text-link underline-offset-2 hover:underline sm:min-h-8"
+        >
+          New here? See how to use it, with or without AI.
+        </a>
 
-        <div className="mt-6 max-w-2xl">
+        <div className="mt-4 max-w-2xl">
           <SearchBar
             value={query}
             onChange={onQueryChange}

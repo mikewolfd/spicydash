@@ -2140,11 +2140,15 @@ test('readPublishableTableRows and live-Parquet fallback enforce fail-closed re-
   assert.equal(multiHopDossier.ownershipTree.parents[0].entityId, 'org:holding_shell');
 
   // 5b. When incoming object_entity_id Range lookup fails (416), outgoing edges still load + explicit warning
-  let relRangeCalls = 0;
+  // Count Parquet footer/tail opens (ending at the final byte) rather than raw Range calls:
+  // row-group chunk reads inside the outgoing lookup can issue extra Range calls before the
+  // incoming lookup opens the shard (e.g. shards > 64 KiB initialFetchSize or hyparquet < 1.35.2).
+  let relFooterOpens = 0;
+  const tailEndSuffix = `-${rangeRel.bytes - 1}`;
   const incomingFailFetch = makeRangeFixtureFetch((urlStr, rh) => {
-    if (urlStr === rangeRelUrl && rh) {
-      relRangeCalls++;
-      if (relRangeCalls === 2) return new Response('range not satisfiable', { status: 416 });
+    if (urlStr === rangeRelUrl && rh && rh.endsWith(tailEndSuffix)) {
+      relFooterOpens++;
+      if (relFooterOpens === 2) return new Response('range not satisfiable', { status: 416 });
     }
     return undefined;
   });
@@ -2152,8 +2156,10 @@ test('readPublishableTableRows and live-Parquet fallback enforce fail-closed re-
     fetchImpl: incomingFailFetch,
     maxParquetBytes: 6000,
   });
+  assert.ok(relFooterOpens >= 2, `Expected >= 2 projected_relationships footer opens, got ${relFooterOpens}`);
   assert.equal(partialRelDossier.found, true);
   assert.equal(partialRelDossier.ownershipTree.parents.length, 1);
+  assert.equal(partialRelDossier.grantsAndPayments.length, 0);
   assert.ok(
     partialRelDossier.warnings.some((w) => /loaded outgoing connections only; incoming connections exceed/i.test(w)),
     `Expected explicit incoming-omitted warning, got: ${JSON.stringify(partialRelDossier.warnings)}`
