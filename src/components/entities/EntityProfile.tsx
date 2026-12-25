@@ -247,7 +247,7 @@ export function EntityProfile({
           <ChipRow label="Also show connections that">
             <FilterChip
               label="May have ended"
-              title="Officers and directors whose filings report no end date"
+              title="Company roles and appointments whose records report no end date"
               selected={includeAssumedOpen}
               onClick={() => onToggleAssumedOpen(!includeAssumedOpen)}
             />
@@ -342,7 +342,7 @@ function ListedConnectionRow({
       badges={<ConnectionBadges assumedOpen={item.assumedOpen} conflict={item.conflict} />}
       meta={[
         item.roleDetail,
-        formatEntityDateSpan(item.validFrom, item.validThrough, item.isCurrent, item.datePrecision),
+        formatEntityDateSpan(item.validFrom, item.validThrough, item.isCurrent, item.datePrecision, item.assertedBy),
         ...formatEntityEpisodeMeta({ episodeCount: item.episodeCount }),
         item.assertedBy && formatEntitySource(item.assertedBy),
       ]}

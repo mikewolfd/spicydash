@@ -17,6 +17,7 @@ import {
   forEachValidNeighbor,
   isEdgeTraversable,
 } from './graphCore.ts';
+import { isStartOnlyType } from './standing.ts';
 
 interface DirectAgg {
   idx: number;
@@ -47,7 +48,7 @@ function collectEgoDirectNeighbors(
     const relType = graph.relTypeVocab[relTypeId] ?? `rel_${relTypeId}`;
     const group = relationshipGroupOf(relType)?.id ?? 'other';
     const dir = graph.adjDir[pos];
-    const isAssumed = (flags & FLAG_ASSUMED_OPEN) !== 0;
+    const isAssumed = (flags & FLAG_ASSUMED_OPEN) !== 0 || isStartOnlyType(relType);
 
     let agg = directMap.get(nb);
     if (!agg) {

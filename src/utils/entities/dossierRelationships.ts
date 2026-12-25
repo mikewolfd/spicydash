@@ -27,6 +27,7 @@ import type {
 } from '../../types/spicyEntities.ts';
 import { appendPublishableRows, readPublishableTableRows } from './dossierHelpers.ts';
 import { parseDerivedUltimateControllerRow } from './manifest.ts';
+import { mayHaveEnded } from './standing.ts';
 import { readBoundedMatchingParquetRows } from './tableReads.ts';
 import {
   entityKindFromId,
@@ -452,7 +453,7 @@ export async function loadLiveParquetConnections(
     const direction: 'outgoing' | 'incoming' = subjId === resolvedId ? 'outgoing' : 'incoming';
     const counterpartyId = direction === 'outgoing' ? objId : subjId;
     if (!isValidEntityId(counterpartyId)) continue;
-    const shown = (includeAssumedOpen || !Boolean(r.assumed_open)) && (includeHistorical || Boolean(r.is_current));
+    const shown = (includeAssumedOpen || !mayHaveEnded(r)) && (includeHistorical || Boolean(r.is_current));
 
     if (
       shown &&
@@ -494,7 +495,7 @@ export async function loadLiveParquetConnections(
       validFrom: r.valid_from == null ? null : String(r.valid_from),
       validThrough: r.valid_through == null ? null : String(r.valid_through),
       isCurrent: Boolean(r.is_current),
-      assumedOpen: Boolean(r.assumed_open),
+      assumedOpen: mayHaveEnded(r),
       conflict: Boolean(r.conflict),
       episodeCount: isPosSafeInt(epCntRaw) ? epCntRaw : null,
       datePrecision:

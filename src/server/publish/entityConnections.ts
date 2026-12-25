@@ -61,6 +61,7 @@ const CONNECTION_COLUMNS = [
   'date_precision',
   'conflict',
   'audience',
+  'as_of',
 ];
 const DEFAULT_SPILL_THRESHOLD_ROWS = 200_000;
 const DEFAULT_SPILL_BUCKETS = 32;

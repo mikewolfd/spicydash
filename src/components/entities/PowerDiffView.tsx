@@ -106,7 +106,9 @@ function EdgeChangeRow({ change }: { change: PowerDiffEdgeChange }) {
               formatEntityDateSpan(
                 change.valid_from ?? null,
                 change.valid_through ?? null,
-                change.is_current ?? false
+                change.is_current ?? false,
+                null,
+                change.asserted_by
               ),
             change.asserted_by && formatEntitySource(change.asserted_by),
           ]}

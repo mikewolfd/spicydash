@@ -22,6 +22,7 @@ import {
 } from '../../utils/entities/connectionFiles.ts';
 import { trimmedText } from '../../utils/entities/dossierHelpers.ts';
 import { parseDerivedUltimateControllerRow } from '../../utils/entities/manifest.ts';
+import { mayHaveEnded } from '../../utils/entities/standing.ts';
 import {
   isPosSafeInt,
   isTier2ReferenceId,
@@ -377,7 +378,7 @@ export function validateAndStoreController(
 export function normalizeRowFields(row: PublishRow) {
   const episodeNum = Number(row.episode_count);
   return {
-    state: (row.is_current ? CURRENT : 0) | (row.assumed_open ? ASSUMED_OPEN : 0) | (row.conflict ? CONFLICT : 0),
+    state: (row.is_current ? CURRENT : 0) | (mayHaveEnded(row) ? ASSUMED_OPEN : 0) | (row.conflict ? CONFLICT : 0),
     validFrom: trimmedText(row.valid_from),
     validThrough: trimmedText(row.valid_through),
     episodeCount: isPosSafeInt(episodeNum) ? episodeNum : null,

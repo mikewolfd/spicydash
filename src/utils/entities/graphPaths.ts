@@ -38,6 +38,7 @@ import {
   type ParentStep,
   type StoredPath,
 } from './graphPathDag.ts';
+import { isStartOnlyType } from './standing.ts';
 
 function frontierEdgeWork(graph: CsrGraphIndex, frontier: readonly number[]): number {
   let work = 0;
@@ -436,7 +437,7 @@ function hydratePaths(
         family: classifyRelationshipFamily(relationshipType),
         direction: item.dirs[i],
         flags,
-        assumedOpen: (flags & FLAG_ASSUMED_OPEN) !== 0,
+        assumedOpen: (flags & FLAG_ASSUMED_OPEN) !== 0 || isStartOnlyType(relationshipType),
         hubClass,
         fromHubClass,
         toHubClass,
