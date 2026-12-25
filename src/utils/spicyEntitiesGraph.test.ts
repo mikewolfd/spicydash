@@ -320,24 +320,41 @@ test('Web Worker handler decodes real ZSTD CSR Parquet shards and serves BiBFS, 
 test('deploy/entities-graph worker enforces strict path allowlist, bounded Range/ETag, and fail-closed redirect refusal', async () => {
   assert.equal(resolveAllowlistedKey('/entities-graph/publication.v2.json')?.key, 'publication.v2.json');
   assert.equal(
+    resolveAllowlistedKey('/entities-graph/power_diff/index.json')?.key,
+    'power_diff/index.json'
+  );
+  assert.equal(
     resolveAllowlistedKey('/entities-graph/power_diff/seed-v70__to__seed-v71.v1.json')?.key,
     'power_diff/seed-v70__to__seed-v71.v1.json'
   );
+
+  // All 6 canonical families for flat & nested graph_topology_<family> and graph_nodes_<family> shards
+  const allFamilies = [
+    'lobbying_fara',
+    'boards_leadership',
+    'ownership_control',
+    'grants_payments',
+    'sanctions_exclusions',
+    'revolving_door_hearings',
+  ];
+  for (const family of allFamilies) {
+    for (const relPath of [
+      `releases/seed-v73/graph_topology_${family}.parquet`,
+      `releases/seed-v73/graph_nodes_${family}.parquet`,
+      `releases/seed-v73/graph/graph_topology_${family}.parquet`,
+      `releases/seed-v73/graph/graph_nodes_${family}.parquet`,
+    ]) {
+      assert.equal(resolveAllowlistedKey(`/entities-graph/${relPath}`)?.key, relPath, relPath);
+    }
+  }
+
   assert.equal(
-    resolveAllowlistedKey('/entities-graph/releases/seed-v71/graph_topology_lobbying_fara.parquet')?.key,
-    'releases/seed-v71/graph_topology_lobbying_fara.parquet'
+    resolveAllowlistedKey('/entities-graph/releases/seed-v73/graph_nodes.parquet')?.key,
+    'releases/seed-v73/graph_nodes.parquet'
   );
   assert.equal(
-    resolveAllowlistedKey('/entities-graph/releases/seed-v71/graph/graph_topology_ownership_control.parquet')?.key,
-    'releases/seed-v71/graph/graph_topology_ownership_control.parquet'
-  );
-  assert.equal(
-    resolveAllowlistedKey('/entities-graph/releases/seed-v73/graph_topology_grants_payments.parquet')?.key,
-    'releases/seed-v73/graph_topology_grants_payments.parquet'
-  );
-  assert.equal(
-    resolveAllowlistedKey('/entities-graph/releases/seed-v73/graph/graph_topology_grants_payments.parquet')?.key,
-    'releases/seed-v73/graph/graph_topology_grants_payments.parquet'
+    resolveAllowlistedKey('/entities-graph/releases/seed-v73/graph_topology.parquet')?.key,
+    'releases/seed-v73/graph_topology.parquet'
   );
   assert.equal(
     resolveAllowlistedKey('/entities-graph/releases/seed-v73/graph_nodes_active.parquet')?.key,
@@ -397,21 +414,45 @@ test('deploy/entities-graph worker enforces strict path allowlist, bounded Range
     resolveAllowlistedKey(`/entities-graph/${v72DiffPath}`)?.key,
     v72DiffPath
   );
+  // Boundary checks for 192-char SAFE_SEGMENT_RE and 88-char per-side Power-Diff filenames (190 chars total <= 192)
+  const maxPowerDiffFile = `${'a'.repeat(88)}__to__${'b'.repeat(88)}.v1.json`;
+  assert.equal(maxPowerDiffFile.length, 190);
+  const maxPowerDiffPath = `releases/seed-v73/power_diff/${maxPowerDiffFile}`;
+  assert.equal(resolveAllowlistedKey(`/entities-graph/${maxPowerDiffPath}`)?.key, maxPowerDiffPath);
+
+  const exact192Leaf = `${'p'.repeat(184)}.parquet`;
+  assert.equal(exact192Leaf.length, 192);
+  const exact192Path = `releases/seed-v73/tables/organizations/${exact192Leaf}`;
+  assert.equal(resolveAllowlistedKey(`/entities-graph/${exact192Path}`)?.key, exact192Path);
+
+  const over192Leaf = `${'p'.repeat(185)}.parquet`;
+  const over88PowerDiffFile = `${'a'.repeat(89)}__to__${'b'.repeat(88)}.v1.json`;
 
   for (const badPath of [
     '/entities-graph/../secret.json',
     '/entities-graph/%2e%2e/secret.json',
+    '/entities-graph/releases/../seed-v73/graph_topology_active.parquet',
+    '/entities-graph/releases/seed-v73/%2e%2e/graph_nodes_active.parquet',
+    '/entities-graph/releases/bad slug/graph_nodes_active.parquet',
     '/entities-graph/releases/seed-v71/review_queue.parquet',
     '/entities-graph/releases/seed-v71/review_queue/part-0.parquet',
     '/entities-graph/releases/seed-v71/tables/review_queue/part-0.parquet',
     '/entities-graph/releases/seed-v71/tables/entity_relationships/part-0.parquet',
     '/entities-graph/releases/seed-v71/graph_topology_unknown_family.parquet',
+    '/entities-graph/releases/seed-v73/graph_nodes_unknown_family.parquet',
     '/entities-graph/releases/seed-v71/graph/graph_topology_unknown.parquet',
+    '/entities-graph/releases/seed-v73/graph/graph_nodes_unknown.parquet',
+    '/entities-graph/releases/seed-v73/graph/graph_topology_active_evil.parquet',
+    '/entities-graph/releases/seed-v73/graph_nodes_active.json',
     '/entities-graph/releases/seed-v71/graph/evil.parquet',
     '/entities-graph/releases/seed-v71/graph/sub/graph_topology_lobbying_fara.parquet',
+    '/entities-graph/releases/seed-v73/graph/sub/graph_topology_grants_payments.parquet',
+    '/entities-graph/releases/seed-v73/graph/sub/graph_nodes_grants_payments.parquet',
     '/entities-graph/releases/seed-v72-d1f760889985/power_diff/evil.json',
     '/entities-graph/releases/seed-v72-d1f760889985/power_diff/sub/index.json',
     '/entities-graph/releases/seed-v72-d1f760889985/power_diff/evil.parquet',
+    `/entities-graph/releases/seed-v73/power_diff/${over88PowerDiffFile}`,
+    `/entities-graph/releases/seed-v73/tables/organizations/${over192Leaf}`,
     '/other-prefix/publication.v2.json',
   ]) {
     assert.equal(resolveAllowlistedKey(badPath), null, badPath);
@@ -520,9 +561,45 @@ test('deploy/entities-graph worker enforces strict path allowlist, bounded Range
   );
   assert.equal(okSuffixRange.status, 206);
 
+  // Verify 200 full-object proxy on active CSR, per-family nodes/topology, and release-scoped Power-Diff
+  for (const [relKey, expectedContentType] of [
+    ['releases/seed-v73/graph_topology_active.parquet', 'application/vnd.apache.parquet'],
+    ['releases/seed-v73/graph_nodes_active.parquet', 'application/vnd.apache.parquet'],
+    ['releases/seed-v73/graph_nodes_grants_payments.parquet', 'application/vnd.apache.parquet'],
+    ['releases/seed-v73/graph/graph_topology_grants_payments.parquet', 'application/vnd.apache.parquet'],
+    ['releases/seed-v73/graph/graph_nodes_grants_payments.parquet', 'application/vnd.apache.parquet'],
+    [v72DiffPath, 'application/json; charset=utf-8'],
+  ] as const) {
+    const res200 = await serveEntitiesGraph(
+      new Request(`https://worker.example/entities-graph/${relKey}`),
+      { UPSTREAM_BASE: 'https://data.spicygov.ai/spicyentities/' },
+      async (url: URL, opts: { redirect: string }) => {
+        assert.equal(url.href, `https://data.spicygov.ai/spicyentities/${relKey}`);
+        assert.equal(opts.redirect, 'manual');
+        return new Response('PAR1', {
+          status: 200,
+          headers: { ETag: '"v73etag"', 'Content-Length': '4' },
+        });
+      }
+    );
+    assert.equal(res200.status, 200, relKey);
+    assert.equal(res200.headers.get('Content-Type'), expectedContentType);
+    assert.equal(res200.headers.get('X-SpicyEntities-Object'), relKey);
+    assert.equal(res200.headers.get('Access-Control-Allow-Origin'), '*');
+    assert.equal(await res200.text(), 'PAR1');
+  }
+
   const unexpected = () => assert.fail('must not call upstream');
   assert.equal(
     (await serveEntitiesGraph(new Request('https://worker.example/entities-graph/releases/seed-v71/tables/review_queue/part-0.parquet'), {}, unexpected)).status,
+    404
+  );
+  assert.equal(
+    (await serveEntitiesGraph(new Request('https://worker.example/entities-graph/releases/seed-v73/graph/graph_nodes_unknown.parquet'), {}, unexpected)).status,
+    404
+  );
+  assert.equal(
+    (await serveEntitiesGraph(new Request('https://worker.example/entities-graph/releases/%2e%2e/graph_nodes_active.parquet'), {}, unexpected)).status,
     404
   );
   assert.equal((await serveEntitiesGraph(new Request(reqUrl, { method: 'POST' }), {}, unexpected)).status, 405);

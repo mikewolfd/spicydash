@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **834** (635 app/script, 199 tests) |
-| Total lines of code | **159,303** |
+| Total lines of code | **159,380** |
 | Total internal edges | **4681** (3669 runtime/side-effect/dynamic, 1012 type-only, 76 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
@@ -22,7 +22,7 @@ flowchart TD
   L0_config["L0 config\n1 files · 74 lines"]
   L1_types["L1 types\n10 files · 2,306 lines"]
   L2_data["L2 data\n30 files · 4,970 lines"]
-  L3_utils["L3 utils\n171 files · 40,193 lines"]
+  L3_utils["L3 utils\n171 files · 40,270 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,559 lines"]
   L4_server_core["L4 server-core\n11 files · 1,965 lines"]
@@ -4603,7 +4603,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/utils/spicyEntitiesGraph.test.ts`
-- **Layer:** L3 utils · **Lines:** 867 · **Fan-out:** 7 · **Fan-in:** 0
+- **Layer:** L3 utils · **Lines:** 944 · **Fan-out:** 7 · **Fan-in:** 0
 - **Imports (internal):** `deploy/entities-graph/worker.js`, `src/data/spicyEntitiesMeta.ts`, `src/types/spicyEntities.ts` *(type)*, `src/utils/entities/graphCore.ts`, `src/utils/entities/graphEgo.ts`, `src/utils/entities/graphPaths.ts`, `src/utils/entities/worker.ts`
 - **Imports (external):** `node:assert/strict`, `node:fs`, `node:test`
 - **Imported by:** *(none)*

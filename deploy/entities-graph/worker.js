@@ -117,7 +117,7 @@ export function resolveAllowlistedKey(rawPath) {
       ) {
         return { key, contentType: "application/vnd.apache.parquet" };
       }
-      const famMatch = /^graph_topology_([a-z_]+)\.parquet$/.exec(file);
+      const famMatch = /^graph_(?:topology|nodes)_([a-z_]+)\.parquet$/.exec(file);
       if (famMatch && ALLOWLISTED_FAMILIES.has(famMatch[1])) {
         return { key, contentType: "application/vnd.apache.parquet" };
       }
@@ -130,12 +130,15 @@ export function resolveAllowlistedKey(rawPath) {
       return null;
     }
 
-    // Real publish_public.py v2 family & active CSR shard layout: releases/<release>/graph/...
+    // Real publish_public.py v2 family & active CSR shard layout under releases/<release>/graph/:
+    // - graph/graph_topology_<family>.parquet & optional graph/graph_nodes_<family>.parquet
+    // - optional graph/graph_topology_active.parquet & graph/graph_nodes_active.parquet
     if (segments.length === 4 && segments[2] === "graph") {
-      if (segments[3] === "graph_nodes_active.parquet" || segments[3] === "graph_topology_active.parquet") {
+      const file = segments[3];
+      if (file === "graph_nodes_active.parquet" || file === "graph_topology_active.parquet") {
         return { key, contentType: "application/vnd.apache.parquet" };
       }
-      const famMatch = /^graph_topology_([a-z_]+)\.parquet$/.exec(segments[3]);
+      const famMatch = /^graph_(?:topology|nodes)_([a-z_]+)\.parquet$/.exec(file);
       if (famMatch && ALLOWLISTED_FAMILIES.has(famMatch[1])) {
         return { key, contentType: "application/vnd.apache.parquet" };
       }
