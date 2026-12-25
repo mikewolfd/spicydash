@@ -21,8 +21,8 @@ import type {
   SpicyEntityKind,
 } from '../../types/spicyEntities.ts';
 
-/** Holds the largest single kind of connection (about 36 MiB in seed-v71), but not all kinds together. */
-export const MAX_GRAPH_RAM_BYTES = 48 * 1024 * 1024;
+/** Holds any single kind of connection, but not all kinds together. */
+export const MAX_GRAPH_RAM_BYTES = 128 * 1024 * 1024;
 export const DEFAULT_TIER1_HUB_CAP = 250;
 export const DEFAULT_TIER2_HUB_CAP = 5000;
 export const DEFAULT_MAX_HOPS = 6;
@@ -198,6 +198,52 @@ export type GraphNodeTable = Pick<
   'numNodes' | 'strictDegree' | 'linkDegree' | 'entityKinds' | 'entityIds' | 'canonicalNames' | 'entityToIdx'
 > & { stringBytes: number };
 
+/** The connections of a graph as columns, so that millions of them need no object each. */
+export interface EdgeColumns {
+  readonly length: number;
+  readonly edge_idx: Int32Array;
+  readonly src_idx: Int32Array;
+  readonly dst_idx: Int32Array;
+  readonly rel_type_id: Uint16Array;
+  readonly flags: Uint16Array;
+}
+
+export const EDGE_COLUMN_NAMES = ['edge_idx', 'src_idx', 'dst_idx', 'rel_type_id', 'flags'] as const;
+export type EdgeColumnName = (typeof EDGE_COLUMN_NAMES)[number];
+
+export function createEdgeColumns(length: number): EdgeColumns {
+  return {
+    length,
+    edge_idx: new Int32Array(length),
+    src_idx: new Int32Array(length),
+    dst_idx: new Int32Array(length),
+    rel_type_id: new Uint16Array(length),
+    flags: new Uint16Array(length),
+  };
+}
+
+/** Store one value, refusing a number that the column can't hold exactly. */
+export function setEdgeValue(edges: EdgeColumns, column: EdgeColumnName, row: number, value: unknown): void {
+  const number = asNonNegInt(value, `edges[${row}].${column}`);
+  edges[column][row] = number;
+  if (edges[column][row] !== number) {
+    throw new GraphValidationError(`edges[${row}].${column}: ${number} is out of range`);
+  }
+}
+
+function edgeColumnsOf(rows: readonly GraphTopologyRow[]): EdgeColumns {
+  const edges = createEdgeColumns(rows.length);
+  rows.forEach((row, i) => {
+    for (const column of EDGE_COLUMN_NAMES) setEdgeValue(edges, column, i, row[column]);
+  });
+  return edges;
+}
+
+/** Whether any search can follow this connection. Past and disputed ones are only listed on pages. */
+export function isSearchableEdge(edges: EdgeColumns, i: number): boolean {
+  return edges.src_idx[i] !== edges.dst_idx[i] && isEdgeTraversable(edges.flags[i], true);
+}
+
 /** Memory a graph's number arrays need: 13 bytes a node, and 12 for each end of an edge. */
 export function graphArrayBytes(numNodes: number, numEdges: number): number {
   return (numNodes + 1) * 4 + numNodes * 9 + numEdges * 2 * 12;
@@ -212,10 +258,10 @@ export function buildCsrGraph(
   relTypeVocab: readonly string[],
   options: BuildCsrOptions = {}
 ): CsrGraphIndex {
-  return connectGraphNodes(buildNodeTable(nodes), edges, relTypeVocab, options);
+  return connectGraphNodes(buildNodeTable(nodes), edgeColumnsOf(edges), relTypeVocab, options);
 }
 
-function buildNodeTable(nodes: readonly GraphNodeRow[]): GraphNodeTable {
+export function buildNodeTable(nodes: readonly GraphNodeRow[]): GraphNodeTable {
   const numNodes = nodes.length;
 
   const entityIds = new Array<string>(numNodes);
@@ -254,7 +300,7 @@ function buildNodeTable(nodes: readonly GraphNodeRow[]): GraphNodeTable {
 /** Add the connections to a table of names. */
 export function connectGraphNodes(
   nodeTable: GraphNodeTable,
-  edges: readonly GraphTopologyRow[],
+  edges: EdgeColumns,
   relTypeVocab: readonly string[],
   options: BuildCsrOptions = {}
 ): CsrGraphIndex {
@@ -266,26 +312,25 @@ export function connectGraphNodes(
   const counts = new Int32Array(numNodes);
   let validUndirectedPairs = 0;
   for (let i = 0; i < edges.length; i++) {
-    const e = edges[i];
-    const flags = asNonNegInt(e.flags, `edges[${i}].flags`);
+    const flags = edges.flags[i];
     if (strictValidation) validateEdgeFlags(flags);
     else if ((flags & FLAG_RESERVED_BIT7) !== 0) {
       throw new GraphValidationError(`Reserved bit 7 is set in edge flags (${flags})`);
     }
-    const src = asNonNegInt(e.src_idx, `edges[${i}].src_idx`);
-    const dst = asNonNegInt(e.dst_idx, `edges[${i}].dst_idx`);
+    const src = edges.src_idx[i];
+    const dst = edges.dst_idx[i];
     if (src >= numNodes || dst >= numNodes) {
       throw new GraphValidationError(
         `Edge ${i} endpoint out of bounds: (${src}, ${dst}) vs numNodes=${numNodes}`
       );
     }
-    const relId = asNonNegInt(e.rel_type_id, `edges[${i}].rel_type_id`);
+    const relId = edges.rel_type_id[i];
     if (relId >= relTypeVocab.length) {
       throw new GraphValidationError(
         `Edge ${i} rel_type_id ${relId} exceeds relTypeVocab length ${relTypeVocab.length}`
       );
     }
-    if (src === dst) continue;
+    if (!isSearchableEdge(edges, i)) continue;
     counts[src]++;
     counts[dst]++;
     validUndirectedPairs++;
@@ -310,13 +355,12 @@ export function connectGraphNodes(
 
   const cursor = new Int32Array(adjOffset.subarray(0, numNodes));
   for (let i = 0; i < edges.length; i++) {
-    const e = edges[i];
-    const src = Number(e.src_idx);
-    const dst = Number(e.dst_idx);
-    if (src === dst) continue;
-    const edgeIdx = asNonNegInt(e.edge_idx, `edges[${i}].edge_idx`);
-    const relId = Number(e.rel_type_id);
-    const flags = Number(e.flags);
+    if (!isSearchableEdge(edges, i)) continue;
+    const src = edges.src_idx[i];
+    const dst = edges.dst_idx[i];
+    const edgeIdx = edges.edge_idx[i];
+    const relId = edges.rel_type_id[i];
+    const flags = edges.flags[i];
 
     const posS = cursor[src]++;
     adjNeighbor[posS] = dst;

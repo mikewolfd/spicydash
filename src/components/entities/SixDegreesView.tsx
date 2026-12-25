@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeftRight, Network } from 'lucide-react';
-import { RELATIONSHIP_FAMILIES } from '../../data/spicyEntitiesMeta.ts';
 import type {
   DirectoryEntityItem,
   PathHop,
   PublicationV2Manifest,
   RelationshipFamily,
+  RelationshipFamilyMeta,
   SixDegreesSearchResult,
 } from '../../types/spicyEntities.ts';
 import { loadEdgeReceipts } from '../../utils/entities/dossier.ts';
@@ -14,10 +14,12 @@ import {
   formatEntityName,
   formatEntityRelLabel,
 } from '../../utils/entities/format.ts';
-import { buildEntitiesGraphWorkerUrl } from '../../utils/entities/graphCore.ts';
+import { buildEntitiesGraphWorkerUrl, DEFAULT_MAX_HOPS as MOST_STEPS } from '../../utils/entities/graphCore.ts';
 import {
   chooseBrowserLoadableFamily,
+  fitsInBrowser,
   hasBrowserLoadableGraphShard,
+  loadableFamilies,
   openGraphSession,
   type GraphSession,
 } from '../../utils/entities/graphSession.ts';
@@ -128,7 +130,8 @@ function SixDegreesResultsPanel({
       <Card className="space-y-2">
         <SectionHeader title={`No connection found within ${countOf(maxHops, 'step')}`} />
         <p className="max-w-prose text-sm leading-relaxed text-ink-secondary">
-          <GlossaryText text={result.hubCapExplanation} /> Try more kinds of connection, or allow more steps.
+          <GlossaryText text={result.hubCapExplanation} /> Try another kind of connection
+          {maxHops < MOST_STEPS ? ', or allow more steps.' : '.'}
         </p>
       </Card>
     );
@@ -179,6 +182,8 @@ function SixDegreesResultsPanel({
 function SixDegreesSearchForm({
   src,
   dst,
+  families,
+  isOneKindOnly,
   selectedFamilies,
   includeAssumedOpen,
   maxHops,
@@ -194,6 +199,8 @@ function SixDegreesSearchForm({
 }: {
   src: PickedEnd;
   dst: PickedEnd;
+  families: readonly RelationshipFamilyMeta[];
+  isOneKindOnly: boolean;
   selectedFamilies: readonly RelationshipFamily[];
   includeAssumedOpen: boolean;
   maxHops: number;
@@ -227,7 +234,7 @@ function SixDegreesSearchForm({
         <div className="space-y-1">
           <p className="text-xs font-semibold text-ink-secondary">Kinds of connection</p>
           <ChipRow label="Kinds of connection">
-            {RELATIONSHIP_FAMILIES.map((fam) => (
+            {families.map((fam) => (
               <FilterChip
                 key={fam.id}
                 label={fam.label}
@@ -237,6 +244,11 @@ function SixDegreesSearchForm({
               />
             ))}
           </ChipRow>
+          {isOneKindOnly && (
+            <p className="max-w-prose text-xs leading-relaxed text-ink-secondary">
+              Each search uses one kind of connection, because all of them together are too large to load.
+            </p>
+          )}
         </div>
 
         <div className="space-y-1">
@@ -244,7 +256,7 @@ function SixDegreesSearchForm({
             <label className="inline-flex items-center gap-2 text-sm text-ink">
               <span>Most steps</span>
               <SelectField value={maxHops} onChange={(e) => onMaxHopsChange(Number(e.target.value))}>
-                {[1, 2, 3, 4, 5, 6].map((n) => (
+                {Array.from({ length: MOST_STEPS }, (_, i) => i + 1).map((n) => (
                   <option key={n} value={n}>
                     {n}
                   </option>
@@ -347,12 +359,13 @@ export function SixDegreesView({
     [userSelectedFamilies, defaultFamily]
   );
   const [includeAssumedOpen, setIncludeAssumedOpen] = useState(false);
-  const [maxHops, setMaxHops] = useState(6);
+  const [maxHops, setMaxHops] = useState(MOST_STEPS);
   const [loading, setLoading] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [proxyEndpoint, setProxyEndpoint] = useState<string | null>(null);
   const [result, setResult] = useState<SixDegreesSearchResult | null>(null);
+  const isOneKindOnly = Boolean(manifest?.graphArtifacts && !fitsInBrowser(manifest, 'all'));
   const browserCanLoad = manifest?.graphArtifacts ? hasBrowserLoadableGraphShard(manifest) : true;
 
   const workerClientRef = useRef<EntitiesWorkerClient | null>(null);
@@ -380,6 +393,7 @@ export function SixDegreesView({
   function toggleFamily(fam: RelationshipFamily) {
     setUserSelectedFamilies((prev) => {
       const base = prev ?? selectedFamilies;
+      if (isOneKindOnly) return [fam];
       return base.includes(fam) ? base.filter((f) => f !== fam) : [...base, fam];
     });
   }
@@ -482,6 +496,8 @@ export function SixDegreesView({
       <SixDegreesSearchForm
         src={src}
         dst={dst}
+        families={loadableFamilies(manifest)}
+        isOneKindOnly={isOneKindOnly}
         selectedFamilies={selectedFamilies}
         includeAssumedOpen={includeAssumedOpen}
         maxHops={maxHops}

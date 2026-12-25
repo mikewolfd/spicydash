@@ -45,6 +45,8 @@ test('a source is named by its publisher, never by its code', () => {
   assert.equal(formatEntitySource('sec-adv:schedule-a'), 'SEC');
   // Another system that begins with the same letters
   assert.equal(formatEntitySource('secretary_of_state:filings'), 'Secretary of state filings');
+  assert.equal(formatEntitySource('congressional-tech:witness-appearances'), 'Congressional hearing records');
+  assert.equal(formatEntitySource('usaspending:prime-transaction-parent; usaspending:recipient-profile'), 'USAspending');
 });
 
 test('a name in capitals reads as a name', () => {
