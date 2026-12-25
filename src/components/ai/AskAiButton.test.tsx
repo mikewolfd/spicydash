@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { AI_CATALOG_URL, AI_CONNECTION_URL } from '../../config/catalogUrls';
+import { installTestDom, uninstallTestDom } from '../../test/domSetup';
+import { AI_EXAMPLE_QUESTIONS } from '../../utils/aiPromptBuilder';
+import { AskAiButton } from './AskAiButton';
+
+describe('AskAiButton', () => {
+  beforeEach(() => {
+    installTestDom();
+  });
+
+  afterEach(async () => {
+    const { cleanup } = await import('@testing-library/react');
+    cleanup();
+    uninstallTestDom();
+  });
+
+  it('puts the reader’s question in the prompt, and the connection address last', async () => {
+    const { render, screen, fireEvent } = await import('@testing-library/react');
+    const { container } = render(<AskAiButton label="Ask your AI" className="" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Ask your AI' }));
+    const question = await screen.findByLabelText('Your question');
+    fireEvent.click(screen.getByRole('button', { name: 'Read the prompt first' }));
+    const readPrompt = () => screen.getByLabelText<HTMLTextAreaElement>('Prompt').value;
+
+    assert.ok(readPrompt().includes(AI_CATALOG_URL));
+    fireEvent.change(question, { target: { value: 'Who runs the FCC?' } });
+    assert.ok(readPrompt().endsWith('My question: Who runs the FCC?'));
+    const [example] = AI_EXAMPLE_QUESTIONS;
+    fireEvent.click(screen.getByRole('button', { name: example.label }));
+    assert.ok(readPrompt().endsWith(example.question));
+
+    const text = container.textContent ?? '';
+    assert.ok(text.indexOf(AI_CONNECTION_URL) > text.indexOf('Copy prompt'));
+  });
+});
