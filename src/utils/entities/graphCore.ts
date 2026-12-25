@@ -36,8 +36,8 @@ export const DEFAULT_MAX_PATHS = 5;
 export function encodeConduitHubClass(raw: unknown): number {
   if (raw == null) return 0;
   const norm = String(raw).trim().toLowerCase();
-  if (!norm) return 0;
-  return CONDUIT_HUB_CLASS_CODES[norm as ConduitHubClass] ?? 0;
+  if (!norm || !Object.hasOwn(CONDUIT_HUB_CLASS_CODES, norm)) return 0;
+  return CONDUIT_HUB_CLASS_CODES[norm as ConduitHubClass];
 }
 
 export function decodeConduitHubClass(code: number): ConduitHubClass | null {

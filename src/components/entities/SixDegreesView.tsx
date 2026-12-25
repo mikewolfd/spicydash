@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -310,7 +310,7 @@ function SixDegreesResultsPanel({
                     </span>
                     {(path.conduitHopCount ?? 0) > 0 && (
                       <StatusBadge tone="warn">
-                        Passes through {countOf(path.conduitHopCount ?? 0, 'shared intermediary')}
+                        Passes through {countOf(path.conduitHopCount ?? 0, 'shared intermediary', 'shared intermediaries')}
                       </StatusBadge>
                     )}
                   </div>
@@ -553,8 +553,10 @@ export function SixDegreesView({
   const [dstInput, setDstInput] = useState(dstEntityId);
   const [userSelectedFamilies, setUserSelectedFamilies] = useState<RelationshipFamily[] | null>(null);
   const defaultFamily = manifest ? chooseBrowserLoadableFamily(manifest, 'lobbying_fara') : 'lobbying_fara';
-  const selectedFamilies: RelationshipFamily[] =
-    userSelectedFamilies ?? (defaultFamily === 'all' ? [] : [defaultFamily]);
+  const selectedFamilies = useMemo<RelationshipFamily[]>(
+    () => userSelectedFamilies ?? (defaultFamily === 'all' ? [] : [defaultFamily]),
+    [userSelectedFamilies, defaultFamily]
+  );
   const [includeAssumedOpen, setIncludeAssumedOpen] = useState(false);
   const [maxHops, setMaxHops] = useState(6);
   const [loading, setLoading] = useState(false);

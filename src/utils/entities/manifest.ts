@@ -204,6 +204,12 @@ function parseGraphArtifactsSection(
     if (!isPlainRecord(rawGa.active)) {
       throw new SpicyEntitiesClientError('graphArtifacts.active must be an object');
     }
+    const allowedActiveKeys = new Set(['audience', 'topology', 'nodes']);
+    for (const key of Object.keys(rawGa.active)) {
+      if (!allowedActiveKeys.has(key)) {
+        throw new SpicyEntitiesClientError(`Disallowed graphArtifacts.active key "${key}"`, 'validation');
+      }
+    }
     if (rawGa.active.audience !== undefined && rawGa.active.audience !== 'publishable') {
       throw new SpicyEntitiesClientError(
         `Fail-closed privacy refusal: graphArtifacts.active.audience=${String(rawGa.active.audience)}`,

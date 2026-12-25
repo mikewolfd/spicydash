@@ -21,6 +21,8 @@ import type { EntitiesWorkerRequest, GraphNodeRow } from '../types/spicyEntities
 import {
   buildCsrGraph,
   classifyRelationshipFamily,
+  decodeConduitHubClass,
+  encodeConduitHubClass,
   isEdgeTraversable,
   validateEdgeFlags,
 } from './entities/graphCore.ts';
@@ -687,6 +689,14 @@ test('classifyRelationshipFamily pins all 124 canonical seed-v73 predicates acro
 });
 
 test('Edge-Balanced Two-Tier BiBFS excludes hub_class conduits in Tier 1, allows them in Tier 2 with badges, and balances cumulative edge work', () => {
+  // Prototype-pollution / Object.prototype key safety on encodeConduitHubClass
+  for (const nonConduit of ['none', '', 'constructor', 'toString', '__proto__', 'valueOf', null, undefined]) {
+    assert.equal(encodeConduitHubClass(nonConduit), 0, `expected 0 for ${String(nonConduit)}`);
+  }
+  for (const cls of ['daf_conduit', 'gov_chamber', 'registered_agent', 'fund_custodian'] as const) {
+    assert.equal(decodeConduitHubClass(encodeConduitHubClass(cls)), cls);
+  }
+
   // Cumulative edge-degree balance (Cerf et al. 2410.22186v1): never expand a 10K hub before balanced backward layers
   assert.equal(shouldExpandForward(0, 10_000, 0, 3), false);
   assert.equal(shouldExpandForward(0, 10_000, 3, 20), false);

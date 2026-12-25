@@ -440,7 +440,12 @@ async function loadSpilledBucket(
         rec;
       const otherName = names.get(otherId);
       const type = typeTexts[typeId];
-      if (otherName === undefined || type === undefined) continue;
+      if (otherName === undefined || type === undefined) {
+        throw new SpicyEntitiesClientError(
+          `Corrupt connection spill record in ${path.basename(filePath)}: unknown ${otherName === undefined ? `entity "${otherId}"` : `typeId ${typeId}`}`,
+          'integrity'
+        );
+      }
       recordDirectedEdge(entities, ownerId, dirBit === 0 ? 'outgoing' : 'incoming', type, {
         otherId,
         otherName,

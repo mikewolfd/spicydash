@@ -556,7 +556,7 @@ export function findShortestPaths(
         : '';
     const conduitNote =
       tier1.conduitNodesSkipped > 0
-        ? ` It also skipped ${countOf(tier1.conduitNodesSkipped, 'pass-through intermediary')}.`
+        ? ` It also skipped ${countOf(tier1.conduitNodesSkipped, 'pass-through intermediary', 'pass-through intermediaries')}.`
         : '';
     return {
       ...baseResult,

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import os from 'node:os';
 import test, { type TestContext } from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -2474,6 +2475,28 @@ test('v73 manifest graphArtifacts.active, grants_payments shard, 12 new predicat
     /privacy refusal/
   );
 
+  assert.throws(
+    () =>
+      parsePublicationV2(
+        {
+          ...buildValidManifest(),
+          graphArtifacts: {
+            audience: 'publishable',
+            topology: validPin('releases/seed-v73/graph_topology.parquet'),
+            nodes: validPin('releases/seed-v73/graph_nodes.parquet'),
+            active: {
+              audience: 'publishable',
+              topology: validPin('releases/seed-v73/graph_topology_active.parquet'),
+              nodes: validPin('releases/seed-v73/graph_nodes_active.parquet'),
+              unexpectedExtra: true,
+            },
+          },
+        },
+        MANIFEST_URL
+      ),
+    /Disallowed graphArtifacts\.active key "unexpectedExtra"/
+  );
+
   // 2. All 12 new v73 predicates have plain directional and neutral labels
   const v73Labels: Array<[string, string, string, string]> = [
     ['bank_holding_parent_of', 'Bank holding company', 'Subsidiary bank', 'Owned by bank holding company'],
@@ -2547,6 +2570,10 @@ test('v73 manifest graphArtifacts.active, grants_payments shard, 12 new predicat
       }
     }
   }
+  const listSpillTmpDirs = () =>
+    readdirSync(os.tmpdir()).filter((entry) => entry.startsWith('spicydash-entity-conn-'));
+  const spillDirsBefore = new Set(listSpillTmpDirs());
+
   const inMemPages = new Map<string, unknown>();
   const spilledPages = new Map<string, unknown>();
   await fileConnections({ addPage: async (n, c) => void inMemPages.set(n, c) }, manifest, pubNames, {
@@ -2562,6 +2589,11 @@ test('v73 manifest graphArtifacts.active, grants_payments shard, 12 new predicat
   for (const [pageName, expected] of inMemPages) {
     assert.deepEqual(spilledPages.get(pageName), expected, `Spilled mismatch on ${pageName}`);
   }
+  assert.deepEqual(
+    listSpillTmpDirs().filter((d) => !spillDirsBefore.has(d)),
+    [],
+    'Spilled fileConnections must remove its temporary directory on completion'
+  );
 
   // 4b. Spilled mode also fails closed on invalid derived controller before emitting any pages
   const badDuc = fixtures.duc_bad_rel;
@@ -2598,6 +2630,11 @@ test('v73 manifest graphArtifacts.active, grants_payments shard, 12 new predicat
     /rk_internal_edge/
   );
   assert.equal(pagesEmittedOnBadDuc, 0);
+  assert.deepEqual(
+    listSpillTmpDirs().filter((d) => !spillDirsBefore.has(d)),
+    [],
+    'Spilled fileConnections must remove its temporary directory even after fail-closed rejection'
+  );
 
   // 5. buildEntityConnectionFiles reads FULL graphArtifacts.nodes (never active-only) so historical names stay intact
   const workerNodesBuf = Buffer.from(rawFixtures.worker.nodes.b64, 'base64');

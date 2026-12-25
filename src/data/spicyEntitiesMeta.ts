@@ -139,7 +139,7 @@ export const CONDUIT_HUB_CLASS_FROM_CODE: readonly (ConduitHubClass | null)[] = 
 
 export const CONDUIT_HUB_CLASS_LABELS: Readonly<Record<ConduitHubClass, string>> = {
   daf_conduit: 'Donor-advised fund conduit',
-  gov_chamber: 'Legislative chamber',
+  gov_chamber: 'Government body',
   registered_agent: 'Registered agent',
   fund_custodian: 'Fund custodian',
 };

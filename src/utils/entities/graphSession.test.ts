@@ -22,10 +22,20 @@ import {
 const ORIGIN = 'https://data.spicygov.ai';
 const fixtures = JSON.parse(
   readFileSync(new URL('../../test/entitiesFixtures/zstdParquetFixtures.json', import.meta.url), 'utf8')
-) as { worker: { nodes: { b64: string }; topo: { b64: string } } };
-const files = new Map(
-  Object.entries(fixtures.worker).map(([name, file]) => [`${ORIGIN}/${name}`, Buffer.from(file.b64, 'base64')])
-);
+) as {
+  worker: { nodes: { b64: string }; topo: { b64: string } };
+  activeConduit: { nodes: { b64: string; rows: number }; topo: { b64: string; rows: number } };
+};
+const files = new Map([
+  ...Object.entries(fixtures.worker).map(([name, file]): [string, Buffer] => [
+    `${ORIGIN}/${name}`,
+    Buffer.from(file.b64, 'base64'),
+  ]),
+  ...Object.entries(fixtures.activeConduit).map(([name, file]): [string, Buffer] => [
+    `${ORIGIN}/active-conduit/${name}`,
+    Buffer.from(file.b64, 'base64'),
+  ]),
+]);
 
 function pin(name: string, rows: number) {
   const url = `${ORIGIN}/${name}`;
@@ -186,4 +196,83 @@ test('P0-1: RAM-gated lazy name loading handles seed-v72 active CSR (504K nodes 
   const pathRes = await session.findPaths({ srcEntityId: 'org:alpha', dstEntityId: 'org:omega' });
   assert.equal(pathRes.found, true);
   assert.deepEqual(pathRes.paths[0].entityIds, ['org:alpha', 'person:bridge', 'org:omega']);
+});
+
+test('real ZSTD multi-row-group Parquet with hub_class (no node col) decodes identically in eager and lazy openGraphSession with Tier-1/Tier-2 conduit badging', async () => {
+  const activeNodesPin = pin('active-conduit/nodes', fixtures.activeConduit.nodes.rows);
+  const activeTopoPin = pin('active-conduit/topo', fixtures.activeConduit.topo.rows);
+  assert.ok(activeTopoPin.bytes < activeNodesPin.bytes);
+
+  const conduitManifest = {
+    origin: ORIGIN,
+    graphArtifacts: {
+      audience: 'publishable',
+      nodes: { path: 'full_nodes', url: `${ORIGIN}/full_nodes`, rows: 4_500_000, bytes: 140_000_000, sha256: 'a'.repeat(64) },
+      topology: { path: 'full_topo', url: `${ORIGIN}/full_topo`, rows: 8_000_000, bytes: 40_000_000, sha256: 'b'.repeat(64) },
+      active: {
+        nodes: activeNodesPin,
+        topology: activeTopoPin,
+      },
+      familyShards: {},
+    },
+  } as unknown as PublicationV2Manifest;
+
+  // Verify eager path
+  wholeFileReads.length = 0;
+  const eager = await openGraphSession(conduitManifest, 'all', { fetchImpl });
+  assert.deepEqual(wholeFileReads.slice().sort(), [activeNodesPin.url, activeTopoPin.url].sort());
+  assert.ok(eager.graph.hubClasses);
+
+  // Verify lazy Range path (nodes.bytes <= 20 MiB, gated by RAM budget so openNameFile.readDegrees reads multi-RG hub_class)
+  const lazyRamBudget = graphArrayBytes(activeNodesPin.rows, activeTopoPin.rows) + 128;
+  assert.equal(shouldLoadNamesEagerly(conduitManifest.graphArtifacts!.active!, 20 * 1024 * 1024, lazyRamBudget), false);
+  wholeFileReads.length = 0;
+  const lazy = await openGraphSession(conduitManifest, 'all', {
+    fetchImpl,
+    maxGraphRamBytes: lazyRamBudget,
+  });
+  assert.deepEqual(wholeFileReads, [activeTopoPin.url]);
+  assert.deepEqual(Array.from(lazy.graph.hubClasses ?? []), Array.from(eager.graph.hubClasses ?? []));
+  // Confirm all 5 string values ("none", "daf_conduit", "gov_chamber", "registered_agent", "fund_custodian") decoded
+  assert.deepEqual(Array.from(lazy.graph.hubClasses ?? []), [0, 0, 0, 1, 0, 4, 0, 3, 2, 0]);
+
+  // 1. Tier-1 skips daf_conduit (org:04_daf) and takes the 3-hop clean bridge path
+  const cleanPair = { srcEntityId: 'org:01_donor', dstEntityId: 'org:05_recipient' };
+  const eagerClean = await eager.findPaths(cleanPair);
+  const lazyClean = await lazy.findPaths(cleanPair);
+  assert.equal(lazyClean.found, true);
+  assert.equal(lazyClean.tierUsed, 1);
+  assert.equal(lazyClean.conduitNodesSkipped, 1);
+  assert.deepEqual(lazyClean.paths[0].entityIds, [
+    'org:01_donor',
+    'org:02_bridge_a',
+    'org:03_bridge_b',
+    'org:05_recipient',
+  ]);
+  assert.equal(lazyClean.paths[0].conduitHopCount, 0);
+  assert.deepEqual({ ...lazyClean, elapsedMs: 0 }, { ...eagerClean, elapsedMs: 0 });
+
+  // 2. Tier-2 fallback transits fund_custodian (org:06_custodian) with conduit metadata
+  const custodianPair = { srcEntityId: 'org:01_donor', dstEntityId: 'org:07_custodian_target' };
+  const eagerCust = await eager.findPaths(custodianPair);
+  const lazyCust = await lazy.findPaths(custodianPair);
+  assert.equal(lazyCust.found, true);
+  assert.equal(lazyCust.tierUsed, 2);
+  assert.equal(lazyCust.paths[0].conduitHopCount, 1);
+  assert.deepEqual(lazyCust.paths[0].conduitClasses, ['fund_custodian']);
+  assert.equal(lazyCust.paths[0].hopsDetail[0].toHubClass, 'fund_custodian');
+  assert.equal(lazyCust.paths[0].hopsDetail[0].hubClass, 'fund_custodian');
+  assert.equal(lazyCust.paths[0].hopsDetail[1].fromHubClass, 'fund_custodian');
+  assert.equal(lazyCust.paths[0].hopsDetail[1].toName, 'Custodian Only Fund');
+  assert.deepEqual({ ...lazyCust, elapsedMs: 0 }, { ...eagerCust, elapsedMs: 0 });
+
+  // 3. Multi-conduit Tier-2 fallback transits registered_agent + gov_chamber
+  const govPair = { srcEntityId: 'org:01_donor', dstEntityId: 'org:10_gov_target' };
+  const eagerGov = await eager.findPaths(govPair);
+  const lazyGov = await lazy.findPaths(govPair);
+  assert.equal(lazyGov.found, true);
+  assert.equal(lazyGov.tierUsed, 2);
+  assert.equal(lazyGov.paths[0].conduitHopCount, 2);
+  assert.deepEqual(lazyGov.paths[0].conduitClasses, ['gov_chamber', 'registered_agent']);
+  assert.deepEqual({ ...lazyGov, elapsedMs: 0 }, { ...eagerGov, elapsedMs: 0 });
 });
