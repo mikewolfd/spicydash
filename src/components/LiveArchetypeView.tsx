@@ -23,6 +23,7 @@ import { buildRecordNextQuestions, shortRecordLabel } from '../utils/recordNextQ
 import { findOfficialPage } from '../utils/officialRecordLinks';
 import { endSentence } from '../utils/readerText';
 import { isDefinedRecordType } from '../data/recordDefinitions';
+import { sisterLinkOfRecord } from '../utils/sisterLinks';
 import { DossierEmptyNotice } from './archetype/DossierEmptyNotice';
 import { DossierEvidenceTable } from './archetype/DossierEvidenceTable';
 import { DossierHeader, DossierLeadPlaceholder } from './archetype/DossierHeader';
@@ -39,6 +40,7 @@ import { UnreadSourcesNotice } from './archetype/UnreadSourcesNotice';
 import { ConnectionTracerBlock } from './blocks/ConnectionTracerBlock';
 import { ExecutiveOrderDocumentBlock } from './blocks/ExecutiveOrderDocumentBlock';
 import { NotFoundView } from './NotFoundView';
+import { SisterSiteNote } from './SisterSites';
 import { AsyncState } from './ui/AsyncState';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
@@ -502,6 +504,7 @@ export function LiveArchetypeView({
               return true;
             }}
           />
+          <SisterSiteNote link={sisterLinkOfRecord(dossier.archetype, dossier.key)} />
           <DossierSources dossier={dossier} onOpenCatalogDrawer={onOpenCatalogDrawer} />
         </>
       )}
