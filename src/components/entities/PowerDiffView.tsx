@@ -51,7 +51,7 @@ type DiffTabId =
 const DIFF_TABS: readonly { id: DiffTabId; label: string }[] = [
   { id: 'ownership', label: 'Ownership' },
   { id: 'lobbying', label: 'Lobbying and foreign agents' },
-  { id: 'sanctions_exclusions', label: 'Sanctions & Enforcement' },
+  { id: 'sanctions_exclusions', label: 'Sanctions and enforcement' },
   { id: 'leadership', label: 'Boards and officers' },
   { id: 'redirects_splits', label: 'Merged or split records' },
 ];
