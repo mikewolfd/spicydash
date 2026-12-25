@@ -11,6 +11,7 @@ import { EntityDossierView } from '../components/entities/EntityDossierView.tsx'
 import { EvidenceReceiptList } from '../components/entities/EvidenceReceiptList.tsx';
 import { PowerDiffView } from '../components/entities/PowerDiffView.tsx';
 import { SixDegreesView } from '../components/entities/SixDegreesView.tsx';
+import { RELATIONSHIP_GROUPS } from '../data/connectionGroups.ts';
 import type { RowGroup } from 'hyparquet';
 import {
   CONDUIT_HUB_CLASS_CODES,
@@ -29,7 +30,6 @@ import {
   FLAG_SOURCE_CONFLICT,
   FORBIDDEN_INTERNAL_TABLES,
   FORBIDDEN_TABLE_PREFIXES,
-  GRANTS_AND_PAYMENTS_PREDICATES,
   HARD_NEVER_TRAVERSE_MASK,
   HUB_CLASSES,
   ORG_CROSSWALK_COLUMN_SYSTEMS,
@@ -446,18 +446,18 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
   assert.ok(strictDossier.crosswalk.some((c) => c.label === 'State Charter' && c.value === 'US-CT|0001234'));
 
   assert.equal(
-    strictDossier.leadershipAndRoles.some((r) => r.counterpartyId === 'person:private_member'),
+    strictDossier.relationships.boards!.some((r) => r.counterpartyId === 'person:private_member'),
     false
   );
-  assert.equal(strictDossier.leadershipAndRoles.length, 1);
-  assert.equal(strictDossier.leadershipAndRoles[0].relationshipType, 'director_of');
-  assert.equal(strictDossier.leadershipAndRoles[0].assumedOpen, false);
+  assert.equal(strictDossier.relationships.boards!.length, 1);
+  assert.equal(strictDossier.relationships.boards![0].relationshipType, 'director_of');
+  assert.equal(strictDossier.relationships.boards![0].assumedOpen, false);
 
-  assert.equal(strictDossier.lobbyingAndFara.length, 1);
+  assert.equal(strictDossier.relationships.lobbying!.length, 1);
   const [lobbying] = await loadEdgeReceipts(manifest, 'org:acme_corp', 'org:lobby_firm', 'lobbies_for', { fetchImpl: mockFetch });
   assert.equal(lobbying.sourceTag, 'Senate LDA');
-  assert.equal(strictDossier.sanctionsAndExclusions.length, 1);
-  const { counterpartyId: bank, relationshipType: ban } = strictDossier.sanctionsAndExclusions[0];
+  assert.equal(strictDossier.relationships.sanctions!.length, 1);
+  const { counterpartyId: bank, relationshipType: ban } = strictDossier.relationships.sanctions![0];
   const [sanction] = await loadEdgeReceipts(manifest, 'org:acme_corp', bank, ban, { fetchImpl: mockFetch });
   assert.equal(sanction.sourceTag, 'OFAC SDN');
 
@@ -481,8 +481,8 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
     fetchImpl: mockFetch,
     includeAssumedOpen: true,
   });
-  assert.equal(openDossier.leadershipAndRoles.length, 2);
-  assert.ok(openDossier.leadershipAndRoles.some((r) => r.relationshipType === 'officer_of' && r.assumedOpen));
+  assert.deepEqual([openDossier.totals.boards, openDossier.totals.staff], [1, 1]);
+  assert.ok(openDossier.relationships.staff?.some((r) => r.relationshipType === 'officer_of' && r.assumedOpen));
 
   const populatedHtml = renderToStaticMarkup(
     React.createElement(EntityDossierView, {
@@ -916,15 +916,8 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
       onUpdateQuery: () => undefined,
     })
   );
-  for (const label of [
-    'Lobbying and foreign agents',
-    'Boards and officers',
-    'Ownership',
-    'Grants and payments',
-    'Sanctions and enforcement',
-    'Government jobs and hearings',
-  ]) {
-    assert.ok(sixHtml.includes(label), `SixDegreesView missing family chip ${label}`);
+  for (const { label } of RELATIONSHIP_GROUPS) {
+    assert.ok(sixHtml.includes(label), `SixDegreesView missing the ${label} chip`);
   }
   assert.match(sixHtml.replace(/<[^>]+>/g, ''), /Disputed connections are never used/);
   assert.doesNotMatch(sixHtml, /type="checkbox"[^>]*checked=""/);
@@ -1041,7 +1034,7 @@ test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (14) match can
       ['org:sub_epa_fac', 'epa_tri_parent_of'],
     ]
   );
-  assert.equal(dossier.otherRelationships.length, 0);
+  assert.equal(dossier.relationships.other, undefined);
 
   const facDossier = await loadEntityDossier(manifest, 'org:sub_epa_fac', { fetchImpl: mockFetch });
   assert.deepEqual(
@@ -1229,8 +1222,7 @@ test('dark seed-v71 tables (entity_judgements, entity_lifecycle_events, full ent
         elapsedMs: 1.2,
         clusters: [
           {
-            family: 'ownership_control',
-            label: 'Ownership & Control',
+            group: 'ownership',
             totalCount: 1,
             neighbors: [
               {
@@ -1239,7 +1231,7 @@ test('dark seed-v71 tables (entity_judgements, entity_lifecycle_events, full ent
                 entityKind: 'organization',
                 isTier2Ref: false,
                 relationshipTypes: ['parent_of'],
-                families: ['ownership_control'],
+                groups: ['ownership'],
                 direction: 'outgoing',
                 degree: 4,
                 assumedOpenOnly: false,
@@ -1260,7 +1252,7 @@ test('dark seed-v71 tables (entity_judgements, entity_lifecycle_events, full ent
             sharedConnectors: [
               { entityId: 'org:successor_agency', canonicalName: 'Department of Clean Energy', degree: 4 },
             ],
-            sharedFamilies: ['ownership_control'],
+            sharedGroups: ['ownership'],
           },
         ],
       },
@@ -1554,8 +1546,8 @@ test('a page whose grants are all of past years lists them, and a crowded name f
   serveFiles(t, new Map<string, unknown>([...table.connectionFiles('r1'), ...table.searchFiles()]));
   const manifest = { ...parsePublicationV2(buildValidManifest(), MANIFEST_URL), tables: {}, derivedTables: undefined };
   const dossier = await loadEntityDossier(manifest, 'org:g1', {});
-  assert.deepEqual([dossier.totals.grants, dossier.hidden.grants], [0, 1]);
-  assert.equal(dossier.grantsAndPayments[0].counterpartyName, 'Fordham Fund');
+  assert.deepEqual([dossier.totals.grants, dossier.hidden.grants], [undefined, 1]);
+  assert.equal(dossier.relationships.grants![0].counterpartyName, 'Fordham Fund');
   assert.equal((await searchEntityNames('fordham'))[0].entityId, 'ref_org:funder');
 });
 
@@ -1617,7 +1609,7 @@ test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipt
     const inv = formatEntityRelLabel(ownPred, 'object');
     assert.ok(inv.length > 0 && !inv.includes('(incoming)'), `Ownership predicate ${ownPred} missing clean inverse`);
   }
-  assert.equal(GRANTS_AND_PAYMENTS_PREDICATES.size, 5);
+  assert.equal(RELATIONSHIP_FAMILY_PREDICATES.grants_payments.size, 5);
 
   // 2. Grants, vendors and funding section renders incoming granted_to as "Received grant from"
   const grantDossier: EntityDossier = {
@@ -1632,7 +1624,7 @@ test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipt
     lifecycleEvents: [],
     ownershipTree: { parents: [], subsidiaries: [] },
     derivedUltimateController: null,
-    grantsAndPayments: [
+    relationships: { grants: [
       {
         direction: 'incoming',
         relationshipType: 'granted_to',
@@ -1650,13 +1642,9 @@ test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipt
         episodeCount: 1,
         datePrecision: 'year',
       },
-    ],
-    leadershipAndRoles: [],
-    lobbyingAndFara: [],
-    sanctionsAndExclusions: [],
-    otherRelationships: [],
-    totals: { parents: 0, subsidiaries: 0, grants: 1, leadership: 0, lobbying: 0, sanctions: 0, other: 0 },
-    hidden: { parents: 0, subsidiaries: 0, grants: 0, leadership: 0, lobbying: 0, sanctions: 0, other: 0 },
+    ] },
+    totals: { grants: 1 },
+    hidden: {},
     connectionsReleaseId: null,
     warnings: [],
     provenance: {
@@ -2133,9 +2121,9 @@ test('readPublishableTableRows and live-Parquet fallback enforce fail-closed re-
   assert.equal(multiHopDossier.derivedUltimateController?.ultimateControllerName, 'Zeta Ultimate Holdings');
   assert.deepEqual(multiHopDossier.derivedUltimateController?.conduitEntityIds, ['org:holding_shell']);
   assert.equal(multiHopDossier.derivedUltimateController?.conduitNames['org:holding_shell'], 'Acme Holding Shell LLC');
-  assert.equal(multiHopDossier.grantsAndPayments.length, 1);
-  assert.equal(multiHopDossier.grantsAndPayments[0].direction, 'incoming');
-  assert.equal(multiHopDossier.grantsAndPayments[0].counterpartyName, 'Civic Grant Foundation');
+  assert.equal(multiHopDossier.relationships.grants!.length, 1);
+  assert.equal(multiHopDossier.relationships.grants![0].direction, 'incoming');
+  assert.equal(multiHopDossier.relationships.grants![0].counterpartyName, 'Civic Grant Foundation');
   assert.equal(multiHopDossier.ownershipTree.parents.length, 1);
   assert.equal(multiHopDossier.ownershipTree.parents[0].entityId, 'org:holding_shell');
 
@@ -2159,7 +2147,7 @@ test('readPublishableTableRows and live-Parquet fallback enforce fail-closed re-
   assert.ok(relFooterOpens >= 2, `Expected >= 2 projected_relationships footer opens, got ${relFooterOpens}`);
   assert.equal(partialRelDossier.found, true);
   assert.equal(partialRelDossier.ownershipTree.parents.length, 1);
-  assert.equal(partialRelDossier.grantsAndPayments.length, 0);
+  assert.equal(partialRelDossier.relationships.grants, undefined);
   assert.ok(
     partialRelDossier.warnings.some((w) => /loaded outgoing connections only; incoming connections exceed/i.test(w)),
     `Expected explicit incoming-omitted warning, got: ${JSON.stringify(partialRelDossier.warnings)}`
@@ -2436,8 +2424,7 @@ test('readPublishableTableRows and live-Parquet fallback enforce fail-closed re-
         elapsedMs: 0.5,
         clusters: [
           {
-            family: 'grants_payments',
-            label: 'Grants and payments',
+            group: 'grants',
             totalCount: 1,
             neighbors: [
               {
@@ -2447,7 +2434,7 @@ test('readPublishableTableRows and live-Parquet fallback enforce fail-closed re-
                 isTier2Ref: false,
                 relationshipTypes: ['granted_to', 'lobbied_agency'],
                 relationshipDirections: { granted_to: 'outgoing', lobbied_agency: 'incoming' },
-                families: ['grants_payments', 'lobbying_fara'],
+                groups: ['grants', 'lobbying'],
                 direction: 'both',
                 degree: 3,
                 assumedOpenOnly: false,

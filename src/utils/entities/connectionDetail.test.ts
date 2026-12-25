@@ -24,6 +24,8 @@ test('the note on a connection reads as words, and codes that say nothing are le
     ['rank 14', null],
     ['Chief Executive Officer', 'Chief Executive Officer'],
     ['Attorney Advisor ; ; Senate Finance Committee', 'Attorney Advisor; Senate Finance Committee'],
+    ['CHIEF FINANCIAL OFFICER [NA]', 'Chief Financial Officer, a political appointment to a senior staff job'],
+    ['UNITED STATES MARSHAL, MASSACHUSETTS [PAS]', 'United States Marshal, Massachusetts, a post that needs Senate confirmation'],
     ['  ', null],
     [null, null],
   ];

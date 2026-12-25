@@ -4,6 +4,7 @@ import { findDirectionalLabel, type RelationshipPerspective } from '../formatter
 import { joinNames } from '../joinNames.ts';
 import { formatRecordDate, formatRecordDateRange } from '../recordDates.ts';
 import { classifyFetchError } from '../userSafeError.ts';
+import { startOnlyWord } from './standing.ts';
 
 const COMPACT_COUNT_FORMAT = new Intl.NumberFormat('en-US', {
   notation: 'compact',
@@ -403,11 +404,12 @@ export function formatEntityDateSpan(
   from: string | null,
   through: string | null,
   isCurrent: boolean,
-  precision?: string | null
+  precision?: string | null,
+  assertedBy?: string | null
 ): string {
   const known = precision ?? undefined;
   if (from && through) return formatRecordDateRange(from, through, known);
-  if (from) return `${isCurrent ? 'Since' : 'From'} ${formatRecordDate(from, known)}`;
+  if (from) return `${startOnlyWord(assertedBy) ?? (isCurrent ? 'Since' : 'From')} ${formatRecordDate(from, known)}`;
   if (through) return `Through ${formatRecordDate(through, known)}`;
   return isCurrent ? 'Current' : 'Past';
 }

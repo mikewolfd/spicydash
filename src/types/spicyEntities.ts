@@ -12,6 +12,38 @@ export type RelationshipFamily =
   | 'sanctions_exclusions'
   | 'revolving_door_hearings';
 
+/** What a connection is about. Finer than a family: each group lies inside one. */
+export type RelationshipGroup =
+  | 'ownership'
+  | 'staff'
+  | 'boards'
+  | 'appointments'
+  | 'elected'
+  | 'government_jobs'
+  | 'services'
+  | 'campaigns'
+  | 'lobbying'
+  | 'agency_contacts'
+  | 'grants'
+  | 'sanctions'
+  | 'hearings'
+  | 'courts'
+  | 'education'
+  | 'leases';
+
+export interface RelationshipGroupMeta {
+  id: RelationshipGroup;
+  /** The search file of the release that holds these connections. */
+  family: RelationshipFamily;
+  /** Heads the list on a page. Reads right from both ends of a connection. */
+  title: string;
+  /** For a filter or a figure. */
+  label: string;
+  description: string;
+  source: string;
+  types: readonly string[];
+}
+
 export type ConduitHubClass =
   | 'daf_conduit'
   | 'gov_chamber'
@@ -258,14 +290,10 @@ export interface DossierOwnershipEdge {
   direction: 'outgoing' | 'incoming';
 }
 
-export type DossierList =
-  | 'parents'
-  | 'subsidiaries'
-  | 'grants'
-  | 'leadership'
-  | 'lobbying'
-  | 'sanctions'
-  | 'other';
+/** The lists of a page other than owners and companies owned. A type without a group is in "other". */
+export type RelationshipList = RelationshipGroup | 'other';
+
+export type DossierList = 'parents' | 'subsidiaries' | RelationshipList;
 
 export interface EntityDossier {
   found: boolean;
@@ -287,15 +315,12 @@ export interface EntityDossier {
     subsidiaries: DossierOwnershipEdge[];
   };
   derivedUltimateController: DerivedUltimateController | null;
-  grantsAndPayments: DossierRelationship[];
-  leadershipAndRoles: DossierRelationship[];
-  lobbyingAndFara: DossierRelationship[];
-  sanctionsAndExclusions: DossierRelationship[];
-  otherRelationships: DossierRelationship[];
+  /** Only the lists that hold something. */
+  relationships: Partial<Record<RelationshipList, DossierRelationship[]>>;
   /** How many connections each list has in all. A list shows only the first ones of each kind. */
-  totals: Record<DossierList, number>;
+  totals: Partial<Record<DossierList, number>>;
   /** Connections of each list that the page leaves out, because they ended or may have ended. */
-  hidden: Record<DossierList, number>;
+  hidden: Partial<Record<DossierList, number>>;
   /** The release that the connections come from, when it is not the one that the rest comes from. */
   connectionsReleaseId: string | null;
   /** What did not load. */
@@ -479,6 +504,8 @@ export interface SixDegreesOptions {
   maxHops?: number;
   includeAssumedOpen?: boolean;
   relationshipFamilies?: readonly RelationshipFamily[];
+  /** Narrows the search to these groups. */
+  relationshipGroups?: readonly RelationshipGroup[];
   tier1HubCap?: number;
   tier2HubCap?: number;
   maxPaths?: number;
@@ -544,6 +571,8 @@ export interface EgoNetworkOptions {
   entityId: string;
   includeAssumedOpen?: boolean;
   relationshipFamilies?: readonly RelationshipFamily[];
+  /** Narrows the search to these groups. */
+  relationshipGroups?: readonly RelationshipGroup[];
   maxNeighborsPerCluster?: number;
   maxSharedPeers?: number;
   hubCap?: number;
@@ -558,15 +587,14 @@ export interface EgoNeighborItem {
   isTier2Ref: boolean;
   relationshipTypes: string[];
   relationshipDirections?: Partial<Record<string, 'outgoing' | 'incoming' | 'both'>>;
-  families: (RelationshipFamily | 'other')[];
+  groups: RelationshipList[];
   direction: 'outgoing' | 'incoming' | 'both';
   degree: number;
   assumedOpenOnly: boolean;
 }
 
-export interface EgoFamilyCluster {
-  family: RelationshipFamily | 'other';
-  label: string;
+export interface EgoGroupCluster {
+  group: RelationshipList;
   totalCount: number;
   neighbors: EgoNeighborItem[];
 }
@@ -587,7 +615,7 @@ export interface SharedNeighborPeer {
   isDirectNeighbor: boolean;
   degree: number;
   sharedConnectors: SharedConnectorSummary[];
-  sharedFamilies: (RelationshipFamily | 'other')[];
+  sharedGroups: RelationshipList[];
 }
 
 export interface EgoNetworkResult {
@@ -602,7 +630,7 @@ export interface EgoNetworkResult {
   mode: 'strict_links' | 'links_with_assumed_open';
   relationshipFamilies: RelationshipFamily[];
   elapsedMs: number;
-  clusters: EgoFamilyCluster[];
+  clusters: EgoGroupCluster[];
   sharedPeers: SharedNeighborPeer[];
 }
 

@@ -127,7 +127,7 @@ function ReceiptRow({ item }: { item: EvidenceReceipt }) {
     item.sourceTag,
     item.assertedBy && formatEntitySource(item.assertedBy),
     (item.validFrom || item.validThrough) &&
-      formatEntityDateSpan(item.validFrom ?? null, item.validThrough ?? null, false, item.datePrecision),
+      formatEntityDateSpan(item.validFrom ?? null, item.validThrough ?? null, false, item.datePrecision, item.assertedBy),
     ...formatEntityEpisodeMeta(item),
   ];
   return (

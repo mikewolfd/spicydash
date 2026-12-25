@@ -3,6 +3,7 @@
  * eager-name memory budget (or the file exceeds the single-download cap), only the names a result
  * shows are read by byte range from the pinned node table, and the graph holds only joined names.
  */
+import { RELATIONSHIP_GROUPS } from '../../data/connectionGroups.ts';
 import { RELATIONSHIP_FAMILIES } from '../../data/spicyEntitiesMeta.ts';
 import type {
   ClientRequestOptions,
@@ -14,6 +15,7 @@ import type {
   PublicationV2Manifest,
   RelationshipFamily,
   RelationshipFamilyMeta,
+  RelationshipGroupMeta,
   SixDegreesOptions,
   SixDegreesSearchResult,
 } from '../../types/spicyEntities.ts';
@@ -142,6 +144,20 @@ export function loadableFamilies(manifest: PublicationV2Manifest | null): readon
   const ga = manifest?.graphArtifacts;
   if (!manifest || !ga || fitsInBrowser(manifest, 'all')) return RELATIONSHIP_FAMILIES;
   return RELATIONSHIP_FAMILIES.filter(({ id }) => Boolean(ga.familyShards[id]) && fitsInBrowser(manifest, id));
+}
+
+/**
+ * The groups to offer in a filter: those that this browser can search, and that the release has
+ * connections of. A release that does not say which types it has offers them all.
+ */
+export function loadableGroups(manifest: PublicationV2Manifest | null): readonly RelationshipGroupMeta[] {
+  const families = new Set(loadableFamilies(manifest).map(({ id }) => id));
+  const parts = manifest?.tables.projected_relationships?.parts ?? [];
+  const types = new Set(parts.map(({ partitionValues }) => partitionValues.relationship_type));
+  const saysTypes = types.size > 0 && !types.has(undefined as never);
+  return RELATIONSHIP_GROUPS.filter(
+    (group) => families.has(group.family) && (!saysTypes || group.types.some((type) => types.has(type)))
+  );
 }
 
 /** Picks a default kind of connection that fits in the browser, preferring `active` cross-family or `preferred` when it fits. */

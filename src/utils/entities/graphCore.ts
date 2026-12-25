@@ -1,3 +1,4 @@
+import { relationshipGroupOf } from '../../data/connectionGroups.ts';
 import {
   CONDUIT_HUB_CLASS_CODES,
   CONDUIT_HUB_CLASS_FROM_CODE,
@@ -21,6 +22,7 @@ import type {
   GraphTopologyRow,
   NodeSearchHit,
   RelationshipFamily,
+  RelationshipGroup,
   SpicyEntityKind,
 } from '../../types/spicyEntities.ts';
 
@@ -445,14 +447,17 @@ export function connectGraphNodes(
 
 export function buildAllowedRelTypeBitset(
   relTypeVocab: readonly string[],
-  families?: readonly RelationshipFamily[]
+  families: readonly RelationshipFamily[] = [],
+  groups: readonly RelationshipGroup[] = []
 ): Uint8Array | null {
-  if (!families || families.length === 0) return null;
-  const familySet = new Set(families);
+  if (families.length === 0 && groups.length === 0) return null;
   const allowed = new Uint8Array(relTypeVocab.length);
   for (let i = 0; i < relTypeVocab.length; i++) {
-    const fam = classifyRelationshipFamily(relTypeVocab[i]);
-    if (fam !== 'other' && familySet.has(fam)) allowed[i] = 1;
+    const family = classifyRelationshipFamily(relTypeVocab[i]);
+    const group = relationshipGroupOf(relTypeVocab[i])?.id;
+    const isInFamily = families.length === 0 || (family !== 'other' && families.includes(family));
+    const isInGroup = groups.length === 0 || (group !== undefined && groups.includes(group));
+    if (isInFamily && isInGroup) allowed[i] = 1;
   }
   return allowed;
 }

@@ -1,32 +1,29 @@
-import {
-  EGO_FAMILY_LABELS,
-  EGO_FAMILY_ORDER,
-  FLAG_ASSUMED_OPEN,
-  RELATIONSHIP_FAMILY_IDS,
-} from '../../data/spicyEntitiesMeta.ts';
+import { RELATIONSHIP_LISTS, relationshipGroupOf } from '../../data/connectionGroups.ts';
+import { FLAG_ASSUMED_OPEN, RELATIONSHIP_FAMILY_IDS } from '../../data/spicyEntitiesMeta.ts';
 import type {
   CsrGraphIndex,
-  EgoFamilyCluster,
+  EgoGroupCluster,
   EgoNeighborItem,
   EgoNetworkOptions,
   EgoNetworkResult,
   RelationshipFamily,
+  RelationshipList,
   SharedNeighborPeer,
 } from '../../types/spicyEntities.ts';
 import {
   buildAllowedRelTypeBitset,
-  classifyRelationshipFamily,
   DEFAULT_TIER1_HUB_CAP,
   entityKindFromCode,
   forEachValidNeighbor,
   isEdgeTraversable,
 } from './graphCore.ts';
+import { isUndatedAppointment } from './standing.ts';
 
 interface DirectAgg {
   idx: number;
   relTypes: Set<string>;
   relTypeDirs: Map<string, { out: boolean; in: boolean }>;
-  families: Set<RelationshipFamily | 'other'>;
+  groups: Set<RelationshipList>;
   hasOut: boolean;
   hasIn: boolean;
   hasStrict: boolean;
@@ -49,9 +46,11 @@ function collectEgoDirectNeighbors(
     const nb = graph.adjNeighbor[pos];
     if (nb === centerIdx) continue;
     const relType = graph.relTypeVocab[relTypeId] ?? `rel_${relTypeId}`;
-    const fam = classifyRelationshipFamily(relType);
+    const group = relationshipGroupOf(relType)?.id ?? 'other';
     const dir = graph.adjDir[pos];
-    const isAssumed = (flags & FLAG_ASSUMED_OPEN) !== 0;
+    const isAssumed =
+      (flags & FLAG_ASSUMED_OPEN) !== 0 ||
+      isUndatedAppointment(relType, graph.canonicalNames[centerIdx], graph.canonicalNames[nb]);
 
     let agg = directMap.get(nb);
     if (!agg) {
@@ -59,7 +58,7 @@ function collectEgoDirectNeighbors(
         idx: nb,
         relTypes: new Set(),
         relTypeDirs: new Map(),
-        families: new Set(),
+        groups: new Set(),
         hasOut: false,
         hasIn: false,
         hasStrict: false,
@@ -79,7 +78,7 @@ function collectEgoDirectNeighbors(
       rtDir.in = true;
       agg.hasIn = true;
     }
-    agg.families.add(fam);
+    agg.groups.add(group);
     if (!isAssumed) agg.hasStrict = true;
   }
   return directMap;
@@ -90,8 +89,8 @@ function buildEgoClusters(
   directMap: Map<number, DirectAgg>,
   nodeDeg: Int32Array,
   maxNeighborsPerCluster: number
-): EgoFamilyCluster[] {
-  const clusterBuckets = new Map<RelationshipFamily | 'other', EgoNeighborItem[]>();
+): EgoGroupCluster[] {
+  const clusterBuckets = new Map<RelationshipList, EgoNeighborItem[]>();
   for (const agg of directMap.values()) {
     const eid = graph.entityIds[agg.idx];
     const relationshipDirections: Record<string, 'outgoing' | 'incoming' | 'both'> = {};
@@ -105,24 +104,24 @@ function buildEgoClusters(
       isTier2Ref: eid.startsWith('ref_org:') || eid.startsWith('ref_person:'),
       relationshipTypes: Array.from(agg.relTypes).sort(),
       relationshipDirections,
-      families: Array.from(agg.families).sort(),
+      groups: Array.from(agg.groups).sort(),
       direction: agg.hasOut && agg.hasIn ? 'both' : agg.hasOut ? 'outgoing' : 'incoming',
       degree: nodeDeg[agg.idx],
       assumedOpenOnly: !agg.hasStrict,
     };
-    for (const fam of agg.families) {
-      let arr = clusterBuckets.get(fam);
+    for (const group of agg.groups) {
+      let arr = clusterBuckets.get(group);
       if (!arr) {
         arr = [];
-        clusterBuckets.set(fam, arr);
+        clusterBuckets.set(group, arr);
       }
       arr.push(item);
     }
   }
 
-  const clusters: EgoFamilyCluster[] = [];
-  for (const fam of EGO_FAMILY_ORDER) {
-    const items = clusterBuckets.get(fam);
+  const clusters: EgoGroupCluster[] = [];
+  for (const group of RELATIONSHIP_LISTS) {
+    const items = clusterBuckets.get(group);
     if (!items || items.length === 0) continue;
     items.sort((a, b) => {
       if (b.degree !== a.degree) return b.degree - a.degree;
@@ -130,8 +129,7 @@ function buildEgoClusters(
       return cmp !== 0 ? cmp : a.entityId.localeCompare(b.entityId);
     });
     clusters.push({
-      family: fam,
-      label: EGO_FAMILY_LABELS[fam],
+      group,
       totalCount: items.length,
       neighbors: items.slice(0, maxNeighborsPerCluster),
     });
@@ -159,7 +157,7 @@ function computeSharedPeers(
     sharedCount: number;
     adamicAdarScore: number;
     connectors: number[];
-    families: Set<RelationshipFamily | 'other'>;
+    groups: Set<RelationshipList>;
   }
 
   const peerMap = new Map<number, PeerAcc>();
@@ -193,17 +191,17 @@ function computeSharedPeers(
       twoHopVisits++;
       if (peerIdx === centerIdx) return;
       const relType = graph.relTypeVocab[relTypeId] ?? `rel_${relTypeId}`;
-      const fam = classifyRelationshipFamily(relType);
+      const group = relationshipGroupOf(relType)?.id ?? 'other';
       let acc = peerMap.get(peerIdx);
       if (!acc) {
-        acc = { sharedCount: 0, adamicAdarScore: 0, connectors: [], families: new Set() };
+        acc = { sharedCount: 0, adamicAdarScore: 0, connectors: [], groups: new Set() };
         peerMap.set(peerIdx, acc);
       }
       acc.sharedCount++;
       acc.adamicAdarScore += aaContribution;
       if (acc.connectors.length < 4) acc.connectors.push(connectorIdx);
-      acc.families.add(fam);
-      for (const cfam of connectorAgg.families) acc.families.add(cfam);
+      acc.groups.add(group);
+      for (const connectorGroup of connectorAgg.groups) acc.groups.add(connectorGroup);
     });
   }
 
@@ -225,7 +223,7 @@ function computeSharedPeers(
           canonicalName: graph.canonicalNames[cIdx] || graph.entityIds[cIdx],
           degree: nodeDeg[cIdx],
         })),
-      sharedFamilies: Array.from(acc.families).sort(),
+      sharedGroups: Array.from(acc.groups).sort(),
     };
   });
 
@@ -245,7 +243,7 @@ function computeSharedPeers(
 }
 
 /**
- * Extract 1-hop neighborhood clusters and top 2-hop shared-neighbor peers directly from
+ * Extract 1-hop neighborhood clusters by group and top 2-hop shared-neighbor peers directly from
  * a loaded CsrGraphIndex, honoring conflict/cycle guards and hub/visit caps.
  */
 export function extractEgoNetwork(
@@ -283,7 +281,7 @@ export function extractEgoNetwork(
     };
   }
 
-  const allowedRelTypes = buildAllowedRelTypeBitset(graph.relTypeVocab, families);
+  const allowedRelTypes = buildAllowedRelTypeBitset(graph.relTypeVocab, families, options.relationshipGroups);
   const nodeDeg = includeAssumedOpen ? graph.linkDegree : graph.strictDegree;
   const directMap = collectEgoDirectNeighbors(graph, centerIdx, includeAssumedOpen, allowedRelTypes);
   const clusters = buildEgoClusters(graph, directMap, nodeDeg, maxNeighborsPerCluster);

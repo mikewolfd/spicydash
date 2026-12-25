@@ -38,6 +38,7 @@ import {
   type ParentStep,
   type StoredPath,
 } from './graphPathDag.ts';
+import { isUndatedAppointment } from './standing.ts';
 
 function frontierEdgeWork(graph: CsrGraphIndex, frontier: readonly number[]): number {
   let work = 0;
@@ -436,7 +437,9 @@ function hydratePaths(
         family: classifyRelationshipFamily(relationshipType),
         direction: item.dirs[i],
         flags,
-        assumedOpen: (flags & FLAG_ASSUMED_OPEN) !== 0,
+        assumedOpen:
+          (flags & FLAG_ASSUMED_OPEN) !== 0 ||
+          isUndatedAppointment(relationshipType, graph.canonicalNames[fromIdx], graph.canonicalNames[toIdx]),
         hubClass,
         fromHubClass,
         toHubClass,
@@ -543,7 +546,7 @@ export function findShortestPaths(
     };
   }
 
-  const allowedRelTypes = buildAllowedRelTypeBitset(graph.relTypeVocab, families);
+  const allowedRelTypes = buildAllowedRelTypeBitset(graph.relTypeVocab, families, options.relationshipGroups);
   const nodeDeg = includeAssumedOpen ? graph.linkDegree : graph.strictDegree;
   const tier1 = searchSingleTier(
     graph, sIdx, tIdx, tier1HubCap, true, maxHops, includeAssumedOpen, allowedRelTypes, nodeDeg, maxPaths
