@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { buildCommitteeVideos, buildHearingVideos } from '../dossiers/archetypes/meetingVideos.ts';
+import { indexMeetingVideos, pickHearingMeetings, type VideoTables } from './meetingVideos.ts';
+
+const WHOLE = 'youtube:aaaaaaaaaaa';
+const PART_10 = 'youtube:bbbbbbbbbbb';
+const PART_2 = 'youtube:ccccccccccc';
+const CLIP = 'youtube:ddddddddddd';
+const GONE = 'youtube:eeeeeeeeeee';
+
+const TABLES: VideoTables = {
+  recordings: [
+    { video_key: CLIP, event_ids: [1, 3], recording_scope: 'excerpt' },
+    { video_key: 'senate:banking100126', event_ids: [1], recording_scope: 'unknown' },
+    { video_key: WHOLE, event_ids: [1], recording_scope: 'full' },
+    { video_key: PART_10, event_ids: [2], recording_scope: 'full' },
+    { video_key: PART_2, event_ids: [2], recording_scope: 'full' },
+    { video_key: GONE, event_ids: [2], recording_scope: 'full' },
+  ],
+  matches: [
+    { package_id: 'CHRG-2', video_key: null, url: 'https://www.senate.gov/isvp/?comm=intel&filename=intel101717', recording_scope: 'full', status: 'decided' },
+    { package_id: 'CHRG-9', video_key: null, url: null, recording_scope: 'unknown', status: 'decided' },
+    { package_id: 'CHRG-8', video_key: WHOLE, url: null, recording_scope: 'full', status: 'conflicting' },
+  ],
+  videos: [
+    { video_key: WHOLE, title: 'Hearing on\nbanks', duration_seconds: 8040, available: true },
+    { video_key: PART_10, title: 'Markup Part 10', duration_seconds: 60, available: true },
+    { video_key: PART_2, title: 'Markup Part 2', duration_seconds: 0, available: true },
+    { video_key: GONE, title: 'Markup Part 1', available: false },
+  ],
+  meetings: [
+    { event_id: 1, title: 'Banks', meeting_date: new Date('2026-10-01'), transcripts: [{ package_id: 'CHRG-1' }, { package_id: null }] },
+    { event_id: 2, title: 'Member Day', meeting_date: new Date('2026-03-25'), transcripts: [] },
+    { event_id: 3, title: 'Housing: the next “step”', meeting_date: new Date('2026-03-26'), transcripts: null },
+    { event_id: 4, title: 'Member Day', meeting_date: new Date('2026-03-25'), transcripts: [] },
+  ],
+};
+
+test('whole recordings come first, and clips only when there is nothing else', () => {
+  const { byEvent } = indexMeetingVideos(TABLES);
+  assert.deepEqual(byEvent.get('1'), [{ key: WHOLE, title: 'Hearing on banks', seconds: 8040 }, { key: 'senate:banking100126' }]);
+  assert.deepEqual(byEvent.get('2')?.map(({ key }) => key), [PART_2, PART_10], 'parts in order, without the one that is gone');
+  assert.deepEqual(byEvent.get('3'), [{ key: CLIP, isClip: true }]);
+});
+
+test('a printed hearing gets the recordings of its meeting, or of the only one with its date and title', () => {
+  const found = pickHearingMeetings(indexMeetingVideos(TABLES), [
+    { package_id: 'CHRG-1' },
+    { package_id: 'CHRG-2' },
+    { package_id: 'CHRG-3', title: 'HOUSING: THE NEXT “STEP”', held_date: '2026-03-26', congress: 119 },
+    { package_id: 'CHRG-4', title: 'Member Day', held_date: '2026-03-25', congress: 119 },
+    { package_id: 'CHRG-8' },
+    { package_id: 'CHRG-9' },
+  ]);
+  assert.deepEqual([...found].map(([id, { eventId, videos }]) => [id, eventId, videos[0].key]), [
+    ['CHRG-1', '1', WHOLE],
+    ['CHRG-2', undefined, 'senate:intel101717'],
+    ['CHRG-3', '3', CLIP],
+  ]);
+});
+
+test('a page says when it has only clips, and nothing when it has no recording', () => {
+  assert.equal(buildHearingVideos([]), undefined);
+  assert.match(buildHearingVideos([{ key: CLIP, isClip: true }])!.title, /clips/);
+  const [item] = buildHearingVideos([{ key: WHOLE, seconds: 8040 }])!.items;
+  assert.deepEqual(item, { key: WHOLE, label: 'Recording of the hearing', detail: 'YouTube · 2 hr 14 min' });
+});
+
+test('a committee lists its past meetings that have a whole recording', () => {
+  const meeting = { title: 'Banks', meeting_date: '2026-10-01', videos: [{ key: WHOLE, seconds: 8040 }] };
+  const videos = buildCommitteeVideos(
+    [{ ...meeting, meeting_date: '2027-01-10' }, meeting, { ...meeting, videos: [{ key: CLIP, isClip: true }] }, { ...meeting, videos: undefined }],
+    '2026-12-23'
+  );
+  assert.deepEqual(videos?.items, [{ key: WHOLE, label: 'Banks', detail: 'Oct 1, 2026 · 2 hr 14 min' }]);
+  assert.equal(buildCommitteeVideos([], '2026-12-23'), undefined);
+});
