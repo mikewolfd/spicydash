@@ -692,8 +692,8 @@ export function findShortestPaths(
       hubNodesSkipped: 0,
       hubCapExplanation:
         sIdx === undefined && tIdx === undefined
-          ? 'Neither name has connections of the kinds you chose.'
-          : `The ${sIdx === undefined ? 'first' : 'second'} name has no connections of the kinds you chose.`,
+          ? 'Neither name has current connections of this kind.'
+          : `The ${sIdx === undefined ? 'first' : 'second'} name has no current connections of this kind.`,
       elapsedMs: performance.now() - t0,
       paths: [],
     };

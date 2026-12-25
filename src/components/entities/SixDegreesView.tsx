@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeftRight, Network } from 'lucide-react';
 import type {
   DirectoryEntityItem,
@@ -16,7 +16,6 @@ import {
 } from '../../utils/entities/format.ts';
 import { buildEntitiesGraphWorkerUrl, DEFAULT_MAX_HOPS as MOST_STEPS } from '../../utils/entities/graphCore.ts';
 import {
-  chooseBrowserLoadableFamily,
   fitsInBrowser,
   hasBrowserLoadableGraphShard,
   loadableFamilies,
@@ -25,7 +24,8 @@ import {
 } from '../../utils/entities/graphSession.ts';
 import { isValidEntityId } from '../../utils/entities/transport.ts';
 import { createEntitiesWorkerClient, type EntitiesWorkerClient } from '../../utils/entities/workerBridge.ts';
-import { countOf } from '../../utils/joinNames.ts';
+import { formatBytesCompact } from '../../utils/formatters.ts';
+import { countOf, joinNames } from '../../utils/joinNames.ts';
 import { AsyncState } from '../ui/AsyncState.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Card } from '../ui/Card.tsx';
@@ -55,6 +55,10 @@ interface PickedEnd {
   /** What the box shows. Null while the name of a linked ID is on its way. */
   text: string | null;
 }
+
+/** No kind chosen: each is searched in turn, the smallest download first. */
+const ANY_KIND: RelationshipFamily[] = [];
+const FIRST_KIND: RelationshipFamily[] = ['lobbying_fara'];
 
 const NOTHING_PICKED: PickedEnd = { entityId: '', text: '' };
 
@@ -118,10 +122,13 @@ function RouteStep({ hop, manifest }: { hop: PathHop; manifest: PublicationV2Man
 
 function SixDegreesResultsPanel({
   result,
+  searched,
   maxHops,
   manifest,
 }: {
   result: SixDegreesSearchResult;
+  /** The kinds of connection searched, up to the one that gave this result. */
+  searched: readonly RelationshipFamilyMeta[];
   maxHops: number;
   manifest: PublicationV2Manifest | null;
 }) {
@@ -130,8 +137,17 @@ function SixDegreesResultsPanel({
       <Card className="space-y-2">
         <SectionHeader title={`No connection found within ${countOf(maxHops, 'step')}`} />
         <p className="max-w-prose text-sm leading-relaxed text-ink-secondary">
-          <GlossaryText text={result.hubCapExplanation} /> Try another kind of connection
-          {maxHops < MOST_STEPS ? ', or allow more steps.' : '.'}
+          {searched.length > 1 ? (
+            <>
+              We searched {joinNames(searched.map(({ label }) => `“${label}”`))}, one at a time.{' '}
+              {maxHops < MOST_STEPS && 'Try allowing more steps.'}
+            </>
+          ) : (
+            <>
+              <GlossaryText text={result.hubCapExplanation} /> Try another kind of connection
+              {maxHops < MOST_STEPS ? ', or allow more steps.' : '.'}
+            </>
+          )}
         </p>
       </Card>
     );
@@ -146,6 +162,7 @@ function SixDegreesResultsPanel({
             : `Connected in ${countOf(fewest, 'step')}`}
         </h2>
         <p className="max-w-prose text-sm leading-relaxed text-ink-secondary">
+          {fewest > 0 && searched.length > 0 && `Kind of connection: ${searched[searched.length - 1].label}. `}
           {result.paths.length > 1 && `We found ${countOf(result.paths.length, 'route')}. `}
           <GlossaryText text={result.hubCapExplanation} />
         </p>
@@ -184,6 +201,7 @@ function SixDegreesSearchForm({
   dst,
   families,
   isOneKindOnly,
+  allKindsBytes,
   selectedFamilies,
   includeAssumedOpen,
   maxHops,
@@ -193,6 +211,7 @@ function SixDegreesSearchForm({
   onDstChange,
   onSwap,
   onToggleFamily,
+  onAnyFamily,
   onToggleAssumedOpen,
   onMaxHopsChange,
   onSubmit,
@@ -201,6 +220,7 @@ function SixDegreesSearchForm({
   dst: PickedEnd;
   families: readonly RelationshipFamilyMeta[];
   isOneKindOnly: boolean;
+  allKindsBytes: number;
   selectedFamilies: readonly RelationshipFamily[];
   includeAssumedOpen: boolean;
   maxHops: number;
@@ -210,6 +230,7 @@ function SixDegreesSearchForm({
   onDstChange: (next: PickedEnd) => void;
   onSwap: () => void;
   onToggleFamily: (fam: RelationshipFamily) => void;
+  onAnyFamily: () => void;
   onToggleAssumedOpen: (checked: boolean) => void;
   onMaxHopsChange: (hops: number) => void;
   onSubmit: (event: FormEvent) => void;
@@ -234,6 +255,9 @@ function SixDegreesSearchForm({
         <div className="space-y-1">
           <p className="text-xs font-semibold text-ink-secondary">Kinds of connection</p>
           <ChipRow label="Kinds of connection">
+            {isOneKindOnly && (
+              <FilterChip label="Any kind" selected={selectedFamilies.length === 0} onClick={onAnyFamily} />
+            )}
             {families.map((fam) => (
               <FilterChip
                 key={fam.id}
@@ -246,7 +270,8 @@ function SixDegreesSearchForm({
           </ChipRow>
           {isOneKindOnly && (
             <p className="max-w-prose text-xs leading-relaxed text-ink-secondary">
-              Each search uses one kind of connection, because all of them together are too large to load.
+              “Any kind” searches one kind after another and shows the first that joins the two names. A
+              search of every kind downloads over {formatBytesCompact(allKindsBytes)}.
             </p>
           )}
         </div>
@@ -352,20 +377,20 @@ export function SixDegreesView({
   const [src, setSrc] = useState(() => pickedFrom(srcEntityId));
   const [dst, setDst] = useState(() => pickedFrom(dstEntityId));
   const [userSelectedFamilies, setUserSelectedFamilies] = useState<RelationshipFamily[] | null>(null);
-  const defaultFamily = manifest ? chooseBrowserLoadableFamily(manifest, 'lobbying_fara') : 'lobbying_fara';
+  const isOneKindOnly = Boolean(manifest?.graphArtifacts && !fitsInBrowser(manifest, 'all'));
   // The same array until the choice changes: a search runs again whenever this does.
-  const selectedFamilies = useMemo<RelationshipFamily[]>(
-    () => userSelectedFamilies ?? (defaultFamily === 'all' ? ['lobbying_fara'] : [defaultFamily]),
-    [userSelectedFamilies, defaultFamily]
-  );
+  const selectedFamilies = userSelectedFamilies ?? (isOneKindOnly ? ANY_KIND : FIRST_KIND);
   const [includeAssumedOpen, setIncludeAssumedOpen] = useState(false);
   const [maxHops, setMaxHops] = useState(MOST_STEPS);
   const [loading, setLoading] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [proxyEndpoint, setProxyEndpoint] = useState<string | null>(null);
-  const [result, setResult] = useState<SixDegreesSearchResult | null>(null);
-  const isOneKindOnly = Boolean(manifest?.graphArtifacts && !fitsInBrowser(manifest, 'all'));
+  const [result, setResult] = useState<{
+    found: SixDegreesSearchResult;
+    searched: readonly RelationshipFamilyMeta[];
+  } | null>(null);
+  const families = loadableFamilies(manifest);
   const browserCanLoad = manifest?.graphArtifacts ? hasBrowserLoadableGraphShard(manifest) : true;
 
   const workerClientRef = useRef<EntitiesWorkerClient | null>(null);
@@ -425,11 +450,12 @@ export function SixDegreesView({
       setProxyEndpoint(null);
       setStatusNote(null);
 
-      const shardFamily: RelationshipFamily | 'all' =
-        selectedFamilies.length === 1 && manifest.graphArtifacts.familyShards[selectedFamilies[0]]
-          ? selectedFamilies[0]
-          : 'all';
-      const shardKey = `${manifest.releaseId}:${shardFamily}`;
+      const { familyShards } = manifest.graphArtifacts;
+      const queue: (RelationshipFamilyMeta | null)[] = loadableFamilies(manifest)
+        .filter(({ id }) => familyShards[id] && (selectedFamilies.length === 0 || selectedFamilies.includes(id)))
+        .sort((a, b) => familyShards[a.id]!.topology.bytes - familyShards[b.id]!.topology.bytes);
+      // Several kinds that the reader chose together are in the file of all kinds.
+      if (queue.length === 0 || selectedFamilies.length > 1) queue.splice(0, queue.length, null);
 
       const searchOptions = {
         srcEntityId: cleanSrc,
@@ -440,18 +466,24 @@ export function SixDegreesView({
       };
 
       try {
-        const found = await querySixDegreesPaths(
-          manifest,
-          shardFamily,
-          shardKey,
-          searchOptions,
-          workerClientRef,
-          fallbackSessionRef,
-          (prefix) => `${prefix}-${++reqSeqRef.current}`,
-          () => setStatusNote('Loading the connections. The first search can take a minute…')
-        );
-        if (searchSeq !== searchSeqRef.current) return;
-        setResult(found);
+        const searched: RelationshipFamilyMeta[] = [];
+        for (const kind of queue) {
+          const shardFamily = kind?.id ?? 'all';
+          const found = await querySixDegreesPaths(
+            manifest,
+            shardFamily,
+            `${manifest.releaseId}:${shardFamily}`,
+            kind ? { ...searchOptions, relationshipFamilies: [kind.id] } : searchOptions,
+            workerClientRef,
+            fallbackSessionRef,
+            (prefix) => `${prefix}-${++reqSeqRef.current}`,
+            () => setStatusNote(kind ? `Loading “${kind.label}”…` : 'Loading the connections…')
+          );
+          if (searchSeq !== searchSeqRef.current) return;
+          if (kind) searched.push(kind);
+          setResult({ found, searched: [...searched] });
+          if (found.paths.length > 0) break;
+        }
         setStatusNote(null);
       } catch (err) {
         if (searchSeq !== searchSeqRef.current) return;
@@ -496,8 +528,12 @@ export function SixDegreesView({
       <SixDegreesSearchForm
         src={src}
         dst={dst}
-        families={loadableFamilies(manifest)}
+        families={families}
         isOneKindOnly={isOneKindOnly}
+        allKindsBytes={families.reduce(
+          (bytes, { id }) => bytes + (manifest?.graphArtifacts?.familyShards[id]?.topology.bytes ?? 0),
+          0
+        )}
         selectedFamilies={selectedFamilies}
         includeAssumedOpen={includeAssumedOpen}
         maxHops={maxHops}
@@ -510,6 +546,7 @@ export function SixDegreesView({
           setDst(src);
         }}
         onToggleFamily={toggleFamily}
+        onAnyFamily={() => setUserSelectedFamilies(null)}
         onToggleAssumedOpen={setIncludeAssumedOpen}
         onMaxHopsChange={setMaxHops}
         onSubmit={handleSubmit}
@@ -548,7 +585,8 @@ export function SixDegreesView({
 
       {result && !loading && (
         <SixDegreesResultsPanel
-          result={result}
+          result={result.found}
+          searched={result.searched}
           maxHops={maxHops}
           manifest={manifest}
         />

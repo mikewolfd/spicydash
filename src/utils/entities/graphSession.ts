@@ -93,18 +93,6 @@ export function loadableFamilies(manifest: PublicationV2Manifest | null): readon
   return RELATIONSHIP_FAMILIES.filter(({ id }) => Boolean(ga.familyShards[id]) && fitsInBrowser(manifest, id));
 }
 
-/** Picks a default kind of connection that fits in the browser, preferring `preferred` when it fits. */
-export function chooseBrowserLoadableFamily(
-  manifest: PublicationV2Manifest,
-  preferred?: RelationshipFamily
-): RelationshipFamily | 'all' {
-  const ga = manifest.graphArtifacts;
-  if (!ga) return preferred ?? 'all';
-  if (preferred && ga.familyShards[preferred] && fitsInBrowser(manifest, preferred)) return preferred;
-  if (!preferred && fitsInBrowser(manifest, 'all')) return 'all';
-  return loadableFamilies(manifest)[0]?.id ?? preferred ?? 'all';
-}
-
 /** A graph whose names are all in memory. */
 export function sessionFromGraph(graph: CsrGraphIndex): GraphSession {
   return {

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { PublicationV2Manifest } from '../../types/spicyEntities.ts';
-import { chooseBrowserLoadableFamily, fitsInBrowser, loadableFamilies, openGraphSession } from './graphSession.ts';
+import { fitsInBrowser, loadableFamilies, openGraphSession } from './graphSession.ts';
 
 const ORIGIN = 'https://data.spicygov.ai';
 const fixtures = JSON.parse(
@@ -90,5 +90,4 @@ test('every kind of connection of the v72 release can be searched, one at a time
   } as unknown as PublicationV2Manifest;
   assert.equal(fitsInBrowser(release, 'all'), false);
   assert.equal(loadableFamilies(release).length, 5);
-  assert.equal(chooseBrowserLoadableFamily(release, 'lobbying_fara'), 'lobbying_fara');
 });
