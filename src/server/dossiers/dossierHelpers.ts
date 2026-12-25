@@ -165,6 +165,11 @@ export function requireReadableSource(slice: Pick<DossierSliceResult, 'coverage'
   }
 }
 
+/** The entries of a list column, or none when the row has no list. */
+export function listOf<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as (T | null | undefined)[]).filter((entry): entry is T => Boolean(entry)) : [];
+}
+
 /** Files each row under every key it has, so that a join does not search all rows again and again. */
 export function groupRows(rows: RawDossierRow[], keysOf: (row: RawDossierRow) => Iterable<string>): Map<string, RawDossierRow[]> {
   const groups = new Map<string, RawDossierRow[]>();

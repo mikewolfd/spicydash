@@ -19,6 +19,7 @@ import { kindKey, type FiledTable, type LookupTable } from '../../core/lookupFil
 import { readFiledRows, readKeyedRows, readRowsByWord, type WordTable } from '../keyedReads.ts';
 import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
 import { buildHearingLinkTables, resolveHearingLinks, type HearingLinks } from './hearingLinks.ts';
+import { buildHearingVideos, loadHearingMeeting, type HearingMeeting } from './meetingVideos.ts';
 import { readCompleteDossierTable } from '../fullTableReads.ts';
 import { isUnreadCoverage } from '../reportedValues.ts';
 import {
@@ -187,7 +188,8 @@ export function transformHearingVideoDossier(
   rollupMode: RollupMode,
   hearingRows: RawDossierRow[],
   transcriptCoverage?: CoverageState,
-  links: HearingLinks = { committees: [], billIds: [] }
+  links: HearingLinks = { committees: [], billIds: [] },
+  meeting: HearingMeeting = { videos: [] }
 ): LiveArchetypeDossier | null {
   const { matches, exact } = findHearingCandidates(hearingRows, key);
   if (!exact || matches.length !== 1) return null;
@@ -229,6 +231,8 @@ export function transformHearingVideoDossier(
     conflictCount: 0,
     plainSummary: `${held ? `On ${formatReadableDate(held)}, ` : ''}${held ? host : capitalize(host)} ${heard}.${witnesses.length > 0 ? '' : ' We hold no list of its witnesses.'}${undated ? ' The source gives no reliable date for it.' : ''}`,
     whyItMatters: 'The published record holds what witnesses said and what members asked.',
+    videos: buildHearingVideos(meeting.videos),
+    ...(meeting.eventId ? { congressEventId: meeting.eventId } : {}),
     externalLinks: [{ label: 'Read full transcript on GovInfo', url: govInfoUrl }],
     identifiersHeading: 'Hearing record',
     identifiers: [
@@ -338,10 +342,11 @@ export async function buildHearingVideoDossier(
   }
   const packageId = s(matches[0].package_id);
   const committeeCodes = Array.isArray(matches[0].committee_system_codes) ? matches[0].committee_system_codes.map((code) => s(code)) : [];
-  const [transcript, committees, billLinks] = await Promise.all([
+  const [transcript, committees, billLinks, meeting] = await Promise.all([
     readKeyedRows(TRANSCRIPTS, [packageId]),
     readFiledRows(HEARING_COMMITTEES, committeeCodes),
     readCompleteDossierTable('hearing_bill_links', ['package_id', 'bill_id']),
+    loadHearingMeeting(packageId),
   ]);
   return transformHearingVideoDossier(
     spec,
@@ -349,6 +354,7 @@ export async function buildHearingVideoDossier(
     rollupMode,
     [{ ...latestCopyPerHearing(transcript.rows)[0], ...matches[0] }],
     transcript.coverage,
-    resolveHearingLinks(matches[0], committees.rows, billLinks.rows)
+    resolveHearingLinks(matches[0], committees.rows, billLinks.rows),
+    meeting
   );
 }

@@ -377,6 +377,16 @@ function normalizeCatalogReferenceRows(raw: {
 
 const CONGRESSIONAL_CATALOG = 'congressional-tech';
 
+export function readCongressionalTable(
+  federationGraph: FederationGraphPayload | null,
+  alias: string,
+  columns: string[],
+  readTable: typeof readParquetFromUrl = readParquetFromUrl
+): Promise<Record<string, unknown>[]> {
+  const location = federationGraph?.nodes.find((n) => n.catalogId === CONGRESSIONAL_CATALOG && n.alias === alias)?.location;
+  return readTable(location ?? '', columns, `${CONGRESSIONAL_CATALOG}.${alias}`);
+}
+
 /**
  * Reads the congressional tables, which add committees, terms and recordings to the
  * core directory. Without them people, agencies and companies still work, so a
@@ -386,12 +396,7 @@ export async function readCongressionalTables(
   federationGraph: FederationGraphPayload | null,
   readTable: typeof readParquetFromUrl = readParquetFromUrl
 ) {
-  const read = (alias: string, columns: string[]) => {
-    const location = federationGraph?.nodes.find(
-      (n) => n.catalogId === CONGRESSIONAL_CATALOG && n.alias === alias
-    )?.location;
-    return readTable(location ?? '', columns, `${CONGRESSIONAL_CATALOG}.${alias}`);
-  };
+  const read = (alias: string, columns: string[]) => readCongressionalTable(federationGraph, alias, columns, readTable);
   try {
     const [members, committees, channels, recordings, witnesses] = await Promise.all([
       read('members', ['bioguide_id', 'name', 'terms']),

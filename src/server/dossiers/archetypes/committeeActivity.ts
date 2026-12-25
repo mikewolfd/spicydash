@@ -1,4 +1,4 @@
-import type { LiveArchetypeDossier } from '../../../types/entities.ts';
+import type { LiveArchetypeDossier, MeetingVideo } from '../../../types/entities.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import { asString as s, formatOrdinal } from '../../../utils/civicPrimitives.ts';
 import { countOf } from '../../../utils/joinNames.ts';
@@ -8,9 +8,10 @@ import { logDegradedRead } from '../../logger.ts';
 import { buildRelatedTable } from '../definedRecords/buildDefinedRecord.ts';
 import { readRequiredDossierTable } from '../fullTableReads.ts';
 
+import { buildCommitteeVideos } from './meetingVideos.ts';
 import { COMMITTEE_LETTERS_TABLE, isAgencyReport } from './reportsToCongress.ts';
 
-type CommitteeActivity = Pick<LiveArchetypeDossier, 'tables' | 'stats' | 'ddkTables'>;
+type CommitteeActivity = Pick<LiveArchetypeDossier, 'tables' | 'stats' | 'ddkTables' | 'videos'>;
 
 const MAX_MEETINGS_SHOWN = 25;
 const MAX_LETTERS_SHOWN = 25;
@@ -40,7 +41,7 @@ function committeesOf(row: RawDossierRow): Set<string> {
 
 /** What a committee's page needs, picked in the build from every committee's meetings. */
 export interface CommitteeRecord {
-  /** Newest first: those the page lists, and all that were still to come when the site was built. */
+  /** Newest first: those the page lists, and all that were still to come when the site was built. `videos` are their recordings. */
   meetings: RawDossierRow[];
   totalMeetings: number;
   /** The first Congress in the source. */
@@ -151,6 +152,7 @@ export function buildCommitteeActivity(
   const upcoming = meetings.filter((row) => meetingStatus(row, today) === 'Upcoming').length;
 
   return {
+    videos: buildCommitteeVideos(meetings, today),
     tables: [
       ...(totalMeetings > 0 ? [buildCommitteeMeetingsTable(record, today)] : []),
       ...(subcommittees.length > 0 ? [buildSubcommitteesTable(subcommittees)] : []),
@@ -189,7 +191,10 @@ export function buildCommitteeActivity(
 }
 
 /** The record of each committee, for the build to publish. The list of all meetings is 3 MB in a browser. */
-export async function buildCommitteeRecords(codes: string[]): Promise<Map<string, CommitteeRecord>> {
+export async function buildCommitteeRecords(
+  codes: string[],
+  videosByEvent: ReadonlyMap<string, MeetingVideo[]>
+): Promise<Map<string, CommitteeRecord>> {
   const [committees, meetings, letters] = await Promise.all([
     readRequiredDossierTable('Committees', 'committees', ['system_code', 'name', 'parent_system_code', 'is_current']),
     readRequiredDossierTable('Committee meetings', 'committee_meetings', [
@@ -201,7 +206,8 @@ export async function buildCommitteeRecords(codes: string[]): Promise<Map<string
       'congressional_record_date', 'referral_date', 'referral_system_code', 'committees',
     ]),
   ]);
-  return pickCommitteeRecords(codes.map((code) => code.trim().toLowerCase()), committees.rows, meetings.rows, letters.rows);
+  const recorded = meetings.rows.map((row) => ({ ...row, videos: videosByEvent.get(s(row.event_id)) }));
+  return pickCommitteeRecords(codes.map((code) => code.trim().toLowerCase()), committees.rows, recorded, letters.rows);
 }
 
 export const committeeFileOf = (code: string): string => `committees/${code.trim().toLowerCase()}`;
