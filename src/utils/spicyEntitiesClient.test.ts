@@ -898,8 +898,8 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
     'Lobbying and foreign agents',
     'Boards and officers',
     'Ownership',
-    'Grants &amp; Payments',
-    'Sanctions &amp; Enforcement',
+    'Grants and payments',
+    'Sanctions and enforcement',
     'Government jobs and hearings',
   ]) {
     assert.ok(sixHtml.includes(label), `SixDegreesView missing family chip ${label}`);
