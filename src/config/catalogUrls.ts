@@ -8,6 +8,8 @@ export const DDK_CATALOG_WEB_URL = 'https://ddk.spicygov.ai/';
 export const AI_CONNECTION_URL = 'https://mcp.spicygov.ai/mcp';
 /** The list of every public table, short enough for an AI app to read. */
 export const AI_CATALOG_URL = 'https://ddk.spicygov.ai/api/catalogs/spicygov?compact=1';
+/** The reading instructions as a skill, a file an AI app can load again when it drifts. DDK writes it from its catalog list. */
+export const AI_SKILL_URL = 'https://ddk.spicygov.ai/skill.md?catalog=spicygov';
 /** The sites an AI app has to be allowed to open: the list of tables, then the files. */
 export const AI_DATA_SITES = ['ddk.spicygov.ai', 'data.spicygov.ai'] as const;
 export const DDK_DATA_ORIGIN = 'https://data.spicygov.ai/';

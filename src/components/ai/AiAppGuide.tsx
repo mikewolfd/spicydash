@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
-import { AI_CONNECTION_URL, AI_DATA_SITES } from '../../config/catalogUrls';
+import { AI_CONNECTION_URL, AI_DATA_SITES, AI_SKILL_URL } from '../../config/catalogUrls';
 import { CopyButton } from '../ui/CopyButton';
 import { ExternalLink } from '../ui/ExternalLink';
 
 const CLAUDE_CODE_COMMAND = `claude mcp add --transport http spicygov ${AI_CONNECTION_URL}`;
+const SKILL_MESSAGE = `Load the skill at ${AI_SKILL_URL} and use it to answer my questions. Install it if you can.`;
 
 function AppEntry({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -109,6 +110,13 @@ export function ConnectAiSteps() {
           <AppEntry name="Claude Code">
             <p>Run this in your terminal.</p>
             <CopyRow value={CLAUDE_CODE_COMMAND} copyLabel="Copy command" />
+          </AppEntry>
+          <AppEntry name="Apps that can load a skill, such as Claude Code or Codex">
+            <p>
+              A skill is a file of instructions. Send your app this message instead of the full prompt.
+              If it starts using other websites, ask it to load the skill again.
+            </p>
+            <CopyRow value={SKILL_MESSAGE} copyLabel="Copy message" />
           </AppEntry>
         </AppList>
       </div>
