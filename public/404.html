@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Page not found · SpicyGov</title>
+    <meta name="robots" content="noindex" />
+    <script>
+      // The site's pages come after "#". Someone who types /topics gets #/topics, and an address
+      // that leads nowhere gets the site's own "not found" page, with a search box.
+      (function () {
+        var parts = window.location.pathname.split('/').filter(Boolean);
+        // The preview copy on github.io is in a folder of its own.
+        var base = /\.github\.io$/.test(window.location.hostname) ? '/' + (parts.shift() || '') + '/' : '/';
+        window.location.replace(base + '#/' + parts.join('/').replace(/\.html$/, ''));
+      })();
+    </script>
+  </head>
+  <body>
+    <h1>Page not found</h1>
+    <p><a href="/">Go to the SpicyGov home page</a></p>
+  </body>
+</html>

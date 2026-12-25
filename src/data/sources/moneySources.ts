@@ -50,8 +50,7 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
       'One statement has many lines, so the number of lines is not a number of months.',
     ],
     mainLimit: 'That is too few monthly statements to show a trend.',
-    dashboards: [],
-    shownOn: { text: 'No page on this site uses these records yet. The federal budget page takes its daily debt figure from another Treasury source.' },
+    dashboards: ['federal-budget'],
   },
   {
     id: 'federal-awards',

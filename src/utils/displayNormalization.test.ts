@@ -54,6 +54,7 @@ test('normalizeCaseName preserves lowercase v. and never turns it into Roman num
   assert.equal(normalizeCaseName('LOPER BRIGHT ENTERPRISES V. RAIMONDO'), 'Loper Bright Enterprises v. Raimondo');
   assert.equal(normalizeCaseName('UNITED STATES V. EPA'), 'United States v. EPA');
   assert.equal(normalizeCaseName('ROE V. WADE'), 'Roe v. Wade');
+  assert.equal(normalizeCaseName('v. Oz'), 'Unnamed party v. Oz');
   assert.equal(
     normalizeCaseName('EXXON COMPANY, U. S. A., et al. v. SOFEC, INC., et al.'),
     'Exxon Company, U.S.A., et al. v. Sofec, Inc., et al.'

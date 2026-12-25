@@ -12,3 +12,9 @@ export const SITE_CODE_URL = 'https://github.com/mikewolfd/spicydash';
 
 /** Anyone can read what is posted here. */
 export const REPORT_MISTAKE_URL = `${SITE_CODE_URL}/issues`;
+
+/** The site's public address. Link previews need whole addresses, wherever the site was built. */
+export const SITE_ADDRESS = 'https://spicygov.ai/';
+
+/** The picture that LinkedIn, Slack and others show with a link, 1200 by 627 pixels. */
+export const SHARE_IMAGE = 'share-image.jpg';
