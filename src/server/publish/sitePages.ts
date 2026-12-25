@@ -43,6 +43,7 @@ import { buildDirectoryFiles } from './directoryFiles.ts';
 import { buildCompanyLobbyingFiles } from './companyLobbyingFiles.ts';
 import { buildEntityConnectionFiles } from './entityConnections.ts';
 import { buildLookupFiles } from './lookupTables.ts';
+import { buildHearingMeetingFiles, readMeetingVideos, type VideoIndex } from './meetingVideos.ts';
 import { buildRecordLists } from './recordLists.ts';
 import { loadPublicLaws } from './publicLaws.ts';
 import { listSearchNames } from './searchNames.ts';
@@ -158,6 +159,8 @@ export async function buildSitePages(
   only: ReadonlySet<string>
 ): Promise<void> {
   const members = [...data.people.byId.values()].flatMap(({ bioguide }) => (bioguide ? [bioguide] : []));
+  let videosRead: Promise<VideoIndex> | undefined;
+  const readVideos = () => (videosRead ??= readMeetingVideos(data));
   const steps: [string, () => Promise<void>][] = [
     ['activity', () => page('activity', () => getLiveActivityFeed())],
     ['dashboards', () => buildDashboards(page)],
@@ -171,7 +174,8 @@ export async function buildSitePages(
       'scorecards',
       async () => addMemberFiles(files, 'member-scorecards', MEMBER_SCORECARD_FILES, await buildAllMemberScorecards()),
     ],
-    ['committees', () => buildCommitteeFiles(data, files)],
+    ['committees', async () => buildCommitteeFiles(data, files, await readVideos())],
+    ['hearing meetings', async () => buildHearingMeetingFiles(await readVideos(), files)],
     ['directory', () => buildDirectoryFiles(data, files)],
     ['lookups', () => buildLookupFiles(files, data)],
     ['company lobbying', () => buildCompanyLobbyingFiles(data, files)],
@@ -230,9 +234,9 @@ async function buildTradeFiles(files: SiteFiles): Promise<void> {
   }
 }
 
-async function buildCommitteeFiles(data: MultiCatalogDataCache, files: SiteFiles): Promise<void> {
+async function buildCommitteeFiles(data: MultiCatalogDataCache, files: SiteFiles, videos: VideoIndex): Promise<void> {
   const codes = data.congressionalCommittees.map((committee) => committee.system_code);
-  for (const [code, record] of await buildCommitteeRecords(codes)) await files.addPage(committeeFileOf(code), record);
+  for (const [code, record] of await buildCommitteeRecords(codes, videos.byEvent)) await files.addPage(committeeFileOf(code), record);
 }
 
 /** Agency profiles, whose sources are the whole archives of rules, reports, filings and orders. */

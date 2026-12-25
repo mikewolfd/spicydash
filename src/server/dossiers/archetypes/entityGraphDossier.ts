@@ -46,6 +46,7 @@ const MAX_STATS = 6;
 
 type EnrichmentParts = Pick<LiveArchetypeDossier, 'tables' | 'stats' | 'ddkTables'> & {
   externalLinks?: LiveArchetypeDossier['externalLinks'];
+  videos?: LiveArchetypeDossier['videos'];
 };
 
 const NO_ENRICHMENT: EnrichmentParts = { tables: [], stats: [], ddkTables: [] };
@@ -282,6 +283,7 @@ export async function buildEntityGraphDossier(
     // Source figures (awards, filings) follow the record count, ahead of the link counts.
     stats: [...stats.slice(0, 1), ...enrichment.stats, ...stats.slice(1)].slice(0, MAX_STATS),
     relationships,
+    videos: enrichment.videos,
     destinations: profileDestinations(data, relationships, resolved.notableTwoHopPaths),
     tables: [...baseTables, ...enrichment.tables, ...(finances?.tables ?? []), ...buildNameTables(ctx, resolved)],
     ddkTables: buildEntityGraphDdkTables(

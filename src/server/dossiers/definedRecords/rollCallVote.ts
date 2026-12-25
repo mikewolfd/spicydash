@@ -9,7 +9,7 @@ import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import { describeTieBreaker } from '../archetypes/billVotes.ts';
 import { describePosition } from '../archetypes/memberVotes.ts';
-import { linkTo, type RawDossierRow } from '../dossierHelpers.ts';
+import { linkTo, listOf, type RawDossierRow } from '../dossierHelpers.ts';
 import { readKeyedRows, type KeyedRows } from '../keyedReads.ts';
 import { describeVoteQuestion, officialVoteUrl, parseVoteId, ROLL_CALL_COLUMNS } from '../rollCallVotes.ts';
 import { amendmentIdOf } from './amendment.ts';
@@ -42,8 +42,7 @@ export const VOTE_POSITIONS: RunTable = {
 
 export const VOTE_LOOKUPS = [VOTES];
 
-const listOf = (value: unknown): RawDossierRow[] => (Array.isArray(value) ? (value as RawDossierRow[]).filter(Boolean) : []);
-const documentsOf = (row: RawDossierRow): RawDossierRow[] => listOf(row.documents);
+const documentsOf = (row: RawDossierRow): RawDossierRow[] => listOf<RawDossierRow>(row.documents);
 
 async function readPositions(voteId: string): Promise<KeyedRows> {
   try {
@@ -80,7 +79,7 @@ const isForCandidates = (row: RawDossierRow): boolean => s(row.tally_kind) === '
 const PURPOSE_IN_FACTS = 200;
 
 function readAmendment(row: RawDossierRow): { number: string; purpose: string } | undefined {
-  const [amendment] = listOf(row.amendments).filter(({ number }) => s(number));
+  const [amendment] = listOf<RawDossierRow>(row.amendments).filter(({ number }) => s(number));
   if (!amendment) return undefined;
   return { number: s(amendment.number), purpose: /^no statement of purpose/i.test(s(amendment.purpose)) ? '' : s(amendment.purpose) };
 }
@@ -180,7 +179,7 @@ export const ROLL_CALL_VOTE: PageSpec = {
       id: 'vote-candidates',
       title: 'Votes for each candidate',
       subtitle: 'As the chamber counted them.',
-      rows: ({ row }) => (isForCandidates(row) ? listOf(row.tallies).sort((a, b) => (asOptionalNumber(b.count) ?? 0) - (asOptionalNumber(a.count) ?? 0)) : []),
+      rows: ({ row }) => (isForCandidates(row) ? listOf<RawDossierRow>(row.tallies).sort((a, b) => (asOptionalNumber(b.count) ?? 0) - (asOptionalNumber(a.count) ?? 0)) : []),
       fields: [
         { key: 'choice', label: 'Candidate or answer', value: 'choice' },
         { key: 'count', label: 'Votes', value: 'count', as: 'count', mono: true, align: 'right' },

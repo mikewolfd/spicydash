@@ -115,8 +115,9 @@ export async function fetchApiJson<T>(
 }
 
 /**
- * Browser HTTP helper used by fail-closed SpicyEntities transport readers so all
- * `fetch` invocations stay centralized in the shared fetch helper module.
+ * Browser HTTP helper for readers that check the response themselves, such as the
+ * SpicyEntities transport and the Senate's video playlists, so all `fetch` invocations
+ * stay centralized in the shared fetch helper module.
  */
 export function strictBrowserFetch(
   url: string,

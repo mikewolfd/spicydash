@@ -34,6 +34,7 @@ import { DossierRelationshipsSection } from './archetype/DossierRelationshipsSec
 import { DossierStatsStrip } from './archetype/DossierStatsStrip';
 import { RecordCharts } from './archetype/RecordCharts';
 import { RecordPassageSection } from './archetype/RecordPassageSection';
+import { RecordVideosSection } from './archetype/RecordVideosSection';
 import { buildRecordCharts } from './archetype/buildRecordCharts';
 import { MEMBER_VOTES_SECTION_ID, MemberVotesSection } from './archetype/MemberVotesSection';
 import { UnreadSourcesNotice } from './archetype/UnreadSourcesNotice';
@@ -153,6 +154,7 @@ function getProfilePrimaryJump(
   dossier: LiveArchetypeDossier | null,
   primaryTables: LiveArchetypeDossier['tables']
 ): { targetId: string | null; label: string | null } {
+  if (dossier?.videos) return { targetId: dossier.videos.id, label: dossier.videos.title };
   const table = primaryTables.find((t) => t.rows.length > 0 && !NAME_TABLE_IDS.has(t.id));
   if (table) {
     return { targetId: table.id, label: formatActionHeadingLabel('View', table.title) };
@@ -179,6 +181,7 @@ function buildProfileTocItems(
 ): Array<{ id: string; label: string }> {
   if (!dossier) return [];
   return [
+    ...(dossier.videos ? [{ id: dossier.videos.id, label: dossier.videos.title }] : []),
     ...primaryTables.map((t) => ({ id: t.id, label: t.title })),
     ...(findVotingRecordId(dossier)
       ? [{ id: MEMBER_VOTES_SECTION_ID, label: 'Voting record' }]
@@ -627,6 +630,8 @@ function DossierEvidenceBlocks({
         dataDateLabel={savedDataLabel}
         onJumpToRelationships={(filterRole) => state.resetRelationshipFilters(filterRole)}
       />
+
+      {dossier.videos && <RecordVideosSection key={dossier.key} videos={dossier.videos} />}
 
       {dossier.passage && <RecordPassageSection passage={dossier.passage} />}
 

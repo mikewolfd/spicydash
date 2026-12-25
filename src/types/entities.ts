@@ -195,6 +195,24 @@ export interface RecordPassage {
   more?: { label: string; url: string };
 }
 
+/** One recording of a meeting. `key` names the site and the video, such as `youtube:abc`. */
+export interface MeetingVideo {
+  key: string;
+  title?: string;
+  seconds?: number;
+  /** Set when it shows only part of the meeting, such as one member's questions. */
+  isClip?: boolean;
+}
+
+/** Recordings to play on the page of a record. The first one is ready to play. */
+export interface RecordVideos {
+  id: string;
+  title: string;
+  subtitle: string;
+  sourceTable: string;
+  items: { key: string; label: string; detail?: string }[];
+}
+
 export interface LiveArchetypeDossier {
   /** Set when this record has a topic page, which then shows in its place. */
   topicSlug?: string;
@@ -220,6 +238,9 @@ export interface LiveArchetypeDossier {
   externalLinks?: { label: string; url: string }[];
   /** What the source says about the record, in its own words. */
   passage?: RecordPassage;
+  videos?: RecordVideos;
+  /** The number on Congress.gov of the committee meeting that this hearing's transcript records. */
+  congressEventId?: string;
   documentContent?: ExecutiveOrderDocumentContent;
   stats: KeyStat[];
   lineageStages?: LifecycleStage[];
