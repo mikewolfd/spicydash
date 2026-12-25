@@ -277,7 +277,7 @@ export function createConnectionTable(names: ReadonlyMap<string, string>, mostRo
         yield [entityConnectionFileAt(n), packFile(releaseId, positionsInFile, placed)];
       }
     },
-    /** Names by search file. A crowded file keeps the names that are certain and have the most connections. */
+    /** Names by search file. A crowded file keeps the names with the most connections, certain ones first among equals. */
     searchFiles(): Map<string, FiledNames> {
       const files = new Map<string, FiledName[]>();
       ids.forEach((id, i) => {
@@ -290,7 +290,7 @@ export function createConnectionTable(names: ReadonlyMap<string, string>, mostRo
         }
       });
       for (const [file, entries] of files) {
-        entries.sort((a, b) => Number(isTier2ReferenceId(a[0])) - Number(isTier2ReferenceId(b[0])) || b[2] - a[2]);
+        entries.sort((a, b) => b[2] - a[2] || Number(isTier2ReferenceId(a[0])) - Number(isTier2ReferenceId(b[0])));
         files.set(file, entries.slice(0, MOST_NAMES_IN_A_FILE).sort((a, b) => compareTexts(a[1], b[1])));
       }
       const examples = ids.flatMap((id, i): FiledName[] => (id.startsWith('org:') && degrees[i] > 0 ? [[id, nameTexts[i], degrees[i]]] : []));

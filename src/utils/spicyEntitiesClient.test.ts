@@ -1512,6 +1512,21 @@ test('names with few connections find what their file leaves out in the file of 
   assert.equal((await loadFiledEntity('org:nobody')).entity, undefined);
 });
 
+test('a page whose grants are all of past years lists them, and a crowded name file keeps the most connected', async (t) => {
+  const names = new Map([['ref_org:funder', 'Fordham Fund']]);
+  for (let i = 0; i < 1600; i++) names.set(`org:g${i}`, `Forest ${i}`);
+  const table = createConnectionTable(names, 1600);
+  for (let i = 0; i < 1600; i++) {
+    table.addConnection({ relationship_type: 'granted_to', subject_entity_id: 'ref_org:funder', object_entity_id: `org:g${i}`, valid_through: '2023-12-31', is_current: false, audience: 'publishable' });
+  }
+  serveFiles(t, new Map<string, unknown>([...table.connectionFiles('r1'), ...table.searchFiles()]));
+  const manifest = { ...parsePublicationV2(buildValidManifest(), MANIFEST_URL), tables: {}, derivedTables: undefined };
+  const dossier = await loadEntityDossier(manifest, 'org:g1', {});
+  assert.deepEqual([dossier.totals.grants, dossier.hidden.grants], [0, 1]);
+  assert.equal(dossier.grantsAndPayments[0].counterpartyName, 'Fordham Fund');
+  assert.equal((await searchEntityNames('fordham'))[0].entityId, 'ref_org:funder');
+});
+
 test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipts, oversized graph notice, and dynamic release counts', () => {
   // 1. Directional phrasing never inverts incoming relationships (including Finding 2 & P2 #7 pairs)
   assert.equal(formatEntityRelLabel('granted_to', 'subject'), 'Awarded grant to');
@@ -1731,8 +1746,8 @@ test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipt
             path: 'releases/seed-v72/graph/graph_topology_sanctions_exclusions.parquet',
             url: `${ORIGIN}/spicyentities/releases/seed-v72/graph/graph_topology_sanctions_exclusions.parquet`,
             sha256: 'd'.repeat(64),
-            bytes: 187_020,
-            rows: 34_961,
+            bytes: 30_608_764,
+            rows: 5_934_524,
           },
         },
       },

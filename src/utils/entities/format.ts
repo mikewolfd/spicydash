@@ -1,6 +1,7 @@
 import type { EntitiesTab, PublicationV2Manifest, SpicyEntityKind } from '../../types/spicyEntities.ts';
 import { normalizeDisplayName } from '../displayNormalization.ts';
 import { findDirectionalLabel, type RelationshipPerspective } from '../formatters.ts';
+import { joinNames } from '../joinNames.ts';
 import { formatRecordDate, formatRecordDateRange } from '../recordDates.ts';
 import { classifyFetchError } from '../userSafeError.ts';
 
@@ -294,6 +295,7 @@ const SOURCE_NAMES: Readonly<Record<string, string>> = {
 
 /** Who publishes the records whose code begins with these letters. */
 const SOURCE_PUBLISHERS: ReadonlyArray<readonly [prefix: string, publisher: string]> = [
+  ['congressional-tech', 'Congressional hearing records'],
   ['congress', 'Congress'],
   ['courtlistener', 'CourtListener'],
   ['openstates', 'Open States'],
@@ -316,11 +318,19 @@ const SOURCE_PUBLISHERS: ReadonlyArray<readonly [prefix: string, publisher: stri
   ['sam', 'SAM.gov'],
   ['sec', 'SEC'],
   ['senate', 'Senate lobbying reports'],
+  ['state-charter', 'State business registries'],
+  ['state-lobbying', 'State lobbying reports'],
+  ['eavs-clc', 'Election office spending records'],
   ['treasury', 'Treasury Department'],
+  ['usaspending', 'USAspending'],
 ];
 
 /** The publisher behind a code such as "sam:exclusions", in words. */
 export function formatEntitySource(code: string): string {
+  // Several records can say the same: "usaspending:prime-transaction-parent; usaspending:recipient-profile"
+  if (code.includes(';')) {
+    return joinNames([...new Set(code.split(';').map((one) => one.trim()).filter(Boolean).map(formatEntitySource))]);
+  }
   const known = SOURCE_NAMES[code];
   if (known) return known;
   const system = code.toLowerCase().split(':')[0];
@@ -424,7 +434,7 @@ export function entitiesRouteHref(options: {
  */
 export function formatEntitiesErrorForReader(err: unknown, subject: string): string {
   const raw = err instanceof Error ? err.message : '';
-  if (/graph\((?!all\))[a-z_]+\).*exceeds browser limit|graph_nodes.*exceeds browser limit/i.test(raw)) {
+  if (/graph\((?!all\))[a-z_]+\).*exceeds browser limit|graph_nodes.*exceeds browser limit|CSR shard memory/i.test(raw)) {
     return 'This set of connections is too large to load in a browser. Try another kind of connection.';
   }
   if (/exceeds browser limit/i.test(raw)) {

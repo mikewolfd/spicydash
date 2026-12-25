@@ -32,6 +32,9 @@ export interface IdentifierMatches {
 
 const FIRST_ID_NUMBERS = 5;
 
+/** Codes that the data makes up for a line of a filing, a name and 16 digits and letters. No office gave them. */
+const RECORD_CODE_RE = /^[a-z][a-z0-9-]*:[0-9a-f]{16}$/;
+
 /** "Its page has 1,204 current connections." The first thing to know about a name. */
 function describeConnections(dossier: EntityDossier, includesEnded: boolean): string {
   const sum = (counts: EntityDossier['totals']) => Object.values(counts).reduce((all, one) => all + one, 0);
@@ -39,7 +42,7 @@ function describeConnections(dossier: EntityDossier, includesEnded: boolean): st
   const hidden = sum(dossier.hidden);
   if (shown + hidden === 0) return 'These public records show no connection between this name and another.';
   if (shown === 0) {
-    return `These public records show no current connections for this name. ${countOf(hidden, 'connection')} ended or may have ended.`;
+    return `These public records show ${countOf(hidden, 'past connection')} for this name, and none that is known to be current.`;
   }
   const kind = includesEnded ? 'connection' : 'current connection';
   const ended = hidden > 0 ? ` Another ${hidden.toLocaleString('en-US')} ended or may have ended.` : '';
@@ -65,7 +68,7 @@ export function EntityProfileHeader({
   onOpenSixDegrees: (srcEntityId: string) => void;
 }) {
   const KindIcon = ENTITY_KIND_ICONS[dossier.entityKind];
-  const numbers = dossier.crosswalk;
+  const numbers = dossier.crosswalk.filter(({ value }) => !RECORD_CODE_RE.test(value));
   const hasNames = Boolean(loadNames || initialNames);
   const hasMatches = numbers.length > 0 && Boolean(loadMatches || initialMatches);
   return (

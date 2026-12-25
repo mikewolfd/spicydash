@@ -83,7 +83,8 @@ function listConnections(
     sanctions: [],
     other: [],
   };
-  for (const { type, direction, counts, rows } of entity?.groups ?? []) {
+  const groups = (entity?.groups ?? []).map((group) => {
+    const { type, direction } = group;
     const low = type.toLowerCase();
     const family = classifyRelationshipFamily(type);
     const isOwnership = OWNERSHIP_CHILD_TO_PARENT.has(low) || OWNERSHIP_PARENT_TO_CHILD.has(low);
@@ -95,11 +96,18 @@ function listConnections(
       : GRANTS_AND_PAYMENTS_PREDICATES.has(low)
         ? 'grants'
         : LIST_OF_FAMILY[family] ?? 'other';
+    return { ...group, family, list };
+  });
+  for (const { list, counts } of groups) {
     counts.forEach((count, state) => {
       (isShown(state) ? totals : hidden)[list] += count;
     });
+  }
+  for (const { type, direction, family, list, rows } of groups) {
+    // Grants of past years and old subsidiaries are all that many names have. An empty list would hide them.
+    const hasOnlyPast = totals[list] === 0;
     for (const { otherId, otherName, state, validFrom, validThrough, episodeCount, datePrecision, detail, assertedBy } of rows) {
-      if (!isShown(state)) continue;
+      if (!hasOnlyPast && !isShown(state)) continue;
       const shared = {
         relationshipType: type,
         direction,

@@ -19,6 +19,7 @@ import {
   formatMergeReason,
   formatReleaseName,
 } from '../../utils/entities/format.ts';
+import { classifyRelationshipFamily } from '../../utils/entities/graphCore.ts';
 import { formatLifecycleEventKind } from '../../utils/formatters.ts';
 import { countOf, joinNames } from '../../utils/joinNames.ts';
 import { formatRecordDate } from '../../utils/recordDates.ts';
@@ -141,6 +142,15 @@ const CONNECTION_LISTS: readonly ConnectionListSpec[] = [
   },
 ];
 
+/** The kinds of connection that this name has now. */
+function currentFamiliesOf(dossier: EntityDossier): ReadonlySet<string> {
+  return new Set(
+    CONNECTION_LISTS.flatMap(({ itemsOf }) => itemsOf(dossier))
+      .filter(({ isCurrent, assumedOpen, conflict }) => isCurrent && !assumedOpen && !conflict)
+      .map(({ relationshipType }) => classifyRelationshipFamily(relationshipType))
+  );
+}
+
 const sectionIdOf = (list: DossierList): string => `entity-${list}`;
 
 export function EntityProfile({
@@ -162,16 +172,19 @@ export function EntityProfile({
   const title = formatEntityName(dossier.canonicalName);
   useEffect(() => onTitleResolved?.(title), [title, onTitleResolved]);
 
-  const counted = CONNECTION_LISTS.map((spec) => ({
-    ...spec,
-    total: dossier.totals[spec.list],
-    hidden: dossier.hidden[spec.list],
-  }));
+  const counted = CONNECTION_LISTS.map((spec) => {
+    const items = spec.itemsOf(dossier);
+    const total = dossier.totals[spec.list];
+    const hidden = dossier.hidden[spec.list];
+    // With nothing current, a list shows what ended.
+    const isPast = total === 0 && items.length > 0;
+    return { ...spec, items, total, hidden, isPast, shownTotal: isPast ? hidden : total };
+  });
   const listed = counted.filter(({ total, hidden }) => total + hidden > 0);
   const absent = counted.filter(({ list, total, hidden }) => total + hidden === 0 && list !== 'other');
-  const tiles = listed.filter(({ total }) => total > 0);
+  const tiles = listed.filter(({ shownTotal }) => shownTotal > 0);
   const includesEnded = includeAssumedOpen || includeHistorical;
-  const hasEnded = includesEnded || listed.some(({ hidden }) => hidden > 0);
+  const hasEnded = includesEnded || listed.some(({ hidden, isPast }) => hidden > 0 && !isPast);
   const missingParts = dossier.warnings.filter((warning) => !warning.endsWith('.'));
   const fullWarnings = dossier.warnings.filter((warning) => warning.endsWith('.'));
   const showEnded = () => {
@@ -218,11 +231,11 @@ export function EntityProfile({
 
       {tiles.length > 1 && (
         <StatGrid>
-          {tiles.map(({ list, short, total }) => (
+          {tiles.map(({ list, short, shownTotal, isPast }) => (
             <StatTile
               key={list}
-              label={short}
-              value={total.toLocaleString('en-US')}
+              label={isPast ? `${short}, past` : short}
+              value={shownTotal.toLocaleString('en-US')}
               href={currentPageHref()}
               onClick={(e) => {
                 if (!isPlainLeftClick(e)) return;
@@ -266,8 +279,8 @@ export function EntityProfile({
         />
       )}
 
-      {listed.map(({ list, title: listTitle, source, itemsOf, total, hidden }) => {
-        const items = itemsOf(dossier);
+      {listed.map(({ list, title: listTitle, source, items, hidden, isPast, shownTotal }) => {
+        const howMany = `${countOf(shownTotal, 'connection')}${isPast ? ' that ended or may have ended' : ''}`;
         return (
           <ListCard
             key={list}
@@ -275,11 +288,11 @@ export function EntityProfile({
             title={listTitle}
             source={source}
             note={
-              total === 0
+              shownTotal === 0
                 ? 'No current connection of this kind.'
-                : items.length < total
-                  ? `${countOf(total, 'connection')}. This page holds ${items.length.toLocaleString('en-US')}, the first of each kind by name.`
-                  : countOf(total, 'connection')
+                : items.length < shownTotal
+                  ? `${howMany}. This page holds ${items.length.toLocaleString('en-US')}, the first of each kind by name.`
+                  : howMany
             }
             items={items}
             noun={['connection', 'connections']}
@@ -288,7 +301,7 @@ export function EntityProfile({
                 <ListedConnectionRow item={item} manifest={manifest} pageId={id} />
               </li>
             )}
-            footer={hidden > 0 && <EndedConnections count={hidden} onShow={showEnded} />}
+            footer={hidden > 0 && !isPast && <EndedConnections count={hidden} onShow={showEnded} />}
           />
         );
       })}
@@ -301,13 +314,16 @@ export function EntityProfile({
 
       <HistoryList events={dossier.lifecycleEvents} />
 
-      <EgoNetworkPanel
-        manifest={manifest}
-        entityId={id}
-        includeAssumedOpen={includeAssumedOpen}
-        initialEgoNetwork={initialEgoNetwork}
-        onOpenSixDegreesPair={onOpenSixDegreesPair}
-      />
+      {(initialEgoNetwork || Object.values(dossier.totals).some((total) => total > 0)) && (
+        <EgoNetworkPanel
+          manifest={manifest}
+          entityId={id}
+          includeAssumedOpen={includeAssumedOpen}
+          knownFamilies={currentFamiliesOf(dossier)}
+          initialEgoNetwork={initialEgoNetwork}
+          onOpenSixDegreesPair={onOpenSixDegreesPair}
+        />
+      )}
     </article>
   );
 }

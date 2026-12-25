@@ -1,6 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Network } from 'lucide-react';
-import { RELATIONSHIP_FAMILIES } from '../../data/spicyEntitiesMeta.ts';
 import type {
   EgoNeighborItem,
   EgoNetworkResult,
@@ -13,8 +12,9 @@ import {
   formatEntityRelLabel,
 } from '../../utils/entities/format.ts';
 import {
-  chooseBrowserLoadableFamily,
+  fitsInBrowser,
   hasBrowserLoadableGraphShard,
+  loadableFamilies,
   openGraphSession,
   type GraphSession,
 } from '../../utils/entities/graphSession.ts';
@@ -33,6 +33,8 @@ export interface EgoNetworkPanelProps {
   manifest: PublicationV2Manifest | null;
   entityId: string;
   includeAssumedOpen: boolean;
+  /** Kinds of connection this name is known to have, to open with one that has something to show. */
+  knownFamilies?: ReadonlySet<string>;
   initialEgoNetwork?: EgoNetworkResult | null;
   onOpenSixDegreesPair?: (srcEntityId: string, dstEntityId: string) => void;
 }
@@ -50,7 +52,7 @@ function formatNeighborRelTypes(nb: EgoNeighborItem): string {
 
 type DirectRow = EgoNeighborItem & { family: string };
 
-function DirectNamesCard({ ego }: { ego: EgoNetworkResult }) {
+function DirectNamesCard({ ego, emptyText }: { ego: EgoNetworkResult; emptyText: string }) {
   const rows: DirectRow[] = ego.clusters.flatMap(({ family, neighbors }) =>
     neighbors.map((neighbor) => ({ ...neighbor, family }))
   );
@@ -66,7 +68,7 @@ function DirectNamesCard({ ego }: { ego: EgoNetworkResult }) {
       items={rows}
       initial={FIRST_NAMES}
       noun={['name', 'names']}
-      emptyText="No current connections of this kind."
+      emptyText={emptyText}
       renderItem={(row) => (
         <li key={`${row.family}-${row.entityId}`} className={LIST_ROW_CLASS}>
           <ConnectionRow
@@ -138,12 +140,18 @@ export function EgoNetworkPanel({
   manifest,
   entityId,
   includeAssumedOpen,
+  knownFamilies,
   initialEgoNetwork = null,
   onOpenSixDegreesPair,
 }: EgoNetworkPanelProps) {
   const [userSelectedFamily, setUserSelectedFamily] = useState<RelationshipFamily | 'all' | null>(null);
-  const selectedFamily: RelationshipFamily | 'all' =
-    userSelectedFamily ?? (manifest ? chooseBrowserLoadableFamily(manifest) : 'all');
+  const families = loadableFamilies(manifest);
+  const canLoadAll = !manifest?.graphArtifacts || fitsInBrowser(manifest, 'all');
+  const defaultFamily = canLoadAll
+    ? 'all'
+    : ((families.find(({ id }) => knownFamilies?.has(id)) ?? families[0])?.id ?? 'all');
+  const selectedFamily: RelationshipFamily | 'all' = userSelectedFamily ?? defaultFamily;
+  const kindLabel = families.find(({ id }) => id === selectedFamily)?.label;
   const [ego, setEgo] = useState<EgoNetworkResult | null>(initialEgoNetwork);
   /** This reads several times more data than the rest of the page, so it waits until the reader asks. */
   const [isAsked, setIsAsked] = useState(false);
@@ -277,12 +285,14 @@ export function EgoNetworkPanel({
 
       {browserCanLoad && manifest?.graphArtifacts && (isAsked || ego) && (
         <ChipRow label="Filter by kind of connection">
-          <FilterChip
-            label="All kinds"
-            selected={selectedFamily === 'all'}
-            onClick={() => { setIsAsked(true); setUserSelectedFamily('all'); }}
-          />
-          {RELATIONSHIP_FAMILIES.map((fam) => (
+          {canLoadAll && (
+            <FilterChip
+              label="All kinds"
+              selected={selectedFamily === 'all'}
+              onClick={() => { setIsAsked(true); setUserSelectedFamily('all'); }}
+            />
+          )}
+          {families.map((fam) => (
             <FilterChip
               key={fam.id}
               label={fam.shortLabel}
@@ -303,7 +313,14 @@ export function EgoNetworkPanel({
 
       {ego && !loading && (
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-          <DirectNamesCard ego={ego} />
+          <DirectNamesCard
+            ego={ego}
+            emptyText={
+              kindLabel
+                ? `This name has no current connections under “${kindLabel}”.`
+                : 'This name has no current connections.'
+            }
+          />
           <SharedNamesCard ego={ego} onOpenSixDegreesPair={onOpenSixDegreesPair} />
         </div>
       )}

@@ -340,15 +340,12 @@ export async function decodeParquetBuffer(
   return { metadata, keyValueMetadata, rows };
 }
 
-/**
- * Fetch, verify (same-origin, no-redirect, <= MAX_PARQUET_BYTES, exact bytes + SHA-256 + row count),
- * and decode a pinned ZSTD Parquet artifact via hyparquet.
- */
-export async function readVerifiedParquet(
+/** Download a whole pinned file: same origin, no redirect, <= MAX_PARQUET_BYTES, exact bytes and SHA-256. */
+async function fetchVerifiedArtifact(
   artifact: PublicationArtifactPin,
   expectedOrigin: string,
-  options: ClientRequestOptions & { columns?: string[]; label?: string } = {}
-): Promise<DecodedParquetResult> {
+  options: ClientRequestOptions & { label?: string }
+): Promise<Uint8Array> {
   const maxBytes = Math.min(options.maxParquetBytes ?? MAX_PARQUET_BYTES, MAX_PARQUET_BYTES);
   const label = options.label ?? artifact.path;
   if (artifact.bytes > maxBytes) {
@@ -371,10 +368,50 @@ export async function readVerifiedParquet(
       'integrity'
     );
   }
-  return decodeParquetBuffer(bytes, {
+  return bytes;
+}
+
+/** Fetch, verify and decode a pinned ZSTD Parquet artifact, with its row count checked too. */
+export async function readVerifiedParquet(
+  artifact: PublicationArtifactPin,
+  expectedOrigin: string,
+  options: ClientRequestOptions & { columns?: string[]; label?: string } = {}
+): Promise<DecodedParquetResult> {
+  return decodeParquetBuffer(await fetchVerifiedArtifact(artifact, expectedOrigin, options), {
     columns: options.columns,
     expectedRows: artifact.rows,
   });
+}
+
+/** The same for a file with too many rows for an object each: hands over runs of column values. */
+export async function readVerifiedColumns(
+  artifact: PublicationArtifactPin,
+  expectedOrigin: string,
+  columns: string[],
+  onRun: ColumnRunReader,
+  options: ClientRequestOptions & { label?: string } = {}
+): Promise<Record<string, string>> {
+  const bytes = await fetchVerifiedArtifact(artifact, expectedOrigin, options);
+  const file = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  const metadata = await parquetMetadataAsync(file, { geoparquet: false });
+  if (Number(metadata.num_rows) !== artifact.rows) {
+    throw new SpicyEntitiesClientError(
+      `Parquet row count mismatch (expected ${artifact.rows}, footer reported ${metadata.num_rows})`,
+      'integrity'
+    );
+  }
+  if (artifact.rows > 0) {
+    await parquetRead({
+      file,
+      metadata,
+      compressors,
+      parsers: exactParsers,
+      geoparquet: false,
+      columns,
+      onChunk: (chunk) => onRun(chunk.columnName, chunk.columnData, chunk.rowStart),
+    });
+  }
+  return extractKeyValueMetadata(metadata);
 }
 
 async function readBoundedResponseBody(
@@ -597,6 +634,8 @@ export async function readBoundedParquetRows(
   return { metadata, keyValueMetadata, rows, bytesRead: asyncBuf.bytesRead };
 }
 
+type ColumnRunReader = (column: string, values: ArrayLike<unknown>, rowStart: number) => void;
+
 export interface RangeParquetFile {
   readonly metadata: FileMetaData;
   readonly bytesRead: number;
@@ -604,7 +643,7 @@ export interface RangeParquetFile {
   readRuns: (
     columns: string[],
     range: { rowStart: number; rowEnd: number },
-    onRun: (column: string, values: ArrayLike<unknown>, rowStart: number) => void
+    onRun: ColumnRunReader
   ) => Promise<void>;
   /** Whole rows. No columns means all of them. */
   readRows: (

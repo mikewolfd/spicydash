@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { PublicationV2Manifest } from '../../types/spicyEntities.ts';
-import { fitsInBrowser, openGraphSession } from './graphSession.ts';
+import { chooseBrowserLoadableFamily, fitsInBrowser, loadableFamilies, openGraphSession } from './graphSession.ts';
 
 const ORIGIN = 'https://data.spicygov.ai';
 const fixtures = JSON.parse(
@@ -64,15 +64,31 @@ test('a names file over the size limit is read in part and gives the same answer
   assert.equal((await inPart.egoNetwork({ entityId: 'org:unknown' })).found, false);
 });
 
-test('one kind of connection fits in a browser at the size of the v71 release, all kinds together do not', () => {
-  const sized = (topologyRows: number) =>
-    ({
-      graphArtifacts: {
-        nodes: { ...pin('nodes', 1_231_707), bytes: 38_097_688 },
-        topology: { ...pin('topo', topologyRows), bytes: 4_348_755 },
-        familyShards: {},
+test('names that no connection of a kind joins take no room, and are not found in it', async () => {
+  const { topology } = manifest.graphArtifacts!;
+  const inPart = await openGraphSession(manifest, 'all', { fetchImpl, maxParquetBytes: topology.bytes });
+  const whole = await openGraphSession(manifest, 'all', { fetchImpl });
+  assert.equal(whole.graph.numNodes, 3);
+  const joined = new Set(whole.graph.adjNeighbor);
+  assert.equal(inPart.graph.numNodes, joined.size);
+});
+
+test('every kind of connection of the v72 release can be searched, one at a time', () => {
+  const shard = (bytes: number, rows: number) => ({ topology: { ...pin('topo', rows), bytes } });
+  const release = {
+    graphArtifacts: {
+      nodes: { ...pin('nodes', 3_459_207), bytes: 108_800_000 },
+      topology: { ...pin('topo', 5_914_788), bytes: 30_300_000 },
+      familyShards: {
+        lobbying_fara: shard(6_600_000, 1_311_399),
+        boards_leadership: shard(1_300_000, 244_733),
+        ownership_control: shard(18_900_000, 4_186_437),
+        sanctions_exclusions: shard(180_000, 34_961),
+        revolving_door_hearings: shard(860_000, 137_258),
       },
-    }) as unknown as PublicationV2Manifest;
-  assert.equal(fitsInBrowser(sized(825_608), 'all'), true);
-  assert.equal(fitsInBrowser(sized(1_903_414), 'all'), false);
+    },
+  } as unknown as PublicationV2Manifest;
+  assert.equal(fitsInBrowser(release, 'all'), false);
+  assert.equal(loadableFamilies(release).length, 5);
+  assert.equal(chooseBrowserLoadableFamily(release, 'lobbying_fara'), 'lobbying_fara');
 });
