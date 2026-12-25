@@ -8,6 +8,7 @@ import { BarLineComboChart } from './charts/BarLineComboChart';
 import { HorizontalComparisonChart } from './charts/HorizontalComparisonChart';
 import { PolarizationDumbbellChart } from './charts/PolarizationDumbbellChart';
 import { StackedCompositionChart } from './charts/StackedCompositionChart';
+import { GlossaryText } from '../ui/TermDef';
 
 interface ComparisonChartBlockProps {
   chart: ComparisonChartSection;
@@ -63,7 +64,7 @@ export function ComparisonChartBlock({
               <rect width="10" height="10" rx="2" fill="var(--color-chart-1)" />
             )}
           </svg>
-          <span>{chart.primarySeriesName}</span>
+          <span><GlossaryText text={chart.primarySeriesName} as="label" /></span>
         </span>
         {chart.secondarySeriesName && (
           <span className="inline-flex items-center gap-1.5">
@@ -74,7 +75,7 @@ export function ComparisonChartBlock({
                 <rect width="10" height="10" rx="2" fill="var(--color-chart-2)" />
               )}
             </svg>
-            <span>{chart.secondarySeriesName}</span>
+            <span><GlossaryText text={chart.secondarySeriesName} as="label" /></span>
           </span>
         )}
         {chart.lineSeriesName && (
@@ -98,7 +99,7 @@ export function ComparisonChartBlock({
                 strokeWidth="1.75"
               />
             </svg>
-            <span>{chart.lineSeriesName}</span>
+            <span><GlossaryText text={chart.lineSeriesName} as="label" /></span>
           </span>
         )}
       </div>

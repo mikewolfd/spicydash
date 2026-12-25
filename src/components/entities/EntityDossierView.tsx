@@ -1,20 +1,25 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowRight, GitBranch, Network, Search } from 'lucide-react';
 import type {
   DirectoryEntityItem,
+  DossierLabel,
   EgoNetworkResult,
   EntityDossier,
   PublicationV2Manifest,
 } from '../../types/spicyEntities.ts';
 import { isPlainLeftClick } from '../../utils/destinationModel.ts';
-import { loadEntityDossier, searchEntityShards } from '../../utils/entities/dossier.ts';
+import { searchEntityNames } from '../../utils/entities/connectionFiles.ts';
+import { loadEntityDossier, loadEdgeReceipts, loadOtherNames, loadReceiptsByKeys } from '../../utils/entities/dossier.ts';
+import { loadEntityJudgements } from '../../utils/entities/dossierHelpers.ts';
 import {
   entitiesRouteHref,
   formatEntitiesErrorForReader,
-  formatEntityLabelKind,
-  formatEntityRelLabel,
+  formatMergeReason,
+  formatReleaseName,
 } from '../../utils/entities/format.ts';
+import { joinNames } from '../../utils/joinNames.ts';
 import { isValidEntityId } from '../../utils/entities/transport.ts';
+import { formatRecordDate } from '../../utils/recordDates.ts';
 import { AsyncState } from '../ui/AsyncState.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Card } from '../ui/Card.tsx';
@@ -22,21 +27,30 @@ import { Notice } from '../ui/Notice.tsx';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
 import { EgoNetworkPanel } from './EgoNetworkPanel.tsx';
 import {
+  connectionKey,
   CrosswalkChipsBlock,
   DerivedControllerCard,
   EntityKindBadge,
+  HiddenConnections,
   LifecycleTimelineSection,
+  OtherNamesBlock,
   OwnershipEdgeCard,
   RelationshipSection,
+  ShownOfTotal,
+  type IdentifierMatches,
+  type LoadEdgeReceipts,
 } from './EntityDossierParts.tsx';
-import { EvidenceReceiptList } from './EvidenceReceiptList.tsx';
+import { useEntitySearch } from './useEntitySearch.ts';
 
 export interface EntityDossierViewProps {
   manifest: PublicationV2Manifest | null;
   manifestError: string | null;
   entityId: string;
-  directory: readonly DirectoryEntityItem[];
+  /** Names to start from. */
+  examples: readonly DirectoryEntityItem[];
   initialDossier?: EntityDossier | null;
+  initialMatches?: IdentifierMatches | null;
+  initialNames?: readonly DossierLabel[] | null;
   initialEgoNetwork?: EgoNetworkResult | null;
   onNavigateEntity: (entityId: string) => void;
   onOpenSixDegrees: (srcEntityId: string) => void;
@@ -49,6 +63,8 @@ function EntityProfileArticle({
   includeAssumedOpen,
   includeHistorical,
   initialEgoNetwork,
+  initialMatches,
+  initialNames,
   onToggleAssumedOpen,
   onToggleHistorical,
   onNavigateEntity,
@@ -60,12 +76,24 @@ function EntityProfileArticle({
   includeAssumedOpen: boolean;
   includeHistorical: boolean;
   initialEgoNetwork: EgoNetworkResult | null;
+  initialMatches: IdentifierMatches | null;
+  initialNames: readonly DossierLabel[] | null;
   onToggleAssumedOpen: (checked: boolean) => void;
   onToggleHistorical: (checked: boolean) => void;
   onNavigateEntity: (entityId: string) => void;
   onOpenSixDegrees: (srcEntityId: string) => void;
   onOpenSixDegreesPair?: (srcEntityId: string, dstEntityId: string) => void;
 }) {
+  const id = dossier.resolvedEntityId;
+  const loadReceipts: LoadEdgeReceipts | undefined =
+    manifest ? (otherId, type) => loadEdgeReceipts(manifest, id, otherId, type) : undefined;
+  const showHidden = () => {
+    onToggleAssumedOpen(true);
+    onToggleHistorical(true);
+  };
+  const missingParts = dossier.warnings.filter((w) => !w.endsWith('.'));
+  const detailedWarnings = dossier.warnings.filter((w) => w.endsWith('.'));
+
   return (
     <article className="space-y-6">
       {dossier.resolution.status === 'redirected' && (
@@ -82,17 +110,17 @@ function EntityProfileArticle({
                 onNavigateEntity(dossier.resolvedEntityId);
               }}
             >
-              <span>Open canonical link</span>
+              <span>Open the current page</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </a>
           }
         >
           <span className="inline-flex flex-wrap items-center gap-1.5">
             <GitBranch className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <strong>Redirected (1-hop canonical resolution):</strong>
-            <code className="font-mono text-xs">{dossier.requestedEntityId}</code> was superseded
-            by <code className="font-mono text-xs">{dossier.resolvedEntityId}</code>
-            {dossier.resolution.redirectReason ? ` (${dossier.resolution.redirectReason})` : ''}.
+            <strong>This record was merged into another.</strong>
+            <code className="font-mono text-xs">{dossier.requestedEntityId}</code> is now{' '}
+            <code className="font-mono text-xs">{dossier.resolvedEntityId}</code>
+            {dossier.resolution.redirectReason ? ` (${formatMergeReason(dossier.resolution.redirectReason)})` : ''}.
           </span>
         </Notice>
       )}
@@ -108,52 +136,31 @@ function EntityProfileArticle({
               <code className="rounded-sm border border-line-subtle bg-subtle px-2 py-0.5 font-mono text-ink">
                 {dossier.resolvedEntityId}
               </code>
-              {dossier.roleOrKind && <span>{formatEntityRelLabel(dossier.roleOrKind)}</span>}
-              {dossier.status && <span>Status: {dossier.status}</span>}
-              {dossier.asOf && <span>As of {dossier.asOf}</span>}
-              <span>Release {dossier.provenance.releaseId}</span>
+              <span>As of {formatRecordDate(dossier.provenance.publishedAt.slice(0, 10), 'exact_day')}</span>
+              <span title={dossier.provenance.releaseId}>{formatReleaseName(dossier.provenance.releaseId)} of the data</span>
             </div>
 
-            {dossier.labels.length > 0 && (
-              <div className="pt-2 space-y-1.5">
-                <span className="text-xs font-semibold text-ink-muted">
-                  Names, DBAs &amp; Former Names ({dossier.labels.length})
-                </span>
-                <ul className="flex flex-wrap gap-1.5">
-                  {dossier.labels.map((item, idx) => (
-                    <li
-                      key={`${item.kind ?? 'alias'}-${item.label}-${item.tenure ?? idx}-${item.validFrom ?? ''}-${item.validThrough ?? ''}`}
-                      className="inline-flex flex-wrap items-center gap-1.5 rounded-sm border border-line-subtle bg-subtle px-2 py-1 text-xs"
-                    >
-                      <span className="font-semibold text-ink-muted">
-                        {formatEntityLabelKind(item.kind)}
-                      </span>
-                      <span className="text-ink">{item.label}</span>
-                      {(item.validFrom || item.validThrough) && (
-                        <span className="font-mono text-ink-muted">
-                          {item.validFrom && item.validThrough
-                            ? `${item.validFrom} – ${item.validThrough}`
-                            : item.validFrom
-                              ? `${item.validFrom} – present`
-                              : `through ${item.validThrough}`}
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+            <OtherNamesBlock
+              key={id}
+              initialNames={initialNames}
+              loadNames={manifest ? () => loadOtherNames(manifest, id, dossier.canonicalName) : undefined}
+            />
           </div>
 
           <div className="shrink-0">
             <Button variant="primary" onClick={() => onOpenSixDegrees(dossier.resolvedEntityId)}>
               <Network className="h-4 w-4" aria-hidden="true" />
-              <span>Trace in Six Degrees</span>
+              <span>Find a connection to another name</span>
             </Button>
           </div>
         </div>
 
-        <CrosswalkChipsBlock crosswalk={dossier.crosswalk} judgements={dossier.judgements} />
+        <CrosswalkChipsBlock
+          key={id}
+          crosswalk={dossier.crosswalk}
+          initialMatches={initialMatches}
+          loadMatches={manifest ? () => loadEntityJudgements(manifest, id, dossier.crosswalk) : undefined}
+        />
       </Card>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-subtle px-4 py-2.5 text-xs sm:text-sm">
@@ -165,7 +172,7 @@ function EntityProfileArticle({
               onChange={(e) => onToggleAssumedOpen(e.target.checked)}
             />
             <span>
-              Include inferred current SEC roles (<code className="font-mono text-xs">assumed_open</code>)
+              Include company roles that may have ended
             </span>
           </label>
           <label className="inline-flex items-center gap-2 cursor-pointer text-ink">
@@ -174,96 +181,54 @@ function EntityProfileArticle({
               checked={includeHistorical}
               onChange={(e) => onToggleHistorical(e.target.checked)}
             />
-            <span>Include historical relationships</span>
+            <span>Include past connections</span>
           </label>
         </div>
-        <span className="text-xs text-ink-muted">
-          {includeAssumedOpen
-            ? 'Showing strict + assumed_open links (conflicts still flagged)'
-            : 'Default: strict_links only'}
-        </span>
+        {!includeAssumedOpen && !includeHistorical && (
+          <span className="text-xs text-ink-muted">Showing current connections only</span>
+        )}
       </div>
 
       {dossier.warnings.length > 0 && (
         <Notice tone="warn" role="status">
           <div className="space-y-1">
-            {dossier.warnings.map((w, i) => (
-              <p key={i}>{w}</p>
+            {missingParts.length > 0 && (
+              <p>
+                Some of our files did not load, so this page is missing {joinNames(missingParts)}. Open it again to retry.
+              </p>
+            )}
+            {detailedWarnings.map((msg) => (
+              <p key={msg}>{msg}</p>
             ))}
           </div>
         </Notice>
       )}
 
+      {dossier.connectionsReleaseId && (
+        <p className="text-xs text-ink-muted">
+          The connections below are from {formatReleaseName(dossier.connectionsReleaseId).toLowerCase()} of the data. We are updating them.
+        </p>
+      )}
+
       {dossier.derivedUltimateController && (
         <DerivedControllerCard
           controller={dossier.derivedUltimateController}
+          loadReceipts={manifest ? (keys) => loadReceiptsByKeys(manifest, keys) : undefined}
           onNavigateEntity={onNavigateEntity}
         />
       )}
 
-      <EntityOwnershipSection dossier={dossier} onNavigateEntity={onNavigateEntity} />
-
-      {dossier.grantsAndPayments.length > 0 && (
-        <RelationshipSection
-          title="Grants, Vendors & Funding"
-          eyebrow="IRS 990 Grants · Campaign & Election Vendors · Open Payments"
-          items={dossier.grantsAndPayments}
-          emptyText=""
-          onNavigateEntity={onNavigateEntity}
-        />
-      )}
-
-      {dossier.sanctionsAndExclusions.length > 0 && (
-        <RelationshipSection
-          title="Sanctions, Exclusions & Enforcement"
-          eyebrow="OFAC SDN · SAM Exclusions · FEC Enforcement · GAO Protests"
-          items={dossier.sanctionsAndExclusions}
-          tone="destructive"
-          emptyText="No active sanctions, federal exclusions, or enforcement actions recorded."
-          onNavigateEntity={onNavigateEntity}
-        />
-      )}
-
-      <RelationshipSection
-        title="Leadership, Boards, Elections & Revolving Door"
-        eyebrow="Appointments · Judges · Committees · Political Committees · Officers & Directors"
-        items={dossier.leadershipAndRoles}
-        emptyText="No leadership, board, election, or public-official roles in this view."
+      <EntityConnectionSections
+        dossier={dossier}
+        onShowHidden={showHidden}
+        loadReceipts={loadReceipts}
         onNavigateEntity={onNavigateEntity}
       />
-
-      <RelationshipSection
-        title="Lobbying, Rulemaking & Foreign Agents (FARA)"
-        eyebrow="Senate LDA · State Lobbying · Regulations.gov · DOJ FARA"
-        items={dossier.lobbyingAndFara}
-        emptyText="No federal or state lobbying, rulemaking comment, or DOJ FARA registrations in this view."
-        onNavigateEntity={onNavigateEntity}
-      />
-
-      {dossier.sanctionsAndExclusions.length === 0 && (
-        <RelationshipSection
-          title="Sanctions, Exclusions & Enforcement"
-          eyebrow="OFAC SDN · SAM Exclusions · FEC Enforcement · GAO Protests"
-          items={dossier.sanctionsAndExclusions}
-          tone="destructive"
-          emptyText="No active OFAC sanctions, SAM exclusions, or enforcement actions recorded in this publishable release."
-          onNavigateEntity={onNavigateEntity}
-        />
-      )}
-
-      {dossier.otherRelationships.length > 0 && (
-        <RelationshipSection
-          title="Corporate Events & Institutional Ties"
-          eyebrow="Mergers · Fund Structures · Affiliated Orgs"
-          items={dossier.otherRelationships}
-          emptyText=""
-          onNavigateEntity={onNavigateEntity}
-        />
-      )}
 
       <LifecycleTimelineSection events={dossier.lifecycleEvents} onNavigateEntity={onNavigateEntity} />
 
       <EgoNetworkPanel
+        key={id}
         manifest={manifest}
         entityId={dossier.resolvedEntityId}
         includeAssumedOpen={includeAssumedOpen}
@@ -273,78 +238,188 @@ function EntityProfileArticle({
       />
 
       <Card as="section" className="space-y-2">
-        <p className="text-xs font-semibold text-ink-muted">Release Provenance &amp; Privacy Boundary</p>
+        <p className="text-xs font-semibold text-ink-muted">What this data leaves out</p>
         <p className="text-sm text-ink-secondary leading-relaxed">
-          {dossier.provenance.statutoryNotice}
+          This public copy leaves out private individuals and records that are still being checked. It also
+          leaves out campaign contributions and officials’ financial disclosures, because federal law
+          limits how those can be used.
         </p>
-        <EvidenceReceiptList
-          receipts={dossier.allReceipts}
-          basis="primary"
-          summaryLabel={`All primary-source receipts on this profile (${dossier.allReceipts.length})`}
-        />
       </Card>
     </article>
   );
 }
 
-function EntityOwnershipSection({
+function EntityConnectionSections({
   dossier,
+  onShowHidden,
+  loadReceipts,
   onNavigateEntity,
 }: {
   dossier: EntityDossier;
+  onShowHidden: () => void;
+  loadReceipts?: LoadEdgeReceipts;
   onNavigateEntity: (entityId: string) => void;
 }) {
+  const grantsTotal = dossier.totals.grants ?? dossier.grantsAndPayments.length;
+  const grantsHidden = dossier.hidden.grants ?? 0;
+  return (
+    <>
+      <EntityOwnershipSection dossier={dossier} onShowHidden={onShowHidden} loadReceipts={loadReceipts} onNavigateEntity={onNavigateEntity} />
+
+      {grantsTotal + grantsHidden > 0 && (
+        <RelationshipSection
+          title="Grants, vendors and funding"
+          eyebrow="From nonprofit tax returns, campaign and election vendor reports, and Medicare Open Payments"
+          items={dossier.grantsAndPayments}
+          total={grantsTotal}
+          hidden={grantsHidden}
+          onShowHidden={onShowHidden}
+          loadReceipts={loadReceipts}
+          emptyText="No current grants or vendor payments in this view."
+          onNavigateEntity={onNavigateEntity}
+        />
+      )}
+
+      {dossier.sanctionsAndExclusions.length > 0 && (
+        <RelationshipSection
+          title="Sanctions, contract bans and enforcement"
+          eyebrow="Treasury sanctions list · Contract bans · FEC enforcement · GAO contract protests"
+          items={dossier.sanctionsAndExclusions}
+          total={dossier.totals.sanctions}
+          hidden={dossier.hidden.sanctions}
+          onShowHidden={onShowHidden}
+          loadReceipts={loadReceipts}
+          tone="destructive"
+          emptyText="No active sanctions, contract bans or enforcement actions in these records."
+          onNavigateEntity={onNavigateEntity}
+        />
+      )}
+
+      <RelationshipSection
+        title="Boards, officers, elections and government jobs"
+        eyebrow="From SEC filings, court records, appointments, outside spending and committee lists"
+        items={dossier.leadershipAndRoles}
+        total={dossier.totals.leadership}
+        hidden={dossier.hidden.leadership}
+        onShowHidden={onShowHidden}
+        loadReceipts={loadReceipts}
+        emptyText="No board, officer, election or government roles in this view."
+        onNavigateEntity={onNavigateEntity}
+      />
+
+      <RelationshipSection
+        title="Lobbying, rulemaking and foreign agents"
+        eyebrow="From federal and state lobbying reports, agency public comments, FCC filings and foreign agent registrations"
+        items={dossier.lobbyingAndFara}
+        total={dossier.totals.lobbying}
+        hidden={dossier.hidden.lobbying}
+        onShowHidden={onShowHidden}
+        loadReceipts={loadReceipts}
+        emptyText="No lobbying, rulemaking or foreign agent filings in this view."
+        onNavigateEntity={onNavigateEntity}
+      />
+
+      {dossier.sanctionsAndExclusions.length === 0 && (
+        <RelationshipSection
+          title="Sanctions, contract bans and enforcement"
+          eyebrow="Treasury sanctions list · Contract bans · FEC enforcement · GAO contract protests"
+          items={dossier.sanctionsAndExclusions}
+          total={dossier.totals.sanctions}
+          hidden={dossier.hidden.sanctions}
+          onShowHidden={onShowHidden}
+          loadReceipts={loadReceipts}
+          tone="destructive"
+          emptyText="No active sanctions, contract bans or enforcement actions in these records."
+          onNavigateEntity={onNavigateEntity}
+        />
+      )}
+
+      {dossier.totals.other + dossier.hidden.other > 0 && (
+        <RelationshipSection
+          title="Other connections"
+          eyebrow="From mergers, fund structures and other official records"
+          items={dossier.otherRelationships}
+          total={dossier.totals.other}
+          hidden={dossier.hidden.other}
+          onShowHidden={onShowHidden}
+          loadReceipts={loadReceipts}
+          emptyText="No other current connections in these records."
+          onNavigateEntity={onNavigateEntity}
+        />
+      )}
+    </>
+  );
+}
+
+function EntityOwnershipSection({
+  dossier,
+  onShowHidden,
+  loadReceipts,
+  onNavigateEntity,
+}: {
+  dossier: EntityDossier;
+  onShowHidden: () => void;
+  loadReceipts?: LoadEdgeReceipts;
+  onNavigateEntity: (entityId: string) => void;
+}) {
+  const { totals, hidden, ownershipTree } = dossier;
   return (
     <section className="space-y-3 border-t border-line pt-6">
       <header className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <p className="text-xs font-semibold text-ink-muted">Primary ownership filings</p>
+          <p className="text-xs font-semibold text-ink-muted">From ownership filings and fund structures</p>
           <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
-            Ownership Tree
+            Owners and companies owned
           </h2>
         </div>
         <StatusBadge tone="neutral">
-          {dossier.ownershipTree.parents.length + dossier.ownershipTree.subsidiaries.length}
+          {(totals.parents + totals.subsidiaries).toLocaleString('en-US')}
         </StatusBadge>
       </header>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="space-y-2.5">
           <h3 className="text-sm font-semibold text-ink-secondary">
-            Direct Parents ({dossier.ownershipTree.parents.length})
+            Owned by ({totals.parents.toLocaleString('en-US')})
           </h3>
-          {dossier.ownershipTree.parents.length === 0 ? (
-            <p className="text-sm text-ink-secondary">No direct parent filings in this view.</p>
+          <ShownOfTotal shown={ownershipTree.parents.length} total={totals.parents} />
+          {ownershipTree.parents.length === 0 ? (
+            <p className="text-sm text-ink-secondary">No current owner in these records.</p>
           ) : (
             <ul className="space-y-2.5">
-              {dossier.ownershipTree.parents.map((edge) => (
+              {ownershipTree.parents.map((edge) => (
                 <OwnershipEdgeCard
-                  key={`${edge.relationshipKey}-${edge.entityId}`}
+                  key={connectionKey(edge, edge.entityId)}
                   edge={edge}
+                  loadReceipts={loadReceipts}
                   onNavigateEntity={onNavigateEntity}
                 />
               ))}
             </ul>
           )}
+          <HiddenConnections count={hidden.parents} onShow={onShowHidden} />
         </div>
 
         <div className="space-y-2.5">
           <h3 className="text-sm font-semibold text-ink-secondary">
-            Subsidiaries ({dossier.ownershipTree.subsidiaries.length})
+            Owns ({totals.subsidiaries.toLocaleString('en-US')})
           </h3>
-          {dossier.ownershipTree.subsidiaries.length === 0 ? (
-            <p className="text-sm text-ink-secondary">No subsidiary filings in this view.</p>
+          <ShownOfTotal shown={ownershipTree.subsidiaries.length} total={totals.subsidiaries} />
+          {ownershipTree.subsidiaries.length === 0 ? (
+            <p className="text-sm text-ink-secondary">No companies owned now in these records.</p>
           ) : (
             <ul className="space-y-2.5">
-              {dossier.ownershipTree.subsidiaries.map((edge) => (
+              {ownershipTree.subsidiaries.map((edge) => (
                 <OwnershipEdgeCard
-                  key={`${edge.relationshipKey}-${edge.entityId}`}
+                  key={connectionKey(edge, edge.entityId)}
                   edge={edge}
+                  loadReceipts={loadReceipts}
                   onNavigateEntity={onNavigateEntity}
                 />
               ))}
             </ul>
           )}
+          <HiddenConnections count={hidden.subsidiaries} onShow={onShowHidden} />
         </div>
       </div>
     </section>
@@ -354,7 +429,8 @@ function EntityOwnershipSection({
 function EntityLookupHero({
   searchDraft,
   suggestions,
-  directory,
+  searchNote,
+  examples,
   entityId,
   manifestError,
   onSearchDraftChange,
@@ -363,7 +439,8 @@ function EntityLookupHero({
 }: {
   searchDraft: string;
   suggestions: readonly DirectoryEntityItem[];
-  directory: readonly DirectoryEntityItem[];
+  searchNote: string | null;
+  examples: readonly DirectoryEntityItem[];
   entityId: string;
   manifestError: string | null;
   onSearchDraftChange: (next: string) => void;
@@ -381,14 +458,14 @@ function EntityLookupHero({
           <div className="flex flex-1 items-center gap-2 px-2">
             <Search className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
             <label htmlFor="se-profile-input" className="sr-only">
-              Look up an entity by canonical ID or name
+              Look up a company, agency or person by name or ID
             </label>
             <input
               id="se-profile-input"
               type="search"
               value={searchDraft}
               onChange={(e) => onSearchDraftChange(e.target.value)}
-              placeholder="Search organization, official, or paste ID (e.g. org:..., ref_org:..., person:...)"
+              placeholder="Type a company, agency or official"
               autoComplete="off"
               className="w-full min-h-9 bg-card text-sm text-ink focus:outline-none"
             />
@@ -398,6 +475,9 @@ function EntityLookupHero({
           </Button>
         </form>
 
+        {searchNote && (
+          <p className="mt-2 text-sm text-ink-secondary" role="status">{searchNote}</p>
+        )}
         {suggestions.length > 0 && (
           <ul
             role="listbox"
@@ -415,7 +495,7 @@ function EntityLookupHero({
                 >
                   <span className="flex items-center gap-2 font-medium text-ink">
                     <span>{hit.canonicalName}</span>
-                    {hit.isTier2Ref && <StatusBadge tone="warn">Tier-2</StatusBadge>}
+                    {hit.isTier2Ref && <StatusBadge tone="warn" inControl>Less certain</StatusBadge>}
                   </span>
                   <code className="font-mono text-xs text-ink-muted">{hit.entityId}</code>
                 </button>
@@ -428,8 +508,8 @@ function EntityLookupHero({
       {manifestError && (
         <AsyncState
           kind="failed"
-          subject="the public entity release"
-          title="Publication manifest unavailable"
+          subject="the public records"
+          title="The data did not load"
           detail={manifestError}
           retryable={false}
         />
@@ -438,24 +518,21 @@ function EntityLookupHero({
       {!entityId && !manifestError && (
         <Card className="space-y-4">
           <div className="space-y-1.5">
-            <p className="text-xs font-semibold text-ink-muted">Public Entity Profile</p>
+            <p className="text-xs font-semibold text-ink-muted">Look up a name</p>
             <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
-              Inspect verified public entities, ownership trees, and primary filings
+              See who owns a company, who runs it and who lobbies for it
             </h2>
             <p className="max-w-3xl text-sm text-ink-secondary leading-relaxed">
-              Enter an organization, public official, government unit, or Tier-2 state charter ID to
-              inspect crosswalk identifiers, direct ownership trees, derived α-ICON ultimate
-              controllers, boards, lobbying and FARA ties, and sanctions records — with expandable
-              primary-source filing receipts on every claim.
+              Type the name of a company, nonprofit, agency or public official. Its page lists owners, grants, board members, lobbying, sanctions and official ID numbers, with the filing behind each one.
             </p>
           </div>
-          {directory.length > 0 && (
+          {examples.length > 0 && (
             <div className="space-y-2 border-t border-line-subtle pt-4">
               <span className="text-xs font-semibold text-ink-muted">
-                Featured entities in this release
+                Names with many connections
               </span>
               <div className="flex flex-wrap gap-2">
-                {directory.slice(0, 6).map((item) => (
+                {examples.map((item) => (
                   <button
                     key={item.entityId}
                     type="button"
@@ -479,9 +556,11 @@ export function EntityDossierView({
   manifest,
   manifestError,
   entityId,
-  directory,
+  examples,
   initialDossier = null,
   initialEgoNetwork = null,
+  initialMatches = null,
+  initialNames = null,
   onNavigateEntity,
   onOpenSixDegrees,
   onOpenSixDegreesPair,
@@ -492,66 +571,12 @@ export function EntityDossierView({
   const [dossier, setDossier] = useState<EntityDossier | null>(initialDossier);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [shardSuggestions, setShardSuggestions] = useState<DirectoryEntityItem[]>([]);
 
   useEffect(() => {
     setSearchDraft(entityId);
   }, [entityId]);
 
-  const localSuggestions = useMemo(() => {
-    const q = searchDraft.trim().toLowerCase();
-    if (!q || q === entityId.toLowerCase()) return [];
-    const hits: DirectoryEntityItem[] = [];
-    for (const item of directory) {
-      if (item.entityId.toLowerCase().includes(q) || item.canonicalName.toLowerCase().includes(q)) {
-        hits.push(item);
-        if (hits.length >= 8) break;
-      }
-    }
-    return hits;
-  }, [directory, searchDraft, entityId]);
-
-  useEffect(() => {
-    const q = searchDraft.trim();
-    if (
-      !manifest?.searchEntities ||
-      q.length < 3 ||
-      q.toLowerCase() === entityId.toLowerCase() ||
-      localSuggestions.length >= 6
-    ) {
-      setShardSuggestions([]);
-      return;
-    }
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      searchEntityShards(manifest, q, { signal: controller.signal, limit: 8 })
-        .then((hits) => {
-          if (!controller.signal.aborted) setShardSuggestions(hits);
-        })
-        .catch(() => {
-          // Expected: autocomplete shard lookup is best-effort enhancement.
-          if (!controller.signal.aborted) setShardSuggestions([]);
-        });
-    }, 240);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [manifest, searchDraft, entityId, localSuggestions.length]);
-
-  const suggestions = useMemo(() => {
-    if (shardSuggestions.length === 0) return localSuggestions;
-    const seen = new Set(localSuggestions.map((s) => s.entityId));
-    const merged = [...localSuggestions];
-    for (const hit of shardSuggestions) {
-      if (!seen.has(hit.entityId)) {
-        seen.add(hit.entityId);
-        merged.push(hit);
-      }
-      if (merged.length >= 10) break;
-    }
-    return merged;
-  }, [localSuggestions, shardSuggestions]);
+  const { hits: suggestions, status: searchStatus } = useEntitySearch(searchDraft === entityId ? '' : searchDraft);
 
   useEffect(() => {
     if (!entityId) {
@@ -563,7 +588,7 @@ export function EntityDossierView({
     if (!isValidEntityId(entityId)) {
       setDossier(null);
       setErrorMsg(
-        'That entity ID format is not recognized. Paste a canonical organization, person, or government-unit ID, or choose a suggestion.'
+        'We do not recognize that ID. Type a name and choose a suggestion.'
       );
       setLoading(false);
       return;
@@ -587,14 +612,14 @@ export function EntityDossierView({
       .catch((err) => {
         if (!controller.signal.aborted) {
           setDossier(null);
-          setErrorMsg(formatEntitiesErrorForReader(err, 'this entity profile'));
+          setErrorMsg(formatEntitiesErrorForReader(err, 'this page'));
           setLoading(false);
         }
       });
     return () => controller.abort();
   }, [manifest, entityId, includeAssumedOpen, includeHistorical]);
 
-  function handleSearchSubmit(event: FormEvent) {
+  async function handleSearchSubmit(event: FormEvent) {
     event.preventDefault();
     const trimmed = searchDraft.trim();
     if (!trimmed) return;
@@ -602,13 +627,13 @@ export function EntityDossierView({
       onNavigateEntity(trimmed);
       return;
     }
-    if (suggestions.length > 0) {
-      onNavigateEntity(suggestions[0].entityId);
-      return;
+    try {
+      const [best] = await searchEntityNames(trimmed, { limit: 1 });
+      if (best) onNavigateEntity(best.entityId);
+      else setErrorMsg('We found no match. Check the spelling, or type part of the name and choose a suggestion.');
+    } catch (err) {
+      setErrorMsg(formatEntitiesErrorForReader(err, 'the list of names'));
     }
-    setErrorMsg(
-      'No matching entity was found in this release. Paste a canonical organization, person, or government-unit ID, or choose a suggestion.'
-    );
   }
 
   const awaitingManifest =
@@ -619,19 +644,26 @@ export function EntityDossierView({
       <EntityLookupHero
         searchDraft={searchDraft}
         suggestions={suggestions}
-        directory={directory}
+        searchNote={
+          searchStatus === 'failed'
+            ? 'The list of names did not load. Type again to retry.'
+            : searchStatus === 'done' && suggestions.length === 0
+              ? 'No name with a recorded connection matches. Check the spelling, or type fewer words.'
+              : null
+        }
+        examples={examples}
         entityId={entityId}
         manifestError={manifestError}
         onSearchDraftChange={setSearchDraft}
-        onSearchSubmit={handleSearchSubmit}
+        onSearchSubmit={(event) => void handleSearchSubmit(event)}
         onNavigateEntity={onNavigateEntity}
       />
 
       {errorMsg && (
         <AsyncState
           kind="failed"
-          subject="this entity profile"
-          title="Could not load entity profile"
+          subject="this page"
+          title="This page did not load"
           detail={errorMsg}
           retryable={false}
         />
@@ -640,8 +672,8 @@ export function EntityDossierView({
       {(loading || awaitingManifest) && (
         <AsyncState
           kind="loading"
-          subject="verified entity records"
-          title="Verifying publication shards and decoding public records…"
+          subject="public records"
+          title="Loading public records…"
           variant="cards"
           rows={3}
         />
@@ -649,18 +681,17 @@ export function EntityDossierView({
 
       {dossier && !loading && !dossier.found && (
         <Card className="space-y-3">
-          <p className="text-xs font-semibold text-ink-muted">Entity not found</p>
+          <p className="text-xs font-semibold text-ink-muted">Not found</p>
           <h2 className="font-editorial font-normal text-xl text-ink">
-            <code className="font-mono text-base">{dossier.requestedEntityId}</code> is not in this
-            publishable release
+            <code className="font-mono text-base">{dossier.requestedEntityId}</code> is not in our
+            data
           </h2>
           <p className="text-sm text-ink-secondary max-w-2xl">
-            Private individuals, uncorroborated internal records, and retracted IDs are excluded
-            fail-closed from public SpicyEntities releases.
+            We leave out private individuals, records we could not confirm, and IDs that were withdrawn.
           </p>
           {dossier.resolution.splitSuccessors.length > 0 && (
             <div className="space-y-2 pt-2">
-              <span className="text-xs font-semibold text-ink-muted">Split successor entities</span>
+              <span className="text-xs font-semibold text-ink-muted">This record was split into</span>
               <div className="flex flex-wrap gap-2">
                 {dossier.resolution.splitSuccessors.map((succ) => (
                   <Button
@@ -685,6 +716,8 @@ export function EntityDossierView({
           includeAssumedOpen={includeAssumedOpen}
           includeHistorical={includeHistorical}
           initialEgoNetwork={initialEgoNetwork}
+          initialMatches={initialMatches}
+          initialNames={initialNames}
           onToggleAssumedOpen={setIncludeAssumedOpen}
           onToggleHistorical={setIncludeHistorical}
           onNavigateEntity={onNavigateEntity}

@@ -21,10 +21,13 @@ import {
 import { formatReadableDate } from '../utils/homepageFormatting';
 import { buildRecordNextQuestions, shortRecordLabel } from '../utils/recordNextQuestions';
 import { findOfficialPage } from '../utils/officialRecordLinks';
+import { endSentence } from '../utils/readerText';
+import { isDefinedRecordType } from '../data/recordDefinitions';
 import { DossierEmptyNotice } from './archetype/DossierEmptyNotice';
 import { DossierEvidenceTable } from './archetype/DossierEvidenceTable';
 import { DossierHeader, DossierLeadPlaceholder } from './archetype/DossierHeader';
 import { DossierLead } from './archetype/DossierLead';
+import { DossierSources } from './archetype/DossierSources';
 import { DossierLineageSection } from './archetype/DossierLineageAndPaths';
 import { DossierRelationshipsSection } from './archetype/DossierRelationshipsSection';
 import { DossierStatsStrip } from './archetype/DossierStatsStrip';
@@ -42,7 +45,6 @@ import { Card } from './ui/Card';
 import { SelectField } from './ui/ControlRow';
 import { NextQuestions } from './ui/NextQuestions';
 import { RecordHeading } from './ui/RecordHeading';
-import { GlossaryPageProvider } from './ui/TermDef';
 
 interface LiveArchetypeViewProps {
   archetype: EntityArchetypeId;
@@ -142,15 +144,16 @@ function ProfileSectionToc({
   );
 }
 
+/** Lists of other names help to check a match. Nobody opens a page to read them first. */
+const NAME_TABLE_IDS: ReadonlySet<string> = new Set(['directory-names', 'member-names', 'committee-names']);
+
 function getProfilePrimaryJump(
   dossier: LiveArchetypeDossier | null,
   primaryTables: LiveArchetypeDossier['tables']
 ): { targetId: string | null; label: string | null } {
-  if (primaryTables[0]) {
-    return {
-      targetId: primaryTables[0].id,
-      label: formatActionHeadingLabel('View', primaryTables[0].title),
-    };
+  const table = primaryTables.find((t) => t.rows.length > 0 && !NAME_TABLE_IDS.has(t.id));
+  if (table) {
+    return { targetId: table.id, label: formatActionHeadingLabel('View', table.title) };
   }
   if (dossier?.documentContent) {
     return { targetId: 'executive-order-document', label: 'Read order text' };
@@ -203,7 +206,7 @@ function CollapsedTracerCard({
             Connection tracer and shared connections
           </h2>
           <p className="mt-0.5 text-xs text-ink-secondary">
-            See shared connections, key people and groups linking to outside institutions, or trace a path from {title}.
+            See shared connections, key people and groups linking to outside institutions, or trace a path from {endSentence(title)}
           </p>
         </div>
         <Button variant="secondary" onClick={onOpen}>
@@ -216,14 +219,12 @@ function CollapsedTracerCard({
 }
 
 function StandaloneProfileShell({
-  resetKey,
   backLabel,
   onBack,
   heading,
   omitShellHeading,
   children,
 }: {
-  resetKey: string;
   backLabel: string;
   onBack: () => void;
   heading: string;
@@ -231,25 +232,23 @@ function StandaloneProfileShell({
   children: React.ReactNode;
 }) {
   if (omitShellHeading) {
-    return <GlossaryPageProvider resetKey={resetKey}>{children}</GlossaryPageProvider>;
+    return <>{children}</>;
   }
   return (
-    <GlossaryPageProvider resetKey={resetKey}>
-      <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-5 pb-20">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-line">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-link rounded-sm cursor-pointer"
-          >
-            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{backLabel}</span>
-          </button>
-        </div>
-        <RecordHeading title={heading} className="mt-6" />
-        {children}
-      </main>
-    </GlossaryPageProvider>
+    <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-5 pb-20">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-line">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-link rounded-sm cursor-pointer"
+        >
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{backLabel}</span>
+        </button>
+      </div>
+      <RecordHeading title={heading} className="mt-6" />
+      {children}
+    </main>
   );
 }
 
@@ -437,7 +436,6 @@ export function LiveArchetypeView({
               <DossierLead
                 archetype={archetype}
                 dossier={dossier}
-                onOpenCatalogDrawer={onOpenCatalogDrawer}
                 deferredSummaryText={state.deferredSummaryText}
                 deferredSummaryLoading={state.deferredSummaryLoading}
                 primaryJumpTargetId={primaryJumpTargetId}
@@ -482,12 +480,12 @@ export function LiveArchetypeView({
             onOpenTracer={() => setShowTracer(true)}
           />
 
-          {!state.hasSupportingEvidence && (
+          {/* The page of a defined type is whole without other records: its facts are the record. */}
+          {!state.hasSupportingEvidence && !isDefinedRecordType(dossier.archetype) && (
             <DossierEmptyNotice
               dossier={dossier}
               backLabel={backLabel}
               onBack={onBack}
-              onOpenCatalogDrawer={onOpenCatalogDrawer}
             />
           )}
 
@@ -504,6 +502,7 @@ export function LiveArchetypeView({
               return true;
             }}
           />
+          <DossierSources dossier={dossier} onOpenCatalogDrawer={onOpenCatalogDrawer} />
         </>
       )}
     </div>
@@ -511,7 +510,6 @@ export function LiveArchetypeView({
 
   return (
     <StandaloneProfileShell
-      resetKey={`${archetype}:${entityKey}`}
       backLabel={backLabel}
       onBack={onBack}
       heading={persistentHeading}
@@ -535,7 +533,7 @@ function ProfileAppearsInSection({ dossier }: { dossier: LiveArchetypeDossier })
       <Card>
         <h2 id="profile-appears-in-heading" className="font-editorial text-xl font-semibold text-ink">Appears in</h2>
         <p className="mt-1 text-sm text-ink-secondary">
-          Dashboards and policy topics linked to {shortRecordLabel(dossier)}.
+          Dashboards and policy topics linked to {endSentence(shortRecordLabel(dossier))}
         </p>
         {appearsIn.length > 0 && (
           <ul className="mt-3 grid grid-cols-1 gap-x-8 md:grid-cols-2">
@@ -629,7 +627,7 @@ function DossierEvidenceBlocks({
 
       {dossier.passage && <RecordPassageSection passage={dossier.passage} />}
 
-      <RecordCharts charts={buildRecordCharts(dossier, state.roleFilterOptions)} />
+      <RecordCharts charts={buildRecordCharts(dossier)} />
 
       <ProfileSectionToc
         tocItems={tocItems}
@@ -691,7 +689,7 @@ function DossierEvidenceBlocks({
           />
         ) : (
           <CollapsedTracerCard
-            title={formatDisplayRecordTitle(dossier.title)}
+            title={shortRecordLabel(dossier)}
             onOpen={onOpenTracer}
           />
         ))}

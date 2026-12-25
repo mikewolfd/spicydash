@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -9,7 +9,6 @@ import {
 } from 'lucide-react';
 import { RELATIONSHIP_FAMILIES } from '../../data/spicyEntitiesMeta.ts';
 import type {
-  CsrGraphIndex,
   DirectoryEntityItem,
   EvidenceReceipt,
   PathHop,
@@ -18,15 +17,20 @@ import type {
   SixDegreesSearchResult,
 } from '../../types/spicyEntities.ts';
 import { isPlainLeftClick } from '../../utils/destinationModel.ts';
-import { loadCsrGraphShard, loadEdgeReceipts, searchEntityShards } from '../../utils/entities/dossier.ts';
+import { loadEdgeReceipts } from '../../utils/entities/dossier.ts';
 import {
   entitiesRouteHref,
   formatEntitiesErrorForReader,
   formatEntityRelLabel,
 } from '../../utils/entities/format.ts';
 import { buildEntitiesGraphWorkerUrl } from '../../utils/entities/graphCore.ts';
-import { findShortestPaths } from '../../utils/entities/graphPaths.ts';
-import { hasBrowserLoadableCsrShard } from '../../utils/entities/manifest.ts';
+import {
+  chooseBrowserLoadableFamily,
+  hasBrowserLoadableGraphShard,
+  openGraphSession,
+  type GraphSession,
+} from '../../utils/entities/graphSession.ts';
+import { countOf } from '../../utils/joinNames.ts';
 import { isValidEntityId } from '../../utils/entities/transport.ts';
 import { createEntitiesWorkerClient, type EntitiesWorkerClient } from '../../utils/entities/workerBridge.ts';
 import { AsyncState } from '../ui/AsyncState.tsx';
@@ -36,14 +40,16 @@ import { SelectField } from '../ui/ControlRow.tsx';
 import { FilterChip } from '../ui/FilterChip.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
+import { GlossaryText } from '../ui/TermDef.tsx';
 import { EvidenceReceiptList } from './EvidenceReceiptList.tsx';
+import { useEntitySearch } from './useEntitySearch.ts';
 
 export interface SixDegreesViewProps {
   manifest: PublicationV2Manifest | null;
   manifestError: string | null;
   srcEntityId: string;
   dstEntityId: string;
-  directory: readonly DirectoryEntityItem[];
+  examples: readonly DirectoryEntityItem[];
   remoteWorkerUrl?: string;
   onUpdateQuery: (src: string, dst: string) => void;
   onNavigateEntity: (entityId: string) => void;
@@ -54,70 +60,19 @@ function EntityPicker({
   label,
   value,
   placeholder,
-  directory,
-  manifest,
+  examples,
   onChange,
 }: {
   id: string;
   label: string;
   value: string;
   placeholder: string;
-  directory: readonly DirectoryEntityItem[];
-  manifest: PublicationV2Manifest | null;
+  examples: readonly DirectoryEntityItem[];
   onChange: (next: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [shardHits, setShardHits] = useState<DirectoryEntityItem[]>([]);
-
-  const localHits = useMemo(() => {
-    const q = value.trim().toLowerCase();
-    if (!q) return directory.slice(0, 6);
-    const out: DirectoryEntityItem[] = [];
-    for (const item of directory) {
-      if (item.entityId.toLowerCase().includes(q) || item.canonicalName.toLowerCase().includes(q)) {
-        out.push(item);
-        if (out.length >= 8) break;
-      }
-    }
-    return out;
-  }, [directory, value]);
-
-  useEffect(() => {
-    const q = value.trim();
-    if (!open || !manifest?.searchEntities || q.length < 3 || localHits.length >= 6) {
-      setShardHits([]);
-      return;
-    }
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      searchEntityShards(manifest, q, { signal: controller.signal, limit: 8 })
-        .then((res) => {
-          if (!controller.signal.aborted) setShardHits(res);
-        })
-        .catch(() => {
-          // Expected: autocomplete shard search is optional enhancement.
-          if (!controller.signal.aborted) setShardHits([]);
-        });
-    }, 240);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [open, manifest, value, localHits.length]);
-
-  const hits = useMemo(() => {
-    if (shardHits.length === 0) return localHits;
-    const seen = new Set(localHits.map((h) => h.entityId));
-    const merged = [...localHits];
-    for (const h of shardHits) {
-      if (!seen.has(h.entityId)) {
-        seen.add(h.entityId);
-        merged.push(h);
-      }
-      if (merged.length >= 10) break;
-    }
-    return merged;
-  }, [localHits, shardHits]);
+  const { hits: found } = useEntitySearch(open && !isValidEntityId(value) ? value : '');
+  const hits = value.trim() ? found : examples;
 
   return (
     <div className="relative flex-1 min-w-0 space-y-1">
@@ -164,7 +119,7 @@ function EntityPicker({
               >
                 <span className="flex items-center gap-1.5 font-medium text-ink truncate">
                   <span className="truncate">{hit.canonicalName}</span>
-                  {hit.isTier2Ref && <StatusBadge tone="warn">Tier-2</StatusBadge>}
+                  {hit.isTier2Ref && <StatusBadge tone="warn" inControl>Less certain</StatusBadge>}
                 </span>
                 <code className="shrink-0 font-mono text-ink-muted">{hit.entityId}</code>
               </button>
@@ -234,14 +189,16 @@ function HopCard({
           className="inline-flex min-h-10 flex-wrap items-center justify-center gap-1.5 rounded-md border border-line-strong bg-card px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent-line hover:bg-tint cursor-pointer"
           aria-expanded={receiptOpen}
           onClick={() => void toggleReceipts()}
-          title="Click to inspect primary-source filing receipts for this hop"
+          title="See the filings behind this connection"
         >
-          <span>
-            {formatEntityRelLabel(hop.relationshipType, hop.direction === -1 ? 'incoming' : 'outgoing')}
-          </span>
-          <ArrowRight className="h-3.5 w-3.5 text-link" aria-hidden="true" />
-          <StatusBadge tone={hop.assumedOpen ? 'warn' : 'ok'}>
-            {hop.assumedOpen ? 'Assumed open' : 'Strict link'}
+          <span>{formatEntityRelLabel(hop.relationshipType, hop.direction === 1 ? undefined : 'object')}</span>
+          {hop.direction === 1 ? (
+            <ArrowRight className="h-3.5 w-3.5 text-link" aria-hidden="true" />
+          ) : (
+            <ArrowLeftRight className="h-3.5 w-3.5 text-link" aria-hidden="true" />
+          )}
+          <StatusBadge tone={hop.assumedOpen ? 'warn' : 'ok'} inControl>
+            {hop.assumedOpen ? 'May have ended' : 'Current'}
           </StatusBadge>
         </button>
 
@@ -264,13 +221,13 @@ function HopCard({
       {receiptOpen && (
         <div className="rounded-md bg-card px-3 pb-2.5 pt-1 border border-line-subtle">
           {loadingReceipts ? (
-            <p className="py-2 text-xs text-ink-secondary">Loading primary filing receipts…</p>
+            <p className="py-2 text-xs text-ink-secondary">Loading the filings…</p>
           ) : (
             <EvidenceReceiptList
               receipts={receipts ?? []}
               basis="primary"
               defaultOpen
-              emptyLabel="No episode locator matched in the loaded browser shard."
+              emptyLabel="We could not find the filing for this connection in the data loaded here."
             />
           )}
         </div>
@@ -296,27 +253,27 @@ function SixDegreesResultsPanel({
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge tone={result.tierUsed ? 'ok' : 'neutral'}>
             {result.tierUsed
-              ? `Tier ${result.tierUsed} · hub cap ≤ ${result.hubCapUsed}`
-              : 'No path found'}
+              ? `Skips names with over ${result.hubCapUsed?.toLocaleString('en-US')} connections`
+              : 'No connection found'}
           </StatusBadge>
           <StatusBadge tone={result.mode === 'strict_links' ? 'info' : 'warn'}>
-            {result.mode === 'strict_links' ? 'Strict links' : 'Includes assumed_open'}
+            {result.mode === 'strict_links' ? 'Current connections only' : 'Includes roles that may have ended'}
           </StatusBadge>
           <StatusBadge tone="neutral" icon={<Clock className="h-3 w-3" aria-hidden="true" />}>
             <span className="tabular-nums">{result.elapsedMs.toFixed(1)} ms</span>
           </StatusBadge>
         </div>
-        <p className="text-sm text-ink-secondary">{result.hubCapExplanation}</p>
+        <p className="text-sm text-ink-secondary"><GlossaryText text={result.hubCapExplanation} /></p>
       </Card>
 
       {result.paths.length === 0 ? (
         <Card className="space-y-2">
           <h3 className="font-editorial text-lg text-ink">
-            No verified connection within {maxHops} hops
+            <GlossaryText text={`No connection found within ${countOf(maxHops, 'step')}`} />
           </h3>
           <p className="text-sm text-ink-secondary">
-            Try enabling additional relationship families or increasing the hop limit. Disputed and
-            cycle-quarantined edges are never traversed.
+            Try more kinds of connection, or allow more steps. The search never uses connections that
+            sources disagree on, or companies that own each other in a loop.
           </p>
         </Card>
       ) : (
@@ -326,22 +283,25 @@ function SixDegreesResultsPanel({
               <Card as="div" padding="compact" className="space-y-3">
                 <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle pb-2.5 text-xs">
                   <div className="flex flex-wrap items-center gap-2">
-                    <StatusBadge tone="info">Path #{idx + 1}</StatusBadge>
+                    <StatusBadge tone="info">Route {idx + 1}</StatusBadge>
                     <span className="font-semibold text-ink tabular-nums">
-                      {path.hops} {path.hops === 1 ? 'hop' : 'hops'}
+                      {countOf(path.hops, 'step')}
                     </span>
-                    <span className="text-ink-muted tabular-nums">
-                      Hub weight {path.pathWeight.toFixed(2)}
+                    <span
+                      className="text-ink-muted tabular-nums"
+                      title="A low score means that the names in between have few other connections, so the link says more"
+                    >
+                      Score {path.pathWeight.toFixed(2)} (lower is better)
                     </span>
                   </div>
                   <span className="text-ink-muted">
-                    Click any relationship badge for filing receipts
+                    Choose a connection to see its filings
                   </span>
                 </header>
 
                 {path.hops === 0 ? (
                   <p className="text-sm text-ink-secondary">
-                    Both endpoints resolve to the same canonical entity (
+                    Both names are the same record (
                     <code className="font-mono text-xs">{path.entityIds[0]}</code>).
                   </p>
                 ) : (
@@ -372,8 +332,7 @@ function SixDegreesSearchForm({
   includeAssumedOpen,
   maxHops,
   loading,
-  directory,
-  manifest,
+  examples,
   onSrcChange,
   onDstChange,
   onSwap,
@@ -388,8 +347,7 @@ function SixDegreesSearchForm({
   includeAssumedOpen: boolean;
   maxHops: number;
   loading: boolean;
-  directory: readonly DirectoryEntityItem[];
-  manifest: PublicationV2Manifest | null;
+  examples: readonly DirectoryEntityItem[];
   onSrcChange: (next: string) => void;
   onDstChange: (next: string) => void;
   onSwap: () => void;
@@ -404,30 +362,29 @@ function SixDegreesSearchForm({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-xs font-semibold text-ink-muted">
-              Two-Tier Progressive Hub-Capped BiBFS
+              Six degrees of power
             </p>
             <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
-              Six Degrees of Power
+              How are two names connected?
             </h2>
           </div>
           <StatusBadge tone="ok" icon={<ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />}>
-            Conflicts &amp; quarantined cycles never traversed
+            Disputed connections are never used
           </StatusBadge>
         </div>
 
         <div className="flex flex-col md:flex-row md:items-end gap-3">
           <EntityPicker
             id="se-src-picker"
-            label="Source entity"
+            label="First name"
             value={srcInput}
-            placeholder="Start typing a name or paste org:..., person:..."
-            directory={directory}
-            manifest={manifest}
+            placeholder="Type a company, agency or person"
+            examples={examples}
             onChange={onSrcChange}
           />
           <Button
             variant="secondary"
-            aria-label="Swap source and target entities"
+            aria-label="Swap the two names"
             className="self-start md:self-end shrink-0"
             onClick={onSwap}
           >
@@ -436,18 +393,17 @@ function SixDegreesSearchForm({
           </Button>
           <EntityPicker
             id="se-dst-picker"
-            label="Target entity"
+            label="Second name"
             value={dstInput}
-            placeholder="Start typing a name or paste org:..., person:..."
-            directory={directory}
-            manifest={manifest}
+            placeholder="Type a company, agency or person"
+            examples={examples}
             onChange={onDstChange}
           />
         </div>
 
         <fieldset className="space-y-2">
           <legend className="text-xs font-semibold text-ink-secondary">
-            Relationship families
+            Kinds of connection
           </legend>
           <div className="flex flex-wrap gap-2">
             {RELATIONSHIP_FAMILIES.map((fam) => (
@@ -471,20 +427,19 @@ function SixDegreesSearchForm({
                 onChange={(e) => onToggleAssumedOpen(e.target.checked)}
               />
               <span>
-                Include inferred current SEC roles (
-                <code className="font-mono text-xs">assumed_open</code>)
+                Include company roles that may have ended
               </span>
             </label>
 
             <label className="inline-flex items-center gap-2 text-sm text-ink-secondary">
-              <span>Max hops</span>
+              <span>Most steps allowed</span>
               <SelectField
                 value={maxHops}
                 onChange={(e) => onMaxHopsChange(Number(e.target.value))}
               >
                 {[1, 2, 3, 4, 5, 6].map((n) => (
                   <option key={n} value={n}>
-                    {n} {n === 1 ? 'hop' : 'hops'}
+                    {countOf(n, 'step')}
                   </option>
                 ))}
               </SelectField>
@@ -493,7 +448,7 @@ function SixDegreesSearchForm({
 
           <Button type="submit" variant="primary" disabled={loading}>
             <Network className="h-4 w-4" aria-hidden="true" />
-            <span>{loading ? 'Searching…' : 'Find shortest paths'}</span>
+            <span>{loading ? 'Searching…' : 'Find the shortest connection'}</span>
           </Button>
         </div>
 
@@ -502,9 +457,8 @@ function SixDegreesSearchForm({
             <span className="inline-flex items-start gap-1.5 text-xs">
               <Info className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" />
               <span>
-                Certainty notice: <code className="font-mono">assumed_open</code> mode includes E5
-                inferred-open SEC Section 16 officer/director roles (labeled on each hop). Disputed
-                conflicts and quarantined ownership cycles remain strictly excluded.
+                This adds officers and directors from SEC insider filings that report no end date. They are
+                treated as current, but some may have left, so each one is marked “May have ended”.
               </span>
             </span>
           </Notice>
@@ -514,19 +468,73 @@ function SixDegreesSearchForm({
   );
 }
 
+async function querySixDegreesPaths(
+  manifest: PublicationV2Manifest,
+  shardFamily: RelationshipFamily | 'all',
+  shardKey: string,
+  searchOptions: {
+    srcEntityId: string;
+    dstEntityId: string;
+    maxHops: number;
+    includeAssumedOpen: boolean;
+    relationshipFamilies?: RelationshipFamily[];
+  },
+  workerClientRef: { current: EntitiesWorkerClient | null },
+  fallbackSessionRef: { current: { key: string; session: GraphSession } | null },
+  nextReqId: (prefix: string) => string,
+  onFirstLoadNote: () => void
+): Promise<SixDegreesSearchResult> {
+  if (typeof Worker !== 'undefined') {
+    if (!workerClientRef.current) workerClientRef.current = createEntitiesWorkerClient();
+    const client = workerClientRef.current;
+    if (client.getLoadedShardKey() !== shardKey) {
+      onFirstLoadNote();
+      const loadRes = await client.call({
+        type: 'load-manifest-shard',
+        requestId: nextReqId('load'),
+        shardKey,
+        manifest,
+        family: shardFamily,
+      });
+      if (loadRes.type === 'error') throw new Error(loadRes.message);
+      client.setLoadedShardKey(shardKey);
+    }
+    const pathRes = await client.call({
+      type: 'search-paths',
+      requestId: nextReqId('paths'),
+      shardKey,
+      options: searchOptions,
+    });
+    if (pathRes.type === 'error') throw new Error(pathRes.message);
+    if (pathRes.type === 'paths-result') return pathRes.result;
+  }
+
+  let session: GraphSession;
+  if (fallbackSessionRef.current?.key === shardKey) {
+    session = fallbackSessionRef.current.session;
+  } else {
+    session = await openGraphSession(manifest, shardFamily);
+    fallbackSessionRef.current = { key: shardKey, session };
+  }
+  return session.findPaths(searchOptions);
+}
+
 export function SixDegreesView({
   manifest,
   manifestError,
   srcEntityId,
   dstEntityId,
-  directory,
+  examples,
   remoteWorkerUrl,
   onUpdateQuery,
   onNavigateEntity,
 }: SixDegreesViewProps) {
   const [srcInput, setSrcInput] = useState(srcEntityId);
   const [dstInput, setDstInput] = useState(dstEntityId);
-  const [selectedFamilies, setSelectedFamilies] = useState<RelationshipFamily[]>(['lobbying_fara']);
+  const [userSelectedFamilies, setUserSelectedFamilies] = useState<RelationshipFamily[] | null>(null);
+  const defaultFamily = manifest ? chooseBrowserLoadableFamily(manifest, 'lobbying_fara') : 'lobbying_fara';
+  const selectedFamilies: RelationshipFamily[] =
+    userSelectedFamilies ?? (defaultFamily === 'all' ? ['lobbying_fara'] : [defaultFamily]);
   const [includeAssumedOpen, setIncludeAssumedOpen] = useState(false);
   const [maxHops, setMaxHops] = useState(6);
   const [loading, setLoading] = useState(false);
@@ -534,9 +542,10 @@ export function SixDegreesView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [proxyEndpoint, setProxyEndpoint] = useState<string | null>(null);
   const [result, setResult] = useState<SixDegreesSearchResult | null>(null);
+  const browserCanLoad = manifest?.graphArtifacts ? hasBrowserLoadableGraphShard(manifest) : true;
 
   const workerClientRef = useRef<EntitiesWorkerClient | null>(null);
-  const fallbackGraphRef = useRef<{ key: string; graph: CsrGraphIndex } | null>(null);
+  const fallbackSessionRef = useRef<{ key: string; session: GraphSession } | null>(null);
   const reqSeqRef = useRef(0);
   const searchSeqRef = useRef(0);
 
@@ -546,6 +555,10 @@ export function SixDegreesView({
   }, [srcEntityId, dstEntityId]);
 
   useEffect(() => {
+    setUserSelectedFamilies(null);
+  }, [manifest?.releaseId]);
+
+  useEffect(() => {
     return () => {
       workerClientRef.current?.reset('SixDegreesView unmounted');
       workerClientRef.current = null;
@@ -553,9 +566,10 @@ export function SixDegreesView({
   }, []);
 
   function toggleFamily(fam: RelationshipFamily) {
-    setSelectedFamilies((prev) =>
-      prev.includes(fam) ? prev.filter((f) => f !== fam) : [...prev, fam]
-    );
+    setUserSelectedFamilies((prev) => {
+      const base = prev ?? selectedFamilies;
+      return base.includes(fam) ? base.filter((f) => f !== fam) : [...base, fam];
+    });
   }
 
   const runSearch = useCallback(
@@ -566,23 +580,24 @@ export function SixDegreesView({
       if (!isValidEntityId(cleanSrc) || !isValidEntityId(cleanDst)) {
         setProxyEndpoint(null);
         setErrorMsg(
-          'Both source and target must be valid canonical entity IDs. Paste an organization, person, or government-unit ID, or choose a suggestion.'
+          'Choose both names from the suggestions that appear as you type, or paste their IDs from this site.'
         );
         return;
       }
       if (!manifest) {
         setProxyEndpoint(null);
-        setErrorMsg('The public release manifest is still loading. Try again in a moment.');
+        setErrorMsg('The data is still loading. Try again in a moment.');
         return;
       }
       if (!manifest.graphArtifacts) {
         setProxyEndpoint(null);
-        setErrorMsg('This SpicyEntities release does not include browser connection shards for Six Degrees.');
+        setErrorMsg('This version of the data does not include what this search needs.');
         return;
       }
 
       setLoading(true);
       setErrorMsg(null);
+      setResult(null);
       setProxyEndpoint(null);
       setStatusNote(null);
 
@@ -601,48 +616,18 @@ export function SixDegreesView({
       };
 
       try {
-        if (typeof Worker !== 'undefined') {
-          if (!workerClientRef.current) workerClientRef.current = createEntitiesWorkerClient();
-          const client = workerClientRef.current;
-          if (client.getLoadedShardKey() !== shardKey) {
-            setStatusNote(`Loading ${shardFamily === 'all' ? 'full' : shardFamily} connection shard…`);
-            const loadRes = await client.call({
-              type: 'load-manifest-shard',
-              requestId: `load-${++reqSeqRef.current}`,
-              shardKey,
-              manifest,
-              family: shardFamily,
-            });
-            if (searchSeq !== searchSeqRef.current) return;
-            if (loadRes.type === 'error') throw new Error(loadRes.message);
-            client.setLoadedShardKey(shardKey);
-          }
-          const pathRes = await client.call({
-            type: 'search-paths',
-            requestId: `paths-${++reqSeqRef.current}`,
-            shardKey,
-            options: searchOptions,
-          });
-          if (searchSeq !== searchSeqRef.current) return;
-          if (pathRes.type === 'error') throw new Error(pathRes.message);
-          if (pathRes.type === 'paths-result') {
-            setResult(pathRes.result);
-            setStatusNote(null);
-            setLoading(false);
-            return;
-          }
-        }
-
-        let graph: CsrGraphIndex;
-        if (fallbackGraphRef.current?.key === shardKey) {
-          graph = fallbackGraphRef.current.graph;
-        } else {
-          graph = await loadCsrGraphShard(manifest, shardFamily);
-          if (searchSeq !== searchSeqRef.current) return;
-          fallbackGraphRef.current = { key: shardKey, graph };
-        }
+        const found = await querySixDegreesPaths(
+          manifest,
+          shardFamily,
+          shardKey,
+          searchOptions,
+          workerClientRef,
+          fallbackSessionRef,
+          (prefix) => `${prefix}-${++reqSeqRef.current}`,
+          () => setStatusNote('Loading the connections. The first search can take a minute…')
+        );
         if (searchSeq !== searchSeqRef.current) return;
-        setResult(findShortestPaths(graph, searchOptions));
+        setResult(found);
         setStatusNote(null);
       } catch (err) {
         if (searchSeq !== searchSeqRef.current) return;
@@ -659,7 +644,7 @@ export function SixDegreesView({
           }
         }
         setProxyEndpoint(nextProxyEndpoint);
-        setErrorMsg(formatEntitiesErrorForReader(err, 'shortest paths'));
+        setErrorMsg(formatEntitiesErrorForReader(err, 'this search'));
       } finally {
         if (searchSeq === searchSeqRef.current) setLoading(false);
       }
@@ -683,8 +668,6 @@ export function SixDegreesView({
     if (!validPair || !manifest || !propsWillChange) void runSearch(s, d);
   }
 
-  const canLoadInBrowser = hasBrowserLoadableCsrShard(manifest);
-
   return (
     <div className="space-y-6">
       <SixDegreesSearchForm
@@ -694,8 +677,7 @@ export function SixDegreesView({
         includeAssumedOpen={includeAssumedOpen}
         maxHops={maxHops}
         loading={loading}
-        directory={directory}
-        manifest={manifest}
+        examples={examples}
         onSrcChange={setSrcInput}
         onDstChange={setDstInput}
         onSwap={() => {
@@ -708,14 +690,12 @@ export function SixDegreesView({
         onSubmit={handleSubmit}
       />
 
-      {manifest?.graphArtifacts && !canLoadInBrowser && !errorMsg && !result && (
-        <Notice tone="info" title="Browser path search requires a server proxy for this release">
+      {!browserCanLoad && !errorMsg && (
+        <Notice tone="info" role="note" title="This version is too large for browser search">
           <p className="text-sm">
-            This release’s shared network index is larger than the 20 MB in-browser limit, so live
-            multi-hop path search cannot load directly in the browser.
-            {remoteWorkerUrl
-              ? ' A remote graph range proxy is configured for server-backed queries.'
-              : ' Entity profiles, ownership trees, and primary filing receipts remain available.'}
+            The connection files in this version exceed the browser memory limit, so multi-step path
+            searches need a server connection. You can still look up any company, agency or public
+            official directly in “Look up a name”.
           </p>
         </Notice>
       )}
@@ -723,8 +703,8 @@ export function SixDegreesView({
       {manifestError && (
         <AsyncState
           kind="failed"
-          subject="the public entity release"
-          title="Publication manifest unavailable"
+          subject="the public records"
+          title="The data did not load"
           detail={manifestError}
           retryable={false}
         />
@@ -733,14 +713,14 @@ export function SixDegreesView({
       {errorMsg && (
         <AsyncState
           kind="failed"
-          subject="shortest paths"
-          title="Path search failed"
+          subject="this search"
+          title="The search did not finish"
           detail={errorMsg}
           retryable={false}
         >
           {proxyEndpoint && (
             <p className="mt-2 text-xs text-ink-secondary">
-              Cross-family queries can also use the configured range proxy:{' '}
+              A search across several kinds of connection can also use this address:{' '}
               <code className="font-mono break-all">{proxyEndpoint}</code>
             </p>
           )}
@@ -748,7 +728,7 @@ export function SixDegreesView({
       )}
 
       {statusNote && (
-        <AsyncState kind="loading" title={statusNote} subject="connection shard" variant="rows" rows={2} />
+        <AsyncState kind="loading" title={statusNote} subject="connections" variant="rows" rows={2} />
       )}
 
       {result && !loading && (

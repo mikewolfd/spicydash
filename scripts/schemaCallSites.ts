@@ -72,9 +72,11 @@ const READ_HELPERS: Record<string, ReadSignature> = {
 /**
  * Functions that may decode a table file themselves. Any other direct call would read columns
  * that this scan never sees. `tallyDistinctRecords` reads the ID and date columns that each source
- * guide names (src/data/sources); check:coverage fails when one of those cannot be read.
+ * guide names (src/data/sources); check:coverage fails when one of those cannot be read. The three in
+ * src/utils/entities read files of another publication, not of the catalog, and only the columns
+ * that each file has.
  */
-const DIRECT_READERS = new Set([...Object.keys(READ_HELPERS), 'readPartRange', 'getCatalogTablePreview', 'tallyDistinctRecords']);
+const DIRECT_READERS = new Set([...Object.keys(READ_HELPERS), 'readPartRange', 'getCatalogTablePreview', 'tallyDistinctRecords', 'decodeParquetBuffer', 'readBoundedParquetRows', 'openRangeParquet']);
 
 type Source = ParsedSource;
 

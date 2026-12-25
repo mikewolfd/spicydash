@@ -29,7 +29,7 @@ const cosponsor = (party: string, joined: string): Partial<DataTableRow> => ({
 });
 
 function onlyChart(d: LiveArchetypeDossier): RecordChart {
-  const charts = buildRecordCharts(d, undefined);
+  const charts = buildRecordCharts(d);
   assert.equal(charts.length, 1);
   return charts[0];
 }
@@ -59,7 +59,7 @@ describe('charts on record pages', () => {
 
   it('draws no party split from an incomplete list', () => {
     const partial = table('bill-cosponsors', [cosponsor('Democrat', 'From the start')], 50);
-    assert.deepEqual(buildRecordCharts(dossier('bill-diff', [partial]), undefined), []);
+    assert.deepEqual(buildRecordCharts(dossier('bill-diff', [partial])), []);
   });
 
   it('reads a court vote, and calls neither side a majority in a tie', () => {
@@ -73,7 +73,7 @@ describe('charts on record pages', () => {
   });
 
   it('draws nothing for a record without numbers to compare', () => {
-    assert.deepEqual(buildRecordCharts(dossier('popular-act', []), undefined), []);
+    assert.deepEqual(buildRecordCharts(dossier('popular-act', [])), []);
   });
 });
 

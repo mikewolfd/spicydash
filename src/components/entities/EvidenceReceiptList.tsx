@@ -1,9 +1,16 @@
 import { useState } from 'react';
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, Copy, FileText } from 'lucide-react';
 import type { EvidenceReceipt } from '../../types/spicyEntities.ts';
-import { isSafeHttpsHref } from '../../utils/entities/format.ts';
+import {
+  formatEntityDateSpan,
+  formatEntityEpisodeMeta,
+  formatEntitySource,
+  isSafeHttpsHref,
+} from '../../utils/entities/format.ts';
+import { countOf } from '../../utils/joinNames.ts';
 import { parseEvidenceLocator } from '../../utils/entities/transport.ts';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
+import { useLoadOnOpen } from './useLoadOnOpen.ts';
 
 export { isSafeHttpsHref };
 
@@ -14,6 +21,8 @@ export interface EvidenceReceiptListProps {
   defaultOpen?: boolean;
   emptyLabel?: string;
   summaryLabel?: string;
+  /** Finds the filings when the reader opens the list. */
+  load?: () => Promise<readonly EvidenceReceipt[]>;
 }
 
 export function EvidenceReceiptList({
@@ -21,15 +30,17 @@ export function EvidenceReceiptList({
   locators,
   basis = 'primary',
   defaultOpen = false,
-  emptyLabel = 'No primary filing receipt attached in this shard.',
+  emptyLabel = 'We could not find the filing in the data loaded here.',
   summaryLabel,
+  load,
 }: EvidenceReceiptListProps) {
-  const [open, setOpen] = useState(defaultOpen);
+  const { open, loaded, status, toggle } = useLoadOnOpen(load, null, defaultOpen);
   const [copiedLocator, setCopiedLocator] = useState<string | null>(null);
 
+  const known = loaded ?? receipts;
   const rawItems: EvidenceReceipt[] =
-    receipts && receipts.length > 0
-      ? [...receipts]
+    known && known.length > 0
+      ? [...known]
       : (locators ?? [])
           .filter((loc) => typeof loc === 'string' && loc.trim().length > 0)
           .map((loc) => parseEvidenceLocator(loc));
@@ -45,7 +56,9 @@ export function EvidenceReceiptList({
   const count = items.length;
   const label =
     summaryLabel ??
-    (count === 0 ? 'No receipts' : count === 1 ? '1 filing receipt' : `${count} filing receipts`);
+    (count > 0 ? countOf(count, 'filing') : load && loaded === null ? 'See the filings' : 'No filings');
+  const emptyText =
+    status === 'loading' ? 'Finding the filings…' : status === 'failed' ? 'The filings did not load. Open this again to retry.' : emptyLabel;
 
   async function copyLocator(raw: string) {
     try {
@@ -65,7 +78,7 @@ export function EvidenceReceiptList({
         type="button"
         className="inline-flex min-h-9 flex-wrap items-center gap-1.5 rounded-sm text-xs font-medium text-ink-secondary hover:text-link cursor-pointer"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => void toggle()}
       >
         {open ? (
           <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -74,15 +87,15 @@ export function EvidenceReceiptList({
         )}
         <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span>{label}</span>
-        <StatusBadge tone={basis === 'derived' ? 'info' : 'ok'}>
-          {basis === 'derived' ? 'Supporting primary filings' : 'Primary source'}
+        <StatusBadge tone={basis === 'derived' ? 'info' : 'ok'} inControl>
+          {basis === 'derived' ? 'Used in our calculation' : 'Official source'}
         </StatusBadge>
       </button>
 
       {open && (
         <div className="mt-2 rounded-md border border-line-subtle bg-subtle p-3">
           {count === 0 ? (
-            <p className="text-xs text-ink-secondary">{emptyLabel}</p>
+            <p className="text-xs text-ink-secondary" role="status">{emptyText}</p>
           ) : (
             <ul className="space-y-2">
               {items.map((item) => {
@@ -120,25 +133,22 @@ export function EvidenceReceiptList({
                         ) : (
                           <span className="font-medium text-ink civic-id-wrap">{item.label}</span>
                         )}
-                        <code className="block font-mono text-xs text-ink-muted civic-id-wrap">
-                          {item.rawLocator}
-                        </code>
+                        {!item.isTableRow && (
+                          <code className="block font-mono text-xs text-ink-muted civic-id-wrap">
+                            {item.rawLocator}
+                          </code>
+                        )}
                         {hasMeta && (
                           <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-secondary">
-                            {item.assertedBy && <span>Asserted by {item.assertedBy}</span>}
+                            {item.assertedBy && <span>Source: {formatEntitySource(item.assertedBy)}</span>}
                             {(item.validFrom || item.validThrough) && (
                               <span>
-                                {item.validFrom && item.validThrough
-                                  ? `${item.validFrom} – ${item.validThrough}`
-                                  : item.validFrom
-                                    ? `${item.validFrom} – open`
-                                    : `Through ${item.validThrough}`}
+                                {formatEntityDateSpan(item.validFrom ?? null, item.validThrough ?? null, false, item.datePrecision)}
                               </span>
                             )}
-                            {item.datePrecision && <span>Precision: {item.datePrecision}</span>}
-                            {item.dateBasis && <span>Basis: {item.dateBasis.replace(/_/g, ' ')}</span>}
-                            {item.endKind && <span>End: {item.endKind.replace(/_/g, ' ')}</span>}
-                            {item.observedAt && <span>Observed {item.observedAt}</span>}
+                            {formatEntityEpisodeMeta(item).map((part) => (
+                              <span key={part}>{part}</span>
+                            ))}
                           </div>
                         )}
                       </div>
@@ -146,7 +156,7 @@ export function EvidenceReceiptList({
                     <button
                       type="button"
                       className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border border-line bg-paper text-ink-secondary hover:border-accent-line hover:text-link cursor-pointer"
-                      aria-label={`Copy locator ${item.rawLocator}`}
+                      aria-label={`Copy the reference of ${item.label}`}
                       onClick={() => void copyLocator(item.rawLocator)}
                     >
                       {copiedLocator === item.rawLocator ? (

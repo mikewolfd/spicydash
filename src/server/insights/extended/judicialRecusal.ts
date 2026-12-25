@@ -100,7 +100,6 @@ export function transformJudicialRecusal(
   disclosures: ExtendedTableSlice,
   reimbursements: ExtendedTableSlice,
   gifts: ExtendedTableSlice,
-  panelsTotal: number,
   people: Record<string, unknown>[] = []
 ): InsightDashboard {
   const { entries, repeated, blank } = reportedJudicialTrips(reimbursements.rows);
@@ -127,7 +126,7 @@ export function transformJudicialRecusal(
     stats: [
       countStat({
         key: 'judge-disclosures',
-        label: 'Judge disclosures',
+        label: 'Yearly reports by judges',
         value: disclosures.totalRows,
         plainNote: 'Annual financial reports filed by federal judges',
         stafferNote: 'court_financial_disclosures · rows',
@@ -147,13 +146,6 @@ export function transformJudicialRecusal(
         plainNote: 'Gifts that judges listed in the same reports',
         scopeNote: 'Repeated and blank lines are not counted',
         stafferNote: 'court_financial_disclosure_gifts · distinct entries that report a gift',
-      }),
-      countStat({
-        key: 'panel-assignments',
-        label: 'Panel assignments',
-        value: panelsTotal,
-        plainNote: 'Times a judge sat on an appeals panel for an opinion',
-        stafferNote: 'court_opinion_cluster_panels · rows',
       }),
     ],
     comparisonChart: {
@@ -199,7 +191,6 @@ export function transformJudicialRecusal(
 export async function buildJudicialRecusalInsight(
   ctx: ExtendedInsightContext
 ): Promise<InsightDashboard> {
-  const panels = ctx.count('court_opinion_cluster_panels');
   const [disclosures, reimbursements, people, gifts] = await Promise.all([
     ctx.read(
       'court_financial_disclosures',
@@ -229,7 +220,6 @@ export async function buildJudicialRecusalInsight(
     disclosures,
     reimbursements,
     gifts,
-    panels.totalRows,
     people.rows
   );
 }

@@ -217,7 +217,7 @@ export function buildCorporateRelationshipExplorerDataset(
     };
   });
   return {
-    title: 'Explore corporate parent and connected PAC links',
+    title: 'Companies, their parents and their PACs',
     subtitle: 'Searchable parent-company hierarchies and corporate-sponsored political action committees.',
     searchPlaceholder: 'Search company, executive, investor, or PAC name…',
     sourceTable: 'spicyentities.projected_relationships',

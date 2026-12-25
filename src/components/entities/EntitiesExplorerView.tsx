@@ -7,14 +7,16 @@ import type {
   PublicationV2Manifest,
 } from '../../types/spicyEntities.ts';
 import { isPlainLeftClick } from '../../utils/destinationModel.ts';
-import { loadEntityDirectory } from '../../utils/entities/dossier.ts';
+import { loadExampleNames } from '../../utils/entities/connectionFiles.ts';
 import {
   entitiesRouteHref,
   formatEntitiesErrorForReader,
   formatEntitiesReleaseCounts,
+  formatReleaseName,
 } from '../../utils/entities/format.ts';
 import { fetchPublicationV2 } from '../../utils/entities/manifest.ts';
 import { withGeneralQuestions } from '../../utils/pageNextQuestions.ts';
+import { formatRecordDate } from '../../utils/recordDates.ts';
 import { PageToolbar, type PageSearchProps } from '../PageToolbar.tsx';
 import { Breadcrumb } from '../ui/Breadcrumb.tsx';
 import { NextQuestions } from '../ui/NextQuestions.tsx';
@@ -48,9 +50,9 @@ const EXPLORER_TABS: ReadonlyArray<{
   href: string;
   Icon: typeof FileSearch;
 }> = [
-  { id: 'dossier', label: 'Entity Profile', href: '#/entities', Icon: FileSearch },
-  { id: 'six-degrees', label: 'Six Degrees', href: '#/entities/six-degrees', Icon: Network },
-  { id: 'power-diff', label: 'Weekly Power-Diff', href: '#/entities/power-diff', Icon: GitCompareArrows },
+  { id: 'dossier', label: 'Look up a name', href: '#/entities', Icon: FileSearch },
+  { id: 'six-degrees', label: 'Find a connection', href: '#/entities/six-degrees', Icon: Network },
+  { id: 'power-diff', label: 'What changed', href: '#/entities/power-diff', Icon: GitCompareArrows },
 ];
 
 export function EntitiesExplorerView({
@@ -64,7 +66,7 @@ export function EntitiesExplorerView({
 }: EntitiesExplorerViewProps) {
   const [manifest, setManifest] = useState<PublicationV2Manifest | null>(null);
   const [manifestError, setManifestError] = useState<string | null>(null);
-  const [directory, setDirectory] = useState<DirectoryEntityItem[]>([]);
+  const [examples, setExamples] = useState<DirectoryEntityItem[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -73,19 +75,20 @@ export function EntitiesExplorerView({
         if (controller.signal.aborted) return;
         setManifest(pub);
         setManifestError(null);
-        return loadEntityDirectory(pub, { signal: controller.signal })
-          .then((items) => {
-            if (!controller.signal.aborted) setDirectory(items);
-          })
-          .catch(() => {
-            // Expected: autocomplete directory is optional; direct entity ID lookups remain available.
-          });
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
-          setManifestError(formatEntitiesErrorForReader(err, 'the public entity release'));
+          setManifestError(formatEntitiesErrorForReader(err, 'the public records'));
         }
       });
+    loadExampleNames(controller.signal).then(
+      (items) => {
+        if (!controller.signal.aborted) setExamples(items);
+      },
+      () => {
+        // Expected: the page works without examples.
+      }
+    );
     return () => controller.abort();
   }, []);
 
@@ -111,6 +114,8 @@ export function EntitiesExplorerView({
     [onNavigateEntities]
   );
 
+  const releaseCounts = manifest ? formatEntitiesReleaseCounts(manifest) : [];
+
   return (
     <div className="pb-16">
       <PageToolbar search={search} relatedLink={{ label: 'All dashboards', href: '#/dashboards' }} />
@@ -127,7 +132,7 @@ export function EntitiesExplorerView({
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="space-y-1">
               <p className="text-xs font-semibold text-ink-muted">
-                SpicyEntities · Publishable Public Records
+                Who owns, runs and lobbies for whom, from public records
               </p>
               <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">
                 Entities
@@ -174,19 +179,19 @@ export function EntitiesExplorerView({
 
           {manifest && (
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-y border-line-subtle py-2.5 text-xs text-ink-secondary">
-              <span>
-                Release <code className="font-mono text-ink civic-id-wrap">{manifest.releaseId}</code>
+              <span className="civic-id-wrap">
+                <span title={manifest.releaseId}>{formatReleaseName(manifest.releaseId)}</span> of the data
               </span>
-              <span aria-hidden="true">·</span>
-              <span>Published {manifest.publishedAt.slice(0, 10)}</span>
-              {formatEntitiesReleaseCounts(manifest).map((metric) => (
-                <span key={metric} className="inline-flex items-center gap-2.5 tabular-nums">
+              {releaseCounts.length > 0 && (
+                <>
                   <span aria-hidden="true">·</span>
-                  <span>{metric}</span>
-                </span>
-              ))}
+                  <span className="tabular-nums">{releaseCounts.join(' · ')}</span>
+                </>
+              )}
               <span aria-hidden="true">·</span>
-              <StatusBadge tone="ok">Privacy audit passed · publishable only</StatusBadge>
+              <span>Published {formatRecordDate(manifest.publishedAt.slice(0, 10), 'exact_day')}</span>
+              <span aria-hidden="true">·</span>
+              <StatusBadge tone="ok">Private individuals are left out</StatusBadge>
             </div>
           )}
         </div>
@@ -196,7 +201,7 @@ export function EntitiesExplorerView({
             manifest={manifest}
             manifestError={manifestError}
             entityId={entityId}
-            directory={directory}
+            examples={examples}
             onNavigateEntity={navigateEntity}
             onOpenSixDegrees={openSixDegreesFrom}
             onOpenSixDegreesPair={openSixDegreesPair}
@@ -209,7 +214,7 @@ export function EntitiesExplorerView({
             manifestError={manifestError}
             srcEntityId={src}
             dstEntityId={dst}
-            directory={directory}
+            examples={examples}
             remoteWorkerUrl={REMOTE_WORKER_URL}
             onUpdateQuery={updateSixDegreesQuery}
             onNavigateEntity={navigateEntity}

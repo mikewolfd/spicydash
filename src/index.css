@@ -198,15 +198,9 @@
 [data-clamp-cell] a > span:first-child {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 4;
   overflow: hidden;
   text-align: left;
-}
-
-@media (min-width: 64rem) {
-  [data-clamp-cell] a > span:first-child {
-    -webkit-line-clamp: 4;
-  }
 }
 
 :focus-visible:not(#main-content, [tabindex="-1"]) {

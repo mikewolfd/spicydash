@@ -132,6 +132,8 @@ export interface BoundedRangeReadOptions extends ClientRequestOptions {
 
 export interface EvidenceReceipt {
   rawLocator: string;
+  /** Set when the locator is the key of a table row, which says nothing to a reader. */
+  isTableRow?: true;
   sourceTag: string;
   label: string;
   href?: string;
@@ -160,7 +162,6 @@ export interface DerivedUltimateController {
   conduitEntityIds: string[];
   conduitNames: Record<string, string>;
   supportingRelationshipKeys: string[];
-  supportingReceipts: EvidenceReceipt[];
   asOf: string | null;
   audience: 'publishable';
 }
@@ -212,7 +213,6 @@ export interface CrosswalkChip {
 
 export interface DossierRelationship {
   direction: 'outgoing' | 'incoming';
-  relationshipKey: string;
   relationshipType: string;
   family: RelationshipFamily | 'other';
   counterpartyId: string;
@@ -227,16 +227,11 @@ export interface DossierRelationship {
   assertedBy: string | null;
   episodeCount: number | null;
   datePrecision: string | null;
-  dateBasis: string | null;
-  endKind: string | null;
-  observedAt: string | null;
-  receipts: EvidenceReceipt[];
 }
 
 export interface DossierOwnershipEdge {
   entityId: string;
   canonicalName: string;
-  relationshipKey: string;
   relationshipType: string;
   validFrom: string | null;
   validThrough: string | null;
@@ -245,11 +240,17 @@ export interface DossierOwnershipEdge {
   conflict: boolean;
   episodeCount: number | null;
   datePrecision: string | null;
-  dateBasis: string | null;
-  endKind: string | null;
-  observedAt: string | null;
-  receipts: EvidenceReceipt[];
+  direction: 'outgoing' | 'incoming';
 }
+
+export type DossierList =
+  | 'parents'
+  | 'subsidiaries'
+  | 'grants'
+  | 'leadership'
+  | 'lobbying'
+  | 'sanctions'
+  | 'other';
 
 export interface EntityDossier {
   found: boolean;
@@ -258,9 +259,6 @@ export interface EntityDossier {
   entityKind: SpicyEntityKind;
   isTier2Ref: boolean;
   canonicalName: string;
-  status: string | null;
-  roleOrKind: string | null;
-  asOf: string | null;
   resolution: {
     status: 'canonical' | 'redirected' | 'split' | 'not_found';
     redirectedFrom: string[];
@@ -268,9 +266,7 @@ export interface EntityDossier {
     splitSuccessors: string[];
   };
   crosswalk: CrosswalkChip[];
-  judgements: DossierJudgement[];
   lifecycleEvents: DossierLifecycleEvent[];
-  labels: DossierLabel[];
   ownershipTree: {
     parents: DossierOwnershipEdge[];
     subsidiaries: DossierOwnershipEdge[];
@@ -281,7 +277,13 @@ export interface EntityDossier {
   lobbyingAndFara: DossierRelationship[];
   sanctionsAndExclusions: DossierRelationship[];
   otherRelationships: DossierRelationship[];
-  allReceipts: EvidenceReceipt[];
+  /** How many connections each list has in all. A list shows only the first ones of each kind. */
+  totals: Record<DossierList, number>;
+  /** Connections of each list that the page leaves out, because they ended or may have ended. */
+  hidden: Record<DossierList, number>;
+  /** The release that the connections come from, when it is not the one that the rest comes from. */
+  connectionsReleaseId: string | null;
+  /** What did not load. */
   warnings: string[];
   provenance: {
     releaseId: string;
@@ -294,7 +296,6 @@ export interface EntityDossier {
 export interface LoadDossierOptions extends ClientRequestOptions {
   includeAssumedOpen?: boolean;
   includeHistorical?: boolean;
-  maxRelationshipsPerBucket?: number;
 }
 
 export interface PowerDiffIndexEntry {
@@ -406,20 +407,6 @@ export interface DirectoryEntityItem {
   entityKind: SpicyEntityKind;
   isTier2Ref: boolean;
   strictDegree: number;
-  matchedLabel?: string;
-}
-
-export interface LoadDirectoryOptions extends ClientRequestOptions {
-  maxItems?: number;
-  maxTotalBytes?: number;
-}
-
-export interface SearchEntityShardsOptions extends ClientRequestOptions {
-  limit?: number;
-  maxPartsToScan?: number;
-  maxRangeBudgetBytes?: number;
-  maxRowsPerOversizedPart?: number;
-  bypassCache?: boolean;
 }
 
 export interface GraphNodeRow {

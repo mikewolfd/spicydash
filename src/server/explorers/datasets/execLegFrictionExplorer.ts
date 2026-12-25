@@ -124,7 +124,7 @@ export async function loadExecLegFrictionExplorer(
     );
     const rows = transformPolicyStatementExplorerRows(raw);
     return {
-      title: 'Explore executive orders and White House bill statements',
+      title: 'Executive orders and statements on bills',
       subtitle: 'Official OMB Statements of Administration Policy announcing White House positions and veto threats on legislation.',
       searchPlaceholder: 'Search bill number, policy topic, or administration…',
       sourceTable: 'administration_policy_statements',
@@ -153,7 +153,7 @@ export async function loadExecLegFrictionExplorer(
   );
   const rows = transformExecutiveOrderExplorerRows(raw);
   return {
-    title: 'Explore executive orders and White House bill statements',
+    title: 'Executive orders and statements on bills',
     subtitle: describeExecutiveOrderCoverage(rows, raw.length),
     searchPlaceholder: 'Search EO number, title, topic, or President…',
     sourceTable: 'executive_order_observations',

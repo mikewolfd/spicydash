@@ -23,9 +23,10 @@ export async function readKeyedRows(source: LookupTable, keys: string[]): Promis
   const { shape } = source;
   try {
     const manifest = await getLiveManifest();
-    const lookup = shape && (await findLookup(manifest.byTableName[source.table], source.table, source.keyColumn, shape.columns));
+    const published = shape?.columns ?? source.columns;
+    const lookup = shape || source.onlyFromLookup ? await findLookup(manifest.byTableName[source.table], source.table, source.keyColumn, published) : undefined;
     const wanted = new Set(keys.map((key) => key.trim().toLowerCase()).filter(Boolean));
-    const shaped = lookup && (await readLookupRows(lookup, wanted, shape.columns));
+    const shaped = lookup && (await readLookupRows(lookup, wanted, published));
     if (shaped) return { rows: shaped, coverage: { state: 'complete', count: shaped.length, totalRows: lookup.totalRows } };
     if (source.onlyFromLookup) {
       return { rows: [], coverage: { state: 'not_loaded', reason: 'This list is not in the current data release.' } };
@@ -80,4 +81,19 @@ export async function readFiledRows<Summary = undefined>(
     logDegradedRead('keyedReads', table, err);
     return { rows: [], coverage: UNREAD, summary: undefined };
   }
+}
+
+/** Filed under each word of a name. Pages use it for a search by part of a name. */
+export type WordTable = FiledTable & { mostRowsPerKey: number };
+
+/**
+ * Rows whose name can hold all the given words, from the file of the rarest one. The rows of a very
+ * common word are cut off, so a search for such words alone finds only some of the matches.
+ */
+export async function readRowsByWord(source: WordTable, wordKeys: readonly string[]): Promise<KeyedRows & { incomplete: boolean }> {
+  const found = await Promise.all(wordKeys.map((key) => readFiledRows(source, [key])));
+  const unread = found.find(({ coverage }) => coverage.state !== 'complete');
+  if (unread || found.length === 0) return { rows: [], coverage: unread?.coverage ?? UNREAD, incomplete: false };
+  const rarest = found.reduce((least, one) => (one.rows.length < least.rows.length ? one : least));
+  return { rows: rarest.rows, coverage: rarest.coverage, incomplete: rarest.rows.length === source.mostRowsPerKey };
 }

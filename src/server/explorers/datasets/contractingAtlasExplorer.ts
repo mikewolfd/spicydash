@@ -271,7 +271,7 @@ export function transformGsaLeaseRows(raw: Record<string, unknown>[]): ExplorerR
     });
 }
 
-const EXPLORER_TITLE = 'Explore federal awards, exclusions, and GSA leases';
+const EXPLORER_TITLE = 'Federal awards, exclusions and building leases';
 
 async function loadRecipientsTab(ctx: ExplorerLoaderContext): Promise<ExplorerDataset> {
   const [raw, multi] = await Promise.all([

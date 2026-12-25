@@ -16,6 +16,7 @@ import { BarList } from '../blocks/charts/BarList';
 import { ColumnChart } from '../blocks/charts/ColumnChart';
 import { ExternalLink } from '../ui/ExternalLink';
 import { StatusBadge } from '../ui/StatusBadge';
+import { GlossaryText } from '../ui/TermDef';
 
 interface SectionProps {
   briefing: TopicBriefingPayload;
@@ -42,14 +43,14 @@ function TopicSection({
     <section aria-labelledby={`${id}-heading`} className="space-y-3">
       <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
         <h2 id={`${id}-heading`} className="font-editorial text-2xl font-semibold text-ink">
-          {title}
+          <GlossaryText text={title} as="label" />
         </h2>
         <span className="text-xs text-ink-secondary">
           Source: {sourceTables.map(formatHumanSourceTableName).join(', ')}
         </span>
       </div>
       {children}
-      {limit && <p className="max-w-3xl text-sm text-ink-secondary">{limit}</p>}
+      {limit && <p className="max-w-3xl text-sm text-ink-secondary"><GlossaryText text={limit} /></p>}
     </section>
   );
 }
@@ -57,7 +58,7 @@ function TopicSection({
 function SubCard({ heading, children }: { heading: string; children: ReactNode }) {
   return (
     <div className="min-w-0 rounded-lg border border-line bg-card p-5">
-      <h3 className="font-editorial text-xl font-semibold text-ink">{heading}</h3>
+      <h3 className="font-editorial text-xl font-semibold text-ink"><GlossaryText text={heading} as="label" /></h3>
       {children}
     </div>
   );
@@ -91,12 +92,11 @@ function RuleRow({ rule }: { rule: TopicRuleItem }) {
   return (
     <li className="py-3">
       {rule.hasPage ? (
-        <a
-          href={buildDestinationHref({ kind: 'archetype', archetype: 'federal-rule', key: rule.id })}
-          className={RECORD_LINK}
-        >
-          {rule.title}
-        </a>
+        <CivicLink
+          text={rule.title}
+          destination={{ kind: 'archetype', archetype: 'federal-rule', key: rule.id }}
+          className="text-sm font-medium"
+        />
       ) : rule.url ? (
         <ExternalLink href={rule.url} className="font-medium">
           {rule.title}
@@ -181,12 +181,11 @@ export function TopicRules({ briefing }: SectionProps) {
 function BillRow({ bill }: { bill: TopicBillItem }) {
   return (
     <li className="py-3">
-      <a
-        href={buildDestinationHref({ kind: 'archetype', archetype: 'bill-diff', key: bill.id })}
-        className={`${RECORD_LINK} text-sm`}
-      >
-        {bill.title === bill.code ? bill.code : `${bill.code}: ${bill.title}`}
-      </a>
+      <CivicLink
+        text={bill.title === bill.code ? bill.code : `${bill.code}: ${bill.title}`}
+        destination={{ kind: 'archetype', archetype: 'bill-diff', key: bill.id }}
+        className="text-sm font-medium"
+      />
       <p className="mt-0.5 text-xs text-ink-secondary">
         {bill.status}
         {bill.date && ` · Last action ${formatReadableDate(bill.date)}`}

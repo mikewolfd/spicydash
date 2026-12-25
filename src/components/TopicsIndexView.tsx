@@ -48,18 +48,6 @@ export function TopicsIndexView({
     return list;
   }, [topicsIndex, sortMode]);
 
-  const chartTopics = useMemo(
-    () =>
-      [...(topicsIndex?.topics ?? [])]
-        .sort((a, b) => b.currentCongressBills - a.currentCongressBills)
-        .slice(0, 10),
-    [topicsIndex]
-  );
-  const maxCurrent = Math.max(
-    1,
-    ...chartTopics.map((t) => t.currentCongressBills)
-  );
-
   const leader = topicsIndex?.topCurrentCongress[0];
   const ownQuestions: NextQuestionLink[] = [
     ...(leader
@@ -126,12 +114,6 @@ export function TopicsIndexView({
           <>
             <TopicsLead topicsIndex={topicsIndex} />
 
-            <TopicsTopChart
-              topicsIndex={topicsIndex}
-              chartTopics={chartTopics}
-              maxCurrent={maxCurrent}
-            />
-
             <TopicsGridSection
               topicsIndex={topicsIndex}
               sortedTopics={sortedTopics}
@@ -166,7 +148,8 @@ function TopicsLead({ topicsIndex }: { topicsIndex: CrsTopicsIndexPayload }) {
       <p className="text-xs text-ink-secondary leading-relaxed">
         {topicsIndex.totalLabeledInScheme.toLocaleString('en-US')} bills have a policy area. Counts
         for the {congress} Congress can still rise: new bills arrive, and some do not have a policy
-        area yet.
+        area yet. {TOPICS_SOURCE}
+        {topicsIndex.updatedDate && `, updated ${formatReadableDate(topicsIndex.updatedDate)}`}.
       </p>
     </div>
   );
@@ -192,6 +175,7 @@ function TopicsGridSection({
   sortMode: 'current' | 'alpha';
   onSortModeChange: (mode: 'current' | 'alpha') => void;
 }) {
+  const mostBills = Math.max(1, ...sortedTopics.map((topic) => topic.currentCongressBills));
   return (
     <section aria-labelledby="all-topics-heading" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -247,6 +231,13 @@ function TopicsGridSection({
                   <p className="mt-1.5 text-xs text-ink-secondary tabular-nums">
                     {describeCurrentBills(topic)}
                   </p>
+                  <span aria-hidden="true" className="mt-2 block h-1.5 overflow-hidden rounded-sm bg-subtle">
+                    <span
+                      data-topic-bar="true"
+                      className="block h-full rounded-sm bg-link"
+                      style={{ width: `${(topic.currentCongressBills / mostBills) * 100}%` }}
+                    />
+                  </span>
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-2 text-xs text-ink-secondary">
                   <span className="tabular-nums">
@@ -271,69 +262,6 @@ function TopicsGridSection({
           ). They have no topic page, but Search finds them.
         </p>
       )}
-    </section>
-  );
-}
-
-function TopicsTopChart({
-  topicsIndex,
-  chartTopics,
-  maxCurrent,
-}: {
-  topicsIndex: CrsTopicsIndexPayload;
-  chartTopics: CrsTopicsIndexPayload['topics'];
-  maxCurrent: number;
-}) {
-  return (
-    <section
-      aria-labelledby="topics-top-chart-heading"
-      className="rounded-lg border border-line bg-card p-5"
-    >
-      <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
-        <h2
-          id="topics-top-chart-heading"
-          className="text-base font-semibold text-ink"
-        >
-          Policy areas with the most bills, {formatOrdinal(topicsIndex.currentCongress)} Congress so far
-        </h2>
-        <span className="text-xs text-ink-secondary">
-          {TOPICS_SOURCE}
-          {topicsIndex.updatedDate && ` · Updated ${formatReadableDate(topicsIndex.updatedDate)}`}
-        </span>
-      </div>
-      <ul className="mt-4 space-y-2.5">
-        {chartTopics.map((topic) => {
-          const pct = Math.max(
-            2,
-            Math.round((topic.currentCongressBills / maxCurrent) * 100)
-          );
-          return (
-            <li key={topic.slug}>
-              <a
-                href={`#/topic/${encodeURIComponent(topic.slug)}`}
-                className="group flex min-h-11 sm:min-h-6 flex-wrap items-center content-center justify-between gap-x-3 sm:flex-nowrap sm:gap-4 rounded-sm py-1 hover:bg-subtle px-1 -mx-1"
-              >
-                <span className="min-w-0 flex-1 sm:w-56 sm:flex-none text-sm font-medium text-ink group-hover:text-link group-hover:underline sm:truncate">
-                  {topic.name}
-                </span>
-                <span
-                  aria-hidden="true"
-                  data-topic-bar="true"
-                  className="order-last sm:order-none block w-full sm:w-auto sm:flex-1 h-1.5 sm:h-2.5 mt-1 sm:mt-0 rounded-sm bg-subtle overflow-hidden"
-                >
-                  <span
-                    className="block h-full rounded-sm bg-link"
-                    style={{ width: `${pct}%` }}
-                  />
-                </span>
-                <span className="w-20 shrink-0 text-right text-xs font-semibold text-ink-secondary tabular-nums whitespace-nowrap">
-                  {pluralizeBills(topic.currentCongressBills)}
-                </span>
-              </a>
-            </li>
-          );
-        })}
-      </ul>
     </section>
   );
 }

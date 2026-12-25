@@ -625,21 +625,12 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     assert.ok(screen.getByRole('link', { name: /Open .*[Ll]obbying/ }));
   });
 
-  it('N4: Recent activity opens with sentences about the newest records', async () => {
+  it('N4: Recent activity says what the list covers and does not retell its first records', async () => {
     const { render, screen } = await import('@testing-library/react');
     window.location.hash = '#/activity';
     render(<RouterTestHarness />);
-    const lead = await screen.findByRole('region', { name: 'What is new' });
-    const sentences = Array.from(lead.querySelectorAll('p')).map((p) => p.textContent);
-    assert.equal(
-      sentences[0],
-      'The newest executive order here is “Ensuring Fair Elections”, dated Dec 15, 2026.'
-    );
-    assert.equal(
-      sentences[1],
-      'The newest Supreme Court decision here is “Learning Resources v. Trump”, dated Dec 10, 2026.'
-    );
-    assert.match(sentences[3] ?? '', /dated Jun 2, 2026 to Dec 15, 2026/);
+    assert.ok(await screen.findByText(/dated Jun 2, 2026 to Dec 15, 2026/));
+    assert.ok(screen.queryByText(/^The newest /) === null);
     assert.ok(screen.queryByText(/Items by government stream/) === null);
   });
 

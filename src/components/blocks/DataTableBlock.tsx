@@ -11,12 +11,12 @@ import {
   buildCivicCsvFilename,
   triggerFileDownload,
 } from '../../utils/downloadFile';
-import { formatSourceAttributionLine } from '../../utils/homepageFormatting';
 import { spellOutDates } from '../../utils/readerText';
 import { ActionDestination } from '../ActionDestination';
 import { Card } from '../ui/Card';
 import { ResponsiveDataTable } from '../ui/ResponsiveDataTable';
 import { ShowMore } from '../ui/ShowMore';
+import { SourceLine } from '../ui/SourceLine';
 import { GlossaryText } from '../ui/TermDef';
 import { RecordList } from './RecordList';
 import { canDrawVisual, TableVisualizer } from './TableVisualizers';
@@ -24,6 +24,7 @@ import { DataTableCell } from './table/DataTableCell';
 import { DataTableToolbar } from './table/DataTableToolbar';
 import { PartialRowsNotice } from './table/PartialRowsNotice';
 import { sortTableRows } from './table/sortTableRows';
+import { cellIncludes, isShortList, withReadableDates } from './table/tableDisplay';
 
 const PHONE_INITIAL_ROWS = 10;
 const PHONE_PAGE_STEP = 10;
@@ -66,14 +67,18 @@ export function DataTableBlock({
   const sortDir: 'asc' | 'desc' = rawSortDir === 'asc' ? 'asc' : 'desc';
   const setSortDir = (next: 'asc' | 'desc') => setRawSortDir(next);
 
-  const [filterText, setFilterText] = useUrlWidgetParam(`${paramPrefix}f`, '');
-  const [phoneVisibleCount, setPhoneVisibleCount] = useState(PHONE_INITIAL_ROWS);
+  const [urlFilterText, setFilterText] = useUrlWidgetParam(`${paramPrefix}f`, '');
+  // Short tables have no filter box, so a filter left in the address must not hide rows.
+  const isShort = isShortList(section);
+  const filterText = isShort ? '' : urlFilterText;
+  const initialRows = isShort ? section.rows.length : PHONE_INITIAL_ROWS;
+  const [phoneVisibleCount, setPhoneVisibleCount] = useState(initialRows);
   const [csvStatus, setCsvStatus] = useState<{ kind: 'ok' | 'error'; message: string } | null>(null);
 
   useEffect(() => {
-    setPhoneVisibleCount(PHONE_INITIAL_ROWS);
+    setPhoneVisibleCount(initialRows);
     setCsvStatus(null);
-  }, [section.id, filterText]);
+  }, [section.id, filterText, initialRows]);
 
   const showVisual = hasVisual && viewMode === 'visual';
 
@@ -82,9 +87,7 @@ export function DataTableBlock({
     const filtered = q
       ? section.rows.filter((row) =>
           section.columns.some(({ key }) =>
-            [row.cells[key], row.cellSubtext?.[key]].some((text) =>
-              text?.toLowerCase().includes(q)
-            )
+            [row.cells[key], row.cellSubtext?.[key]].some((text) => cellIncludes(text, q))
           )
         )
       : section.rows;
@@ -128,6 +131,7 @@ export function DataTableBlock({
     }
   }
 
+  const columns = useMemo(() => withReadableDates(section.columns, section.rows), [section.columns, section.rows]);
   const hasRowDestinations = section.rows.some(
     (r) => r.rowDestination && r.rowDestination.kind !== 'none'
   );
@@ -141,7 +145,7 @@ export function DataTableBlock({
       <div className="flex flex-col md:flex-row md:flex-wrap md:items-start md:justify-between gap-3 md:gap-x-6">
         <div className="min-w-0 md:min-w-80 md:flex-1">
           <h2 className="font-editorial font-semibold text-xl text-ink">
-            <GlossaryText text={section.title} />
+            <GlossaryText text={section.title} as="label" />
           </h2>
           <p className="mt-1 font-sans text-sm text-ink-secondary max-w-prose">
             <GlossaryText text={section.subtitle} />
@@ -190,7 +194,7 @@ export function DataTableBlock({
             rowsId={rowsId}
             rows={renderedRows}
             emptyText={emptyText}
-            fields={section.columns.map((col, colIdx) => ({
+            fields={columns.map((col, colIdx) => ({
               label: col.label,
               mono: col.mono,
               fullWidth: col.fullWidth,
@@ -212,7 +216,7 @@ export function DataTableBlock({
             sortDir={sortDir}
             onSort={isPhone ? undefined : handleSort}
             hasRowAction={hasRowDestinations}
-            columns={section.columns.map((col, colIdx) => ({
+            columns={columns.map((col, colIdx) => ({
               key: col.key,
               label: col.label,
               align: col.align,
@@ -256,18 +260,13 @@ export function DataTableBlock({
           listId={rowsId}
           shown={renderedRows.length}
           total={visibleRows.length}
-          initial={PHONE_INITIAL_ROWS}
+          initial={initialRows}
           step={PHONE_PAGE_STEP}
           noun={['row', 'rows']}
           listName={section.title}
           onChange={setPhoneVisibleCount}
           className="mt-3 pt-3 border-t border-line-subtle"
-        >
-          <span className="font-sans text-xs text-ink-muted">
-            Showing {renderedRows.length.toLocaleString('en-US')} of{' '}
-            {visibleRows.length.toLocaleString('en-US')} rows
-          </span>
-        </ShowMore>
+        />
       )}
       <DataTableAttributionFooter
         section={section}
@@ -293,16 +292,13 @@ function DataTableAttributionFooter({
       : typeof section.totalMatches === 'number' && section.totalMatches > section.rows.length
         ? `Showing ${section.rows.length.toLocaleString('en-US')} of ${section.totalMatches.toLocaleString('en-US')} matching rows`
         : undefined;
-  const attribution = formatSourceAttributionLine({
-    sourceTable: section.sourceTable,
-    fallbackSourceTable,
-    dataDateLabel,
-    sampledNote,
-  });
-  if (!attribution) return null;
   return (
-    <p className="mt-3 pt-2.5 border-t border-line-subtle font-sans text-xs text-ink-muted">
-      {attribution}
-    </p>
+    <SourceLine
+      sourceTable={section.sourceTable}
+      fallbackSourceTable={fallbackSourceTable}
+      dataDateLabel={dataDateLabel}
+      sampledNote={sampledNote}
+      className="mt-3 border-t border-line-subtle pt-2.5"
+    />
   );
 }

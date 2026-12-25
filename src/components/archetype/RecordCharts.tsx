@@ -2,6 +2,7 @@ import { BarList } from '../blocks/charts/BarList';
 import { ColumnChart } from '../blocks/charts/ColumnChart';
 import { SplitBar } from '../blocks/charts/SplitBar';
 import { Card } from '../ui/Card';
+import { SourceLine } from '../ui/SourceLine';
 import { GlossaryText } from '../ui/TermDef';
 import type { RecordChart, SplitRow } from './buildRecordCharts';
 
@@ -10,8 +11,8 @@ function SplitRows({ rows }: { rows: SplitRow[] }) {
     <ul className="mt-4 space-y-4">
       {rows.map((row) => (
         <li key={row.id}>
-          <p className="text-sm font-semibold leading-snug text-ink">{row.label}</p>
-          {row.sublabel && <p className="mt-0.5 text-xs text-ink-secondary">{row.sublabel}</p>}
+          <p className="text-sm font-semibold leading-snug text-ink"><GlossaryText text={row.label} /></p>
+          {row.sublabel && <p className="mt-0.5 text-xs text-ink-secondary"><GlossaryText text={row.sublabel} /></p>}
           <div className="mt-1.5">
             <SplitBar segments={row.segments} />
           </div>
@@ -26,11 +27,12 @@ function RecordChartCard({ chart, compact }: { chart: RecordChart; compact: bool
   return (
     <Card className="h-full" id={chart.id}>
       <h2 id={headingId} className="font-editorial text-xl font-semibold text-ink">
-        {chart.title}
+        <GlossaryText text={chart.title} as="label" />
       </h2>
       <p className="mt-1 max-w-prose text-sm text-ink-secondary">
         <GlossaryText text={chart.finding} />
       </p>
+      <SourceLine sourceTable={chart.sourceTable} />
       {chart.kind === 'split' && <SplitRows rows={chart.rows} />}
       {chart.kind === 'bars' && <BarList className="mt-4" bars={chart.bars} />}
       {chart.kind === 'columns' && (

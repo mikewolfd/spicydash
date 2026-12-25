@@ -1,5 +1,6 @@
 import type { KeyStat } from '../../../types/visualizations.ts';
 import { asOptionalNumber, asString as s, billWithCongress, formatBillIdLabel, formatOrdinal, truncateText } from '../../../utils/civicPrimitives.ts';
+import { endSentence } from '../../../utils/readerText.ts';
 import { joinNames } from '../../../utils/joinNames.ts';
 import { US_STATE_BY_ABBR } from '../../../utils/districtParser.ts';
 import type { FiledTable, LookupTable } from '../../core/lookupFiles.ts';
@@ -58,6 +59,21 @@ async function readPositions(voteId: string): Promise<KeyedRows> {
 const billOf = (row: RawDossierRow): string => ((asOptionalNumber(row.conflict_count) ?? 0) > 0 ? '' : s(row.bill_id));
 const nominationOf = (row: RawDossierRow): RawDossierRow | undefined => documentsOf(row).find(({ nomination_id }) => s(nomination_id));
 
+/** "Robert Law" from "Robert Law, of the District of Columbia, to be Under Secretary…". Otherwise the number. */
+function nomineeOf(row: RawDossierRow): string {
+  const nomination = nominationOf(row);
+  const [name, rest] = s(nomination?.title).split(/,\s+(?=(?:of|to be)\s)/);
+  return rest && name.length <= 60 ? name : s(nomination?.name);
+}
+
+/** What the members were deciding on, where the question alone does not say. */
+function describeSubject(row: RawDossierRow): string {
+  const nomination = s(nominationOf(row)?.title).replace(/\.$/, '');
+  if (nomination) return `The vote was on the nomination of ${nomination}.`;
+  const { detail } = describeVoteQuestion(row);
+  return detail && !readAmendment(row) ? `The vote was on: ${endSentence(detail)}` : '';
+}
+
 const isForCandidates = (row: RawDossierRow): boolean => s(row.tally_kind) === 'candidates';
 
 /** A longer purpose is shown in full above the tables. */
@@ -94,11 +110,10 @@ const voterName = (row: RawDossierRow): string => s(row.member_name).replace(/\s
 
 const MAJORITIES: Record<string, string> = { '1/2': 'More than half', '3/5': 'Three-fifths', '2/3': 'Two-thirds' };
 
-function describeStats({ row, related }: PageRecord): KeyStat[] {
+function describeStats({ row }: PageRecord): KeyStat[] {
   if (isForCandidates(row)) return [];
-  const split = splitByParty(related.positions.rows);
   return [
-    { label: 'Yes', column: 'yea', note: split ? `Yes to no by party: ${split}.` : 'Members who voted yes.' },
+    { label: 'Yes', column: 'yea', note: 'Members who voted yes.' },
     { label: 'No', column: 'nay', note: 'Members who voted no.' },
     { label: 'Did not vote', column: 'not_voting', note: 'Members who were absent or chose not to vote.' },
   ].flatMap(({ label, column, note }) => {
@@ -118,7 +133,7 @@ export const ROLL_CALL_VOTE: PageSpec = {
   },
   title: ({ key, row }) => {
     const vote = parseVoteId(key);
-    const about = billOf(row) ? formatBillIdLabel(billOf(row)) : s(nominationOf(row)?.name);
+    const about = billOf(row) ? formatBillIdLabel(billOf(row)) : nomineeOf(row);
     return `${vote ? `${vote.chamber} vote ${vote.roll}` : 'Vote'}: ${describeVoteQuestion(row).question.replace(/\s+(?:PN|H\.|S\.).*$/, '')}${about ? `, ${about}` : ''}`;
   },
   subtitle: [
@@ -135,6 +150,7 @@ export const ROLL_CALL_VOTE: PageSpec = {
     const tie = describeTieBreaker(row);
     return [
       `The ${chamber} voted${yes !== null && no !== null ? ` ${yes} to ${no}` : ''}${day ? ` on ${day}` : ''}. The result: ${(s(row.result) || 'not reported').toLowerCase()}.`,
+      describeSubject(row),
       split ? `By party, yes to no: ${split}.` : '',
       tie ? `${tie}.` : '',
     ].filter(Boolean).join(' ');
@@ -153,8 +169,6 @@ export const ROLL_CALL_VOTE: PageSpec = {
     { label: 'Nomination', value: (row) => s(nominationOf(row)?.title) || s(nominationOf(row)?.name), page: (row) => linkTo('nomination', s(nominationOf(row)?.nomination_id)) },
     { label: 'Amendment', value: amendmentOf, page: (row) => linkTo('amendment', amendmentIdOf(s(row.vote_id).split('-')[0], readAmendment(row)?.number)) },
     { label: 'Votes needed', value: (row) => MAJORITIES[s(row.majority_requirement)] ?? '' },
-    { label: 'Result', value: 'result' },
-    { label: 'Date', value: 'vote_day', as: 'date' },
   ],
   stats: describeStats,
   links: ({ key, row }) => {

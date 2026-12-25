@@ -57,6 +57,9 @@ export const DEFINED_RECORD_TYPES = [
   'gao-decision',
   'grant-opportunity',
   'sanction',
+  'cfr-part',
+  'nonprofit',
+  'country',
 ] as const;
 
 export type DefinedRecordType = (typeof DEFINED_RECORD_TYPES)[number];
@@ -113,7 +116,8 @@ export type OfficialIdType =
   | 'zip'
   | 'npi'
   | 'uei'
-  | 'nomination';
+  | 'nomination'
+  | 'country';
 
 /**
  * Single discriminated destination model shared across charts, tables, search,

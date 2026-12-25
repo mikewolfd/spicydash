@@ -41,8 +41,9 @@ export interface TableSpec {
   title: string;
   subtitle: string | ((record: PageRecord) => string);
   /** Where the rows come from: a name in `PageSpec.related`, or lists inside the record itself. */
-  rows: string | ((record: PageRecord) => RawDossierRow[]);
-  /** For rows of the record itself, the table they are from is the main one. */
+  rows: string | ((record: Pick<PageRecord, 'key' | 'row'>) => RawDossierRow[]);
+  /** Puts related rows in order, or keeps the first of them. They still count as their own source's. */
+  arrange?: (rows: RawDossierRow[]) => RawDossierRow[];
   fields: TableField[];
   /** Said about the rows as a whole, such as what the list leaves out. */
   scopeNote?: (record: PageRecord) => string | undefined;
@@ -69,6 +70,8 @@ export interface ListSpec {
   detail?: Field[];
   /** Source columns that no title or detail needs and that are large to read. */
   without?: string[];
+  /** The records that search finds by name. Each adds about 60 bytes to a file that every search loads. */
+  inSearch?: (row: RawDossierRow) => boolean;
 }
 
 export interface PageSpec {

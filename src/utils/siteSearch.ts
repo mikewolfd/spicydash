@@ -6,7 +6,9 @@
  */
 import { ALL_ARCHETYPES } from '../data/archetypeRegistry.ts';
 import { DASHBOARD_DIRECTORY_26 } from '../data/dashboardDirectory.ts';
-import type { EntityArchetypeId } from '../types/navigation.ts';
+import { RECORD_DEFINITIONS } from '../data/recordDefinitions.ts';
+import { DEFINED_RECORD_TYPES, type EntityArchetypeId } from '../types/navigation.ts';
+import type { RecordNames } from '../types/recordLists.ts';
 import type {
   CrsTopicsIndexPayload,
   MultiCatalogSearchResponse,
@@ -43,7 +45,7 @@ const CANDIDATE_LIMIT = 400;
 const RESULTS_BEFORE_REPRESENTATIVES = 12;
 
 export const SEARCH_COVERAGE_NOTE =
-  'Search covers states, agencies, committees, members of Congress, judges, named laws, the best-linked organizations, and official numbers such as H.R. 1. It doesn’t cover bill titles, court case names or other people and companies yet.';
+  'Search covers states, agencies, committees, members of Congress, judges, countries, named laws, unions, large nonprofits, the best-linked companies, and official numbers such as H.R. 1. It doesn’t cover bill titles, court case names or other people and companies yet.';
 
 /** One searchable record of the published name list. */
 export interface SearchName {
@@ -52,6 +54,61 @@ export interface SearchName {
   also?: string[];
   /** Official codes. A search for exactly this text is a search for this record. */
   codes?: string[];
+}
+
+/**
+ * Former members of Congress and named laws are most of the names, so a search does not load them
+ * all. They are filed by the first two letters of each of their words.
+ */
+const isFiledByWord = ({ match }: SearchName): boolean =>
+  match.archetype === 'popular-act' || (match.archetype === 'member-of-congress' && !match.rank?.currentlyServing);
+
+/** Every way that a word can begin, in the letters that `normalizeSearchText` keeps. */
+const FIRST_LETTERS = [...'abcdefghijklmnopqrstuvwxyz0123456789'].flatMap((letter, _, letters) => [letter, ...letters.map((next) => letter + next)]);
+
+const wordFileOf = (word: string): string => `name-words/${word.slice(0, 2)}`;
+
+const wordsOfNames = (names: readonly string[]): string[] => names.flatMap((name) => normalizeSearchText(name).split(' ')).filter(Boolean);
+
+/** What the build publishes: the names that every search loads, and the others by word. */
+export function fileSearchNames(all: readonly SearchName[]): { always: SearchName[]; byWord: Map<string, SearchName[]> } {
+  // An empty list says that no name has such a word. A missing file would be an error on the page.
+  const byWord = new Map<string, SearchName[]>(FIRST_LETTERS.map((letters) => [wordFileOf(letters), []]));
+  for (const name of all.filter(isFiledByWord)) {
+    const { match, also = [], codes = [] } = name;
+    for (const file of new Set(wordsOfNames([match.title, ...also, ...codes]).map(wordFileOf))) {
+      byWord.get(file)!.push(name);
+    }
+  }
+  return { always: all.filter((name) => !isFiledByWord(name)), byWord };
+}
+
+/** The files with every name that can answer a query. A match holds all the words, so the longest one is enough. */
+export function wordFilesFor(query: string): string[] {
+  const titles = (lookupSearchAlias(query)?.targets ?? []).map((target) => target.preferredTitle);
+  const longest = [query, ...titles].flatMap((text) => wordsOfNames([text]).sort((a, b) => b.length - a.length).slice(0, 1));
+  return [...new Set(longest.map(wordFileOf))];
+}
+
+async function loadNamesByWord(query: string): Promise<SearchName[]> {
+  const lists = await Promise.all(wordFilesFor(query).map((file) => loadSiteFile<SearchName[]>(file)));
+  return [...new Map(lists.flat().map((name) => [searchRecordKey(name.match), name])).values()];
+}
+
+const readNames = new WeakMap<RecordNames, SearchName[]>();
+
+/** The names in the file of record names, as search uses them. */
+export function namesOfRecords(file: RecordNames): SearchName[] {
+  const known = readNames.get(file);
+  if (known) return known;
+  const names = DEFINED_RECORD_TYPES.flatMap((archetype) => {
+    const { label, engineGroup } = RECORD_DEFINITIONS[archetype];
+    return (file[archetype] ?? []).map(([key, title, subtitle]): SearchName => ({
+      match: { key, archetype, archetypeLabel: label, engineGroup, title, subtitle, catalog: 'spicygov' },
+    }));
+  });
+  readNames.set(file, names);
+  return names;
 }
 
 type SitePages = Pick<MultiCatalogSearchResponse, 'topics' | 'dashboards'>;
@@ -141,13 +198,14 @@ export function matchNames(names: readonly SearchName[], rawQuery: string): Rank
 }
 
 /** Record types whose official ID is the page's own key. */
-const ID_PAGES: Partial<Record<ReturnType<typeof parseStructuredQuery>['kind'], EntityArchetypeId>> = {
+const ID_PAGES: Partial<Record<ReturnType<typeof parseStructuredQuery>['kind'], EntityArchetypeId | EntityArchetypeId[]>> = {
   bill_key: 'bill-diff',
   rin: 'federal-rule',
   executive_order: 'executive-order',
   bioguide: 'member-of-congress',
   fec_committee: 'pac-committee',
-  ein: 'nonprofit-527',
+  // The IRS gives the same kind of number to both.
+  ein: ['nonprofit', 'nonprofit-527'],
   npi: 'healthcare-provider',
 };
 
@@ -170,27 +228,22 @@ function matchOfficialId(rawQuery: string, names: readonly SearchName[]): Rankab
       matchOfficialId(`${c}-${parsed.billChamber}-${parsed.billNumber}`, names)
     );
   }
-  const archetype = parsed.definedType ?? ID_PAGES[parsed.kind];
-  const spec = ALL_ARCHETYPES.find((a) => a.id === archetype);
+  const archetypes = [parsed.definedType ?? ID_PAGES[parsed.kind] ?? []].flat();
   const key = parsed.definedKey ?? parsed.eoNumber ?? parsed.canonical ?? rawQuery.trim();
   // Letters in a U.S. Code citation keep their case.
   const number = parsed.kind === 'usc' && parsed.canonical ? parsed.canonical : key.toUpperCase();
-  if (!archetype || !spec || names.some(({ codes }) => codes?.some((c) => c.toLowerCase() === key.toLowerCase()))) {
-    return [];
-  }
-  return [
-    {
-      key,
-      archetype,
-      archetypeLabel: spec.label,
-      engineGroup: spec.engineGroup,
-      title: archetype === 'bill-diff' ? billWithCongress(key) : `${spec.label} ${number}`,
-      subtitle: 'Opens the record with this official number',
-      catalog: 'spicygov',
-      identifierMatched: number,
-      rank: { officialCode: true },
-    },
-  ];
+  if (names.some(({ codes }) => codes?.some((c) => c.toLowerCase() === key.toLowerCase()))) return [];
+  return ALL_ARCHETYPES.filter(({ id }) => archetypes.includes(id)).map(({ id, label, engineGroup }) => ({
+    key,
+    archetype: id,
+    archetypeLabel: label,
+    engineGroup,
+    title: id === 'bill-diff' ? billWithCongress(key) : `${label} ${number}`,
+    subtitle: 'Opens the record with this official number',
+    catalog: 'spicygov',
+    identifierMatched: number,
+    rank: { officialCode: true },
+  }));
 }
 
 /** The bill behind each public law number, e.g. "119-21". */
@@ -254,10 +307,13 @@ export const siteSearch: SearchEngine = {
     if (guidanceMessage) {
       return { ...empty, guidanceMessage, suggestedExamples: [...VERIFIED_SEARCH_EXAMPLES] };
     }
-    const [names, topicsIndex] = await Promise.all([
+    const [listed, filed, records, topicsIndex] = await Promise.all([
       loadSiteFile<SearchName[]>('names'),
+      loadNamesByWord(query),
+      loadSiteFile<RecordNames>('record-names'),
       loadSiteFile<CrsTopicsIndexPayload>('topics'),
     ]);
+    const names = [...listed, ...filed, ...namesOfRecords(records)];
     const topics = topicsIndex.topics.map((t) => ({
       id: t.slug,
       name: t.name,

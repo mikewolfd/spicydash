@@ -144,6 +144,7 @@ function buildPaymentStat(input: {
 
 function describeProvider(input: {
   name: string;
+  isOrganization: boolean;
   specialty: string;
   place: string;
   medicarePaid: number | null;
@@ -152,7 +153,11 @@ function describeProvider(input: {
   industryYears: string;
 }): string {
   const place = input.place ? ` in ${input.place}` : '';
-  const who = ` is a health care provider${place}${input.specialty ? ` (${input.specialty})` : ''}`;
+  const kind = input.specialty.toLowerCase();
+  // An organization's specialty says what it is: "Clinical Laboratory".
+  const who = input.isOrganization && kind
+    ? ` is ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind}${place}`
+    : ` is a health care provider${place}${input.specialty ? ` (${input.specialty})` : ''}`;
   const facts = [
     input.medicarePaid !== null
       ? `Medicare paid ${formatUsdCompact(input.medicarePaid)}${input.medicareYears ? ` in ${input.medicareYears}` : ''}.`
@@ -191,6 +196,7 @@ export function transformHealthcareProviderDossier(
         ? `${s(latest.first_name)} ${s(latest.last_or_organization_name)}`.trim()
         : s(latestIndustry?.name)
     ) || `Provider NPI ${npi}`;
+  const isOrganization = Boolean(latest) && !s(latest.first_name);
   const specialty = s(latest?.specialty);
   const state = s(latest?.state || latestIndustry?.state);
   const place = [normalizeDisplayName(s(latest?.city)), state].filter(Boolean).join(', ');
@@ -204,7 +210,7 @@ export function transformHealthcareProviderDossier(
     key: npi,
     archetype: 'healthcare-provider',
     archetypeLabel: spec.label,
-    engineGroup: spec.engineGroup,
+    engineGroup: isOrganization ? 'organizations' : spec.engineGroup,
     title: name,
     subtitle: [
       specialty || s(latestIndustry?.recipient_type).replace(/^Covered Recipient\s+/i, '') || 'Healthcare provider',
@@ -222,7 +228,7 @@ export function transformHealthcareProviderDossier(
     precomputedTrails: [],
     conflictCount: 0,
     plainSummary: describeProvider({
-      name, specialty, place, medicarePaid, medicareYears, industryPaid, industryYears,
+      name, isOrganization, specialty, place, medicarePaid, medicareYears, industryPaid, industryYears,
     }),
     whyItMatters:
       'Shows what Medicare paid this provider next to what drug and device companies reported paying them.',

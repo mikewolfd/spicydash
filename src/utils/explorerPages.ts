@@ -7,6 +7,7 @@ import type {
 } from '../types/entities.ts';
 import type { DataTableColumn, DataTableRow } from '../types/visualizations.ts';
 import { selectCongressBills, type PublishedBills } from './billExplorer.ts';
+import { selectBlockedRows, tableFiles, type BlockedExplorer } from './explorerBlocks.ts';
 import { formatExplorerScopeClause, formatExplorerScopeText } from './coverageDisplay.ts';
 import { buildCivicCsvFilename, formatCsvScopeComment } from './downloadFile.ts';
 import {
@@ -66,18 +67,21 @@ function toShownRow({
   return row;
 }
 
-export function pageOfExplorer(
-  explorer: PublishedExplorer,
-  params: DashboardExploreParams
+type ShownPage = Pick<DashboardExploreResponse, 'page' | 'pageSize' | 'totalRows' | 'totalPages' | 'listedRows'> & {
+  pageRows: ExplorerRow[];
+};
+
+function describePage(
+  explorer: Omit<PublishedExplorer, 'rows' | 'bills'>,
+  params: DashboardExploreParams,
+  { pageRows, page, pageSize, totalRows, totalPages, listedRows }: ShownPage
 ): DashboardExploreResponse {
-  const { pageRows, page, pageSize, totalRows, totalPages } = selectRows(explorer, params);
   const isSlice =
     typeof explorer.sourceTotalRows === 'number' &&
     typeof explorer.scannedRows === 'number' &&
     explorer.sourceTotalRows > explorer.scannedRows;
-  const { bills: _bills, ...described } = explorer;
   return {
-    ...described,
+    ...explorer,
     activeFilter: params.filter || 'all',
     query: params.query || '',
     sort: params.sort,
@@ -86,10 +90,50 @@ export function pageOfExplorer(
     pageSize,
     totalRows,
     totalPages,
-    listedRows: explorer.bills ? undefined : explorer.rows.length,
+    listedRows,
     sliceOrder: isSlice ? (explorer.sliceOrder ?? 'last') : undefined,
     rows: pageRows.map(toShownRow),
   };
+}
+
+export function pageOfExplorer(explorer: PublishedExplorer, params: DashboardExploreParams): DashboardExploreResponse {
+  const { bills, rows, ...described } = explorer;
+  const { pageRows, page, pageSize, totalRows, totalPages } = selectRows(explorer, params);
+  return describePage(described, params, {
+    pageRows,
+    page,
+    pageSize,
+    totalRows,
+    totalPages,
+    listedRows: bills ? undefined : rows.length,
+  });
+}
+
+/** A table as the build publishes it: whole, or cut into blocks when it is large. */
+export type ExplorerFile = PublishedExplorer | BlockedExplorer;
+
+/** `folder` holds the blocks of a large table. */
+export async function pageOfFile(
+  file: ExplorerFile,
+  folder: string,
+  params: DashboardExploreParams,
+  signal?: AbortSignal
+): Promise<DashboardExploreResponse> {
+  if (!('blocks' in file)) return pageOfExplorer(file, params);
+  const { blocks, ...described } = file;
+  const { readAll: _all, ...shown } = await selectBlockedRows(file, params, tableFiles(folder, signal));
+  return describePage(described, params, { ...shown, listedRows: blocks.isBills ? undefined : blocks.rows });
+}
+
+export async function csvOfFile(
+  file: ExplorerFile,
+  folder: string,
+  params: DashboardExploreParams,
+  signal?: AbortSignal
+): Promise<ExplorerCsv> {
+  if (!('blocks' in file)) return csvOfExplorer(file, params);
+  const { readAll } = await selectBlockedRows(file, params, tableFiles(folder, signal));
+  return writeExplorerCsv(file, params, await readAll());
 }
 
 export interface ExplorerCsv {
@@ -100,7 +144,14 @@ export interface ExplorerCsv {
 
 /** Every matching row as CSV. Its first line says what the file leaves out, if anything. */
 export function csvOfExplorer(explorer: PublishedExplorer, params: DashboardExploreParams): ExplorerCsv {
-  const { matchingRows, totalRows } = selectRows(explorer, params);
+  return writeExplorerCsv(explorer, params, selectRows(explorer, params).matchingRows);
+}
+
+function writeExplorerCsv(
+  explorer: Omit<PublishedExplorer, 'rows' | 'bills'>,
+  params: DashboardExploreParams,
+  matchingRows: ExplorerRow[]
+): ExplorerCsv {
   const slice = {
     scannedRows: explorer.scannedRows,
     sourceTotalRows: explorer.sourceTotalRows,
@@ -108,7 +159,7 @@ export function csvOfExplorer(explorer: PublishedExplorer, params: DashboardExpl
   };
   const scopeText = [
     formatExplorerScopeClause(slice)
-      ? formatExplorerScopeText({ totalMatches: totalRows, ...slice })
+      ? formatExplorerScopeText({ totalMatches: matchingRows.length, ...slice })
       : '',
     explorer.scopeNote ?? '',
   ]

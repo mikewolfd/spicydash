@@ -125,7 +125,7 @@ export async function loadForeignFootprintExplorer(
     );
     const rows = transformLdaForeignEntityRows(raw);
     return {
-      title: 'Explore foreign agent registrations (FARA and LDA)',
+      title: 'Agents of foreign governments and companies',
       subtitle: 'Foreign parent companies and affiliates disclosed on domestic Senate lobbying filings.',
       searchPlaceholder: 'Search foreign company or country…',
       sourceTable: 'lobbying_foreign_entities',
@@ -137,7 +137,7 @@ export async function loadForeignFootprintExplorer(
       scannedRows: raw.length,
       columns: [
         { key: 'entity', label: 'Foreign entity' },
-        { key: 'country', label: 'Country' },
+        { key: 'country', label: 'Country', officialIdType: 'country' },
         { key: 'contribution', label: 'Contribution', align: 'right', mono: true },
         { key: 'ownership', label: 'Ownership share', align: 'right', mono: true },
         { key: 'filing', label: 'Senate filing' },
@@ -164,7 +164,7 @@ export async function loadForeignFootprintExplorer(
   ]);
   const rows = transformFaraPrincipalExplorerRows(fpRows, regRows);
   return {
-    title: 'Explore foreign agent registrations (FARA and LDA)',
+    title: 'Agents of foreign governments and companies',
     subtitle: 'Foreign governments, parties and companies, and the U.S. agents registered to represent them. Entries with no end date reported come first; that does not mean they are still active.',
     searchPlaceholder: 'Search foreign client, country, or U.S. lobbying firm…',
     sourceTable: 'fara_foreign_principals',
@@ -176,7 +176,7 @@ export async function loadForeignFootprintExplorer(
     scannedRows: fpRows.length,
     columns: [
       { key: 'principal', label: 'Foreign client' },
-      { key: 'country', label: 'Country' },
+      { key: 'country', label: 'Country', officialIdType: 'country' },
       { key: 'registrant', label: 'U.S. registrant' },
       { key: 'regNum', label: 'Registration number', mono: true },
       { key: 'registered', label: 'Registered', mono: true },

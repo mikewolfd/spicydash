@@ -59,6 +59,7 @@ GitHub runs `npm run check` on every pull request and on `main`. The checks that
 
 | Command | What it is for |
 | --- | --- |
+| `npm run check:size` | Does the built site fit in the 1 GB that GitHub Pages accepts? Every publish runs it. If the site is too large, the publish stops and the earlier site stays up. |
 | `npm run check:search` | Do well-known searches give the right first answer? Many fail until the new search engine is connected, so the weekly run leaves it out. |
 | `npm run check:ux` | Can a reader search by keyboard, go back to where they were, and recover from a bad link? |
 | `npm run check:ia` | Navigation, breadcrumbs, dead links, and no page that opens with a table. |

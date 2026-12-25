@@ -4,8 +4,10 @@
  * here, so nothing else has to name them. What a page shows is defined by the source tables'
  * columns, in `src/server/dossiers/definedRecords/`.
  */
-import { Ban, FilePenLine, FileSearch, FileStack, FolderOpen, Gavel, HandCoins, Scale, RadioTower, ScrollText, UserPlus, Vote, type LucideIcon } from 'lucide-react';
+import { Ban, BookOpenText, Earth, FilePenLine, FileSearch, FileStack, FolderOpen, Gavel, HandCoins, HandHeart, Scale, RadioTower, ScrollText, UserPlus, Vote, type LucideIcon } from 'lucide-react';
 import { DEFINED_RECORD_TYPES, type ArchetypeEngineGroup, type DefinedRecordType } from '../types/navigation.ts';
+import { CFR_KEY, cfrKeyOf } from './cfrCitations.ts';
+import { COUNTRY_KEY, countryKeyOf } from './countries.ts';
 import { isRegulationsGovDocket } from './docketNumbers.ts';
 import { US_CODE_KEY, usCodeKeyOf } from './usCodeCitations.ts';
 
@@ -133,9 +135,9 @@ export const RECORD_DEFINITIONS: Record<DefinedRecordType, RecordDefinition> = {
     },
     searchRank: 54,
     question: {
-      question: 'Which former officials now lobby the government?',
-      href: '#/dashboard/former-officials-and-data-flags',
-      hint: 'Browse past government work reported on lobbying filings.',
+      question: 'What has the Senate voted on lately?',
+      href: '#/records/roll-call-vote',
+      hint: 'Browse roll-call votes, including votes on nominees.',
     },
     sample: { key: '119-pn-129-10', label: 'Presidential nomination', titleIncludes: 'PN129-10' },
   },
@@ -211,6 +213,28 @@ export const RECORD_DEFINITIONS: Record<DefinedRecordType, RecordDefinition> = {
       hint: 'Browse named laws and their citations.',
     },
     sample: { key: '5-usc-702', label: '5 U.S.C. 702', titleIncludes: 'Right of review' },
+  },
+  'cfr-part': {
+    label: 'Part of the federal rule book',
+    singular: 'part of the federal rule book',
+    plural: 'parts of the federal rule book',
+    shortNoun: 'this part',
+    engineGroup: 'legal-policy',
+    Icon: BookOpenText,
+    table: 'cfr_sections',
+    keyShape: CFR_KEY,
+    toKey: cfrKeyOf,
+    officialPage: (key) => {
+      const [, title, part] = key.match(/^(\d{1,2})-cfr-(.+)$/i) ?? [];
+      return title ? { url: `https://www.ecfr.gov/current/title-${title}/part-${encodeURIComponent(part)}`, publisher: 'eCFR.gov' } : undefined;
+    },
+    searchRank: 68,
+    question: {
+      question: 'Which rules can you comment on now?',
+      href: '#/dashboard/federal-rulemaking',
+      hint: 'Browse open comment periods and rules under review.',
+    },
+    sample: { key: '49-cfr-232', label: '49 CFR Part 232', titleIncludes: 'Brake System Safety' },
   },
   docket: {
     label: 'Regulation docket',
@@ -319,6 +343,47 @@ export const RECORD_DEFINITIONS: Record<DefinedRecordType, RecordDefinition> = {
       hint: 'Browse registered foreign agents and their clients.',
     },
     sample: { key: '4633', label: 'Bank Maskan', titleIncludes: 'Bank Maskan' },
+  },
+  nonprofit: {
+    label: 'Nonprofit',
+    singular: 'nonprofit',
+    plural: 'nonprofits',
+    shortNoun: 'this nonprofit',
+    engineGroup: 'organizations',
+    Icon: HandHeart,
+    table: 'irs990_filings',
+    keyShape: /^\d{2}-?\d{7}$/,
+    toKey: (value) => value.trim().match(/^(\d{2}-?\d{7})$/)?.[1].replace('-', ''),
+    // Most tax numbers belong to groups without a page here, so a column of them does not link.
+    needsHint: /^nonprofit$/i,
+    officialPage: (key) => ({ url: `https://projects.propublica.org/nonprofits/organizations/${key.replace('-', '')}`, publisher: 'ProPublica, with the full returns' }),
+    searchRank: 60,
+    question: {
+      question: 'Which political groups report to the IRS?',
+      href: '#/dashboard/campaign-committees-and-groups',
+      hint: 'Browse political groups and their money.',
+    },
+    sample: { key: '131788491', label: 'American Cancer Society', titleIncludes: 'American Cancer Society' },
+  },
+  country: {
+    label: 'Country',
+    singular: 'country',
+    plural: 'countries',
+    shortNoun: 'this country',
+    engineGroup: 'geography',
+    Icon: Earth,
+    table: 'foreign_assistance_observations',
+    keyShape: COUNTRY_KEY,
+    toKey: countryKeyOf,
+    needsHint: /^country$/i,
+    officialPage: () => ({ url: 'https://foreignassistance.gov/', publisher: 'ForeignAssistance.gov' }),
+    searchRank: 74,
+    question: {
+      question: 'Who lobbies here for foreign governments?',
+      href: '#/dashboard/foreign-agent-registrations',
+      hint: 'Browse registered foreign agents and their clients.',
+    },
+    sample: { key: 'egy', label: 'Egypt', titleIncludes: 'Egypt' },
   },
 };
 

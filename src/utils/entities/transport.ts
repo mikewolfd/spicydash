@@ -1,9 +1,10 @@
 import {
+  cachedAsyncBuffer,
   parquetMetadataAsync,
+  parquetRead,
   parquetReadObjects,
   type AsyncBuffer,
   type FileMetaData,
-  type RowGroup,
 } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
 import { ENTITY_ID_RE } from '../../data/spicyEntitiesMeta.ts';
@@ -20,10 +21,10 @@ import { strictBrowserFetch } from '../api.ts';
 import { discardBody } from '../ddkFetch.ts';
 import { exactParsers } from './exactParquet.ts';
 
-export { ARCHIVE_KEY_RE, parseEvidenceLocator } from './receipts.ts';
+export { ARCHIVE_KEY_RE, parseEvidenceLocator } from './evidenceSources.ts';
 
 export const MAX_PARQUET_BYTES = 20 * 1024 * 1024; // 20 MiB hard full-shard browser limit
-export const MAX_TABLE_PARQUET_BYTES = 64 * 1024 * 1024; // 64 MiB v2 table shard cap for bounded row-group Range reads
+export const MAX_TABLE_PARQUET_BYTES = 64 * 1024 * 1024; // 64 MiB v2 table shard cap for bounded Range reads
 export const MAX_MANIFEST_BYTES = 8 * 1024 * 1024; // 8 MiB hard JSON manifest/diff limit
 
 export const HEX64_RE = /^[0-9a-f]{64}$/;
@@ -50,6 +51,13 @@ export function isRangeFallbackError(err: unknown, signal?: AbortSignal): boolea
   if (err instanceof Error && err.name === 'AbortError') return false;
   if (err instanceof SpicyEntitiesClientError) return err.code === 'range_unavailable';
   return err instanceof TypeError;
+}
+
+/** True for fail-closed security or integrity refusals that must never degrade into a soft warning. */
+export function isFailClosedClientError(err: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  if (err instanceof Error && err.name === 'AbortError') return true;
+  return err instanceof SpicyEntitiesClientError && (err.code === 'security' || err.code === 'integrity');
 }
 
 export function isValidEntityId(value: unknown): value is string {
@@ -90,11 +98,11 @@ export function validateRelativePath(raw: unknown, label: string): string {
     throw new SpicyEntitiesClientError(`${label}: missing relative path`);
   }
   if (raw.includes('\0') || raw.includes('\\') || raw.startsWith('/') || raw.endsWith('/')) {
-    throw new SpicyEntitiesClientError(`${label}: unsafe relative path "${raw}"`);
+    throw new SpicyEntitiesClientError(`${label}: unsafe relative path "${raw}"`, 'security');
   }
   for (const seg of raw.split('/')) {
     if (!seg || seg === '.' || seg === '..' || !SAFE_SEGMENT_RE.test(seg)) {
-      throw new SpicyEntitiesClientError(`${label}: invalid path segment "${seg}"`);
+      throw new SpicyEntitiesClientError(`${label}: invalid path segment "${seg}"`, 'security');
     }
   }
   return raw;
@@ -159,7 +167,8 @@ async function readStreamWithCeiling(
     const ab = await response.arrayBuffer();
     if (ab.byteLength > maxBytes) {
       throw new SpicyEntitiesClientError(
-        `${label}: response (${ab.byteLength} bytes) exceeds ${maxBytes} byte limit`
+        `${label}: response (${ab.byteLength} bytes) exceeds ${maxBytes} byte limit`,
+        'integrity'
       );
     }
     return new Uint8Array(ab);
@@ -178,7 +187,8 @@ async function readStreamWithCeiling(
         // Expected: canceling an oversized stream before failing closed.
       }
       throw new SpicyEntitiesClientError(
-        `${label}: response exceeded ${maxBytes} byte limit while streaming`
+        `${label}: response exceeded ${maxBytes} byte limit while streaming`,
+        'integrity'
       );
     }
     chunks.push(value);
@@ -216,7 +226,7 @@ export async function fetchStrictBytes(
 
   if (response.redirected || (response.status >= 300 && response.status < 400)) {
     await discardBody(response);
-    throw new SpicyEntitiesClientError(`${label}: HTTP redirects are refused fail-closed`);
+    throw new SpicyEntitiesClientError(`${label}: HTTP redirects are refused fail-closed`, 'security');
   }
   if (response.url) {
     try {
@@ -235,13 +245,14 @@ export async function fetchStrictBytes(
   if (clHeader !== null) {
     if (!/^\d+$/.test(clHeader.trim())) {
       await discardBody(response);
-      throw new SpicyEntitiesClientError(`${label}: malformed Content-Length header`);
+      throw new SpicyEntitiesClientError(`${label}: malformed Content-Length header`, 'integrity');
     }
     const declared = Number(clHeader.trim());
     if (!Number.isSafeInteger(declared) || declared > options.maxBytes) {
       await discardBody(response);
       throw new SpicyEntitiesClientError(
-        `${label}: payload (${declared} bytes) exceeds limit (${options.maxBytes} bytes)`
+        `${label}: payload (${declared} bytes) exceeds limit (${options.maxBytes} bytes)`,
+        'integrity'
       );
     }
   }
@@ -251,7 +262,8 @@ export async function fetchStrictBytes(
     const actualSha = await sha256Hex(bytes);
     if (actualSha !== options.expectedSha256) {
       throw new SpicyEntitiesClientError(
-        `${label}: SHA-256 mismatch (expected ${options.expectedSha256}, got ${actualSha})`
+        `${label}: SHA-256 mismatch (expected ${options.expectedSha256}, got ${actualSha})`,
+        'integrity'
       );
     }
   }
@@ -273,7 +285,7 @@ export async function fetchStrictJson(
   }
 }
 
-function intersectSchemaColumns(metadata: FileMetaData, requested?: string[]): string[] | undefined {
+export function intersectSchemaColumns(metadata: FileMetaData, requested?: string[]): string[] | undefined {
   if (!requested || requested.length === 0) return undefined;
   const schemaCols = new Set(metadata.schema.map((s) => s.name));
   const filtered = requested.filter((c) => schemaCols.has(c));
@@ -302,11 +314,12 @@ export async function decodeParquetBuffer(
   const metadata = await parquetMetadataAsync(buffer, { geoparquet: false });
   const numRows = Number(metadata.num_rows);
   if (!Number.isSafeInteger(numRows) || numRows < 0) {
-    throw new SpicyEntitiesClientError('Invalid Parquet num_rows in file metadata');
+    throw new SpicyEntitiesClientError('Invalid Parquet num_rows in file metadata', 'integrity');
   }
   if (options.expectedRows !== undefined && numRows !== options.expectedRows) {
     throw new SpicyEntitiesClientError(
-      `Parquet row count mismatch (expected ${options.expectedRows}, footer reported ${numRows})`
+      `Parquet row count mismatch (expected ${options.expectedRows}, footer reported ${numRows})`,
+      'integrity'
     );
   }
 
@@ -354,7 +367,8 @@ export async function readVerifiedParquet(
   });
   if (bytes.byteLength !== artifact.bytes) {
     throw new SpicyEntitiesClientError(
-      `${label}: byte length mismatch (expected ${artifact.bytes}, got ${bytes.byteLength})`
+      `${label}: byte length mismatch (expected ${artifact.bytes}, got ${bytes.byteLength})`,
+      'integrity'
     );
   }
   return decodeParquetBuffer(bytes, {
@@ -552,11 +566,12 @@ export async function readBoundedParquetRows(
   const metadata = await parquetMetadataAsync(asyncBuf, { geoparquet: false });
   const numRows = Number(metadata.num_rows);
   if (!Number.isSafeInteger(numRows) || numRows < 0) {
-    throw new SpicyEntitiesClientError('Invalid Parquet num_rows in file metadata');
+    throw new SpicyEntitiesClientError('Invalid Parquet num_rows in file metadata', 'integrity');
   }
   if (numRows !== artifact.rows) {
     throw new SpicyEntitiesClientError(
-      `Parquet row count mismatch (expected ${artifact.rows}, footer reported ${numRows})`
+      `Parquet row count mismatch (expected ${artifact.rows}, footer reported ${numRows})`,
+      'integrity'
     );
   }
   const keyValueMetadata = extractKeyValueMetadata(metadata);
@@ -582,133 +597,40 @@ export async function readBoundedParquetRows(
   return { metadata, keyValueMetadata, rows, bytesRead: asyncBuf.bytesRead };
 }
 
-export interface KeyLookupSpec {
-  columns: readonly string[];
-  values: ReadonlySet<string>;
-}
-
-export interface BoundedMatchingParquetResult {
-  status: 'ok' | 'unprunable' | 'too_large';
-  rows: Record<string, unknown>[];
-  bytesRead: number;
-}
-
-const UTF8_ENCODER = new TextEncoder();
-
-function isUtf8InBounds(target: Uint8Array, minBytes: Uint8Array, maxBytes: Uint8Array): boolean {
-  const minLen = Math.min(target.length, minBytes.length);
-  let minCmp = target.length - minBytes.length;
-  for (let i = 0; i < minLen; i++) {
-    if (target[i] !== minBytes[i]) {
-      minCmp = target[i] - minBytes[i];
-      break;
-    }
-  }
-  if (minCmp < 0) return false;
-
-  const maxLen = Math.min(target.length, maxBytes.length);
-  let maxCmp = target.length - maxBytes.length;
-  for (let i = 0; i < maxLen; i++) {
-    if (target[i] !== maxBytes[i]) {
-      maxCmp = target[i] - maxBytes[i];
-      break;
-    }
-  }
-  return maxCmp <= 0;
-}
-
-function statToUtf8Bytes(raw: unknown, allowNonAscii: boolean): Uint8Array | null {
-  let bytes: Uint8Array;
-  if (raw instanceof Uint8Array) bytes = raw;
-  else if (typeof raw === 'string') bytes = UTF8_ENCODER.encode(raw);
-  else return null;
-  if (!allowNonAscii) {
-    for (let i = 0; i < bytes.length; i++) {
-      if (bytes[i] >= 0x80) return null;
-    }
-  }
-  return bytes;
-}
-
-export function classifyRowGroupForKeys(
-  rg: RowGroup,
-  keyCols: ReadonlySet<string>,
-  targetValues: readonly string[]
-): 'match' | 'skip' | 'unprunable' {
-  const targetBytes = targetValues.map((v) => UTF8_ENCODER.encode(v));
-  let sawStringBounds = false;
-  let sawUnboundedKeyCol = false;
-  let sawKeyCol = false;
-  let allKeyColsNull = true;
-
-  for (const col of rg.columns) {
-    const path = col.meta_data?.path_in_schema;
-    if (!path || path.length !== 1 || !keyCols.has(path[0])) continue;
-    sawKeyCol = true;
-    const stats = col.meta_data?.statistics;
-    if (stats?.null_count != null && BigInt(stats.null_count) === BigInt(rg.num_rows)) continue;
-    allKeyColsNull = false;
-    const useExact = stats?.min_value !== undefined && stats?.max_value !== undefined;
-    const minBytes = useExact
-      ? statToUtf8Bytes(stats.min_value, true)
-      : statToUtf8Bytes(stats?.min, false);
-    const maxBytes = useExact
-      ? statToUtf8Bytes(stats.max_value, true)
-      : statToUtf8Bytes(stats?.max, false);
-    if (minBytes === null || maxBytes === null) {
-      sawUnboundedKeyCol = true;
-      continue;
-    }
-    sawStringBounds = true;
-    if (targetBytes.some((vb) => isUtf8InBounds(vb, minBytes, maxBytes))) {
-      return 'match';
-    }
-  }
-  if (!sawUnboundedKeyCol && sawStringBounds) return 'skip';
-  if (!sawUnboundedKeyCol && sawKeyCol && allKeyColsNull) return 'skip';
-  return 'unprunable';
-}
-
-function estimateRowGroupCompressedBytes(rg: RowGroup, resolvedColumns?: readonly string[]): number {
-  const colSet = resolvedColumns ? new Set(resolvedColumns) : null;
-  let sum = 0;
-  for (const col of rg.columns) {
-    const name = col.meta_data?.path_in_schema?.[0];
-    if (colSet && (!name || !colSet.has(name))) continue;
-    sum += Number(col.meta_data?.total_compressed_size ?? 0);
-  }
-  return sum;
+export interface RangeParquetFile {
+  readonly metadata: FileMetaData;
+  readonly bytesRead: number;
+  /** Column values over whole row groups, handed over in runs so no row objects are built. */
+  readRuns: (
+    columns: string[],
+    range: { rowStart: number; rowEnd: number },
+    onRun: (column: string, values: ArrayLike<unknown>, rowStart: number) => void
+  ) => Promise<void>;
+  /** Whole rows. No columns means all of them. */
+  readRows: (
+    columns: string[],
+    range: { rowStart: number; rowEnd: number }
+  ) => Promise<Record<string, unknown>[]>;
+  /** Rows whose column holds one of these values, downloading only the pages that can hold them. */
+  findRows: (column: string, values: readonly string[], columns: string[]) => Promise<Record<string, unknown>[]>;
+  /** One row, downloading only the pages that hold it. */
+  readRow: (row: number, columns?: string[]) => Promise<Record<string, unknown> | undefined>;
 }
 
 /**
- * Bounded row-group-pruned HTTP Byte-Range lookup for sorted v2 table shards (20-64 MiB).
- * Reads only the Parquet footer and the small subset of row groups whose UTF-8 min/max
- * statistics overlap `keyLookup.values`, staying strictly within `maxRangeBudgetBytes`.
+ * Open a pinned Parquet artifact that is too large to download whole, for reads by byte range.
+ * Each opened file has its own byte budget, so open one per question asked of it.
  */
-export async function readBoundedMatchingParquetRows(
+export async function openRangeParquet(
   artifact: PublicationArtifactPin,
   expectedOrigin: string,
-  options: BoundedRangeReadOptions & {
-    keyLookup: KeyLookupSpec;
-    maxMatchingRowGroups?: number;
-  }
-): Promise<BoundedMatchingParquetResult> {
-  if (options.keyLookup.values.size === 0) {
-    return { status: 'ok', rows: [], bytesRead: 0 };
-  }
-  const maxBudget = Math.max(
-    512 * 1024,
-    Math.min(options.maxRangeBudgetBytes ?? 4 * 1024 * 1024, MAX_PARQUET_BYTES)
-  );
-  const maxGroups = Math.max(1, Math.min(12, Math.trunc(options.maxMatchingRowGroups ?? 4)));
-  const asyncBuf = createBoundedRangeAsyncBuffer(artifact, expectedOrigin, {
-    fetchImpl: options.fetchImpl,
-    signal: options.signal,
-    allowLocalHttp: options.allowLocalHttp,
-    maxRangeBudgetBytes: maxBudget,
-    label: options.label,
-  });
-  const metadata = await parquetMetadataAsync(asyncBuf, { geoparquet: false });
+  options: Omit<BoundedRangeReadOptions, 'columns' | 'rowStart' | 'rowEnd'> & { metadata?: FileMetaData } = {}
+): Promise<RangeParquetFile> {
+  const rawBuf = createBoundedRangeAsyncBuffer(artifact, expectedOrigin, options);
+  const file = cachedAsyncBuffer(rawBuf, { minSize: 0 });
+  const metadata =
+    options.metadata ??
+    (await parquetMetadataAsync(file, { geoparquet: false, initialFetchSize: 64 * 1024 }));
   const numRows = Number(metadata.num_rows);
   if (!Number.isSafeInteger(numRows) || numRows < 0) {
     throw new SpicyEntitiesClientError('Invalid Parquet num_rows in file metadata', 'integrity');
@@ -719,61 +641,39 @@ export async function readBoundedMatchingParquetRows(
       'integrity'
     );
   }
-  if (numRows === 0) {
-    return { status: 'ok', rows: [], bytesRead: asyncBuf.bytesRead };
-  }
-
-  const keyCols = new Set(options.keyLookup.columns);
-  const targetValues = Array.from(options.keyLookup.values);
-  const requestedColumns = options.columns
-    ? Array.from(new Set([...options.columns, ...options.keyLookup.columns]))
-    : undefined;
-  const resolvedColumns = intersectSchemaColumns(metadata, requestedColumns);
-  const matchedRanges: Array<{ rowStart: number; rowEnd: number }> = [];
-  let rowOffset = 0;
-  let estBytes = 0;
-
-  for (const rg of metadata.row_groups) {
-    const rgRows = Number(rg.num_rows);
-    const verdict = classifyRowGroupForKeys(rg, keyCols, targetValues);
-    if (verdict === 'unprunable') {
-      return { status: 'unprunable', rows: [], bytesRead: asyncBuf.bytesRead };
-    }
-    if (verdict === 'match') {
-      matchedRanges.push({ rowStart: rowOffset, rowEnd: rowOffset + rgRows });
-      estBytes += estimateRowGroupCompressedBytes(rg, resolvedColumns);
-      if (matchedRanges.length > maxGroups || asyncBuf.bytesRead + estBytes > maxBudget) {
-        return { status: 'too_large', rows: [], bytesRead: asyncBuf.bytesRead };
-      }
-    }
-    rowOffset += rgRows;
-  }
-
-  if (matchedRanges.length === 0) {
-    return { status: 'ok', rows: [], bytesRead: asyncBuf.bytesRead };
-  }
-
-  const rows: Record<string, unknown>[] = [];
-  for (const range of matchedRanges) {
-    const batch = (await parquetReadObjects({
-      file: asyncBuf,
-      metadata,
-      compressors,
-      parsers: exactParsers,
-      columns: resolvedColumns,
-      rowStart: range.rowStart,
-      rowEnd: range.rowEnd,
-      geoparquet: false,
-    })) as Record<string, unknown>[];
-    for (const row of batch) {
-      const hit = options.keyLookup.columns.some((col) => {
-        const val = row[col];
-        return val != null && options.keyLookup.values.has(String(val).trim());
-      });
-      if (hit) rows.push(row);
-    }
-  }
-  return { status: 'ok', rows, bytesRead: asyncBuf.bytesRead };
+  const base = { file, metadata, compressors, parsers: exactParsers, geoparquet: false };
+  return {
+    metadata,
+    get bytesRead() {
+      return rawBuf.bytesRead;
+    },
+    readRuns: (columns, range, onRun) =>
+      parquetRead({
+        ...base,
+        columns,
+        ...range,
+        onChunk: (chunk) => onRun(chunk.columnName, chunk.columnData, chunk.rowStart),
+      }),
+    readRows: (columns, range) =>
+      parquetReadObjects({ ...base, columns: intersectSchemaColumns(metadata, columns), ...range }),
+    findRows: (column, values, columns) =>
+      parquetReadObjects({
+        ...base,
+        columns: intersectSchemaColumns(metadata, columns),
+        filter: { [column]: { $in: [...values] } },
+        // Reads the few pages that can hold the values, and not the whole column of a block.
+        useOffsetIndex: true,
+        usePageIndex: true,
+      }),
+    readRow: async (row, columns) =>
+      (await parquetReadObjects({
+        ...base,
+        columns,
+        rowStart: row,
+        rowEnd: row + 1,
+        useOffsetIndex: true,
+      }))[0],
+  };
 }
 
 export function parseRelTypeVocab(keyValueMetadata: Record<string, string>): string[] {

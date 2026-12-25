@@ -4,8 +4,10 @@ import { ALL_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
 import { RECORD_DEFINITIONS } from '../../../data/recordDefinitions.ts';
 import { DEFINED_RECORD_TYPES, type DefinedRecordType } from '../../../types/navigation.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
+import { findSourceTable } from '../../../utils/sourceTableNames.ts';
 import type { KeyedRows } from '../keyedReads.ts';
-import { isOrganizationParty, lawKeysOfCause } from './agencyLawsuit.ts';
+import { isOrganizationParty } from '../../../utils/organizationNames.ts';
+import { lawKeysOfCause } from './agencyLawsuit.ts';
 import { transformDefinedRecord } from './buildDefinedRecord.ts';
 import { DEFINED_FILED_TABLES, DEFINED_LOOKUPS, DEFINED_PAGES } from './index.ts';
 import { splitByParty } from './rollCallVote.ts';
@@ -43,6 +45,7 @@ describe('pages that come from a definition', () => {
       const { table, sample, keyShape, officialPage, toKey } = RECORD_DEFINITIONS[type];
       assert.equal(DEFINED_PAGES[type].source.table, table, type);
       assert.ok(filed.has(table), `${table} is filed by the build`);
+      for (const shown of [table, ...Object.values(DEFINED_PAGES[type].related ?? {}).map((related) => related.table)]) assert.ok(findSourceTable(shown), `${shown} has a name for readers`);
       assert.match(sample.key, keyShape);
       assert.equal(toKey(sample.key), sample.key);
       if (type !== 'roll-call-vote') assert.match(officialPage(sample.key)?.url ?? '', /^https:\/\//);
@@ -69,6 +72,16 @@ describe('pages that come from a definition', () => {
     assert.doesNotMatch(page.plainSummary ?? '', /recommendation/);
   });
 
+  it('names the source each list comes from, not only the main one, and says when a list did not load', () => {
+    const country = (clients: KeyedRows) => pageOf('country', 'eth', { recipient_code: 'ETH', region: 'Sub-Saharan Africa', year: 2025, paid: 5, years: [[2025, 4, 5, 5]] }, { clients });
+    const client = { principal_name: 'Ministry of Trade', registration_number: '1', registration_date: '2024-01-01', active: true };
+    const page = country(complete([client]));
+    assert.equal(tableOf(page, 'country-aid')!.sourceTable, 'foreign_assistance_observations');
+    assert.equal(tableOf(page, 'country-clients')!.sourceTable, 'fara_foreign_principals');
+    assert.equal(tableOf(country(complete([])), 'country-clients'), undefined);
+    assert.equal(tableOf(country(FAILED), 'country-clients')!.coverage?.state, 'failed');
+  });
+
   it('shows a vote with its split by party, its bill and every member', () => {
     const positions = complete([cast('R', 'yea', 'Moore (NC)'), cast('R', 'nay'), cast('D', 'nay', 'Roe', null), cast('D', 'not_voting')]);
     const page = pageOf('roll-call-vote', VOTE.vote_id, VOTE, { positions });
@@ -78,6 +91,18 @@ describe('pages that come from a definition', () => {
     const [moore, , roe] = tableOf(page, 'vote-members')!.rows;
     assert.deepEqual([moore.cells.member, moore.cells.state], ['Moore', 'North Carolina']);
     assert.equal(roe.cellDestinations?.member, undefined, 'a member without an ID is plain text');
+  });
+
+  it('names the nominee of a vote and says what the vote was on', () => {
+    const documents = [{ nomination_id: '119-pn-1272-6', name: 'PN1272-6', title: 'Jane Roe, of Ohio, to be Under Secretary of State' }];
+    const page = pageOf('roll-call-vote', '119-senate-2-9', { ...VOTE, vote_id: '119-senate-2-9', bill_id: null, question: 'On the Nomination PN1272-6', documents }, { positions: complete([]) });
+    assert.equal(page.title, 'Senate vote 9: On the Nomination, Jane Roe');
+    assert.match(page.plainSummary ?? '', /The vote was on the nomination of Jane Roe, of Ohio, to be Under Secretary of State\./);
+  });
+
+  it('says so when the source does not name who is nominated', () => {
+    const page = pageOf('nomination', '119-pn-1525', { nomination_id: '119-pn-1525', citation: 'PN1525', description: '', organization: 'Army', is_military: true, received_date: '2026-12-01' }, { votes: complete([]) });
+    assert.match(page.plainSummary ?? '', /^Our data does not say who the officers are, but Congress\.gov does\. /);
   });
 
   it('names no bill when the sources disagree on it, and no yes or no when members chose a person', () => {
@@ -99,7 +124,10 @@ describe('pages that come from a definition', () => {
     assert.equal(parties.scopeNote, '2 other names, mostly of people, are left out.');
     assert.ok(!JSON.stringify(parties).includes('Smith'));
     assert.equal(factsOf(page)['Law cited'], 'Administrative Procedure Act (5 U.S.C. 702)');
-    assert.match(page.plainSummary ?? '', /filed on Feb 8, 2012\. The data has no closing date for it\.$/);
+    assert.match(page.plainSummary ?? '', /filed on Feb 8, 2012\. Doe brought it against Environmental Protection Agency\. The data has no closing date for it\.$/);
+    // On appeal the names can swap places
+    const appeal = pageOf('agency-lawsuit', '2', { cl_docket_id: 2n, case_name: 'Doe v. EPA', court: 'ca9', parties: [] });
+    assert.doesNotMatch(appeal.plainSummary ?? '', /brought/);
   });
 
   it('takes a party for an organization only when its name says so and names no person', () => {

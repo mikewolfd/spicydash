@@ -109,7 +109,7 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
     publisher: 'ForeignAssistance.gov',
     officialUrl: 'https://foreignassistance.gov/',
     groupId: BUDGET,
-    about: 'U.S. aid to other countries, by country and period.',
+    about: 'U.S. aid to other countries: how much, for what, which agencies managed it and who ran the projects.',
     records: {
       table: 'foreign_assistance_observations',
       dateColumn: 'period_end',
@@ -118,14 +118,16 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
       countedBy: 'figures by the end of the period they cover',
       earliestYear: 1940,
     },
-    otherTables: [],
+    otherTables: ['foreign_assistance_snapshots'],
     knownLimits: [
       'Each record is a reported figure, not a single payment.',
       'The same aid is measured in four ways, so adding all the figures together counts it four times.',
       'Figures for recent years can still be revised by the agencies that report them.',
+      'Purposes, projects, partners and agencies are added up from the publisher’s own file of all payments, for the last full fiscal year only.',
+      'Agencies can withhold the names of partners and projects.',
     ],
     dashboards: [],
-    shownOn: { text: 'No page on this site uses these records yet.' },
+    shownOn: { text: 'Each country has a page with the aid it received by year, what it was for and who ran the projects.', href: '#/records/country', linkText: 'See who gets the most' },
   },
   {
     id: 'house-spending',
@@ -276,13 +278,13 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
       countedBy: 'returns by tax year',
       earliestYear: 1990,
     },
-    otherTables: [],
+    otherTables: ['irs990_grants', 'irs_eo_bmf'],
     knownLimits: [
       'Nonprofits file months after their year ends, so the latest tax years are incomplete.',
       'Only returns filed electronically are here, which leaves out many small groups in early years.',
     ],
     dashboards: [],
-    shownOn: { text: 'No page on this site uses these records yet.' },
+    shownOn: { text: 'Each nonprofit that takes in $5 million or more a year has a page with its money and grants.', href: '#/records/nonprofit', linkText: 'See the largest' },
   },
   {
     id: 'sec-filings',

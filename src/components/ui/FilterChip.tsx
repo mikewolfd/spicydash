@@ -1,4 +1,5 @@
 import type { AriaRole, ReactNode } from 'react';
+import { GlossaryText } from './TermDef';
 
 export interface FilterChipProps {
   label: string;
@@ -57,12 +58,12 @@ export function FilterChip({
       className={`inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center gap-1.5 rounded-md border px-3 font-sans text-sm whitespace-nowrap transition-colors ${toneClass} ${className}`.trim()}
     >
       {icon}
-      <span>{label}</span>
+      <span>{title ? label : <GlossaryText text={label} inControl />}</span>
       {count != null && (
         <span
           className={`rounded-sm px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums ${countClass}`}
         >
-          {count}
+          {typeof count === 'number' ? count.toLocaleString('en-US') : count}
         </span>
       )}
     </button>

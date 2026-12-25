@@ -13,6 +13,7 @@ import {
 } from '../../utils/homepageFormatting';
 import { ActionDestination } from '../ActionDestination';
 import { GlossaryText } from '../ui/TermDef';
+import { TitleText } from '../ui/TitleText';
 
 /** Sources often send titles in capitals; case names use the same format as case profiles. */
 function formatActivityTitle(item: LiveActivityItem): string {
@@ -23,13 +24,16 @@ function formatActivityTitle(item: LiveActivityItem): string {
 /** Pages about people and organizations say who acted. The other pages are the item itself. */
 const ACTOR_PAGES = new Set(ALL_ARCHETYPES.filter(({ engineGroup }) => engineGroup !== 'legal-policy').map(({ id }) => id));
 
-/** Our own page of the item comes first, then its official page, then the page of who acted. */
+/** Our own page of the item or its subject comes first, then its official page, then the page of who acted. */
 function resolveActivityDestination(item: LiveActivityItem, title: string): CivicDestination {
   const page: CivicDestination =
     item.targetArchetype && item.targetKey
       ? { kind: 'archetype', archetype: item.targetArchetype, key: item.targetKey, label: title }
       : { kind: 'none' };
   if (item.targetArchetype && !ACTOR_PAGES.has(item.targetArchetype)) return page;
+  if (item.relatedRecord && !ACTOR_PAGES.has(item.relatedRecord.archetype)) {
+    return { kind: 'archetype', ...item.relatedRecord };
+  }
   if (item.externalUrl) {
     return {
       kind: 'external',
@@ -82,7 +86,7 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
           ·
         </span>
         <span className="text-ink-secondary font-medium whitespace-nowrap">
-          {rowType}
+          <GlossaryText text={rowType} />
         </span>
       </div>
 
@@ -93,7 +97,7 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
             text={title}
             className="text-left"
           >
-            <span className="text-base font-semibold leading-snug">{title}</span>
+            <span className="text-base font-semibold leading-snug">{primaryDest.kind === 'none' ? title : <TitleText text={title} />}</span>
           </ActionDestination>
         </h3>
 
@@ -124,7 +128,7 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
               />
             )}
 
-            {item.relatedRecord && (
+            {item.relatedRecord && !(primaryDest.kind === 'archetype' && primaryDest.key === item.relatedRecord.key) && (
               <ActionDestination
                 destination={{ kind: 'archetype', ...item.relatedRecord }}
                 text={item.relatedRecord.label}

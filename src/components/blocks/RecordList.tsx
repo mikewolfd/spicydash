@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { ClampedCell } from '../ui/ClampedCell';
+import { GlossaryText } from '../ui/TermDef';
 
 interface RecordField<T> {
   label: string;
@@ -39,7 +41,7 @@ export function RecordList<T extends { id: string }>({
                   className={field.fullWidth ? 'col-span-full min-w-0' : 'min-w-0'}
                 >
                   <dt className="font-sans text-xs font-semibold text-ink-muted">
-                    {field.label}
+                    <GlossaryText text={field.label} />
                   </dt>
                   <dd
                     className={`mt-0.5 leading-snug ${
@@ -48,7 +50,7 @@ export function RecordList<T extends { id: string }>({
                         : 'font-sans text-sm text-ink'
                     }`}
                   >
-                    {content}
+                    <ClampedCell clampClass="line-clamp-4">{content}</ClampedCell>
                   </dd>
                 </div>
               );

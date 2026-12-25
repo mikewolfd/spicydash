@@ -62,19 +62,19 @@ export const CONTROL_STATUS_LABELS: Readonly<
 > = {
   sole_majority: {
     label: 'Sole majority (≥ 50%)',
-    detail: 'Integrated direct and indirect voting/equity share exceeds the 50% α-ICON control threshold.',
+    detail: 'One owner holds at least half, counting shares held through other companies.',
   },
   cycle_solved_majority: {
-    label: 'Cycle-solved majority (≥ 50%)',
-    detail: 'Resolved through a cyclic cross-shareholding SCC via bounded Neumann series convergence.',
+    label: 'Sole majority (≥ 50%), through a loop',
+    detail: 'One owner holds at least half. Some companies in the chain own each other, so the share took extra steps to work out.',
   },
   blocking_minority_25: {
     label: 'Blocking minority (≥ 25%)',
-    detail: 'No sole majority owner; largest integrated external controller holds at least 25%.',
+    detail: 'Nobody holds half. The largest outside owner holds at least 25%, counting shares held through other companies.',
   },
   dispersed_or_cycle_unresolved: {
-    label: 'Dispersed / unresolved',
-    detail: 'No single external controller clears the 25% blocking-minority threshold.',
+    label: 'No one in control, or unclear',
+    detail: 'We found no outside owner with 25% or more.',
   },
 };
 
@@ -90,31 +90,31 @@ export const EVIDENCE_GRADE_META: Readonly<
   Record<EvidenceGrade, { shortLabel: string; standing: string; recoverability: string; description: string }>
 > = {
   E1: {
-    shortLabel: 'Publisher authoritative',
+    shortLabel: 'Strongest match',
     standing: 'Both endpoints',
     recoverability: 'Publisher authoritative',
     description: 'Publisher owns both identifier vocabularies and directly states the crosswalk.',
   },
   E2: {
-    shortLabel: 'Publisher unilateral',
+    shortLabel: 'Match from one publisher',
     standing: 'One endpoint',
     recoverability: 'Publisher unilateral',
     description: 'One publisher asserts an external identifier from its official filing.',
   },
   E3: {
-    shortLabel: 'Third-party pinned',
+    shortLabel: 'Match from a third party',
     standing: 'Third-party registry',
     recoverability: 'Third-party pinned',
     description: 'Corroborated by a pinned third-party institutional crosswalk.',
   },
   E4: {
-    shortLabel: 'Operator adjudicated',
+    shortLabel: 'Match made by review',
     standing: 'Operator adjudication',
     recoverability: 'Operator record',
     description: 'Adjudicated match backed by cited public source records and review rationale.',
   },
   E5: {
-    shortLabel: 'Derived closure',
+    shortLabel: 'Inferred match',
     standing: 'Derived closure',
     recoverability: 'Derived graph only',
     description: 'Derived via deterministic graph closure or heuristic inference.',
@@ -124,38 +124,38 @@ export const EVIDENCE_GRADE_META: Readonly<
 export const RELATIONSHIP_FAMILIES: readonly RelationshipFamilyMeta[] = [
   {
     id: 'lobbying_fara',
-    label: 'Lobbying & FARA',
-    shortLabel: 'Lobbying & FARA',
+    label: 'Lobbying and foreign agents',
+    shortLabel: 'Lobbying',
     description:
-      'Federal and state lobbying registrations, agency targets, public rulemaking comments, FCC filings, and DOJ FARA foreign principals.',
+      'Federal and state lobbying, public comments to agencies, FCC filings, and agents of foreign governments and companies.',
   },
   {
     id: 'boards_leadership',
-    label: 'Boards & Leadership',
+    label: 'Boards and officers',
     shortLabel: 'Boards',
     description:
-      'Corporate officers, directors, trustees, fund managers, political committees, and independent expenditure support or opposition.',
+      'Officers, directors, trustees, fund managers, political committees, and outside spending for or against candidates.',
   },
   {
     id: 'ownership_control',
-    label: 'Ownership & Control',
+    label: 'Ownership',
     shortLabel: 'Ownership',
     description:
-      'Direct parents, subsidiaries, Exhibit 21 holdings, GLEIF funds, state mergers, CMS/ADV owners, IRS 990 grants, and vendor payments.',
+      'Parent companies, subsidiaries, investment funds, mergers, health care and adviser owners, nonprofit grants, and vendor payments.',
   },
   {
     id: 'sanctions_exclusions',
-    label: 'Sanctions & Exclusions',
+    label: 'Sanctions and contract bans',
     shortLabel: 'Sanctions',
     description:
-      'OFAC SDN designations, SAM federal exclusions, FEC enforcement respondents, and GAO procurement bid protests.',
+      'Parties on the Treasury sanctions list, barred from federal contracts, named in FEC enforcement, or involved in GAO contract protests.',
   },
   {
     id: 'revolving_door_hearings',
-    label: 'Revolving Door & Hearings',
-    shortLabel: 'Revolving Door',
+    label: 'Government jobs and hearings',
+    shortLabel: 'Government jobs',
     description:
-      'Former officials, appointments, judges, judicial panels, court litigation, education, congressional hearings, and state legislatures.',
+      'Former officials, appointees, committee members, judges, court panels, litigation, education, and hearing witnesses.',
   },
 ] as const;
 
@@ -297,12 +297,12 @@ export const GRANTS_AND_PAYMENTS_PREDICATES: ReadonlySet<string> = new Set([
 ]);
 
 export const EGO_FAMILY_LABELS: Readonly<Record<RelationshipFamily | 'other', string>> = {
-  lobbying_fara: 'Lobbying & FARA',
-  boards_leadership: 'Boards & Leadership',
-  ownership_control: 'Ownership & Control',
-  sanctions_exclusions: 'Sanctions & Exclusions',
-  revolving_door_hearings: 'Revolving Door & Hearings',
-  other: 'Other Connections',
+  lobbying_fara: 'Lobbying and foreign agents',
+  boards_leadership: 'Boards and officers',
+  ownership_control: 'Ownership',
+  sanctions_exclusions: 'Sanctions and contract bans',
+  revolving_door_hearings: 'Government jobs and hearings',
+  other: 'Other connections',
 };
 
 export const EGO_FAMILY_ORDER: readonly (RelationshipFamily | 'other')[] = [
@@ -536,11 +536,3 @@ export const AUDIENCE_REQUIRED_TABLES: ReadonlySet<string> = new Set([
   'government_unit_codes',
   'government_unit_events',
 ]);
-
-export const DIRECTORY_SOURCE_PRIORITY: Readonly<Record<string, number>> = {
-  organizations: 0,
-  people: 1,
-  entity_labels: 2,
-  entity_identifiers: 3,
-  entity_redirects: 4,
-};

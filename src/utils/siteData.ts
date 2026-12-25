@@ -63,10 +63,20 @@ export function setDataAddress(address: string): void {
   dataAddress = address;
 }
 
+/**
+ * Added to the address of each file, so that a page never mixes its own files with those that a
+ * cache kept from an earlier build. The page names its build (see vite.config.ts); scripts and
+ * tests have no page.
+ */
+function buildMark(): string {
+  const build = typeof document === 'undefined' ? '' : document.querySelector<HTMLMetaElement>('meta[name="site-build"]')?.content;
+  return build ? `?build=${encodeURIComponent(build)}` : '';
+}
+
 async function fetchSiteFile(path: string): Promise<unknown> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await fetchApiJson<unknown>(`${dataAddress}${path}.json.gz`, undefined, {
+      return await fetchApiJson<unknown>(`${dataAddress}${path}.json.gz${buildMark()}`, undefined, {
         cache: 'default',
         timeoutMs: FILE_TIMEOUT_MS,
         stallMs: FILE_STALL_MS,

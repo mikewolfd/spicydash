@@ -138,11 +138,15 @@ function buildRegistrationsTable(
 ): DataTableSection {
   const total = scope.rows.length;
   const showsSeveralClients = scope.kind !== 'principal';
+  // On the page of one firm, naming that firm on every row says nothing.
+  const isOneFirm = scope.kind === 'registrant';
   return {
-    id: 'fara-registrations',
-    title: showsSeveralClients
-      ? 'Foreign clients and their U.S. agents'
-      : 'Registered U.S. agents and lobbying firms',
+    id: isOneFirm ? 'fara-clients' : 'fara-registrations',
+    title: {
+      registrant: 'Foreign clients',
+      country: 'Foreign clients and their U.S. agents',
+      principal: 'Registered U.S. agents and lobbying firms',
+    }[scope.kind],
     subtitle:
       'Relationships registered with the Justice Department under the Foreign Agents Registration Act (FARA).',
     sourceTable: 'fara_foreign_principals',
@@ -153,9 +157,13 @@ function buildRegistrationsTable(
         : undefined,
     coverage: { state: 'complete', count: total },
     columns: [
-      { key: 'registrant', label: 'U.S. registrant' },
-      { key: 'principal', label: 'Foreign client' },
-      { key: 'regNo', label: 'Registration number', mono: true },
+      ...(isOneFirm
+        ? [{ key: 'principal', label: 'Foreign client' }, { key: 'country', label: 'Country' }]
+        : [
+            { key: 'registrant', label: 'U.S. registrant' },
+            { key: 'principal', label: 'Foreign client' },
+            { key: 'regNo', label: 'Registration number', mono: true },
+          ]),
       { key: 'registered', label: 'Registered', mono: true },
       { key: 'status', label: 'Status' },
     ],
@@ -167,6 +175,7 @@ function buildRegistrationsTable(
         cells: {
           registrant: registrantName(registration) || 'Name not reported',
           principal: titleCaseOrg(principal),
+          country: normalizeDisplayName(s(p.country)) || 'Not reported',
           regNo: registration,
           registered: formatCleanDateToken(s(p.registration_date)) || '—',
           status: isTerminated(p) ? 'Terminated' : 'No termination reported',
@@ -222,6 +231,9 @@ function buildFilingsTable(filings: RawDossierRow[], coverage: CoverageState): D
   };
 }
 
+const countClients = (scope: ForeignPrincipalScope): number =>
+  new Set(scope.rows.map((p) => `${lowerText(p.principal_name)}|${lowerText(p.country)}`)).size;
+
 function describeClients(params: {
   scope: ForeignPrincipalScope;
   title: string;
@@ -232,9 +244,7 @@ function describeClients(params: {
 }): { subtitle: string; summary: string } {
   const { scope, title, agentCount, agentNames, filings } = params;
   const country = normalizeDisplayName(s(scope.rows[0].country));
-  const clientCount = new Set(
-    scope.rows.map((p) => `${lowerText(p.principal_name)}|${lowerText(p.country)}`)
-  ).size;
+  const clientCount = countClients(scope);
   const agents = countOf(agentCount, 'registered U.S. agent', 'registered U.S. agents');
   if (scope.kind === 'country') {
     return {
@@ -387,24 +397,37 @@ export function transformForeignPrincipalDossier(
       ...(scope.kind !== 'registrant' && s(first.country)
         ? [{ label: 'Country', value: normalizeDisplayName(s(first.country)), system: 'plain' }]
         : []),
-      { label: 'Registrations', value: scope.rows.length.toLocaleString('en-US'), system: 'plain' },
+      ...(registrations.size === 1 ? [{ label: 'Registration number', value: firstRegistration, system: 'plain' }] : []),
     ],
     stats: [
       {
         label: 'FARA registrations',
         value: scope.rows.length.toLocaleString('en-US'),
         coverage: { state: 'complete', count: scope.rows.length },
-        targetSectionId: 'fara-registrations',
-        plainNote: 'Times a U.S. agent registered to work for this client, from Justice Department files.',
+        targetSectionId: tables[0].id,
+        plainNote: {
+          registrant: 'Times this firm registered to work for a foreign client.',
+          country: 'Times a U.S. agent registered to work for a client from this country.',
+          principal: 'Times a U.S. agent registered to work for this client.',
+        }[scope.kind],
         stafferNote: 'fara_foreign_principals (full table read).',
       },
-      {
-        label: 'Registered U.S. agents',
-        value: registrations.size.toLocaleString('en-US'),
-        coverage: { state: 'complete', count: registrations.size },
-        plainNote: 'Distinct registered firms or agents.',
-        stafferNote: 'Distinct registration_number.',
-      },
+      scope.kind === 'registrant'
+        ? {
+            label: 'Foreign clients',
+            value: countClients(scope).toLocaleString('en-US'),
+            coverage: { state: 'complete', count: countClients(scope) },
+            targetSectionId: tables[0].id,
+            plainNote: 'Different clients this firm has registered to represent, past and present.',
+            stafferNote: 'Distinct principal_name and country.',
+          }
+        : {
+            label: 'Registered U.S. agents',
+            value: registrations.size.toLocaleString('en-US'),
+            coverage: { state: 'complete', count: registrations.size },
+            plainNote: 'Different firms or people registered as agents.',
+            stafferNote: 'Distinct registration_number.',
+          },
       {
         label: 'DOJ filings',
         value: filingsFmt.displayValue,

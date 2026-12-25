@@ -4,12 +4,14 @@ import { DASHBOARD_CATALOG_26 } from '../../data/dashboardCatalog.ts';
 import { SOURCE_GUIDES } from '../../data/sourceRegistry.ts';
 import { packConnections, packNeighborhoods } from '../../utils/connectionFile.ts';
 import { fetchLiveDdkIndex } from '../../utils/ddkBridge.ts';
+import { cutExplorer } from '../../utils/explorerBlocks.ts';
 import {
   EXPLORER_PAGE_SIZE,
   pageOfExplorer,
   type ExplorerFirstPages,
 } from '../../utils/explorerPages.ts';
 import { agencyFileOf, shardOf } from '../../utils/siteData.ts';
+import { fileSearchNames } from '../../utils/siteSearch.ts';
 import { getLiveActivityFeed } from '../activity/feedService.ts';
 import { getCrsTopicBriefing, getCrsTopicsIndex } from '../crsTopicService.ts';
 import { buildFederalAgencyDossier } from '../dossiers/archetypes/federalAgencyDossier.ts';
@@ -39,6 +41,7 @@ import { getSourceDetail, getSourcesIndex } from '../sources/sourceCoverageServi
 import { getTopicDirectory } from '../topicDirectory.ts';
 import { buildDirectoryFiles } from './directoryFiles.ts';
 import { buildCompanyLobbyingFiles } from './companyLobbyingFiles.ts';
+import { buildEntityConnectionFiles } from './entityConnections.ts';
 import { buildLookupFiles } from './lookupTables.ts';
 import { buildRecordLists } from './recordLists.ts';
 import { loadPublicLaws } from './publicLaws.ts';
@@ -117,7 +120,9 @@ async function buildExplorers(files: SiteFiles, page: PageBuilder): Promise<void
       }
       // Written once all have loaded, because a second attempt starts from the first tab.
       for (const [tab, table] of tables) {
-        await files.addPage(`explore/${insightId}/${tab}`, table);
+        const cut = cutExplorer(table);
+        await files.addPage(`explore/${insightId}/${tab}`, cut?.head ?? table);
+        for (const [name, content] of cut?.files ?? []) await files.addPage(`explore/${insightId}/${tab}/${name}`, content);
         first.tabs[tab] = pageOfExplorer(table, { insightId, tab, pageSize: EXPLORER_PAGE_SIZE });
       }
       return first;
@@ -170,10 +175,13 @@ export async function buildSitePages(
     ['directory', () => buildDirectoryFiles(data, files)],
     ['lookups', () => buildLookupFiles(files, data)],
     ['company lobbying', () => buildCompanyLobbyingFiles(data, files)],
+    ['entities', () => buildEntityConnectionFiles(files)],
     [
       'record lists',
       async () => {
-        for (const [type, list] of await buildRecordLists(await getLiveManifest(), data)) await page(`records/${type}`, async () => list);
+        const { lists, names } = await buildRecordLists(await getLiveManifest(), data);
+        for (const [type, list] of lists) await page(`records/${type}`, async () => list);
+        await page('record-names', async () => names);
       },
     ],
     [
@@ -185,7 +193,9 @@ export async function buildSitePages(
         const connections = buildConnections(data);
         await page('connections', async () => connections);
         for (const [name, content] of packNeighborhoods(connections)) await files.addPage(name, content);
-        await page('names', async () => listSearchNames(data));
+        const { always, byWord } = fileSearchNames(listSearchNames(data));
+        await page('names', async () => always);
+        for (const [name, content] of byWord) await files.addPage(name, content);
         await page('public-laws', async () => loadPublicLaws(await getLiveManifest()));
         await page('open-dockets', async () => loadOpenDockets(await getLiveManifest()));
       },

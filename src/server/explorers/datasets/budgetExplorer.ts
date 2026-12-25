@@ -131,7 +131,7 @@ export async function loadBudgetExplorer(
     );
     const rows = transformBudgetHistoryRows(raw);
     return {
-      title: 'Explore federal budget history and CBO cost estimates',
+      title: 'Budget history and cost estimates',
       subtitle: `Actual federal spending, revenue, deficits, and debt held by the public for ${describeBudgetYears(rows)}, in billions of dollars, from the Congressional Budget Office.`,
       searchPlaceholder: 'Search by fiscal year (e.g. 2024, 1999, 2009)…',
       sourceTable: 'cbo_historical_budget',
@@ -162,7 +162,7 @@ export async function loadBudgetExplorer(
   );
   const rows = transformBudgetEstimateRows(raw);
   return {
-    title: 'Explore CBO cost estimates and budget history',
+    title: 'Budget history and cost estimates',
     subtitle: 'What the Congressional Budget Office estimated each bill would cost, with links to the CBO report.',
     searchPlaceholder: 'Search bills, programs, or keywords (e.g. Medicare, defense, H.R.)…',
     sourceTable: 'cbo_cost_estimates',

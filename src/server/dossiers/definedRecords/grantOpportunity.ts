@@ -32,12 +32,22 @@ export function isRecentGrant(row: RawDossierRow, day = currentDay()): boolean {
   return formatIsoDate(row.post_date) >= first || formatIsoDate(row.close_date) >= first;
 }
 
+/** Some agencies put an office code first: "69A345 Office of the Under Secretary for Policy". */
+const agencyOf = (row: RawDossierRow): string => s(row.agency_name).replace(/^(?=\S*\d)[0-9A-Z]{4,}\s+(?=[A-Z][a-z])/, '');
+
 const amountOf = (value: unknown): string => ((asOptionalNumber(value) ?? 0) > 1 ? fmtReportedUsd(value) : '');
 
+/** Agencies write a date decades away for a grant that takes applications at any time. */
+const YEARS_AHEAD = 10;
+const closingDayOf = (row: RawDossierRow): string => {
+  const day = formatIsoDate(row.close_date);
+  return Number(day.slice(0, 4)) > Number(currentDay().slice(0, 4)) + YEARS_AHEAD ? '' : day;
+};
+
 function describeDates(row: RawDossierRow): string {
-  const closes = formatIsoDate(row.close_date);
+  const closes = closingDayOf(row);
   if (s(row.notice_type) === 'forecast') return 'The agency plans this grant and does not take applications yet.';
-  if (!closes) return 'The notice gives no closing date.';
+  if (!closes) return formatIsoDate(row.close_date) ? 'It takes applications at any time.' : 'The notice gives no closing date.';
   return closes >= currentDay() ? `Applications are due by ${dayOf(closes)}.` : `It closed on ${dayOf(closes)}.`;
 }
 
@@ -47,18 +57,18 @@ export const GRANT_OPPORTUNITY: PageSpec = {
   role: 'Notices of federal grants that people and organizations can apply for',
   title: ({ row }) => stripDossierHtml(s(row.title)) || `Grant notice ${s(row.opportunity_number)}`,
   subtitle: [
-    { label: 'Agency', value: 'agency_name' },
+    { label: 'Agency', value: agencyOf },
     { label: 'Number', value: 'opportunity_number' },
   ],
   summary: ({ row }) => {
     const [posted, total] = [dayOf(row.post_date), amountOf(row.estimated_total_program_funding)];
-    return `${s(row.agency_name) || 'A federal agency'} posted this grant notice${posted ? ` on ${posted}` : ''}. ${describeDates(row)}${total ? ` It expects to give out ${total} in all.` : ''}`;
+    return `${agencyOf(row) || 'A federal agency'} posted this grant notice${posted ? ` on ${posted}` : ''}. ${describeDates(row)}${total ? ` It expects to give out ${total} in all.` : ''}`;
   },
   passage: ({ row }) => ({ id: 'grant-text', title: 'What the grant is for', credit: 'The agency wrote this description.', text: asRawString(row.description) }),
   factsHeading: 'Grant facts',
   facts: [
-    { label: 'Agency', value: 'agency_name', page: (row) => linkTo('federal-agency', s(row.agency_name)) },
-    { label: 'Applications due', value: 'close_date', as: 'date' },
+    { label: 'Agency', value: agencyOf, page: (row) => linkTo('federal-agency', agencyOf(row)) },
+    { label: 'Applications due', value: closingDayOf, as: 'date' },
     { label: 'Posted', value: 'post_date', as: 'date' },
     { label: 'Largest award', value: (row) => amountOf(row.award_ceiling) },
     { label: 'Smallest award', value: (row) => amountOf(row.award_floor) },
@@ -84,6 +94,6 @@ export const GRANT_OPPORTUNITY: PageSpec = {
   ],
   list: {
     order: 'Newest first', sortBy: 'post_date', without: ['description'],
-    detail: [{ label: 'Agency', value: 'agency_name' }, { label: 'Due', value: (row) => (dayOf(row.close_date) ? `Due ${dayOf(row.close_date)}` : '') }],
+    detail: [{ label: 'Agency', value: agencyOf }, { label: 'Due', value: (row) => (closingDayOf(row) ? `Due ${dayOf(closingDayOf(row))}` : '') }],
   },
 };

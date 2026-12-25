@@ -78,6 +78,9 @@ The key is the part an engine is most likely to get wrong, because a wrong one o
 | `amendment` | `<Congress>-<hamdt or samdt>-<number>` (`117-hamdt-71`) |
 | `gao-decision` | first number of the decision (`B-424464`) |
 | `grant-opportunity` | opportunity ID at Grants.gov (`112354`) |
+| `cfr-part` | title and part of the Code of Federal Regulations (`49-cfr-232`) |
+| `nonprofit` | EIN without the dash (`131788491`), for groups that take in $5 million or more a year |
+| `country` | code of the country at ForeignAssistance.gov (`egy`) |
 | `sanction` | ID on the Treasury's sanctions lists (`4633`) |
 
 ## Switching engines
@@ -90,4 +93,4 @@ Two lookups do not go through the engine. The connection tracer finds its two na
 
 ## The built-in search
 
-`src/utils/siteSearch.ts` is a stand-in. It knows official ID numbers, and the names in one published file: agencies, committees, members of Congress, judges, named laws and the best-linked organizations. It does not know bill titles, court case names, or other people and companies, and the results page says so.
+`src/utils/siteSearch.ts` is a stand-in. It knows official ID numbers, and the names in one published file: agencies, committees, members of Congress, judges, named laws, countries and the best-linked organizations. A second file holds the records that a page description marks with `inSearch`, such as unions and large nonprofits. It does not know bill titles, court case names, or other people and companies, and the results page says so.

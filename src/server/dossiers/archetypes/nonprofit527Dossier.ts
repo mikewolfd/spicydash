@@ -13,13 +13,14 @@ import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { kindKey, type FiledTable } from '../../core/lookupFiles.ts';
 import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
-import { readRequiredDossierTable } from '../fullTableReads.ts';
-import { readFiledRows } from '../keyedReads.ts';
+import { readFiledRows, readRowsByWord, type WordTable } from '../keyedReads.ts';
 import { countCoverage, isUnreadCoverage, sumReported } from '../reportedValues.ts';
 import {
   buildSameNameChoicesDossier,
   containsAllNameWords,
   foldName,
+  isNameSearch,
+  nameWordKeys,
 } from '../sameNameChoices.ts';
 import { fmtReportedUsd, reportedAmounts } from '../../reportedText.ts';
 
@@ -44,6 +45,16 @@ export const POLITICAL_GROUPS: FiledTable = {
   keyColumn: 'group',
   columns: NOTICE_COLUMNS,
   keysOf: (row) => [...byEin(row), kindKey('name', foldName(s(row.organization_name)))],
+};
+
+export const POLITICAL_GROUPS_BY_WORD: WordTable = {
+  table: 'irs527_form8871',
+  keyColumn: 'word',
+  columns: NOTICE_COLUMNS,
+  keysOf: (row) => nameWordKeys(s(row.organization_name)),
+  newestBy: 'insert_datetime_raw',
+  mostRowsPerKey: 400,
+  rowsPerFile: 60,
 };
 
 export const POLITICAL_GROUP_REPORTS: FiledTable = {
@@ -437,13 +448,15 @@ export function find527Candidates(
   };
 }
 
-/** Notices by EIN or name. Only part of a name needs the list of all groups. */
-async function readNotices(key: string): Promise<RawDossierRow[]> {
+/** Notices by EIN or name. Part of a name is looked up by its words. */
+async function readNotices(key: string): Promise<{ rows: RawDossierRow[]; incomplete: boolean }> {
   const isEin = /^\d{2}-?\d{7}$/.test(key.trim());
   const found = await readFiledRows(POLITICAL_GROUPS, [isEin ? einDigits(key) : `name:${foldName(key)}`]);
   requireReadableSource(found, 'IRS political group notices');
-  if (isEin || found.rows.length > 0) return found.rows;
-  return (await readRequiredDossierTable('IRS political group notices', 'irs527_form8871', NOTICE_COLUMNS)).rows;
+  if (isEin || found.rows.length > 0 || !isNameSearch(key)) return { rows: found.rows, incomplete: false };
+  const byWord = await readRowsByWord(POLITICAL_GROUPS_BY_WORD, nameWordKeys(key));
+  requireReadableSource(byWord, 'IRS political group notices');
+  return byWord;
 }
 
 export async function buildNonprofit527Dossier(
@@ -451,7 +464,8 @@ export async function buildNonprofit527Dossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const { matches, exact } = find527Candidates(await readNotices(key), key);
+  const { rows, incomplete } = await readNotices(key);
+  const { matches, exact } = find527Candidates(rows, key);
   if (matches.length === 0) return null;
   if (!exact || matches.length > 1) {
     return buildSameNameChoicesDossier({
@@ -460,6 +474,7 @@ export async function buildNonprofit527Dossier(
       requestedName: key,
       noun: { singular: 'political group', plural: 'political groups' },
       exactName: exact,
+      incomplete,
       choices: matches.map((o) => ({
         key: s(o.ein),
         name: normalizeDisplayName(s(o.organization_name)),

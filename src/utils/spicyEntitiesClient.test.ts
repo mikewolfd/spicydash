@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { EgoNetworkPanel } from '../components/entities/EgoNetworkPanel.tsx';
@@ -9,6 +9,7 @@ import { EntityDossierView } from '../components/entities/EntityDossierView.tsx'
 import { EvidenceReceiptList } from '../components/entities/EvidenceReceiptList.tsx';
 import { PowerDiffView } from '../components/entities/PowerDiffView.tsx';
 import { SixDegreesView } from '../components/entities/SixDegreesView.tsx';
+import type { RowGroup } from 'hyparquet';
 import {
   CROSSWALK_SYSTEM_META,
   GRANTS_AND_PAYMENTS_PREDICATES,
@@ -17,21 +18,19 @@ import {
   OWNERSHIP_PARENT_TO_CHILD,
   PERSON_CROSSWALK_COLUMN_SYSTEMS,
 } from '../data/spicyEntitiesMeta.ts';
-import type { EntityDossier } from '../types/spicyEntities.ts';
-import {
-  loadEntityDirectory,
-  loadEntityDossier,
-  searchEntityShards,
-} from './entities/dossier.ts';
-import { readPublishableTableRows } from './entities/dossierHelpers.ts';
-import { loadEpisodeReceiptsByKey } from './entities/dossierRelationships.ts';
+import type { EntityDossier, PublicationV2Manifest } from '../types/spicyEntities.ts';
+import { createConnectionTable, fileConnections } from '../server/publish/entityConnections.ts';
+import { entityConnectionFileOf, MOST_CONNECTIONS_FILED, searchEntityNames } from './entities/connectionFiles.ts';
+import { loadEdgeReceipts, loadEntityDossier, loadOtherNames, loadReceiptsByKeys } from './entities/dossier.ts';
+import { loadEntityJudgements, readPublishableTableRows } from './entities/dossierHelpers.ts';
+import { partitionMissingOrgIds } from './entities/dossierRelationships.ts';
 import {
   formatEntitiesErrorForReader,
   formatEntitiesReleaseCounts,
   formatEntityRelLabel,
 } from './entities/format.ts';
+import { hasBrowserLoadableGraphShard } from './entities/graphSession.ts';
 import {
-  hasBrowserLoadableCsrShard,
   parseDerivedUltimateControllerRow,
   parsePublicationV2,
 } from './entities/manifest.ts';
@@ -39,18 +38,17 @@ import {
   parsePowerDiffIndex,
   parsePowerDiffV1,
 } from './entities/powerDiff.ts';
+import { classifyRowGroupForKeys, readBoundedMatchingParquetRows } from './entities/tableReads.ts';
 import {
-  classifyRowGroupForKeys,
   createBoundedRangeAsyncBuffer,
   fetchStrictBytes,
   isTier2ReferenceId,
   isValidEntityId,
   MAX_PARQUET_BYTES,
   parseEvidenceLocator,
-  readBoundedMatchingParquetRows,
   readVerifiedParquet,
 } from './entities/transport.ts';
-import type { RowGroup } from 'hyparquet';
+import { forgetSiteFiles } from './siteData.ts';
 import { sanitizeUserErrorText } from './userSafeError.ts';
 
 interface RawFixtureEntry {
@@ -69,7 +67,6 @@ interface AllRawFixtures {
   core: Record<string, RawFixtureEntry>;
   ownership: Record<string, RawFixtureEntry>;
   dark: Record<string, RawFixtureEntry>;
-  search: Record<string, RawFixtureEntry>;
   range: Record<string, RawFixtureEntry>;
 }
 
@@ -91,7 +88,6 @@ function decodeGroup(group: Record<string, RawFixtureEntry>): Record<string, Dec
 const fixtures = decodeGroup(rawFixtures.core);
 const ownershipFixtures = decodeGroup(rawFixtures.ownership);
 const darkFixtures = decodeGroup(rawFixtures.dark);
-const searchFixtures = decodeGroup(rawFixtures.search);
 const rangeFixtures = decodeGroup(rawFixtures.range);
 
 const ORIGIN = 'https://data.spicygov.ai';
@@ -239,6 +235,38 @@ function makeTableManifestFromGroup(group: Record<string, DecodedFixtureEntry>):
   return { tables, urlMap };
 }
 
+/** Files the connections of these fixtures as the build does, and serves the files to the page. */
+async function serveConnections(t: TestContext, manifest: PublicationV2Manifest, fetchImpl: typeof fetch): Promise<Map<string, unknown>> {
+  const names = new Map<string, string>();
+  for (const [table, idColumn] of [['organizations', 'org_id'], ['people', 'person_id']]) {
+    for (const part of manifest.tables[table]?.parts ?? []) {
+      for (const row of (await readVerifiedParquet(part, manifest.origin, { fetchImpl })).rows) {
+        if (row.audience === 'publishable') names.set(String(row[idColumn]), String(row.canonical_name));
+      }
+    }
+  }
+  const files = new Map<string, unknown>();
+  if (manifest.tables.projected_relationships) {
+    await fileConnections({ addPage: async (name, content) => void files.set(name, content) }, manifest, names, { fetchImpl });
+  } else {
+    for (const [id, name] of names) {
+      files.set(entityConnectionFileOf(id), { releaseId: manifest.releaseId, entities: { [id]: { name, groups: [] } } });
+    }
+  }
+  const realFetch = globalThis.fetch;
+  forgetSiteFiles();
+  globalThis.fetch = (async (url: string) => {
+    const name = url.replace(/^data\/|\.json\.gz$/g, '');
+    const content = files.get(name) ?? (name.startsWith('entity-connections/') && { releaseId: manifest.releaseId, entities: {} });
+    return content ? Response.json(content) : new Response('', { status: 404 });
+  }) as typeof fetch;
+  t.after(() => {
+    globalThis.fetch = realFetch;
+    forgetSiteFiles();
+  });
+  return files;
+}
+
 test('parsePublicationV2 enforces fail-closed privacyAudit, audience, same-origin, forbidden tables, and non-boolean counts', () => {
   const valid = parsePublicationV2(buildValidManifest(), MANIFEST_URL);
   assert.equal(valid.releaseId, 'seed-v71');
@@ -354,7 +382,7 @@ test('entity ID validation and Tier-2 reference badge detection enforce exact gr
   assert.equal(isTier2ReferenceId('org:acme_corp'), false);
 });
 
-test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes internal rows, enforces strict_links vs assumed_open, and attaches Derived α-ICON v1 receipts', async () => {
+test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes internal rows, enforces strict_links vs assumed_open, and attaches Derived α-ICON v1 receipts', async (t) => {
   const manifest = parsePublicationV2(buildValidManifest(), MANIFEST_URL);
   const urlMap = new Map<string, Buffer>();
   for (const [name, table] of Object.entries(manifest.tables)) {
@@ -375,6 +403,7 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
     });
   }) as typeof fetch;
 
+  const files = await serveConnections(t, manifest, mockFetch);
   const strictDossier = await loadEntityDossier(manifest, 'ref_org:ct_0001234', {
     fetchImpl: mockFetch,
   });
@@ -395,13 +424,16 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
     false
   );
   assert.equal(strictDossier.leadershipAndRoles.length, 1);
-  assert.equal(strictDossier.leadershipAndRoles[0].relationshipKey, 'rk_board_strict');
+  assert.equal(strictDossier.leadershipAndRoles[0].relationshipType, 'director_of');
   assert.equal(strictDossier.leadershipAndRoles[0].assumedOpen, false);
 
   assert.equal(strictDossier.lobbyingAndFara.length, 1);
-  assert.equal(strictDossier.lobbyingAndFara[0].receipts[0].sourceTag, 'Senate LDA');
+  const [lobbying] = await loadEdgeReceipts(manifest, 'org:acme_corp', 'org:lobby_firm', 'lobbies_for', { fetchImpl: mockFetch });
+  assert.equal(lobbying.sourceTag, 'Senate LDA');
   assert.equal(strictDossier.sanctionsAndExclusions.length, 1);
-  assert.equal(strictDossier.sanctionsAndExclusions[0].receipts[0].sourceTag, 'OFAC SDN');
+  const { counterpartyId: bank, relationshipType: ban } = strictDossier.sanctionsAndExclusions[0];
+  const [sanction] = await loadEdgeReceipts(manifest, 'org:acme_corp', bank, ban, { fetchImpl: mockFetch });
+  assert.equal(sanction.sourceTag, 'OFAC SDN');
 
   const uc = strictDossier.derivedUltimateController;
   assert.ok(uc);
@@ -414,36 +446,41 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
   assert.equal(uc.crossedCycleScc, true);
   assert.deepEqual(uc.conduitEntityIds, ['org:holding_shell']);
   assert.equal(uc.conduitNames['org:holding_shell'], 'Acme Holding Shell LLC');
-  assert.equal(uc.supportingReceipts.length, 1);
-  assert.equal(uc.supportingReceipts[0].sourceTag, 'SEC EDGAR');
+  const supporting = await loadReceiptsByKeys(manifest, uc.supportingRelationshipKeys, { fetchImpl: mockFetch });
+  assert.deepEqual(supporting.map(({ sourceTag }) => sourceTag), ['SEC EDGAR']);
+  assert.deepEqual(await loadReceiptsByKeys(manifest, ['rk_internal_edge'], { fetchImpl: mockFetch }), []);
+  assert.doesNotMatch(JSON.stringify([...files]), /internal_only|private_member|Internal Secret/);
 
   const openDossier = await loadEntityDossier(manifest, 'org:acme_corp', {
     fetchImpl: mockFetch,
     includeAssumedOpen: true,
   });
   assert.equal(openDossier.leadershipAndRoles.length, 2);
-  assert.ok(openDossier.leadershipAndRoles.some((r) => r.relationshipKey === 'rk_board_assumed' && r.assumedOpen));
+  assert.ok(openDossier.leadershipAndRoles.some((r) => r.relationshipType === 'officer_of' && r.assumedOpen));
 
   const populatedHtml = renderToStaticMarkup(
     React.createElement(EntityDossierView, {
       manifest: null,
       manifestError: null,
       entityId: strictDossier.requestedEntityId,
-      directory: [],
+      examples: [],
       initialDossier: strictDossier,
       onNavigateEntity: () => undefined,
       onOpenSixDegrees: () => undefined,
     })
   );
-  assert.match(populatedHtml, /Redirected \(1-hop canonical resolution\)/);
+  assert.match(populatedHtml, /This record was merged into another/);
   assert.match(populatedHtml, /ref_org:ct_0001234/);
   assert.match(populatedHtml, /data-assertion-basis="derived"/);
-  assert.match(populatedHtml, /Derived \(α-ICON v1\)/);
+  // The words, without the markup that explains some of them
+  assert.match(populatedHtml.replace(/<[^>]+>/g, ''), /Worked out by SpicyGov/);
   assert.match(populatedHtml, /64\.2%/);
-  assert.match(populatedHtml, /Cycle-solved majority/);
+  assert.match(populatedHtml, /through a loop/);
   assert.match(populatedHtml, /Acme Holding Shell LLC/);
-  assert.match(populatedHtml, /Primary source/);
-  assert.match(populatedHtml, /Sanction \/ Exclusion/);
+  assert.match(populatedHtml, /Official filing/);
+  assert.match(populatedHtml, /Sanction or ban/);
+  // An explained word is a button, so it must not sit inside a link or another button
+  assert.doesNotMatch(populatedHtml, /<(?:a|button)\b(?:(?!<\/(?:a|button)>).)*<button\b/s);
   assert.match(populatedHtml, /<h2[^>]*>Acme Corporation<\/h2>/);
   assert.doesNotMatch(populatedHtml, /<h1[^>]*>Acme Corporation<\/h1>/);
 
@@ -460,9 +497,9 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
   assert.equal(resRedirectDossier.resolvedEntityId, 'org:acme_corp');
 
   for (const [fixtureKey, expectedPattern] of [
-    ['duc_bad_rel', /supporting_relationship_key/],
-    ['duc_bad_controller', /ultimate_controller_entity_id/],
-    ['duc_bad_conduit', /conduit_entity_id/],
+    ['duc_bad_rel', /rk_internal_edge/],
+    ['duc_bad_controller', /org:internal_only/],
+    ['duc_bad_conduit', /org:internal_only/],
   ] as const) {
     const badDuc = fixtures[fixtureKey];
     const badManifestRaw = buildValidManifest();
@@ -472,18 +509,17 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
     const badManifest = parsePublicationV2(badManifestRaw, MANIFEST_URL);
     const badUrlMap = new Map(urlMap);
     badUrlMap.set(badManifest.derivedTables!.ultimate_controllers!.url, badDuc.buf);
+    const badFetch = (async (url: RequestInfo | URL) => {
+      const body = badUrlMap.get(String(url));
+      return body
+        ? new Response(new Uint8Array(body), {
+            status: 200,
+            headers: { 'Content-Length': String(body.byteLength) },
+          })
+        : new Response('not found', { status: 404 });
+    }) as typeof fetch;
     await assert.rejects(
-      loadEntityDossier(badManifest, 'org:acme_corp', {
-        fetchImpl: (async (url: RequestInfo | URL) => {
-          const body = badUrlMap.get(String(url));
-          return body
-            ? new Response(new Uint8Array(body), {
-                status: 200,
-                headers: { 'Content-Length': String(body.byteLength) },
-              })
-            : new Response('not found', { status: 404 });
-        }) as typeof fetch,
-      }),
+      serveConnections(t, badManifest, badFetch),
       expectedPattern
     );
   }
@@ -500,13 +536,13 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
       manifest: null,
       manifestError: null,
       entityId: 'ref_org:ct_0009999',
-      directory: [],
+      examples: [],
       initialDossier: tier2Dossier,
       onNavigateEntity: () => undefined,
       onOpenSixDegrees: () => undefined,
     })
   );
-  assert.match(tier2Html, /Tier-2 Reference/);
+  assert.match(tier2Html, /Less certain identity/);
 });
 
 test('parseDerivedUltimateControllerRow fails closed on assertion_basis, audience, self-controller, and missing receipts', () => {
@@ -793,6 +829,15 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
   assert.equal(archive.sourceTag, 'Archive');
   assert.ok(archive.href?.startsWith('https://data.spicygov.ai/spicyregs/raw/'));
 
+  const rowOf = (table: string, key: string) => parseEvidenceLocator(`${table}@sha256:${'a'.repeat(64)}#${key}`);
+  const subsidiary = rowOf('spicy-regs:pudl_ex21_subsidiaries', '{"child":"x","filing":"4904/0000004904-08-000022"}');
+  assert.equal(subsidiary.label, 'List of subsidiaries in an annual report, filing 0000004904-08-000022');
+  assert.equal(subsidiary.href, 'https://www.sec.gov/Archives/edgar/data/4904/000000490408000022/0000004904-08-000022-index.htm');
+  assert.equal(rowOf('sec-dera:sec_dera_13f_managers', '{"accession_number":"0002085853-26-001042"}').href, undefined);
+  assert.equal(rowOf('gleif:gleif_relationships', '{"child_lei":"529900MK41ZVLIL4E204"}').href, 'https://search.gleif.org/#/record/529900MK41ZVLIL4E204');
+  assert.equal(rowOf('spicy-regs:nominations', '111-pn-839').href, 'https://www.congress.gov/nomination/111th-congress/839');
+  assert.equal(rowOf('spicy-regs:some_new_table', '{"cut').label, 'Some new table');
+
   const unsafeJs = parseEvidenceLocator('javascript:alert(1)');
   assert.equal(unsafeJs.href, undefined);
 
@@ -812,8 +857,9 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
   assert.doesNotMatch(sanitizedHtml, /href="javascript:/i);
   assert.doesNotMatch(sanitizedHtml, /href="data:/i);
   assert.doesNotMatch(sanitizedHtml, /href="vbscript:/i);
-  assert.match(sanitizedHtml, /4 filing receipts/);
-  assert.equal((sanitizedHtml.match(/good-https/g) ?? []).length, 2);
+  assert.match(sanitizedHtml, /4 filings/);
+  assert.equal((sanitizedHtml.match(/good-https/g) ?? []).length, 1);
+  assert.doesNotMatch(sanitizedHtml, /Duplicate filing/);
 
   const primaryHtml = renderToStaticMarkup(
     React.createElement(EvidenceReceiptList, {
@@ -822,8 +868,8 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
       defaultOpen: true,
     })
   );
-  assert.match(primaryHtml, /Primary source/);
-  assert.match(primaryHtml, /SEC EDGAR/);
+  assert.match(primaryHtml, /Official source/);
+  assert.match(primaryHtml.replace(/<[^>]+>/g, ''), /SEC EDGAR/);
 
   const derivedHtml = renderToStaticMarkup(
     React.createElement(EvidenceReceiptList, {
@@ -832,7 +878,7 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
       defaultOpen: true,
     })
   );
-  assert.match(derivedHtml, /Supporting primary filings/);
+  assert.match(derivedHtml, /Used in our calculation/);
 
   const sixHtml = renderToStaticMarkup(
     React.createElement(SixDegreesView, {
@@ -840,21 +886,21 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
       manifestError: null,
       srcEntityId: '',
       dstEntityId: '',
-      directory: [],
+      examples: [],
       onUpdateQuery: () => undefined,
       onNavigateEntity: () => undefined,
     })
   );
   for (const label of [
-    'Lobbying &amp; FARA',
-    'Boards &amp; Leadership',
-    'Ownership &amp; Control',
-    'Sanctions &amp; Exclusions',
-    'Revolving Door &amp; Hearings',
+    'Lobbying and foreign agents',
+    'Boards and officers',
+    'Ownership',
+    'Sanctions and contract bans',
+    'Government jobs and hearings',
   ]) {
-    assert.ok(sixHtml.includes(label), `SixDegreesView missing family chip ${label}`);
+    assert.ok(sixHtml.replace(/<[^>]+>/g, '').includes(label), `SixDegreesView missing family chip ${label}`);
   }
-  assert.match(sixHtml, /Conflicts &amp; quarantined cycles never traversed/);
+  assert.match(sixHtml.replace(/<[^>]+>/g, ''), /Disputed connections are never used/);
   assert.doesNotMatch(sixHtml, /type="checkbox"[^>]*checked=""/);
 
   const profileHtml = renderToStaticMarkup(
@@ -862,7 +908,7 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
       manifest: null,
       manifestError: null,
       entityId: '',
-      directory: [
+      examples: [
         {
           entityId: 'ref_org:ct_0001234',
           canonicalName: 'Charter LLC',
@@ -875,8 +921,8 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
       onOpenSixDegrees: () => undefined,
     })
   );
-  assert.match(profileHtml, /Public Entity Profile/);
-  assert.match(profileHtml, /derived α-ICON ultimate/);
+  assert.match(profileHtml, /See who owns a company/);
+  assert.match(profileHtml.replace(/<[^>]+>/g, ''), /with the filing behind each one/);
 
   const diffHtml = renderToStaticMarkup(
     React.createElement(PowerDiffView, {
@@ -884,10 +930,10 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
       onNavigateEntity: () => undefined,
     })
   );
-  assert.match(diffHtml, /Weekly Power-Diff/);
+  assert.match(diffHtml, /What changed since the last version/);
 });
 
-test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (12) match canonical seed-v72 edge directions', async () => {
+test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (12) match canonical seed-v72 edge directions', async (t) => {
   const expectedParentToChild5 = [
     'parent_of',
     'cms_direct_owner_of',
@@ -945,6 +991,7 @@ test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (12) match can
       : new Response('404', { status: 404 });
   }) as typeof fetch;
 
+  await serveConnections(t, manifest, mockFetch);
   const dossier = await loadEntityDossier(manifest, 'org:root_co', { fetchImpl: mockFetch });
   assert.deepEqual(
     dossier.ownershipTree.parents.map((p) => [p.entityId, p.relationshipType]).sort(),
@@ -971,19 +1018,18 @@ test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (12) match can
   );
   assert.equal(facDossier.ownershipTree.subsidiaries.length, 0);
 
-  const cmsInd = dossier.ownershipTree.subsidiaries.find((s) => s.relationshipKey === 'rk_1');
+  const cmsInd = dossier.ownershipTree.subsidiaries.find((s) => s.entityId === 'org:sub_cms_ind');
   assert.ok(cmsInd);
   assert.equal(cmsInd.episodeCount, 3);
   assert.equal(cmsInd.datePrecision, 'day');
-  assert.equal(cmsInd.dateBasis, 'filing_effective_date');
-  assert.equal(cmsInd.endKind, 'open_reported');
-  assert.equal(cmsInd.observedAt, '2026-12-15');
-  assert.equal(cmsInd.receipts[0].dateBasis, 'filing_effective_date');
-  assert.equal(cmsInd.receipts[0].observedAt, '2026-12-15');
+  const [receipt] = await loadEdgeReceipts(manifest, 'org:root_co', cmsInd.entityId, cmsInd.relationshipType, { fetchImpl: mockFetch });
+  assert.equal(receipt.dateBasis, 'filing_effective_date');
+  assert.equal(receipt.endKind, 'open_reported');
+  assert.equal(receipt.observedAt, '2026-12-15');
 });
 
-test('CROSSWALK_SYSTEM_META covers all 90 live seed-v72 identifier schemes, crosswalk columns, and URL hardening', () => {
-  const canonical90 = [
+test('CROSSWALK_SYSTEM_META covers all 90 canonical seed-v72 identifier schemes, 41+26 crosswalk mappings, and URL hardening', () => {
+  const canonical92 = [
     'bioguide', 'fjc', 'fec_candidate', 'nppes', 'sam', 'sec', 'ein', 'fec_committee',
     'lda_registrant', 'lda_client', 'regulations_gov_agency', 'federal_agencies',
     'federal_register_agency', 'bioguide_previous', 'ballotpedia', 'bonica_rid', 'cspan',
@@ -999,14 +1045,13 @@ test('CROSSWALK_SYSTEM_META covers all 90 live seed-v72 identifier schemes, cros
     'pudl_ex21_sub', 'sec_crd', 'sec_adv_file', 'dotgov_domain', 'ocd_person',
     'ocd_organization', 'fcc_frn', 'epa_frs', 'epa_tri_facility', 'cisa_dotgov_org',
     'epa_tri_org', 'opm_plum_appointee', 'state_charter',
-    // 15 seed-v72 schemes (covering all 90 live source_systems plus legacy schemes)
     'irs990_grant_org', 'state_lobbying_client', 'sec_adv_owner', 'state_lobbying_firm',
     'state_lobbyist', 'irs_eo_bmf', 'gem_entity_id', 'cms_open_payments_entity',
     'cms_open_payments_hospital', 'courtlistener_school', 'cms_ma_plan',
     'scorecard_publisher', 'election_jurisdiction', 'election_vendor_org', 'irs527_org',
   ];
-  assert.equal(canonical90.length, 92);
-  for (const scheme of canonical90) {
+  assert.equal(canonical92.length, 92);
+  for (const scheme of canonical92) {
     const meta = CROSSWALK_SYSTEM_META[scheme];
     assert.ok(meta && meta.label.length > 0, `Missing CROSSWALK_SYSTEM_META entry for ${scheme}`);
   }
@@ -1085,37 +1130,36 @@ test('CROSSWALK_SYSTEM_META covers all 90 live seed-v72 identifier schemes, cros
   assert.equal(CROSSWALK_SYSTEM_META.dotgov_domain.url?.('bad host.gov'), undefined);
 });
 
-test('dark seed-v71 tables (entity_judgements, entity_lifecycle_events, full entity_labels) load fail-closed and render on EntityDossierView', async () => {
+test('dark seed-v71 tables (entity_judgements, entity_lifecycle_events, full entity_labels) load fail-closed and render on EntityDossierView', async (t) => {
   const { tables, urlMap } = makeTableManifestFromGroup(darkFixtures);
   const manifest = parsePublicationV2(
     buildValidManifest({ tables, derivedTables: undefined }),
     MANIFEST_URL
   );
-  const dossier = await loadEntityDossier(manifest, 'org:target_agency', {
-    fetchImpl: (async (url: RequestInfo | URL) => {
-      const body = urlMap.get(String(url));
-      return body
-        ? new Response(new Uint8Array(body), {
-            status: 200,
-            headers: { 'Content-Length': String(body.byteLength) },
-          })
-        : new Response('404', { status: 404 });
-    }) as typeof fetch,
-  });
+  const darkFetch = (async (url: RequestInfo | URL) => {
+    const body = urlMap.get(String(url));
+    return body
+      ? new Response(new Uint8Array(body), {
+          status: 200,
+          headers: { 'Content-Length': String(body.byteLength) },
+        })
+      : new Response('404', { status: 404 });
+  }) as typeof fetch;
+  await serveConnections(t, manifest, darkFetch);
+  const dossier = await loadEntityDossier(manifest, 'org:target_agency', { fetchImpl: darkFetch });
+  const matches = await loadEntityJudgements(manifest, 'org:target_agency', dossier.crosswalk, { fetchImpl: darkFetch });
+  // The same rows, found through the columns of ID numbers and not by reading the whole table
+  const scanned = await loadEntityJudgements(manifest, 'org:target_agency', dossier.crosswalk, { fetchImpl: darkFetch, maxParquetBytes: 1 });
+  assert.deepEqual(scanned, matches);
 
-  assert.equal(dossier.judgements.length, 2);
-  assert.deepEqual(dossier.judgements.map((j) => j.evidenceGrade), ['E1', 'E3']);
-  assert.equal(dossier.judgements.some((j) => j.rationale?.includes('MUST NOT LEAK')), false);
-  const faraChip = dossier.crosswalk.find((c) => c.system === 'fara_reg');
+  assert.equal(matches.judgements.length, 2);
+  assert.deepEqual(matches.judgements.map((j) => j.evidenceGrade), ['E1', 'E3']);
+  assert.equal(matches.judgements.some((j) => j.rationale?.includes('MUST NOT LEAK')), false);
+  const faraChip = matches.crosswalk.find((c) => c.system === 'fara_reg');
   assert.equal(faraChip?.evidenceGrade, 'E1');
   assert.equal(faraChip?.methodVersion, 'anchor:direct@v1');
-  const ofacChip = dossier.crosswalk.find((c) => c.system === 'ofac_uid');
+  const ofacChip = matches.crosswalk.find((c) => c.system === 'ofac_uid');
   assert.equal(ofacChip?.evidenceGrade, 'E3');
-
-  assert.ok(dossier.crosswalk.some((c) => c.system === 'sam' && c.value === 'ABC123456789'));
-  for (const metaCol of ['status', 'state', 'country', 'parent_org', 'identifier_count', 'affiliated_person_count']) {
-    assert.equal(dossier.crosswalk.some((c) => c.system === metaCol), false, `Unexpected metadata chip ${metaCol}`);
-  }
 
   assert.equal(dossier.lifecycleEvents.length, 3);
   assert.equal(dossier.lifecycleEvents[0].eventKind, 'renamed');
@@ -1125,17 +1169,20 @@ test('dark seed-v71 tables (entity_judgements, entity_lifecycle_events, full ent
   assert.equal(dossier.lifecycleEvents[1].receipt?.sourceTag, 'SEC EDGAR');
   assert.equal(dossier.lifecycleEvents[2].relatedEntityId, null);
 
-  assert.equal(dossier.labels.length, 10);
-  assert.equal(dossier.labels.some((l) => l.label === 'secret_matching_token'), false);
-  assert.ok(dossier.labels.some((l) => l.label === 'Historical Alias 10' && l.validFrom === '2010-01-01'));
+  const names = await loadOtherNames(manifest, 'org:target_agency', dossier.canonicalName, { fetchImpl: darkFetch });
+  assert.equal(names.length, 10);
+  assert.equal(names.some((l) => l.label === 'secret_matching_token'), false);
+  assert.ok(names.some((l) => l.label === 'Historical Alias 10' && l.validFrom === '2010-01-01'));
 
   const html = renderToStaticMarkup(
     React.createElement(EntityDossierView, {
       manifest: null,
       manifestError: null,
       entityId: 'org:target_agency',
-      directory: [],
+      examples: [],
       initialDossier: dossier,
+      initialMatches: matches,
+      initialNames: names,
       initialEgoNetwork: {
         found: true,
         centerEntityId: 'org:target_agency',
@@ -1193,22 +1240,22 @@ test('dark seed-v71 tables (entity_judgements, entity_lifecycle_events, full ent
   assert.match(html, /data-evidence-grade="e1"/);
   assert.match(html, /anchor:direct@v1/);
   assert.match(html, /Direct publisher CIK-FARA registration crosswalk/);
-  assert.match(html, /Lifecycle Timeline/);
-  assert.match(html, /2018-04-01/);
+  assert.match(html, /History/);
+  assert.match(html, /Apr 1, 2018/);
   assert.match(html, /Department of Clean Energy/);
   assert.match(html, /Historical Alias 10/);
-  assert.match(html, /2010-01-01 – 2018-03-31/);
+  assert.match(html, /2010 to Mar 31, 2018/);
   assert.doesNotMatch(html, /secret_matching_token/);
-  assert.match(html, /Ego Network &amp; Shared Neighbors/);
+  assert.match(html, /Who this name is connected to/);
   assert.match(html, /Grid Oversight Corp/);
-  assert.match(html, /2 shared/);
+  assert.match(html, /2 in common/);
 
   const unsafeChipHtml = renderToStaticMarkup(
     React.createElement(EntityDossierView, {
       manifest: null,
       manifestError: null,
       entityId: 'org:target_agency',
-      directory: [],
+      examples: [],
       initialDossier: {
         ...dossier,
         crosswalk: [
@@ -1235,111 +1282,11 @@ test('dark seed-v71 tables (entity_judgements, entity_lifecycle_events, full ent
   assert.equal(egoHtml, '');
 });
 
-test('sharded v2 searchEntities gracefully loads via bounded HTTP Byte-Range reads with matching_alias exclusion and 16-entry LRU cache', async () => {
-  const orgEntry = searchFixtures.org;
-  const lblEntry = searchFixtures.lbl;
-  const orgPath = 'releases/seed-v71/search_entities/source_id=organizations/shard_bucket=00/part-0.parquet';
-  const lblPath = 'releases/seed-v71/search_entities/source_id=entity_labels/shard_bucket=00/part-0.parquet';
-  const orgUrl = `${ORIGIN}/spicyentities/${orgPath}`;
-  const lblUrl = `${ORIGIN}/spicyentities/${lblPath}`;
-
-  const manifest = parsePublicationV2(
-    buildValidManifest({
-      searchEntities: {
-        audience: 'publishable',
-        rows: orgEntry.rows + lblEntry.rows,
-        bytes: orgEntry.bytes + lblEntry.bytes,
-        partitionKeys: ['source_id', 'shard_bucket'],
-        parts: [
-          {
-            partId: 'source_id=organizations/shard_bucket=00',
-            path: orgPath,
-            url: orgUrl,
-            sha256: orgEntry.sha256,
-            bytes: orgEntry.bytes,
-            rows: orgEntry.rows,
-            partitionValues: { source_id: 'organizations', shard_bucket: '00' },
-          },
-          {
-            partId: 'source_id=entity_labels/shard_bucket=00',
-            path: lblPath,
-            url: lblUrl,
-            sha256: lblEntry.sha256,
-            bytes: lblEntry.bytes,
-            rows: lblEntry.rows,
-            partitionValues: { source_id: 'entity_labels', shard_bucket: '00' },
-          },
-        ],
-      },
-    }),
-    MANIFEST_URL
-  );
-
-  const rangeBuffers = new Map<string, Buffer>([
-    [orgUrl, orgEntry.buf],
-    [lblUrl, lblEntry.buf],
-  ]);
-  let rangeCalls = 0;
-  const rangeFetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
-    assert.equal(init?.redirect, 'error');
-    const buf = rangeBuffers.get(String(url));
-    if (!buf) return new Response('not found', { status: 404 });
-    const headers = init?.headers as Record<string, string> | undefined;
-    const rangeHdr = headers?.Range ?? headers?.range;
-    if (rangeHdr) {
-      rangeCalls++;
-      const m = /^bytes=(\d+)-(\d+)$/.exec(rangeHdr);
-      assert.ok(m, `Unexpected Range header ${rangeHdr}`);
-      const start = Number(m[1]);
-      const end = Math.min(buf.byteLength - 1, Number(m[2]));
-      const slice = buf.subarray(start, end + 1);
-      return new Response(new Uint8Array(slice), {
-        status: 206,
-        headers: {
-          'Content-Length': String(slice.byteLength),
-          'Content-Range': `bytes ${start}-${end}/${buf.byteLength}`,
-        },
-      });
-    }
-    return new Response(new Uint8Array(buf), {
-      status: 200,
-      headers: { 'Content-Length': String(buf.byteLength) },
-    });
-  }) as typeof fetch;
-
-  const directory = await loadEntityDirectory(manifest, {
-    fetchImpl: rangeFetch,
-    maxParquetBytes: 512,
-  });
-  assert.ok(rangeCalls > 0, 'Expected bounded HTTP Range requests on oversized search_entities shards');
-  assert.deepEqual(
-    directory.map((d) => d.entityId),
-    ['org:solar_grid', 'org:wind_power']
-  );
-  assert.equal(directory.some((d) => d.entityId === 'org:internal_skip'), false);
-
-  const callsBeforeSearch = rangeCalls;
-  const hits = await searchEntityShards(manifest, 'SunGrid', {
-    fetchImpl: rangeFetch,
-    maxParquetBytes: 512,
-  });
-  assert.equal(hits.length, 1);
-  assert.equal(hits[0].entityId, 'org:solar_grid');
-  assert.equal(hits[0].matchedLabel, 'SunGrid DBA');
-  assert.ok(rangeCalls > callsBeforeSearch);
-
-  const callsBeforeCachedSearch = rangeCalls;
-  const aliasLeakHits = await searchEntityShards(manifest, 'hidden_matching_token_xyz', {
-    fetchImpl: rangeFetch,
-    maxParquetBytes: 512,
-  });
-  assert.equal(aliasLeakHits.length, 0);
-  assert.equal(rangeCalls, callsBeforeCachedSearch);
-
+test('range reads of a pinned file keep to their byte budget and refuse another file', async () => {
   const fakePin = {
-    path: orgPath,
-    url: orgUrl,
-    sha256: orgEntry.sha256,
+    path: 'releases/seed-v71/large.parquet',
+    url: `${ORIGIN}/spicyentities/releases/seed-v71/large.parquet`,
+    sha256: 'a'.repeat(64),
     bytes: 200 * 1024,
     rows: 3,
   };
@@ -1396,6 +1343,7 @@ test('sharded v2 searchEntities gracefully loads via bounded HTTP Byte-Range rea
 test('formatEntitiesErrorForReader preserves every branch through sanitizeUserErrorText and EntityDossierView renders loading while manifest loads', () => {
   const cases: Array<[string, Error, string]> = [
     ['browser limit', new Error('Shard exceeds browser limit (20 MiB)'), 'shortest paths'],
+    ['family limit', new Error('graph(lobbying_fara): exceeds browser limit'), 'shortest paths'],
     ['shared nodes limit', new Error('graph_nodes(all): shard (104.3 MiB) exceeds browser limit (20.0 MiB)'), 'shortest paths'],
     ['missing CSR graph', new Error('Release does not include CSR graph shards'), 'shortest paths'],
     ['invalid ID', new Error('Invalid SpicyEntities ID: bad_token'), 'this entity profile'],
@@ -1415,25 +1363,18 @@ test('formatEntitiesErrorForReader preserves every branch through sanitizeUserEr
       `Expected sanitizeUserErrorText to preserve "${label}" message: ${formatted}`
     );
   }
-  assert.match(
-    formatEntitiesErrorForReader(
-      new Error('graph_nodes(all): shard (104.3 MiB) exceeds browser limit (20.0 MiB)'),
-      'shortest paths'
-    ),
-    /shared network index is larger than the 20 MB in-browser limit/
-  );
 
   const deepLinkLoadingHtml = renderToStaticMarkup(
     React.createElement(EntityDossierView, {
       manifest: null,
       manifestError: null,
       entityId: 'org:apple_inc',
-      directory: [],
+      examples: [],
       onNavigateEntity: () => undefined,
       onOpenSixDegrees: () => undefined,
     })
   );
-  assert.match(deepLinkLoadingHtml, /Verifying publication shards/);
+  assert.match(deepLinkLoadingHtml, /Loading public records/);
 
   const comboboxHtml = renderToStaticMarkup(
     React.createElement(SixDegreesView, {
@@ -1441,7 +1382,7 @@ test('formatEntitiesErrorForReader preserves every branch through sanitizeUserEr
       manifestError: null,
       srcEntityId: '',
       dstEntityId: '',
-      directory: [
+      examples: [
         {
           entityId: 'org:apple_inc',
           canonicalName: 'Apple Inc.',
@@ -1457,45 +1398,105 @@ test('formatEntitiesErrorForReader preserves every branch through sanitizeUserEr
   assert.doesNotMatch(comboboxHtml, /aria-controls=/);
 });
 
-test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipts, oversized CSR notice, and bounded Range table lookup', async () => {
+test('a company page reads its rows by byte range, and the search files find names by the start of their words', async (t) => {
+  const { tables, urlMap } = makeTableManifestFromGroup(fixtures);
+  const manifest = parsePublicationV2(buildValidManifest({ tables, derivedTables: undefined }), MANIFEST_URL);
+  let wholeFiles = 0;
+  const rangeFetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+    const body = urlMap.get(String(url));
+    if (!body) return new Response('', { status: 404 });
+    const range = /^bytes=(\d+)-(\d+)$/.exec((init?.headers as Record<string, string> | undefined)?.Range ?? '');
+    if (!range) {
+      wholeFiles++;
+      return new Response(new Uint8Array(body));
+    }
+    const bytes = body.subarray(Number(range[1]), Number(range[2]) + 1);
+    return new Response(new Uint8Array(bytes), {
+      status: 206,
+      headers: { 'Content-Range': `bytes ${range[1]}-${range[2]}/${body.byteLength}` },
+    });
+  }) as typeof fetch;
+  await serveConnections(t, manifest, rangeFetch);
+  wholeFiles = 0;
+  const options = { fetchImpl: rangeFetch, maxParquetBytes: 1 };
+  const dossier = await loadEntityDossier(manifest, 'ref_org:ct_0001234', options);
+  assert.equal(wholeFiles, 0);
+  assert.deepEqual(dossier.warnings, []);
+  assert.equal(dossier.resolvedEntityId, 'org:acme_corp');
+  assert.equal(dossier.crosswalk.length, 3);
+  const names = await loadOtherNames(manifest, 'org:acme_corp', dossier.canonicalName, options);
+  assert.deepEqual(names.map(({ label }) => label), ['Acme Industrial Co.']);
+  assert.equal(dossier.ownershipTree.parents[0].canonicalName, 'Acme Holding Shell LLC');
+  assert.equal((await loadEdgeReceipts(manifest, 'org:holding_shell', 'org:acme_corp', 'subsidiary_of', options)).length, 1);
+
+  const idsFor = async (query: string) => (await searchEntityNames(query)).map(({ entityId }) => entityId);
+  assert.deepEqual(await idsFor('acme'), ['org:acme_corp', 'org:holding_shell']);
+  assert.deepEqual(await idsFor('hold acm'), ['org:holding_shell']);
+  assert.deepEqual(await idsFor('advocacy'), ['org:lobby_firm']);
+  assert.deepEqual(await idsFor('nothing like it'), []);
+});
+
+test('a name with many connections files the first ones of each kind and counts them all', () => {
+  const names = new Map([['org:owner', 'Owner Inc']]);
+  for (let i = 0; i < 100; i++) names.set(`org:c${i}`, `Company ${String(i).padStart(3, '0')}`);
+  const table = createConnectionTable(names, 101);
+  for (let i = 99; i >= 0; i--) {
+    table.addConnection({
+      relationship_type: 'gleif_direct_parent',
+      subject_entity_id: `org:c${i}`,
+      object_entity_id: 'org:owner',
+      is_current: i % 10 !== 0,
+      audience: 'publishable',
+    });
+  }
+  const hidden = { relationship_type: 'gleif_direct_parent', subject_entity_id: 'org:secret', object_entity_id: 'org:owner', audience: 'publishable' };
+  assert.equal(table.addConnection(hidden), false);
+  const [group] = table.entityOf('org:owner')!.groups;
+  assert.equal(group.direction, 'incoming');
+  assert.deepEqual(group.counts, [10, 90, 0, 0]);
+  assert.equal(group.rows.length, MOST_CONNECTIONS_FILED + 10);
+  assert.equal(group.rows[0][1], 'Company 000');
+  // A company with one connection finds the other name in the file of its owner.
+  assert.deepEqual(table.entityOf('org:c1')!.groups[0].rows[0].slice(0, 2), ['org:owner', null]);
+});
+
+test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipts, oversized graph notice, and dynamic release counts', () => {
   // 1. Directional phrasing never inverts incoming relationships (including Finding 2 & P2 #7 pairs)
-  assert.equal(formatEntityRelLabel('granted_to', 'outgoing'), 'Awarded grant to');
-  assert.equal(formatEntityRelLabel('granted_to', 'incoming'), 'Received grant from');
-  assert.equal(formatEntityRelLabel('paid_vendor', 'outgoing'), 'Paid vendor');
-  assert.equal(formatEntityRelLabel('paid_vendor', 'incoming'), 'Paid as vendor by');
-  assert.equal(formatEntityRelLabel('election_vendor_paid_by', 'outgoing'), 'Election vendor paid by');
-  assert.equal(formatEntityRelLabel('election_vendor_paid_by', 'incoming'), 'Paid election vendor');
-  assert.equal(formatEntityRelLabel('manufactures_covered_drug', 'outgoing'), 'Manufactures covered drug');
-  assert.equal(formatEntityRelLabel('manufactures_covered_drug', 'incoming'), 'Covered drug manufacturer');
-  assert.equal(formatEntityRelLabel('epa_tri_parent_of', 'outgoing'), 'EPA TRI facility of parent');
-  assert.equal(formatEntityRelLabel('epa_tri_parent_of', 'incoming'), 'EPA TRI facility');
-  assert.equal(formatEntityRelLabel('cms_ma_parent_of', 'outgoing'), 'CMS Medicare Advantage plan of');
-  assert.equal(formatEntityRelLabel('cms_ma_parent_of', 'incoming'), 'CMS Medicare Advantage plan');
-  assert.equal(formatEntityRelLabel('ror_parent_of', 'outgoing'), 'ROR child of');
-  assert.equal(formatEntityRelLabel('ror_parent_of', 'incoming'), 'ROR child organization');
-  assert.equal(formatEntityRelLabel('ror_successor_of', 'outgoing'), 'Succeeded (ROR) by');
-  assert.equal(formatEntityRelLabel('ror_successor_of', 'incoming'), 'ROR successor of');
-  assert.equal(formatEntityRelLabel('sec_ncen_adviser_of', 'outgoing'), 'SEC N-CEN advised by');
-  assert.equal(formatEntityRelLabel('sec_ncen_adviser_of', 'incoming'), 'SEC N-CEN adviser to');
-  assert.equal(formatEntityRelLabel('lobbyist_connected_pac', 'outgoing'), 'Lobbyist-connected PAC registered with');
-  assert.equal(formatEntityRelLabel('lobbyist_connected_pac', 'incoming'), 'Lobbyist-connected PAC');
-  assert.equal(formatEntityRelLabel('lobbied_agency', 'outgoing'), 'Lobbied federal agency');
-  assert.equal(formatEntityRelLabel('lobbied_agency', 'incoming'), 'Lobbied by');
-  assert.equal(formatEntityRelLabel('commented_on_agency', 'outgoing'), 'Submitted public comment to');
-  assert.equal(formatEntityRelLabel('commented_on_agency', 'incoming'), 'Received public comment from');
-  assert.equal(formatEntityRelLabel('panel_colleague_of', 'outgoing'), 'Served on judicial panel with');
-  assert.equal(formatEntityRelLabel('panel_colleague_of', 'incoming'), 'Served on judicial panel with');
-  assert.equal(formatEntityRelLabel('educated_at', 'outgoing'), 'Educated at');
-  assert.equal(formatEntityRelLabel('educated_at', 'incoming'), 'Alumnus');
-  assert.equal(formatEntityRelLabel('supports_candidate', 'outgoing'), 'Spent supporting candidate');
-  assert.equal(formatEntityRelLabel('supports_candidate', 'incoming'), 'Supported by independent spending from');
-  assert.equal(formatEntityRelLabel('opposes_candidate', 'outgoing'), 'Spent opposing candidate');
-  assert.equal(formatEntityRelLabel('opposes_candidate', 'incoming'), 'Opposed by independent spending from');
-  assert.equal(formatEntityRelLabel('pudl_ex21_subsidiary_of', 'outgoing'), 'SEC Ex. 21 subsidiary of');
-  assert.equal(formatEntityRelLabel('gleif_subfund_of', 'outgoing'), 'GLEIF sub-fund of');
-  assert.equal(formatEntityRelLabel('state_charter_merged_into', 'outgoing'), 'State charter merged into');
+  assert.equal(formatEntityRelLabel('granted_to', 'subject'), 'Awarded grant to');
+  assert.equal(formatEntityRelLabel('granted_to', 'object'), 'Received grant from');
+  assert.equal(formatEntityRelLabel('paid_vendor', 'subject'), 'Paid vendor');
+  assert.equal(formatEntityRelLabel('paid_vendor', 'object'), 'Paid as vendor by');
+  assert.equal(formatEntityRelLabel('election_vendor_paid_by', 'subject'), 'Paid by election office');
+  assert.equal(formatEntityRelLabel('election_vendor_paid_by', 'object'), 'Paid election vendor');
+  assert.equal(formatEntityRelLabel('manufactures_covered_drug', 'subject'), 'Manufactures covered drug');
+  assert.equal(formatEntityRelLabel('manufactures_covered_drug', 'object'), 'Covered drug manufacturer');
+  assert.equal(formatEntityRelLabel('epa_tri_parent_of', 'subject'), 'EPA TRI facility of parent');
+  assert.equal(formatEntityRelLabel('epa_tri_parent_of', 'object'), 'EPA TRI facility');
+  assert.equal(formatEntityRelLabel('cms_ma_parent_of', 'subject'), 'CMS Medicare Advantage plan of');
+  assert.equal(formatEntityRelLabel('cms_ma_parent_of', 'object'), 'CMS Medicare Advantage plan');
+  assert.equal(formatEntityRelLabel('ror_parent_of', 'subject'), 'Parent organization');
+  assert.equal(formatEntityRelLabel('ror_parent_of', 'object'), 'Part of this organization');
+  assert.equal(formatEntityRelLabel('ror_successor_of', 'subject'), 'Succeeded (ROR) by');
+  assert.equal(formatEntityRelLabel('ror_successor_of', 'object'), 'ROR successor of');
+  assert.equal(formatEntityRelLabel('sec_ncen_adviser_of', 'subject'), 'SEC N-CEN advised by');
+  assert.equal(formatEntityRelLabel('sec_ncen_adviser_of', 'object'), 'SEC N-CEN adviser to');
+  assert.equal(formatEntityRelLabel('lobbyist_connected_pac', 'subject'), 'Lobbyist-connected PAC registered with');
+  assert.equal(formatEntityRelLabel('lobbyist_connected_pac', 'object'), 'Lobbyist-connected PAC');
+  assert.equal(formatEntityRelLabel('lobbied_agency', 'subject'), 'Lobbied federal agency');
+  assert.equal(formatEntityRelLabel('lobbied_agency', 'object'), 'Lobbied by');
+  assert.equal(formatEntityRelLabel('commented_on_agency', 'subject'), 'Submitted public comment to');
+  assert.equal(formatEntityRelLabel('commented_on_agency', 'object'), 'Received public comment from');
+  assert.equal(formatEntityRelLabel('panel_colleague_of', 'subject'), 'Served on a court panel with');
+  assert.equal(formatEntityRelLabel('panel_colleague_of', 'object'), 'Served on a court panel with');
+  assert.equal(formatEntityRelLabel('educated_at', 'subject'), 'Educated at');
+  assert.equal(formatEntityRelLabel('educated_at', 'object'), 'Graduate');
+  assert.equal(formatEntityRelLabel('supports_candidate', 'subject'), 'Spent supporting candidate');
+  assert.equal(formatEntityRelLabel('supports_candidate', 'object'), 'Supported by outside spending from');
+  assert.equal(formatEntityRelLabel('opposes_candidate', 'subject'), 'Spent opposing candidate');
+  assert.equal(formatEntityRelLabel('opposes_candidate', 'object'), 'Opposed by outside spending from');
+  assert.equal(formatEntityRelLabel('state_charter_merged_into', 'subject'), 'Merged into (state charter)');
   assert.equal(
-    formatEntityRelLabel('state_charter_merged_into', 'incoming'),
+    formatEntityRelLabel('state_charter_merged_into', 'object'),
     'Absorbed predecessor in state charter merger'
   );
   for (const ownPred of [
@@ -1512,12 +1513,12 @@ test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipt
     'sec_adv_direct_owner_of',
     'sec_adv_indirect_owner_of',
   ]) {
-    const inv = formatEntityRelLabel(ownPred, 'incoming');
-    assert.doesNotMatch(inv, /\(incoming\)/, `Ownership predicate ${ownPred} missing clean inverse`);
+    const inv = formatEntityRelLabel(ownPred, 'object');
+    assert.ok(inv.length > 0 && !inv.includes('(incoming)'), `Ownership predicate ${ownPred} missing clean inverse`);
   }
   assert.equal(GRANTS_AND_PAYMENTS_PREDICATES.size, 5);
 
-  // 2. Grants, Vendors & Funding section renders incoming granted_to as "Received grant from"
+  // 2. Grants, vendors and funding section renders incoming granted_to as "Received grant from"
   const grantDossier: EntityDossier = {
     found: true,
     requestedEntityId: 'org:recipient_school',
@@ -1525,20 +1526,14 @@ test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipt
     entityKind: 'organization',
     isTier2Ref: false,
     canonicalName: 'Triangle School of Theology',
-    status: 'active',
-    roleOrKind: 'irs990_grant_recipient',
-    asOf: '2026-12-24',
     resolution: { status: 'canonical', redirectedFrom: [], redirectReason: null, splitSuccessors: [] },
     crosswalk: [],
-    judgements: [],
     lifecycleEvents: [],
-    labels: [],
     ownershipTree: { parents: [], subsidiaries: [] },
     derivedUltimateController: null,
     grantsAndPayments: [
       {
         direction: 'incoming',
-        relationshipKey: 'rk_grant_1',
         relationshipType: 'granted_to',
         family: 'ownership_control',
         counterpartyId: 'org:ford_foundation',
@@ -1553,40 +1548,15 @@ test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipt
         assertedBy: 'irs990:schedule-i-grants',
         episodeCount: 1,
         datePrecision: 'year',
-        dateBasis: null,
-        endKind: null,
-        observedAt: null,
-        receipts: [parseEvidenceLocator('spicy-regs:irs_form990_grants@sha256:' + 'a'.repeat(64))],
       },
     ],
     leadershipAndRoles: [],
     lobbyingAndFara: [],
     sanctionsAndExclusions: [],
-    otherRelationships: [
-      {
-        direction: 'outgoing',
-        relationshipKey: 'rk_merger_1',
-        relationshipType: 'state_charter_merged_into',
-        family: 'ownership_control',
-        counterpartyId: 'org:sunoco',
-        counterpartyName: 'Sunoco LLC',
-        counterpartyKind: 'organization',
-        roleDetail: null,
-        validFrom: '2023-06-01',
-        validThrough: null,
-        isCurrent: true,
-        assumedOpen: false,
-        conflict: false,
-        assertedBy: 'state-charter:mergers',
-        episodeCount: 1,
-        datePrecision: 'day',
-        dateBasis: null,
-        endKind: null,
-        observedAt: null,
-        receipts: [],
-      },
-    ],
-    allReceipts: [],
+    otherRelationships: [],
+    totals: { parents: 0, subsidiaries: 0, grants: 1, leadership: 0, lobbying: 0, sanctions: 0, other: 0 },
+    hidden: { parents: 0, subsidiaries: 0, grants: 0, leadership: 0, lobbying: 0, sanctions: 0, other: 0 },
+    connectionsReleaseId: null,
     warnings: [],
     provenance: {
       releaseId: 'urn:spicyentities:release:seed-v72:a90058ffe9e0',
@@ -1600,43 +1570,38 @@ test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipt
       manifest: null,
       manifestError: null,
       entityId: 'org:recipient_school',
-      directory: [],
+      examples: [],
       initialDossier: grantDossier,
       onNavigateEntity: () => undefined,
       onOpenSixDegrees: () => undefined,
     })
   );
-  assert.match(grantHtml, /Grants, Vendors &amp; Funding/);
+  assert.match(grantHtml, /Grants, vendors and funding/);
   assert.match(grantHtml, /Received grant from/);
   assert.doesNotMatch(grantHtml, /Awarded grant to/);
   assert.match(grantHtml, /Ford Foundation/);
-  assert.match(grantHtml, /Leadership, Boards, Elections &amp; Revolving Door/);
-  assert.match(grantHtml, /Lobbying, Rulemaking &amp; Foreign Agents \(FARA\)/);
-  assert.match(grantHtml, /Sanctions, Exclusions &amp; Enforcement/);
-  assert.match(grantHtml, /Corporate Events &amp; Institutional Ties/);
 
   // 3. spicy-regs:<dataset>@... and new PREFIX_RECEIPT_RULES parsing
   const receiptCases: Array<[string, string]> = [
     ['spicy-regs:irs_form990_grants@sha256:' + 'a'.repeat(64), 'IRS 990 Grants'],
     ['spicy-regs:irs990_grants@sha256:' + 'a'.repeat(64), 'IRS 990 Grants'],
-    ['spicy-regs:state_lobbying@sha256:' + 'a'.repeat(64), 'State Lobbying'],
+    ['spicy-regs:state_lobbying@sha256:' + 'a'.repeat(64), 'State lobbying'],
     ['spicy-regs:fec_disbursements@sha256:' + 'a'.repeat(64), 'FEC'],
     ['spicy-regs:courtlistener_panels@sha256:' + 'a'.repeat(64), 'CourtListener'],
     ['spicy-regs:court_opinion_cluster_panels@sha256:' + 'a'.repeat(64), 'CourtListener'],
     ['spicy-regs:regulations_comments@sha256:' + 'a'.repeat(64), 'Regulations.gov'],
     ['spicy-regs:comments@sha256:' + 'a'.repeat(64), 'Regulations.gov'],
-    ['spicy-regs:epa_tri_facilities@sha256:' + 'a'.repeat(64), 'EPA TRI'],
-    ['spicy-regs:cms_provider_chows@sha256:' + 'a'.repeat(64), 'CMS'],
-    ['spicy-regs:lda_filings@sha256:' + 'a'.repeat(64), 'Senate LDA'],
-    ['spicy-regs:lobbying_activities@sha256:' + 'a'.repeat(64), 'Senate LDA'],
+    ['spicy-regs:epa_tri_facilities@sha256:' + 'a'.repeat(64), 'EPA'],
+    ['spicy-regs:cms_provider_chows@sha256:' + 'a'.repeat(64), 'Medicare'],
+    ['spicy-regs:lobbying_activities@sha256:' + 'a'.repeat(64), 'Senate'],
     ['spicy-regs:fcc_filings@sha256:' + 'a'.repeat(64), 'FCC'],
     ['spicy-regs:gao_bid_protests@sha256:' + 'a'.repeat(64), 'GAO'],
-    ['spicy-regs:sec_dera_13f_managers@sha256:' + 'a'.repeat(64), 'SEC EDGAR'],
+    ['spicy-regs:sec_dera_13f_managers@sha256:' + 'a'.repeat(64), 'SEC'],
     ['spicy-regs:gleif_relationships@sha256:' + 'a'.repeat(64), 'GLEIF'],
-    ['spicy-regs:opm_plum_positions@sha256:' + 'a'.repeat(64), 'OPM Plum'],
-    ['spicy-regs:state_charter_mergers@sha256:' + 'a'.repeat(64), 'State Charter'],
+    ['spicy-regs:opm_plum_positions@sha256:' + 'a'.repeat(64), 'OPM'],
+    ['spicy-regs:state_charter_mergers@sha256:' + 'a'.repeat(64), 'State registry'],
     ['spicy-regs:usac_erate@sha256:' + 'a'.repeat(64), 'USAC'],
-    ['spicy-regs:openstates_roles@sha256:' + 'a'.repeat(64), 'OpenStates'],
+    ['spicy-regs:openstates_roles@sha256:' + 'a'.repeat(64), 'Open States'],
     ['spicy-regs:cisa_dotgov@sha256:' + 'a'.repeat(64), 'CISA .gov'],
     ['courtlistener:opinion-123', 'CourtListener'],
     ['regulations:EPA-HQ-2025-0001', 'Regulations.gov'],
@@ -1647,101 +1612,104 @@ test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipt
     ['fdic:3510', 'FDIC'],
     ['ror:03vek6s52', 'ROR'],
     ['state_lobbying:ca:12345', 'State Lobbying'],
-    ['sec-dera:insider_transactions_form345@sha256:' + 'a'.repeat(64), 'SEC EDGAR'],
+    ['sec-dera:insider_transactions_form345@sha256:' + 'a'.repeat(64), 'SEC'],
   ];
   for (const [loc, expectedTag] of receiptCases) {
     assert.equal(parseEvidenceLocator(loc).sourceTag, expectedTag, loc);
   }
 
-  // 4. Oversized graph_nodes (104.3 MiB) gracefully disables browser CSR loop and shows calm notice
-  const bigCsrRaw = {
-    ...buildValidManifest(),
-    graphArtifacts: {
-      audience: 'publishable',
-      nodes: {
-        path: 'releases/seed-v72/graph_nodes.parquet',
-        url: `${ORIGIN}/spicyentities/releases/seed-v72/graph_nodes.parquet`,
-        sha256: 'b'.repeat(64),
-        bytes: 109_402_869,
-        rows: 3_479_518,
-      },
-      topology: {
-        path: 'releases/seed-v72/graph_topology.parquet',
-        url: `${ORIGIN}/spicyentities/releases/seed-v72/graph_topology.parquet`,
-        sha256: 'c'.repeat(64),
-        bytes: 30_608_764,
-        rows: 5_934_524,
-      },
-      familyShards: {
-        sanctions_exclusions: {
-          path: 'releases/seed-v72/graph/graph_topology_sanctions_exclusions.parquet',
-          url: `${ORIGIN}/spicyentities/releases/seed-v72/graph/graph_topology_sanctions_exclusions.parquet`,
-          sha256: 'd'.repeat(64),
-          bytes: 187_020,
-          rows: 34_961,
+  // 4. Oversized graph artifacts: small family shard fits via lazy openNameFile; exceeds-RAM release shows calm notice
+  const v72PartialGraph = parsePublicationV2(
+    {
+      ...buildValidManifest(),
+      graphArtifacts: {
+        audience: 'publishable',
+        nodes: {
+          path: 'releases/seed-v72/graph_nodes.parquet',
+          url: `${ORIGIN}/spicyentities/releases/seed-v72/graph_nodes.parquet`,
+          sha256: 'b'.repeat(64),
+          bytes: 109_402_869,
+          rows: 3_479_518,
+        },
+        topology: {
+          path: 'releases/seed-v72/graph_topology.parquet',
+          url: `${ORIGIN}/spicyentities/releases/seed-v72/graph_topology.parquet`,
+          sha256: 'c'.repeat(64),
+          bytes: 30_608_764,
+          rows: 5_934_524,
+        },
+        familyShards: {
+          sanctions_exclusions: {
+            path: 'releases/seed-v72/graph/graph_topology_sanctions_exclusions.parquet',
+            url: `${ORIGIN}/spicyentities/releases/seed-v72/graph/graph_topology_sanctions_exclusions.parquet`,
+            sha256: 'd'.repeat(64),
+            bytes: 187_020,
+            rows: 34_961,
+          },
         },
       },
     },
-  };
-  const bigCsrManifest = parsePublicationV2(bigCsrRaw, MANIFEST_URL);
-  assert.equal(hasBrowserLoadableCsrShard(bigCsrManifest), false);
+    MANIFEST_URL
+  );
+  assert.equal(hasBrowserLoadableGraphShard(v72PartialGraph), true);
+
+  const tooBigGraph = parsePublicationV2(
+    {
+      ...buildValidManifest(),
+      graphArtifacts: {
+        audience: 'publishable',
+        nodes: {
+          path: 'releases/seed-v72/graph_nodes.parquet',
+          url: `${ORIGIN}/spicyentities/releases/seed-v72/graph_nodes.parquet`,
+          sha256: 'b'.repeat(64),
+          bytes: 140_000_000,
+          rows: 4_500_000,
+        },
+        topology: {
+          path: 'releases/seed-v72/graph_topology.parquet',
+          url: `${ORIGIN}/spicyentities/releases/seed-v72/graph_topology.parquet`,
+          sha256: 'c'.repeat(64),
+          bytes: 30_608_764,
+          rows: 5_934_524,
+        },
+        familyShards: {
+          sanctions_exclusions: {
+            path: 'releases/seed-v72/graph/graph_topology_sanctions_exclusions.parquet',
+            url: `${ORIGIN}/spicyentities/releases/seed-v72/graph/graph_topology_sanctions_exclusions.parquet`,
+            sha256: 'd'.repeat(64),
+            bytes: 187_020,
+            rows: 34_961,
+          },
+        },
+      },
+    },
+    MANIFEST_URL
+  );
+  assert.equal(hasBrowserLoadableGraphShard(tooBigGraph), false);
   const egoNoticeHtml = renderToStaticMarkup(
     React.createElement(EgoNetworkPanel, {
-      manifest: bigCsrManifest,
+      manifest: tooBigGraph,
       entityId: 'org:acme_corp',
       includeAssumedOpen: false,
       onNavigateEntity: () => undefined,
     })
   );
-  assert.match(egoNoticeHtml, /In-browser neighborhood preview unavailable for this release/);
+  assert.match(egoNoticeHtml, /too large to search shared connections inside a browser/);
   const sixNoticeHtml = renderToStaticMarkup(
     React.createElement(SixDegreesView, {
-      manifest: bigCsrManifest,
+      manifest: tooBigGraph,
       manifestError: null,
       srcEntityId: '',
       dstEntityId: '',
-      directory: [],
+      examples: [],
       onUpdateQuery: () => undefined,
       onNavigateEntity: () => undefined,
     })
   );
-  assert.match(sixNoticeHtml, /Browser path search requires a server proxy for this release/);
+  assert.match(sixNoticeHtml, /too large for browser search/);
 
-  // 5. readPublishableTableRows uses bounded row-group Range lookup when part.bytes > maxParquetBytes (<= 64 MiB)
-  const orgBuf = fixtures.organizations.buf;
+  // 5. Dynamic release summary bar counts (Point, don't count)
   const manifest = parsePublicationV2(buildValidManifest(), MANIFEST_URL);
-  let rangeCount = 0;
-  const rangeFetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
-    assert.equal(String(url), manifest.tables.organizations.parts[0].url);
-    const hdrs = init?.headers as Record<string, string> | undefined;
-    const rh = hdrs?.Range ?? hdrs?.range;
-    assert.ok(rh, 'Expected HTTP Range request on oversized table shard');
-    rangeCount++;
-    const m = /^bytes=(\d+)-(\d+)$/.exec(rh);
-    const start = Number(m![1]);
-    const end = Math.min(orgBuf.byteLength - 1, Number(m![2]));
-    const slice = orgBuf.subarray(start, end + 1);
-    return new Response(new Uint8Array(slice), {
-      status: 206,
-      headers: {
-        'Content-Length': String(slice.byteLength),
-        'Content-Range': `bytes ${start}-${end}/${orgBuf.byteLength}`,
-      },
-    });
-  }) as typeof fetch;
-  const warnings: string[] = [];
-  const matched = await readPublishableTableRows(manifest, 'organizations', {
-    fetchImpl: rangeFetch,
-    maxParquetBytes: 512, // force Range path on fixture > 512 B
-    keyLookup: { columns: ['org_id'], values: new Set(['org:acme_corp']) },
-    warnings,
-  });
-  assert.ok(rangeCount > 0);
-  assert.equal(warnings.length, 0);
-  assert.equal(matched.length, 1);
-  assert.equal(matched[0].org_id, 'org:acme_corp');
-
-  // 6. Dynamic release summary bar counts (Point, don't count)
   const v72CountsManifest = {
     ...manifest,
     tables: {
@@ -1754,7 +1722,7 @@ test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipt
   assert.deepEqual(formatEntitiesReleaseCounts(v72CountsManifest), [
     '21.2M organizations',
     '309.8K public people',
-    '5.9M relationships',
+    '5.9M connections',
   ]);
 });
 
@@ -1776,7 +1744,6 @@ test('classifyRowGroupForKeys handles multi-col partial stats, UTF-8 byte order,
       })),
     }) as unknown as RowGroup;
 
-  // Multi-column partial stats: col A misses, col B is non-null without stats => MUST be unprunable (never false skip!)
   const partialStatsRg = makeRg(BigInt(100), [
     { name: 'org_id', stats: { min_value: 'org:a', max_value: 'org:b', null_count: BigInt(0) } },
     { name: 'entity_id', stats: { null_count: BigInt(0) } },
@@ -1786,7 +1753,6 @@ test('classifyRowGroupForKeys handles multi-col partial stats, UTF-8 byte order,
     'unprunable'
   );
 
-  // Col A misses, col B is 100% null (BigInt === BigInt) => safe to skip
   const nullSecondColRg = makeRg(BigInt(100), [
     { name: 'org_id', stats: { min_value: 'org:a', max_value: 'org:b', null_count: BigInt(0) } },
     { name: 'entity_id', stats: { null_count: BigInt(100) } },
@@ -1796,19 +1762,16 @@ test('classifyRowGroupForKeys handles multi-col partial stats, UTF-8 byte order,
     'skip'
   );
 
-  // UTF-8 unsigned byte order vs UTF-16: '\uE000' (0xEE) < '\u{10000}' (0xF0) in UTF-8, opposite of UTF-16!
   const unicodeRg = makeRg(BigInt(10), [
     { name: 'org_id', stats: { min_value: '\uE000', max_value: '\u{10FFFF}', null_count: BigInt(0) } },
   ]);
   assert.equal(classifyRowGroupForKeys(unicodeRg, new Set(['org_id']), ['\u{10000}']), 'match');
 
-  // Legacy min/max with non-ASCII bytes refused as unprunable (legacy signed-byte ambiguity)
   const legacyNonAsciiRg = makeRg(BigInt(10), [
     { name: 'org_id', stats: { min: '\u00E9', max: '\u00FF', null_count: BigInt(0) } },
   ]);
   assert.equal(classifyRowGroupForKeys(legacyNonAsciiRg, new Set(['org_id']), ['org:a']), 'unprunable');
 
-  // Legacy min/max with ASCII-only bytes prunes cleanly (including empty-string bounds)
   const legacyAsciiRg = makeRg(BigInt(10), [
     { name: 'org_id', stats: { min: 'org:a', max: 'org:c', null_count: BigInt(0) } },
   ]);
@@ -1821,7 +1784,15 @@ test('classifyRowGroupForKeys handles multi-col partial stats, UTF-8 byte order,
   assert.equal(classifyRowGroupForKeys(emptyMaxRg, new Set(['org_id']), ['org:a']), 'skip');
 });
 
-test('readPublishableTableRows enforces fail-closed re-throw, column projection union, oversized incoming warnings, and multi-hop derived controller hydration', async () => {
+test('readPublishableTableRows and live-Parquet fallback enforce fail-closed re-throw, ownership-scoped derived verification, oversized incoming warnings, and per-predicate Ego labels', async (t) => {
+  const realFetch = globalThis.fetch;
+  forgetSiteFiles();
+  globalThis.fetch = (async () => new Response('', { status: 404 })) as typeof fetch;
+  t.after(() => {
+    globalThis.fetch = realFetch;
+    forgetSiteFiles();
+  });
+
   const manifest = parsePublicationV2(buildValidManifest(), MANIFEST_URL);
   const urlMap = new Map<string, Buffer>();
   for (const [name, table] of Object.entries(manifest.tables)) {
@@ -1859,7 +1830,7 @@ test('readPublishableTableRows enforces fail-closed re-throw, column projection 
       });
     }) as typeof fetch;
 
-  // 1. Column projection union: requesting only ['canonical_name'] still unions key col & 'audience' and excludes non-publishable rows
+  // 1. Column projection union: requesting only ['canonical_name'] unions key col & 'audience'
   const projected = await readPublishableTableRows(manifest, 'organizations', {
     fetchImpl: makeRangeFetch(),
     maxParquetBytes: 512,
@@ -1917,7 +1888,7 @@ test('readPublishableTableRows enforces fail-closed re-throw, column projection 
     /Abort|Cancelled/
   );
 
-  // 3. Expected Range fallback (HTTP 416) degrades cleanly with warning instead of crashing
+  // 3. Expected Range fallback (HTTP 416) degrades cleanly with warning
   const fallbackWarnings: string[] = [];
   const fallbackRows = await readPublishableTableRows(manifest, 'organizations', {
     fetchImpl: (async () => new Response('range not satisfiable', { status: 416 })) as typeof fetch,
@@ -1928,7 +1899,7 @@ test('readPublishableTableRows enforces fail-closed re-throw, column projection 
   assert.equal(fallbackRows.length, 0);
   assert.equal(fallbackWarnings.length, 1);
 
-  // 4. Multi-row-group skipping vs matching, 'too_large' cap, and audience === 'publishable' exclusion on Range rows
+  // 4. Multi-row-group skipping vs matching, 'too_large' cap, and audience === 'publishable' exclusion
   const rangeOrg = rangeFixtures.organizations;
   const rangeRel = rangeFixtures.projected_relationships;
   const rangeDuc = rangeFixtures.derived_ultimate_controllers;
@@ -2022,7 +1993,6 @@ test('readPublishableTableRows enforces fail-closed re-throw, column projection 
       });
     }) as typeof fetch;
 
-  // Multi-RG matching vs skipping: querying org:zz_ultimate matches RG 1 only; org:private_hidden is excluded by audience filter
   const onlyRg1 = await readBoundedMatchingParquetRows(
     rangeManifest.tables.organizations.parts[0],
     ORIGIN,
@@ -2036,7 +2006,6 @@ test('readPublishableTableRows enforces fail-closed re-throw, column projection 
   assert.equal(onlyRg1.rows.length, 1);
   assert.equal(onlyRg1.rows[0].canonical_name, 'Zeta Ultimate Holdings');
 
-  // 'too_large' when matching keys span 2 row groups with maxMatchingRowGroups=1
   const tooManyGroups = await readBoundedMatchingParquetRows(
     rangeManifest.tables.organizations.parts[0],
     ORIGIN,
@@ -2048,7 +2017,6 @@ test('readPublishableTableRows enforces fail-closed re-throw, column projection 
   );
   assert.equal(tooManyGroups.status, 'too_large');
 
-  // audience === 'publishable' exclusion on Range-returned rows
   const hiddenOrgRows = await readPublishableTableRows(rangeManifest, 'organizations', {
     fetchImpl: makeRangeFixtureFetch(),
     maxParquetBytes: 6000,
@@ -2056,9 +2024,7 @@ test('readPublishableTableRows enforces fail-closed re-throw, column projection 
   });
   assert.equal(hiddenOrgRows.length, 0);
 
-  // 5. Full loadEntityDossier with oversized organizations (14.8 KB > 6 KB) + projected_relationships (14.8 KB > 6 KB):
-  //    hydrates multi-hop controller (org:zz_ultimate), conduit (org:holding_shell), incoming grant (org:grant_donor),
-  //    verifies multi-hop supporting edge rk_hop2, excludes internal rk_priv_edge, with ZERO warnings!
+  // 5. Full loadEntityDossier live-Parquet fallback with oversized orgs + projected_relationships
   const multiHopDossier = await loadEntityDossier(rangeManifest, 'org:acme_corp', {
     fetchImpl: makeRangeFixtureFetch(),
     maxParquetBytes: 6000,
@@ -2075,16 +2041,12 @@ test('readPublishableTableRows enforces fail-closed re-throw, column projection 
   assert.equal(multiHopDossier.ownershipTree.parents.length, 1);
   assert.equal(multiHopDossier.ownershipTree.parents[0].entityId, 'org:holding_shell');
 
-  // 5b. When incoming object_entity_id Range lookup fails on oversized projected_relationships (416),
-  //     outgoing edges still load AND explicit incoming-omitted warning is emitted!
+  // 5b. When incoming object_entity_id Range lookup fails (416), outgoing edges still load + explicit warning
   let relRangeCalls = 0;
   const incomingFailFetch = makeRangeFixtureFetch((urlStr, rh) => {
     if (urlStr === rangeRelUrl && rh) {
       relRangeCalls++;
-      // Calls 1-2: outgoing subject_entity_id (footer + RG 0); calls 3+: fail incoming object_entity_id with 416
-      if (relRangeCalls >= 3 && relRangeCalls <= 4) {
-        return new Response('range not satisfiable', { status: 416 });
-      }
+      if (relRangeCalls === 2) return new Response('range not satisfiable', { status: 416 });
     }
     return undefined;
   });
@@ -2095,11 +2057,11 @@ test('readPublishableTableRows enforces fail-closed re-throw, column projection 
   assert.equal(partialRelDossier.found, true);
   assert.equal(partialRelDossier.ownershipTree.parents.length, 1);
   assert.ok(
-    partialRelDossier.warnings.some((w) => /loaded outgoing relationships only; incoming relationships exceed/i.test(w)),
+    partialRelDossier.warnings.some((w) => /loaded outgoing connections only; incoming connections exceed/i.test(w)),
     `Expected explicit incoming-omitted warning, got: ${JSON.stringify(partialRelDossier.warnings)}`
   );
 
-  // 5c. When oversized projected_relationships fails all Range reads (416), multi-hop derived controller omits cleanly with warning (never crashes dossier!)
+  // 5c. When oversized projected_relationships fails all Range reads (416), derived controller omits cleanly with warning
   const relBlockedFetch = makeRangeFixtureFetch((urlStr, rh) => {
     if (urlStr === rangeRelUrl && rh) return new Response('range not satisfiable', { status: 416 });
     return undefined;
@@ -2115,7 +2077,83 @@ test('readPublishableTableRows enforces fail-closed re-throw, column projection 
     `Expected derived-controller omission warning, got: ${JSON.stringify(omittedDucDossier.warnings)}`
   );
 
-  // 5d. Per-type episode partition scoping in loadEpisodeReceiptsByKey skips untouched partitions
+  // 5d. NIT 1: An unrelated oversized granted_to partition failing 416 must NOT mask a missing ownership supporting key
+  const badDuc = fixtures.duc_bad_rel;
+  const nit1GrantUrl = `${ORIGIN}/spicyentities/releases/seed-v72/projected_relationships/relationship_type=granted_to/part-big.parquet`;
+  const nit1OwnUrl = `${ORIGIN}/spicyentities/releases/seed-v72/projected_relationships/relationship_type=subsidiary_of/part-small.parquet`;
+  const nit1Manifest = parsePublicationV2(
+    buildValidManifest({
+      tables: {
+        organizations: buildValidManifest().tables.organizations,
+        projected_relationships: {
+          audience: 'publishable',
+          rows: fixtures.projected_relationships.rows + rangeRel.rows,
+          bytes: fixtures.projected_relationships.bytes + rangeRel.bytes,
+          partitionKeys: ['relationship_type'],
+          parts: [
+            {
+              partId: 'relationship_type=subsidiary_of',
+              path: 'releases/seed-v72/projected_relationships/relationship_type=subsidiary_of/part-small.parquet',
+              url: nit1OwnUrl,
+              sha256: fixtures.projected_relationships.sha256,
+              bytes: fixtures.projected_relationships.bytes,
+              rows: fixtures.projected_relationships.rows,
+              partitionValues: { relationship_type: 'subsidiary_of' },
+            },
+            {
+              partId: 'relationship_type=granted_to',
+              path: 'releases/seed-v72/projected_relationships/relationship_type=granted_to/part-big.parquet',
+              url: nit1GrantUrl,
+              sha256: rangeRel.sha256,
+              bytes: rangeRel.bytes,
+              rows: rangeRel.rows,
+              partitionValues: { relationship_type: 'granted_to' },
+            },
+          ],
+        },
+      },
+      derivedTables: {
+        audience: 'publishable',
+        ultimate_controllers: {
+          assertionBasis: 'derived',
+          methodVersion: 'alpha-icon@v1',
+          path: 'releases/seed-v72/derived_ultimate_controllers.parquet',
+          url: rangeDucUrl,
+          sha256: badDuc.sha256,
+          bytes: badDuc.bytes,
+          rows: badDuc.rows,
+        },
+      },
+    }),
+    MANIFEST_URL
+  );
+  assert.ok(rangeRel.bytes > Math.max(fixtures.organizations.bytes, fixtures.projected_relationships.bytes, badDuc.bytes));
+  await assert.rejects(
+    loadEntityDossier(nit1Manifest, 'org:acme_corp', {
+      maxParquetBytes: Math.max(fixtures.organizations.bytes, fixtures.projected_relationships.bytes, badDuc.bytes),
+      fetchImpl: (async (url: RequestInfo | URL) => {
+        const u = String(url);
+        if (u === nit1GrantUrl) return new Response('range not satisfiable', { status: 416 });
+        if (u === nit1OwnUrl) return new Response(new Uint8Array(fixtures.projected_relationships.buf), { status: 200 });
+        if (u === rangeDucUrl) return new Response(new Uint8Array(badDuc.buf), { status: 200 });
+        if (u === nit1Manifest.tables.organizations.parts[0].url) {
+          return new Response(new Uint8Array(fixtures.organizations.buf), { status: 200 });
+        }
+        return new Response('404', { status: 404 });
+      }) as typeof fetch,
+    }),
+    /rk_internal_edge/
+  );
+
+  // 5d-2. NIT 2: cappedMissingOrgIds deduplicates repeated counterparties beyond the hydration cap
+  const partitioned = partitionMissingOrgIds(
+    ['org:a', 'org:b', 'org:a', 'org:c', 'org:c', 'org:d', 'org:c'],
+    2
+  );
+  assert.deepEqual([...partitioned.toHydrate], ['org:a', 'org:b']);
+  assert.deepEqual([...partitioned.capped], ['org:c', 'org:d']);
+
+  // 5e. Per-type episode partition scoping in loadReceiptsByKeys skips untouched partitions
   const epBuf = fixtures.relationship_episodes.buf;
   const epSubUrl = `${ORIGIN}/spicyentities/releases/seed-v72/relationship_episodes/relationship_type=subsidiary_of/part-0.parquet`;
   const epGrantUrl = `${ORIGIN}/spicyentities/releases/seed-v72/relationship_episodes/relationship_type=granted_to/part-0.parquet`;
@@ -2154,22 +2192,15 @@ test('readPublishableTableRows enforces fail-closed re-throw, column projection 
     MANIFEST_URL
   );
   const fetchedEpUrls: string[] = [];
-  await loadEpisodeReceiptsByKey(
-    epManifest,
-    new Set(['rk_own_1']),
-    {
-      fetchImpl: (async (url: RequestInfo | URL) => {
-        fetchedEpUrls.push(String(url));
-        return new Response(new Uint8Array(epBuf), {
-          status: 200,
-          headers: { 'Content-Length': String(epBuf.byteLength) },
-        });
-      }) as typeof fetch,
-    },
-    [],
-    new Set(['subsidiary_of']),
-    new Map([['subsidiary_of', new Set(['rk_own_1'])]])
-  );
+  await loadReceiptsByKeys(epManifest, ['subsidiary_of|rk_own_1'], {
+    fetchImpl: (async (url: RequestInfo | URL) => {
+      fetchedEpUrls.push(String(url));
+      return new Response(new Uint8Array(epBuf), {
+        status: 200,
+        headers: { 'Content-Length': String(epBuf.byteLength) },
+      });
+    }) as typeof fetch,
+  });
   assert.deepEqual(fetchedEpUrls, [epSubUrl]);
 
   // 6. EgoNetworkPanel renders per-predicate direction cleanly when nb.direction === 'both'
@@ -2193,7 +2224,7 @@ test('readPublishableTableRows enforces fail-closed re-throw, column projection 
         clusters: [
           {
             family: 'ownership_control',
-            label: 'Ownership & Control',
+            label: 'Ownership',
             totalCount: 1,
             neighbors: [
               {

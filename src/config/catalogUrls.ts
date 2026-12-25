@@ -51,6 +51,12 @@ export const CONGRESS_ROSTER_URLS = {
   committees: 'https://unitedstates.github.io/congress-legislators/committee-membership-current.json',
 } as const;
 
+/** Every agency that publishes in the Federal Register, with a description of its work. Read by the build only. */
+export const FEDERAL_REGISTER_AGENCIES_URL = 'https://www.federalregister.gov/api/v1/agencies';
+
+/** Every U.S. aid payment, from ForeignAssistance.gov's own download page. Read by the build only. */
+export const FOREIGN_AID_PAYMENTS_URL = 'https://s3.amazonaws.com/files.explorer.devtechlab.com/us_foreign_aid_complete.csv';
+
 export const ALLOWED_DDK_HOSTS: ReadonlySet<string> = new Set([
   'data.spicygov.ai',
   'ddk.spicygov.ai',
@@ -58,5 +64,6 @@ export const ALLOWED_DDK_HOSTS: ReadonlySet<string> = new Set([
   'civictechdc-data.spicygov.ai',
   'data.spicy-regs.dev',
   'unitedstates.github.io',
+  'www.federalregister.gov',
 ]);
 

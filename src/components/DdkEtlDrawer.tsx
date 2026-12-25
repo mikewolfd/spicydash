@@ -15,6 +15,7 @@ import { DrawerTrailsPanel } from './drawer/DrawerTrailsPanel';
 import { Modal } from './Modal';
 import { ExternalLink } from './ui/ExternalLink';
 import { FilterChip } from './ui/FilterChip';
+import { TitleText } from './ui/TitleText';
 
 interface DdkEtlDrawerProps {
   title: string;
@@ -66,7 +67,7 @@ export function DdkEtlDrawer({
               id="catalog-drawer-title"
               className="mt-0.5 font-editorial font-normal text-2xl text-ink"
             >
-              {title}
+              <TitleText text={title} />
             </h2>
             <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
               {federationGraph

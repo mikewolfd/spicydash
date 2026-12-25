@@ -80,7 +80,7 @@ export function ResponsiveDataTable<T>({
               >
                 {titleCol && (
                   <ClampedCell
-                    clampClass="line-clamp-3"
+                    clampClass="line-clamp-4"
                     className={`font-sans text-sm font-semibold text-ink leading-snug ${
                       titleCol.mono ? 'font-mono civic-id-wrap' : ''
                     }`}
@@ -99,7 +99,7 @@ export function ResponsiveDataTable<T>({
                           className={col.isWideText ? 'col-span-2 min-w-0' : 'min-w-0'}
                         >
                           <dt className="font-sans text-xs font-medium text-ink-muted">
-                            <GlossaryText text={col.label} />
+                            <GlossaryText text={col.label} as={rowIdx === 0 ? 'label' : 'prose'} />
                           </dt>
                           <dd className="mt-0.5">
                             <ClampedCell
@@ -161,7 +161,7 @@ export function ResponsiveDataTable<T>({
                       col.align === 'right' ? 'justify-end text-right' : 'text-left'
                     }`}
                   >
-                    <span>{col.label}</span>
+                    <span><GlossaryText text={col.label} inControl /></span>
                     {sortCol === col.key ? (
                       <span aria-hidden="true">{sortDir === 'asc' ? '↑' : '↓'}</span>
                     ) : (
@@ -169,7 +169,7 @@ export function ResponsiveDataTable<T>({
                     )}
                   </button>
                 ) : (
-                  <GlossaryText text={col.label} />
+                  <GlossaryText text={col.label} as="label" />
                 )}
               </th>
             ))}

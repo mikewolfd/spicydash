@@ -3,11 +3,12 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { useState } from 'react';
 import { installTestDom, uninstallTestDom } from '../../test/domSetup';
 import {
-  computePanelShift,
   GlossaryPageProvider,
   GlossaryText,
+  placePanel,
   TermDef,
 } from './TermDef';
+import { StatTile } from './StatTile';
 
 describe('TermDef and GlossaryText', () => {
   beforeEach(() => {
@@ -119,28 +120,68 @@ describe('TermDef and GlossaryText', () => {
     assert.match(definitions[0].closest('p')?.textContent ?? '', /38 meetings/);
   });
 
-  it('keeps the open definition inside a 390px phone screen', async () => {
+  it('explains a label every time, even when the page has explained the term before', async () => {
+    const { render } = await import('@testing-library/react');
+    const { getAllByRole } = render(
+      <GlossaryPageProvider>
+        <GlossaryText text="Firm income is up." />
+        <GlossaryText text="2025 firm income" as="label" />
+      </GlossaryPageProvider>
+    );
+    assert.equal(getAllByRole('button', { name: /^firm income:/i }).length, 2);
+  });
+
+  it('opens when a mouse rests on the word and closes when it leaves, but not on a touch', async () => {
+    const { act, fireEvent, render } = await import('@testing-library/react');
+    const wait = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    const { getByRole, queryByRole } = render(<TermDef term="Cloture" />);
+    const root = getByRole('button').parentElement!;
+    fireEvent.pointerOver(root, { pointerType: 'touch' });
+    await wait(250);
+    assert.ok(!queryByRole('region'));
+    fireEvent.pointerOver(root, { pointerType: 'mouse' });
+    await wait(250);
+    assert.match(getByRole('region').textContent ?? '', /end debate/);
+    fireEvent.pointerOut(root, { pointerType: 'mouse' });
+    await wait(300);
+    assert.ok(!queryByRole('region'));
+  });
+
+  it('adds no second button to a link, and a click on the word still opens the link', async () => {
     const { fireEvent, render } = await import('@testing-library/react');
-    // Real sizes: the word starts 330px from the left and the panel is 256px wide.
-    const measure = HTMLElement.prototype.getBoundingClientRect;
-    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-      const isPanel = this.getAttribute('role') === 'region';
-      return { left: 330, width: isPanel ? 256 : 40 } as DOMRect;
-    };
-    Object.defineProperty(document.documentElement, 'clientWidth', {
-      value: 390,
-      configurable: true,
-    });
-    try {
-      const { getByRole } = render(<TermDef term="OIRA" />);
-      fireEvent.click(getByRole('button', { name: /^OIRA:/ }));
-      const shift = Number.parseFloat(getByRole('region').style.left);
-      assert.equal(330 + shift + 256, 382);
-    } finally {
-      HTMLElement.prototype.getBoundingClientRect = measure;
-      Reflect.deleteProperty(document.documentElement, 'clientWidth');
-    }
-    // A word near the left edge needs no shift.
-    assert.equal(computePanelShift(24, 256, 390), 0);
+    let clicks = 0;
+    const { getByText, queryByRole } = render(
+      <button type="button" onClick={() => { clicks += 1; }}>
+        <GlossaryText text="Obligated" inControl />
+      </button>
+    );
+    fireEvent.click(getByText('Obligated'));
+    assert.equal(clicks, 1);
+    assert.equal(document.querySelectorAll('button').length, 1);
+    assert.ok(!queryByRole('region'));
+  });
+
+  it('explains the label of a tile without following the tile', async () => {
+    const { fireEvent, render } = await import('@testing-library/react');
+    let jumps = 0;
+    const { getByRole } = render(
+      <StatTile label="2025 in-house expenses" value="$3.30B" href="#/x" onClick={() => { jumps += 1; }} />
+    );
+    fireEvent.click(getByRole('button', { name: /^in-house expenses:/ }));
+    assert.match(getByRole('region').textContent ?? '', /its own lobbying/);
+    assert.equal(jumps, 0);
+    const link = getByRole('link', { name: '2025 in-house expenses: $3.30B' });
+    assert.ok(!link.querySelector('button'));
+    fireEvent.click(link);
+    assert.equal(jumps, 1);
+  });
+
+  it('keeps the open definition on the screen', () => {
+    const panel = { width: 256, height: 100 };
+    const phone = { width: 390, height: 800 };
+    assert.deepEqual(placePanel({ left: 330, top: 80, bottom: 100 }, panel, phone), { left: 126, top: 106 });
+    assert.deepEqual(placePanel({ left: 24, top: 80, bottom: 100 }, panel, phone), { left: 24, top: 106 });
+    // No room below, so it goes above the word
+    assert.deepEqual(placePanel({ left: 24, top: 760, bottom: 780 }, panel, phone), { left: 24, top: 654 });
   });
 });

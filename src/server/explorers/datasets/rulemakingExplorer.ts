@@ -167,7 +167,7 @@ async function loadOiraMeetingsTab(ctx: ExplorerLoaderContext): Promise<Explorer
   ]);
   const rows = transformOiraMeetingExplorerRows(raw, multi.agencies);
   return {
-    title: 'Explore federal rulemaking and OIRA stakeholder meetings',
+    title: 'White House rule reviews and outside meetings',
     subtitle: `Companies, advocacy groups, and others who asked to meet White House regulatory staff (OIRA) about a rule. Covers ${describeYearRange(raw.map((r) => r.meeting_date))}.`,
     searchPlaceholder: 'Search organization, rule title, agency, or RIN…',
     sourceTable: 'oira_meetings',
@@ -205,7 +205,7 @@ async function loadOiraReviewsTab(ctx: ExplorerLoaderContext): Promise<ExplorerD
   ]);
   const rows = transformOiraReviewExplorerRows(raw, multi.agencies);
   return {
-    title: 'Explore federal rulemaking and OIRA stakeholder meetings',
+    title: 'White House rule reviews and outside meetings',
     subtitle: `Rules that agencies sent to the White House for review (OIRA), open and finished, ${describeYearRange(raw.map((r) => r.received_date))}.`,
     searchPlaceholder: 'Search rule title, agency, RIN, stage, or status…',
     sourceTable: 'oira_reviews',

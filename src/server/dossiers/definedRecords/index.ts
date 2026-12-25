@@ -5,6 +5,8 @@ import type { SpecializedDossierBuilder } from '../dossierHelpers.ts';
 import { AGENCY_LAWSUIT, LAWSUIT_LOOKUPS, LAWSUITS_BY_LAW } from './agencyLawsuit.ts';
 import { buildDefinedRecord } from './buildDefinedRecord.ts';
 import { AMENDMENT, AMENDMENT_LOOKUPS, AMENDMENT_VOTES, BILL_AMENDMENTS } from './amendment.ts';
+import { CFR_LOOKUPS, CFR_PART } from './cfrPart.ts';
+import { COUNTRY, COUNTRY_LOOKUPS } from './country.ts';
 import { CRS_LOOKUPS, CRS_REPORT } from './crsReport.ts';
 import { DOCKET, DOCKET_LOOKUPS } from './docket.ts';
 import { FCC_LOOKUPS, FCC_PROCEEDING } from './fccProceeding.ts';
@@ -13,6 +15,7 @@ import { GAO_LOOKUPS, GAO_REPORT } from './gaoReport.ts';
 import { GRANT_LOOKUPS, GRANT_OPPORTUNITY } from './grantOpportunity.ts';
 import { LAW_CHANGE_LOOKUPS } from './lawChanges.ts';
 import { NOMINATION, NOMINATION_LOOKUPS } from './nomination.ts';
+import { NONPROFIT, NONPROFIT_LOOKUPS } from './nonprofit.ts';
 import type { PageSpec } from './pageSpec.ts';
 import { NOMINATION_VOTES, ROLL_CALL_VOTE, VOTE_LOOKUPS, VOTE_POSITIONS } from './rollCallVote.ts';
 import { SANCTION, SANCTION_LOOKUPS } from './sanction.ts';
@@ -31,6 +34,9 @@ export const DEFINED_PAGES: Record<DefinedRecordType, PageSpec> = {
   'gao-decision': GAO_DECISION,
   'grant-opportunity': GRANT_OPPORTUNITY,
   sanction: SANCTION,
+  'cfr-part': CFR_PART,
+  nonprofit: NONPROFIT,
+  country: COUNTRY,
 };
 
 export const DEFINED_LOOKUPS: readonly LookupTable[] = [
@@ -47,6 +53,9 @@ export const DEFINED_LOOKUPS: readonly LookupTable[] = [
   ...GAO_DECISION_LOOKUPS,
   ...GRANT_LOOKUPS,
   ...SANCTION_LOOKUPS,
+  ...CFR_LOOKUPS,
+  ...NONPROFIT_LOOKUPS,
+  ...COUNTRY_LOOKUPS,
 ];
 
 export const DEFINED_FILED_TABLES: readonly FiledTable<unknown>[] = [NOMINATION_VOTES, LAWSUITS_BY_LAW, BILL_AMENDMENTS, AMENDMENT_VOTES];

@@ -11,15 +11,26 @@ function endAtSentence(text: string): string {
   return last ? text.slice(0, last.index + last[0].length) : text;
 }
 
+/** Agencies paste text with the line breaks of a printed page. A line that starts in lower case goes on from the one above. */
+function joinWrappedLines(lines: string[]): string[] {
+  const joined: string[] = [];
+  for (const line of lines) {
+    if (joined.length > 0 && /^[a-z]/.test(line) && !/[.?!:;]["”’)]?$/.test(joined.at(-1)!)) joined.push(`${joined.pop()} ${line}`);
+    else joined.push(line);
+  }
+  return joined;
+}
+
 /** The paragraphs of a text. Some sources give only its beginning, which ends in three dots. */
 export function readPassage(raw: string): Pick<RecordPassage, 'paragraphs' | 'isCut'> {
   // Marks inside a sentence leave no space behind, so "<b>5%</b>." reads "5%.".
-  const paragraphs = raw
+  const lines = raw
     .replace(/<br\s*\/?>|<\/(?:p|li|div|h\d)>/gi, '\n')
     .replace(/<\/?(?:a|b|strong|i|em|u|span|su[bp])\b[^>]*>/gi, '')
     .split(/\s*\n\s*/)
     .map(stripDossierHtml)
     .filter(Boolean);
+  const paragraphs = joinWrappedLines(lines);
   const isCut = /(?:\.{3}|…)$/.test(paragraphs.at(-1) ?? '');
   if (isCut) paragraphs.push(endAtSentence(paragraphs.pop()!));
   return { paragraphs, isCut };

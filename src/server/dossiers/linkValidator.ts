@@ -405,17 +405,24 @@ export function isSettledByLists(lists: LinkValidationIndex, { archetype, key }:
   return validateArchetypeDestination(lists, archetype, key).kind !== 'none';
 }
 
+/** "ED" says little, so a code that leads to one agency is shown with its name: "Education Department (ED)". */
+function nameAgencyCode(data: LinkValidationIndex, destination: CivicDestination, text: string): string {
+  if (destination.kind !== 'archetype' || destination.key.toUpperCase() !== `REGULATIONS.GOV:${text.toUpperCase()}`) return text;
+  const agency = findLinkedAgency(data.agencies, destination.key);
+  return agency ? `${agency.name} (${text})` : text;
+}
+
 export function validateDossierDestinations(
   data: LinkValidationIndex,
   dossier: LiveArchetypeDossier
 ): LiveArchetypeDossier {
   if (dossier.notFound) return dossier;
 
-  const identifiers = dossier.identifiers.map((identifier) =>
-    identifier.destination
-      ? { ...identifier, destination: stripDeadDest(data, identifier.destination, identifier.value) }
-      : identifier
-  );
+  const identifiers = dossier.identifiers.map((identifier) => {
+    const { destination, value } = identifier;
+    if (!destination) return identifier;
+    return { ...identifier, value: nameAgencyCode(data, destination, value), destination: stripDeadDest(data, destination, value) };
+  });
   let tablesChanged = false;
   const tables = dossier.tables.map((table) => {
     let rowsChanged = false;

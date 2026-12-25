@@ -105,7 +105,7 @@ export async function loadRevolvingDoorExplorer(
     datePrecision
   );
   return {
-    title: 'Explore former federal officials and congressional witnesses',
+    title: 'Former officials and witnesses',
     subtitle:
       activeTab === 'witnesses'
         ? 'People who testified before Congress for a company, trade group, or agency. Older records often give only a rough year.'

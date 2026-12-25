@@ -181,3 +181,10 @@ test('the word count leaves out our own note about a missing annex', () => {
   const filing = '\nBilling code 3395-F4-P\nED30JA25.008\n[FR Doc. 2025-02010\nFiled 1-29-25; 8:45 am]\nBilling code 3395-F4-C';
   assert.equal(parseExecutiveOrderSections(order + filing).wordCount, parseExecutiveOrderSections(order).wordCount);
 });
+
+test('the summary of an order says what it does, not the argument it opens with', () => {
+  const { leadSummary } = parseExecutiveOrderSections(
+    'By the authority vested in me as President, it is ordered: Section 1. Purpose. The last policy was a disaster for everyone who works. Sec. 2. Policy. It is the policy of the United States to buy local steel. Agencies shall comply.'
+  );
+  assert.match(leadSummary, /^It is the policy of the United States to buy local steel\./);
+});

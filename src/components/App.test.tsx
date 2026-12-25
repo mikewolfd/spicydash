@@ -192,19 +192,17 @@ describe('App', () => {
     assert.equal(document.activeElement?.id, 'group-agencies-rules-and-health');
   });
 
-  it('leads the topics page with a finding, plain source names and bars at every width', async () => {
+  it('leads the topics page with a finding, plain source names and a bar for each area', async () => {
     const screen = await openApp('#/topics');
     assert.ok(
       await screen.findByText(/Health has the most bills in the 119th Congress so far, 1,840/)
     );
     assert.ok(screen.getByText('1,840 bills in the 119th Congress so far, 1,790 in all of the 118th'));
-    assert.ok(screen.getByText('1 bill'));
     const text = document.body.textContent ?? '';
     assert.match(text, /Source: Congress\.gov bill records/);
     assert.doesNotMatch(text, /congress_bills/);
-    for (const bar of document.querySelectorAll('[data-topic-bar="true"]')) {
-      assert.ok(!bar.className.split(' ').includes('hidden'));
-    }
+    const [longest] = document.querySelectorAll<HTMLElement>('[data-topic-bar="true"]');
+    assert.equal(longest.style.width, '100%');
   });
 
   it('opens an About page from the footer that says the same as the footer', async () => {

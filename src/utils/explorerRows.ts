@@ -87,13 +87,41 @@ export function compareSortKeys(a: SortKey, b: SortKey, dir: 'asc' | 'desc'): nu
   return dir === 'asc' ? order : -order;
 }
 
+const sortKeysOf = (rows: readonly DataTableRow[], column: string): SortKey[] => {
+  const typed = rows.some((r) => r.sortValues?.[column] !== undefined);
+  return rows.map((row) => toSortKey(typed ? row.sortValues?.[column] : row.cells[column]));
+};
+
+/** The place of each row when a column is put in order. Equal values share a place, and a missing value has none. */
+export function rankRows(rows: readonly DataTableRow[], column: string): (number | null)[] {
+  const keys = sortKeysOf(rows, column);
+  const ranks: (number | null)[] = keys.map(() => null);
+  const inOrder = keys.flatMap((key, at) => (key === null ? [] : [{ key, at }])).sort((a, b) => compareSortKeys(a.key, b.key, 'asc'));
+  let rank = 0;
+  inOrder.forEach(({ key, at }, n) => {
+    if (n > 0 && compareSortKeys(inOrder[n - 1].key, key, 'asc') !== 0) rank++;
+    ranks[at] = rank;
+  });
+  return ranks;
+}
+
 function sortExplorerRows<T extends DataTableRow>(rows: T[], column: string, dir: 'asc' | 'desc'): T[] {
   const typed = rows.some((r) => r.sortValues?.[column] !== undefined);
   if (!typed && !isSortableExplorerColumn(rows, column)) return rows;
+  const keys = sortKeysOf(rows, column);
   return rows
-    .map((row) => ({ row, key: toSortKey(typed ? row.sortValues?.[column] : row.cells[column]) }))
+    .map((row, i) => ({ row, key: keys[i] }))
     .sort((a, b) => compareSortKeys(a.key, b.key, dir))
     .map(({ row }) => row);
+}
+
+/** Which of the matching rows a page shows. A page past the end is the last one. */
+export function pageRange(totalRows: number, params: Pick<DashboardExploreParams, 'page' | 'pageSize'>) {
+  const pageSize = Math.max(5, Math.min(100, params.pageSize ?? 25));
+  const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
+  const page = Math.max(1, Math.min(totalPages, params.page ?? 1));
+  const start = (page - 1) * pageSize;
+  return { totalRows, totalPages, page, pageSize, start, end: start + pageSize };
 }
 
 /**
@@ -120,7 +148,6 @@ export function filterSortPaginateExplorerRows<T extends ExplorerRow>(
   const q = (params.query ?? '').trim().toLowerCase();
   const terms = q ? q.split(/\s+/).filter(Boolean) : [];
   const filter = (params.filter ?? 'all').trim();
-  const pageSize = Math.max(5, Math.min(100, params.pageSize ?? 25));
 
   let matching = rows;
   if (filter && filter !== 'all') {
@@ -142,11 +169,6 @@ export function filterSortPaginateExplorerRows<T extends ExplorerRow>(
     matching = sortExplorerRows(matching, params.sort, params.dir === 'asc' ? 'asc' : 'desc');
   }
 
-  const totalRows = matching.length;
-  const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
-  const page = Math.max(1, Math.min(totalPages, params.page ?? 1));
-  const start = (page - 1) * pageSize;
-  const pageRows = matching.slice(start, start + pageSize);
-
-  return { matchingRows: matching, pageRows, totalRows, page, pageSize, totalPages };
+  const { start, end, ...page } = pageRange(matching.length, params);
+  return { ...page, matchingRows: matching, pageRows: matching.slice(start, end) };
 }

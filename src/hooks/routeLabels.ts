@@ -45,9 +45,9 @@ export function resolveDocumentTitle(
     case 'entities':
       name =
         view.tab === 'six-degrees'
-          ? 'Six Degrees · Entities'
+          ? 'Find a connection · Entities'
           : view.tab === 'power-diff'
-            ? 'Weekly Power-Diff · Entities'
+            ? 'What changed · Entities'
             : 'Entities';
       break;
     case 'topics':
@@ -69,6 +69,9 @@ export function resolveDocumentTitle(
       break;
     case 'about':
       name = 'About';
+      break;
+    case 'glossary':
+      name = 'Glossary';
       break;
     case 'sources':
       name = 'Sources';
@@ -123,6 +126,8 @@ export function resolveBackLabel(
     }
     case 'about':
       return backTo('About');
+    case 'glossary':
+      return backTo('Glossary');
     case 'sources':
       return 'Back to sources';
     case 'source': {

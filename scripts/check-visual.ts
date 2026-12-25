@@ -65,7 +65,10 @@ const SCREENSHOT_LABELS = [
   'Record: docket',
   'Record: amendment',
   'Record: sanction',
+  'Record: cfr-part',
   'Record: grant-opportunity',
+  'Record: nonprofit',
+  'Record: country',
   'Records: gao-report',
   'Records: usc-section',
 ];
@@ -80,6 +83,7 @@ export function buildRouteMatrix(): RouteAuditTarget[] {
     { label: 'Topics index', hash: '#/topics' },
     { label: 'Activity page', hash: '#/activity' },
     { label: 'About page', hash: '#/about' },
+    { label: 'Glossary page', hash: '#/glossary' },
     { label: 'Sources index', hash: '#/sources' },
     { label: 'Source: federal-register', hash: '#/source/federal-register' },
     { label: 'Topic: health', hash: '#/topic/health' },

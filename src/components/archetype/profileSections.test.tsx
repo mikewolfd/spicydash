@@ -95,11 +95,11 @@ describe('tables on a record page', () => {
   it('sorts by a column of numbers and offers CSV', async () => {
     const { DossierEvidenceTable } = await import('./DossierEvidenceTable');
     const { container, screen, fireEvent } = await renderNode(
-      <DossierEvidenceTable tbl={reviews(9)} />
+      <DossierEvidenceTable tbl={reviews(19)} />
     );
     fireEvent.click(screen.getByRole('button', { name: /^Days/ }));
     const first = container.querySelector('tbody tr')?.textContent ?? '';
-    assert.match(first, /Rule 8.*3,200/);
+    assert.match(first, /Rule 18.*7,200/);
     assert.ok(screen.getByRole('button', { name: 'Download loaded rows for Regulatory reviews as CSV' }));
   });
 
@@ -115,14 +115,14 @@ describe('tables on a record page', () => {
   it('moves focus to the table that opens, then to the first row that is added', async () => {
     const { DossierEvidenceTable } = await import('./DossierEvidenceTable');
     const { screen, fireEvent } = await renderNode(
-      <DossierEvidenceTable tbl={reviews(9)} defaultCollapsed />
+      <DossierEvidenceTable tbl={reviews(19)} defaultCollapsed />
     );
-    fireEvent.click(screen.getByRole('button', { name: /^Show 9 rows/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Show 19 rows/ }));
     assert.equal(document.activeElement?.id, 'agency-reviews');
-    fireEvent.click(screen.getByRole('button', { name: /^Show 4 more rows/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Show 14 more rows/ }));
     assert.match(document.activeElement?.textContent ?? '', /^Rule 5/);
     fireEvent.click(screen.getByRole('button', { name: /^Show first 5 rows/ }));
-    assert.match(document.activeElement?.textContent ?? '', /^Show 4 more rows/);
+    assert.match(document.activeElement?.textContent ?? '', /^Show 14 more rows/);
   });
 
   it('says that a filter searched only part of the rows', async () => {
@@ -158,9 +158,10 @@ describe('tables on a record page', () => {
     const { makeWidgetParamPrefix } = await import('../../hooks/useUrlWidgetParams');
     window.location.hash = `#/entity/x/y?${makeWidgetParamPrefix('agency-reviews', 'tb')}f=nothing`;
     const { DossierEvidenceTable } = await import('./DossierEvidenceTable');
-    const { screen } = await renderNode(<DossierEvidenceTable tbl={reviews(3)} />);
+    const { screen } = await renderNode(<DossierEvidenceTable tbl={reviews(12)} />);
     assert.ok(screen.queryByText(/^See all/) === null);
-    assert.ok(screen.getByText('Rule 2'));
+    assert.ok(screen.getByText('Rule 11'));
+    assert.ok(screen.queryByRole('button', { name: /CSV|Show/ }) === null);
     assert.ok(screen.queryByText('1 filter active') === null);
   });
 });
@@ -186,19 +187,19 @@ describe('header, history and tiles', () => {
   });
 
   it('says what day the data is from, unless a banner gives the date of saved data', async () => {
-    const { DossierLead } = await import('./DossierLead');
-    const lead = async (facts: Partial<LiveArchetypeDossier>) => {
+    const { DossierSources } = await import('./DossierSources');
+    const sources = async (facts: Partial<LiveArchetypeDossier>) => {
       const { container, unmount } = await renderNode(
-        <DossierLead archetype="corporate-family" dossier={{ ...COMPANY, ...facts }} />
+        <DossierSources dossier={{ ...COMPANY, ...facts }} />
       );
       const text = container.textContent ?? '';
       unmount();
       return text;
     };
-    assert.match(await lead({ dataDate: 'Dec 20, 2026' }), /Site data refreshed Dec 20, 2026/);
-    assert.doesNotMatch(await lead({}), /Site data refreshed/);
+    assert.match(await sources({ dataDate: 'Dec 20, 2026' }), /Site data refreshed Dec 20, 2026/);
+    assert.doesNotMatch(await sources({}), /Site data refreshed/);
     const staleData = { stale: true as const, asOf: '2026-12-19', sources: ['Companies'] };
-    assert.doesNotMatch(await lead({ dataDate: 'Dec 20, 2026', staleData }), /Site data refreshed/);
+    assert.doesNotMatch(await sources({ dataDate: 'Dec 20, 2026', staleData }), /Site data refreshed/);
   });
 
   it('labels only the latest reorganization as current', async () => {

@@ -69,7 +69,8 @@ export const NOMINATION: PageSpec = {
   ],
   summary: ({ row }) => {
     const [received, acted, action] = [dayOf(row.received_date), dayOf(row.latest_action_date), s(row.latest_action_text)];
-    return `${received ? `The Senate received this nomination on ${received}. ` : ''}${action ? `Latest action${acted ? `, ${acted}` : ''}: ${action}` : 'No action is reported.'}`;
+    const unnamed = nominee(row) ? '' : `Our data does not say who ${row.is_military === true ? 'the officers are' : 'was nominated'}, but Congress.gov does. `;
+    return `${unnamed}${received ? `The Senate received this nomination on ${received}. ` : ''}${action ? `Latest action${acted ? `, ${acted}` : ''}: ${action}` : 'No action is reported.'}`;
   },
   passage: ({ row }) =>
     nominee(row).length > TITLE_LENGTH

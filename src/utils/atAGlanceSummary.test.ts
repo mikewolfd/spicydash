@@ -16,8 +16,8 @@ import {
 } from './atAGlanceSummary';
 
 describe('recordTypeLabels', () => {
-  it('provides natural singular and plural labels for all 34 record types', () => {
-    assert.equal(ALL_ARCHETYPES.length, 34);
+  it('provides natural singular and plural labels for all 35 record types', () => {
+    assert.equal(ALL_ARCHETYPES.length, 37);
     for (const spec of ALL_ARCHETYPES) {
       const entry = RECORD_TYPE_LABELS[spec.id];
       assert.ok(entry, `Missing recordTypeLabels entry for ${spec.id}`);

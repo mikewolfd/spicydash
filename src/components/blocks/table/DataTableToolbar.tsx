@@ -4,7 +4,9 @@ import type { DataTableSection } from '../../../types/visualizations';
 import { describeTableRowCount } from '../../../utils/coverageDisplay';
 import { Button } from '../../ui/Button';
 import { ControlRow, TextInput } from '../../ui/ControlRow';
+import { PhoneTableTools } from './PhoneTableTools';
 import { SortSelect } from './SortSelect';
+import { isShortList, showsWholeList } from './tableDisplay';
 
 export interface DataTableToolbarProps {
   section: DataTableSection;
@@ -46,6 +48,7 @@ export function DataTableToolbar({
   onOpenCatalogTable,
 }: DataTableToolbarProps) {
   const isPhone = useIsPhone();
+  const showTools = !showVisual && !isShortList(section);
   const hasFilterActive = filterText.trim().length > 0;
   return (
     <div className="space-y-2 max-w-full">
@@ -83,7 +86,9 @@ export function DataTableToolbar({
           </div>
         )}
 
-        {!showVisual && (useRecords || isPhone) && section.rows.length > 1 && (
+        {showTools && (
+          <PhoneTableTools tableTitle={section.title} inUse={hasFilterActive || sortCol !== null}>
+        {(useRecords || isPhone) && (
           <SortSelect
             tableTitle={section.title}
             columns={section.columns}
@@ -93,8 +98,6 @@ export function DataTableToolbar({
           />
         )}
 
-        {!showVisual && section.rows.length > 4 && (
-          <>
             <TextInput
               type="text"
               value={filterText}
@@ -114,10 +117,6 @@ export function DataTableToolbar({
                 </Button>
               </>
             )}
-          </>
-        )}
-
-        {!showVisual && section.rows.length > 0 && (
           <Button
             variant="secondary"
             disabled={!visibleRowCount}
@@ -127,6 +126,7 @@ export function DataTableToolbar({
             <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>CSV</span>
           </Button>
+          </PhoneTableTools>
         )}
 
         {section.trailId && onInspectTrail && (
@@ -143,7 +143,7 @@ export function DataTableToolbar({
       </ControlRow>
 
       {!showVisual && section.rows.length > 0 && (
-        <p role="status" className="font-sans text-xs text-ink-muted">
+        <p role="status" className={showsWholeList(section) ? 'sr-only' : 'font-sans text-xs text-ink-muted'}>
           {describeTableRowCount(section, {
             shown: displayedRowCount,
             matching: visibleRowCount,

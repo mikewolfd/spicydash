@@ -107,7 +107,7 @@ async function loadPaymentsTab(ctx: ExplorerLoaderContext): Promise<ExplorerData
   const rows = transformOpenPaymentsSummaryRows(raw);
   const years = describeYearRange(raw.map((r) => r.program_year));
   return {
-    title: 'Explore Medicare clinicians and industry Open Payments',
+    title: 'Medicare and drug company payments to clinicians',
     subtitle: `A sample of clinicians and what drug and device makers reported paying them${years ? ` in ${years}` : ''}.`,
     searchPlaceholder: 'Filter this sample by clinician, NPI, or state…',
     sourceTable: 'cms_open_payments_summaries',
@@ -141,7 +141,7 @@ async function loadProvidersTab(ctx: ExplorerLoaderContext): Promise<ExplorerDat
   const rows = transformMedicareProviderRows(raw);
   const years = describeYearRange(raw.map((r) => r.benefit_year));
   return {
-    title: 'Explore Medicare clinicians and industry Open Payments',
+    title: 'Medicare and drug company payments to clinicians',
     subtitle: `A sample of clinicians and practices that billed Original Medicare${years ? ` in ${years}` : ''}, with patients seen and the amount Medicare paid.`,
     searchPlaceholder: 'Filter this sample by clinician, NPI, specialty, city, or state…',
     sourceTable: 'cms_medicare_provider',

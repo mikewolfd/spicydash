@@ -7,6 +7,8 @@ import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
 import type { GroupedRelationship } from '../../utils/relationshipGrouping';
 import { CivicLink } from '../CivicLink';
 import { ExternalLink } from '../ui/ExternalLink';
+import { GlossaryText } from '../ui/TermDef';
+import { TitleText } from '../ui/TitleText';
 
 interface DossierRelationshipGroupRowProps {
   group: GroupedRelationship;
@@ -55,7 +57,7 @@ function RelationshipCounterpartLink({
         ariaLabel={nomLink.label}
         className="inline-flex items-baseline gap-1 text-link underline underline-offset-2 hover:text-accent-hover"
       >
-        <span>{cleanName}</span>
+        <span><TitleText text={cleanName} /></span>
       </ExternalLink>
     );
   }
@@ -126,7 +128,7 @@ export function DossierRelationshipGroupRow({
               <div key={role.roleKey}>
                 <div className="flex items-baseline gap-x-1.5 whitespace-nowrap">
                   <span className="font-medium text-link">
-                    {role.roleLabel}
+                    <GlossaryText text={role.roleLabel} />
                   </span>
                   {role.count > 1 && (
                     <span className="font-mono text-xs text-ink-muted tabular-nums">
@@ -158,7 +160,7 @@ export function DossierRelationshipGroupRow({
         </td>
         <td className="px-4 py-3 align-top text-xs text-ink-secondary max-w-md">
           <div>
-            <span>{detailSummary}</span>
+            <span><GlossaryText text={detailSummary} /></span>
             {group.extraDetailCount > 0 && (
               <span className="ml-1.5 text-ink-muted">
                 <span className="font-mono tabular-nums">+{group.extraDetailCount}</span> more
@@ -195,7 +197,7 @@ export function DossierRelationshipGroupRow({
                       )}
                     </span>
                     <span className="text-ink flex-1 min-w-0">
-                      {entry.detail}
+                      <GlossaryText text={entry.detail} />
                       {entry.conflictCount > 0 && (
                         <span className="ml-2 font-semibold text-info-ink">
                           Source disagreement
@@ -243,10 +245,10 @@ export function DossierRelationshipGroupCard({
             {group.roles.map((role) => (
               <div key={role.roleKey}>
                 <span className="font-medium text-link">
-                  {role.count > 1 ? `${role.roleLabel} ×${role.count}` : role.roleLabel}
+                  <GlossaryText text={role.count > 1 ? `${role.roleLabel} ×${role.count}` : role.roleLabel} />
                 </span>
                 {role.sourceLabel && (
-                  <span className="block text-ink-muted">via {role.sourceLabel}</span>
+                  <span className="block text-ink-muted">via <GlossaryText text={role.sourceLabel} /></span>
                 )}
               </div>
             ))}
@@ -262,7 +264,7 @@ export function DossierRelationshipGroupCard({
           <div className="col-span-2 min-w-0">
             <dt className="font-medium text-ink-muted">Role details</dt>
             <dd className="mt-0.5 text-ink-secondary">
-              {detailSummary}
+              <GlossaryText text={detailSummary} />
               {group.extraDetailCount > 0 && ` (+${group.extraDetailCount} more)`}
             </dd>
           </div>

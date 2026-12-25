@@ -33,6 +33,12 @@ function getRelationTone(relation: ExecutiveOrderReferenceItem['relation']): Sta
   }
 }
 
+/** The source writes "Revoked by: EO 14178, January 23, 2025", and the row already says all but the date. */
+function noteOf({ context, eoNumber, relation }: ExecutiveOrderReferenceItem): string {
+  const known = `${relation}: EO ${eoNumber}`.toLowerCase();
+  return context.toLowerCase().startsWith(known) ? context.slice(known.length).replace(/^[\s,;.]+/, '') : context;
+}
+
 const INITIAL_ORDERS = 12;
 const INITIAL_CITATIONS = 3;
 
@@ -74,8 +80,8 @@ function OrderReferenceList({
                 />
                 <StatusBadge tone={getRelationTone(ref.relation)}>{ref.relation}</StatusBadge>
               </div>
-              {ref.context && (
-                <p className="mt-1 text-xs leading-snug text-ink-secondary">{ref.context}</p>
+              {noteOf(ref) && (
+                <p className="mt-1 text-xs leading-snug text-ink-secondary">{noteOf(ref)}</p>
               )}
             </div>
           </li>

@@ -17,6 +17,7 @@ import { ChipRow } from '../ui/ChipRow';
 import { ExternalLink } from '../ui/ExternalLink';
 import { FilterChip } from '../ui/FilterChip';
 import { StatusBadge } from '../ui/StatusBadge';
+import { TitleText } from '../ui/TitleText';
 
 export interface DirectoryMatchBucket {
   key: string;
@@ -130,7 +131,7 @@ function CorporateRegistrationGroupCard({
           <StatusBadge tone="info">{members.length} registrations</StatusBadge>
         </div>
         <div className="mt-2 font-editorial text-lg text-ink leading-snug">
-          {displayTitle}
+          <TitleText text={displayTitle} />
         </div>
         <div className="mt-1 text-xs text-ink-secondary">
           {members.length} separate registrations share this name (not confirmed as the same legal entity).
@@ -255,12 +256,12 @@ function DirectoryMatchCard({ match, isTop = false, onOpenArchetype }: Directory
             <span className="font-semibold truncate">{match.archetypeLabel}</span>
           </span>
           {isTop && <span className="font-semibold text-link">Best match</span>}
-          {match.conflictFlag && <StatusBadge tone="info">Source disagreement</StatusBadge>}
+          {match.conflictFlag && <StatusBadge tone="info" inControl>Source disagreement</StatusBadge>}
         </div>
         <div
           className={`mt-2 font-editorial text-ink group-hover:text-link leading-snug ${isTop ? 'text-2xl' : 'text-lg'}`}
         >
-          {displayTitle}
+          <TitleText text={displayTitle} />
         </div>
         <div className="mt-1 text-xs text-ink-secondary">{match.subtitle}</div>
         <MatchReason match={match} />
@@ -375,7 +376,7 @@ function PrimaryWithGroupedSamCard({
           <StatusBadge tone="info">+{groupedSams.length} SAM.gov {regNoun}</StatusBadge>
         </div>
         <div className="mt-2 font-editorial text-lg text-ink group-hover:text-link leading-snug">
-          {displayTitle}
+          <TitleText text={displayTitle} />
         </div>
         <div className="mt-1 text-xs text-ink-secondary">{primary.subtitle}</div>
         <MatchReason match={primary} />

@@ -23,6 +23,7 @@
     "check:ia": "tsx scripts/check-ia.ts",
     "check:data": "tsx scripts/check-data.ts",
     "check:weight": "tsx scripts/check-page-weight.ts",
+    "check:size": "tsx scripts/check-site-size.ts",
     "check:all": "npm run check && npm run check:schemas && npm run check:coverage && npm run check:data && npm run check:search && npm run check:ux && npm run check:ia && npm run check:weight && npm run check:visual",
     "check:links": "tsx scripts/check-links.ts",
     "preview": "vite preview"

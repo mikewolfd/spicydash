@@ -21,7 +21,8 @@ import type {
   SpicyEntityKind,
 } from '../../types/spicyEntities.ts';
 
-export const MAX_GRAPH_RAM_BYTES = 20 * 1024 * 1024; // 20 MiB browser shard RAM ceiling
+/** Holds the largest single kind of connection (about 36 MiB in seed-v71), but not all kinds together. */
+export const MAX_GRAPH_RAM_BYTES = 48 * 1024 * 1024;
 export const DEFAULT_TIER1_HUB_CAP = 250;
 export const DEFAULT_TIER2_HUB_CAP = 5000;
 export const DEFAULT_MAX_HOPS = 6;
@@ -191,6 +192,17 @@ function sortNodeAdjacencySlice(
   adjFlags.set(tmpFlg, start);
 }
 
+/** What a graph knows about its names, apart from how they connect. */
+export type GraphNodeTable = Pick<
+  CsrGraphIndex,
+  'numNodes' | 'strictDegree' | 'linkDegree' | 'entityKinds' | 'entityIds' | 'canonicalNames' | 'entityToIdx'
+> & { stringBytes: number };
+
+/** Memory a graph's number arrays need: 13 bytes a node, and 12 for each end of an edge. */
+export function graphArrayBytes(numNodes: number, numEdges: number): number {
+  return (numNodes + 1) * 4 + numNodes * 9 + numEdges * 2 * 12;
+}
+
 /**
  * Build a compact typed-array undirected CSR index from decoded `graph_nodes` and `graph_topology` rows.
  */
@@ -200,8 +212,10 @@ export function buildCsrGraph(
   relTypeVocab: readonly string[],
   options: BuildCsrOptions = {}
 ): CsrGraphIndex {
-  const strictValidation = options.strictValidation ?? true;
-  const maxRamBytes = options.maxRamBytes ?? MAX_GRAPH_RAM_BYTES;
+  return connectGraphNodes(buildNodeTable(nodes), edges, relTypeVocab, options);
+}
+
+function buildNodeTable(nodes: readonly GraphNodeRow[]): GraphNodeTable {
   const numNodes = nodes.length;
 
   const entityIds = new Array<string>(numNodes);
@@ -234,6 +248,20 @@ export function buildCsrGraph(
     entityToIdx.set(eid, i);
     stringBytes += (eid.length + cname.length) * 2 + 64;
   }
+  return { numNodes, strictDegree, linkDegree, entityKinds, entityIds, canonicalNames, entityToIdx, stringBytes };
+}
+
+/** Add the connections to a table of names. */
+export function connectGraphNodes(
+  nodeTable: GraphNodeTable,
+  edges: readonly GraphTopologyRow[],
+  relTypeVocab: readonly string[],
+  options: BuildCsrOptions = {}
+): CsrGraphIndex {
+  const strictValidation = options.strictValidation ?? true;
+  const maxRamBytes = options.maxRamBytes ?? MAX_GRAPH_RAM_BYTES;
+  const { stringBytes, ...names } = nodeTable;
+  const { numNodes } = names;
 
   const counts = new Int32Array(numNodes);
   let validUndirectedPairs = 0;
@@ -264,8 +292,7 @@ export function buildCsrGraph(
   }
 
   const totalAdjEntries = validUndirectedPairs * 2;
-  const typedArrayBytes = (numNodes + 1) * 4 + numNodes * 9 + totalAdjEntries * 12;
-  const estimatedBytes = typedArrayBytes + stringBytes;
+  const estimatedBytes = graphArrayBytes(numNodes, validUndirectedPairs) + stringBytes;
   if (estimatedBytes > maxRamBytes) {
     throw new GraphValidationError(
       `CSR shard memory footprint (${(estimatedBytes / (1024 * 1024)).toFixed(1)} MiB) exceeds browser limit (${(maxRamBytes / (1024 * 1024)).toFixed(1)} MiB)`
@@ -319,7 +346,7 @@ export function buildCsrGraph(
   }
 
   return {
-    numNodes,
+    ...names,
     numDirectedEdges: edges.length,
     adjOffset,
     adjNeighbor,
@@ -327,12 +354,6 @@ export function buildCsrGraph(
     adjRelTypeId,
     adjDir,
     adjFlags,
-    strictDegree,
-    linkDegree,
-    entityKinds,
-    entityIds,
-    canonicalNames,
-    entityToIdx,
     relTypeVocab: [...relTypeVocab],
     estimatedBytes,
   };

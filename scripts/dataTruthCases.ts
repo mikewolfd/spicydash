@@ -12,6 +12,7 @@ import type { EntityArchetypeId } from '../src/types/navigation.ts';
 import type { KeyStat } from '../src/types/visualizations.ts';
 import { DASHBOARD_CATALOG_26 } from '../src/data/dashboardCatalog.ts';
 import { TOPIC_SUBJECTS } from '../src/server/topicSubjects.ts';
+import { isChamberOfCongress } from '../src/utils/organizationNames.ts';
 import type { Shown, Truth } from './dataTruth.ts';
 import { sampleRecord } from './sampleRecords.ts';
 import type { SourceCatalogName, SourceRow } from './sourceTables.ts';
@@ -355,6 +356,31 @@ const RECORD_CASES: TruthCase[] = [
   },
   {
     covers: 'bill-diff',
+    what: 'committee reports on 119-hr-3978',
+    shown: async (site) => {
+      const table = (await site.record('bill-diff', '119-hr-3978'))?.tables.find((t) => t.id === 'bill-reports');
+      return table ? { kind: 'list', items: table.rows.map((r) => r.cellHrefs?.report.url.split('/').at(-1) ?? '') } : null;
+    },
+    truth: async (source) => (await source.rows('committee_reports', ['bill_id', 'package_id'])).filter((r) => r.bill_id === '119-hr-3978').map((r) => asText(r.package_id)),
+  },
+  {
+    covers: 'congressional-committee',
+    what: 'newest report from an agency',
+    shown: async (site) => {
+      const table = (await site.record('congressional-committee', sampleRecord('congressional-committee').key))?.tables.find((t) => t.id === 'committee-letters');
+      return table ? { kind: 'text', text: table.rows[0].cells.agency } : null;
+    },
+    truth: async (source) => {
+      const columns = ['submitting_agency', 'is_rulemaking', 'committees', 'congressional_record_date'];
+      const sent = (await source.rows('house_communications', columns)).filter(
+        (r) => asText(r.submitting_agency) && r.is_rulemaking !== true && JSON.stringify(r.committees ?? '').includes('hsif00')
+      );
+      const newest = latest(sent.map((r) => day(r.congressional_record_date)));
+      return asText(sent.find((r) => day(r.congressional_record_date) === newest)?.submitting_agency);
+    },
+  },
+  {
+    covers: 'bill-diff',
     what: 'Policy subjects',
     shown: recordFigure('bill-diff', 'Policy subjects'),
     truth: async (source) =>
@@ -495,6 +521,36 @@ const RECORD_CASES: TruthCase[] = [
     truth: async (source) => day((await source.rows('grants_opportunity_observations', ['opportunity_id', 'post_date'])).find((r) => asText(r.opportunity_id) === sampleRecord('grant-opportunity').key)?.post_date),
   },
   {
+    covers: 'cfr-part',
+    what: 'sections in the part',
+    shown: tableLength('cfr-part', 'cfr-sections'),
+    truth: async (source) => {
+      const [title, part] = sampleRecord('cfr-part').key.split('-cfr-');
+      const rows = await source.select('cfr_sections', ['title', 'part', 'section', 'edition_year'], (r) => asText(r.title) === title && asText(r.part) === part);
+      const newest = rows.map((r) => asText(r.edition_year)).sort().at(-1);
+      return rows.filter((r) => asText(r.edition_year) === newest && asText(r.section)).length;
+    },
+  },
+  {
+    covers: 'country',
+    what: 'years with aid figures',
+    shown: tableLength('country', 'country-aid'),
+    truth: async (source) => {
+      const code = sampleRecord('country').key.toUpperCase();
+      const rows = await source.select('foreign_assistance_observations', ['recipient_code', 'fiscal_period', 'measure'], (r) => asText(r.recipient_code) === code && /^(?:Obligations|Disbursements)$/.test(asText(r.measure)));
+      return new Set(rows.map((r) => asText(r.fiscal_period).slice(0, 4))).size;
+    },
+  },
+  {
+    covers: 'nonprofit',
+    what: 'years with a return',
+    shown: tableLength('nonprofit', 'nonprofit-years'),
+    truth: async (source) => {
+      const rows = await source.select('irs990_filings', ['ein', 'tax_period_end'], (r) => asText(r.ein) === sampleRecord('nonprofit').key);
+      return new Set(rows.map((r) => day(r.tax_period_end))).size;
+    },
+  },
+  {
     covers: 'sanction',
     what: 'orders and laws',
     shown: tableLength('sanction', 'sanction-authorities'),
@@ -548,7 +604,6 @@ const DASHBOARD_CASES: TruthCase[] = [
       ).reduce((sum, r) => sum + Number(r.total_award_amount), 0),
   },
   { covers: 'awards-and-leases', what: 'GSA federal leases', shown: dashboardFigure('awards-and-leases', 'GSA federal leases'), truth: rowTotal('gsa_iolp_leases', 'source_record_id') },
-  { covers: 'house-office-spending', what: 'House disclosures', shown: dashboardFigure('house-office-spending', 'House disclosures'), truth: rowTotal('house_disclosure_filings', 'filing_id') },
   {
     covers: 'foreign-agent-registrations',
     what: 'foreign clients without an end date on file',
@@ -576,7 +631,7 @@ const DASHBOARD_CASES: TruthCase[] = [
   {
     covers: 'lobbying-and-outside-spending',
     what: 'in-house lobbying expenses in the latest full year',
-    shown: dashboardFigure('lobbying-and-outside-spending', /^\d{4} in-house expenses$/),
+    shown: dashboardFigure('lobbying-and-outside-spending', /^\d{4} in-house lobbying expenses$/),
     truth: async (source) => {
       const rows = (await source.rows('lobbying_quarterly_profiles', ['filing_year', 'filing_period', 'selection_status', 'expenses'])).filter((r) => r.selection_status === 'selected');
       const year = latestFullYear(rows);
@@ -636,7 +691,14 @@ const DASHBOARD_CASES: TruthCase[] = [
     shown: dashboardFigure('supreme-court-cases', 'Altered precedent'),
     truth: async (source) => (await source.rows('scdb_cases', ['precedent_alteration'])).filter((r) => Number(r.precedent_alteration) === 1).length,
   },
-  { covers: 'agency-history', what: 'Agency records', shown: dashboardFigure('agency-history', 'Agency records'), truth: rowTotal('agency-registry-organizations', 'fr_id', 'refspec') },
+  {
+    covers: 'agency-history',
+    what: 'Agency records',
+    shown: dashboardFigure('agency-history', 'Agency records'),
+    // The Federal Register's list also has the House, which is not an agency.
+    truth: async (source) =>
+      (await source.rows('agency-registry-organizations', ['name'], 'refspec')).filter((r) => !isChamberOfCongress(asText(r.name))).length,
+  },
   { covers: 'policy-topic-vocabularies', what: 'Relationships', shown: dashboardFigure('policy-topic-vocabularies', 'Relationships'), truth: rowTotal('atlas-relations', 'statement_id', 'refspec') },
   {
     covers: 'topic health',

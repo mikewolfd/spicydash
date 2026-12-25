@@ -6,7 +6,7 @@ import { docketUrl, loadPublishedOpenDockets } from '../../openCommentPeriods.ts
 import { rulePageLink } from '../archetypes/ruleDocuments.ts';
 import { linkTo, type RawDossierRow } from '../dossierHelpers.ts';
 import { readKeyedRows, type KeyedRows } from '../keyedReads.ts';
-import { isOrganizationParty } from './agencyLawsuit.ts';
+import { isOrganizationParty } from '../../../utils/organizationNames.ts';
 import { dayOf } from './buildDefinedRecord.ts';
 import type { PageRecord, PageSpec } from './pageSpec.ts';
 
@@ -82,6 +82,20 @@ const rinOf = (row: RawDossierRow): string => s(row.rin).match(/^\d{4}-[A-Z]{2}\
 /** Some agencies use one rule number for thousands of dockets, so it does not lead to this one's rule. */
 const SHARED_RINS = new Set(['2120-AA64', '2120-AA66']);
 
+/**
+ * How far a rule has come, from the first proposal and the first rule after it in the Federal
+ * Register. Later documents of the same type often only correct a rule or extend a deadline.
+ */
+function ruleProgress({ related }: PageRecord): string {
+  const datesOf = (type: string) =>
+    related.documents.rows.filter((row) => s(row.document_type).toLowerCase() === type).map((row) => s(row.publication_date)).filter(Boolean).sort();
+  const [proposal] = datesOf('proposed rule');
+  const rule = datesOf('rule').find((date) => !proposal || date >= proposal);
+  if (proposal && rule) return `The agency proposed a rule in this docket on ${dayOf(proposal)} and published a final one on ${dayOf(rule)}.`;
+  if (proposal) return `The agency proposed a rule in this docket on ${dayOf(proposal)}. Our data has no final rule from it.`;
+  return rule ? `The agency published a rule from this docket on ${dayOf(rule)}.` : '';
+}
+
 export const DOCKET: PageSpec = {
   source: DOCKETS,
   read: (key) => readKeyedRows(DOCKETS, [key]),
@@ -102,9 +116,9 @@ export const DOCKET: PageSpec = {
     const count = commentsOf(record);
     const [open] = related.open.rows;
     return [
-      s(row.docket_type) === 'Rulemaking'
+      ruleProgress(record) || (s(row.docket_type) === 'Rulemaking'
         ? 'An agency keeps the papers of one rule in this docket on Regulations.gov.'
-        : 'An agency keeps the papers of one matter, such as a petition or a notice, in this docket on Regulations.gov.',
+        : 'An agency keeps the papers of one matter, such as a petition or a notice, in this docket on Regulations.gov.'),
       open ? `You can comment on it until ${dayOf(open.closes)}.` : '',
       related.counts.coverage.state === 'failed' ? '' : count > 0 ? `Our data has ${countOf(count, 'public comment')} on it.` : 'Our data has no public comments on it.',
     ].filter(Boolean).join(' ');
@@ -142,7 +156,8 @@ export const DOCKET: PageSpec = {
       id: 'docket-documents',
       title: 'Published in the Federal Register',
       subtitle: 'Rules, proposals and notices that name this docket, newest first.',
-      rows: ({ related }) => newestFirst(related.documents.rows, 'publication_date'),
+      rows: 'documents',
+      arrange: (documents) => newestFirst(documents, 'publication_date'),
       fields: [
         {
           key: 'title',

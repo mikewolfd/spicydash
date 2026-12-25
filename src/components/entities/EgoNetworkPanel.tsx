@@ -2,28 +2,31 @@ import { useEffect, useRef, useState } from 'react';
 import { Clock, GitFork, Network, Users } from 'lucide-react';
 import { RELATIONSHIP_FAMILIES } from '../../data/spicyEntitiesMeta.ts';
 import type {
-  CsrGraphIndex,
   EgoNeighborItem,
   EgoNetworkResult,
   PublicationV2Manifest,
   RelationshipFamily,
 } from '../../types/spicyEntities.ts';
 import { isPlainLeftClick } from '../../utils/destinationModel.ts';
-import { loadCsrGraphShard } from '../../utils/entities/dossier.ts';
 import {
   entitiesRouteHref,
   formatEntitiesErrorForReader,
   formatEntityRelLabel,
 } from '../../utils/entities/format.ts';
-import { extractEgoNetwork } from '../../utils/entities/graphEgo.ts';
-import { hasBrowserLoadableCsrShard } from '../../utils/entities/manifest.ts';
-import { MAX_PARQUET_BYTES } from '../../utils/entities/transport.ts';
+import {
+  chooseBrowserLoadableFamily,
+  hasBrowserLoadableGraphShard,
+  openGraphSession,
+  type GraphSession,
+} from '../../utils/entities/graphSession.ts';
+import { countOf } from '../../utils/joinNames.ts';
 import { createEntitiesWorkerClient, type EntitiesWorkerClient } from '../../utils/entities/workerBridge.ts';
 import { AsyncState } from '../ui/AsyncState.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Card } from '../ui/Card.tsx';
 import { FilterChip } from '../ui/FilterChip.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { GlossaryText } from '../ui/TermDef.tsx';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
 
 export interface EgoNetworkPanelProps {
@@ -35,35 +38,13 @@ export interface EgoNetworkPanelProps {
   onOpenSixDegreesPair?: (srcEntityId: string, dstEntityId: string) => void;
 }
 
-function chooseDefaultShardFamily(manifest: PublicationV2Manifest): RelationshipFamily | 'all' {
-  const ga = manifest.graphArtifacts;
-  if (!ga) return 'all';
-  if (ga.topology.bytes <= MAX_PARQUET_BYTES && ga.nodes.bytes <= MAX_PARQUET_BYTES) {
-    return 'all';
-  }
-  for (const fam of RELATIONSHIP_FAMILIES) {
-    const shard = ga.familyShards[fam.id];
-    const nodesBytes = (shard?.nodes ?? ga.nodes).bytes;
-    if (shard && shard.topology.bytes <= MAX_PARQUET_BYTES && nodesBytes <= MAX_PARQUET_BYTES) {
-      return fam.id;
-    }
-  }
-  return 'all';
-}
+const perspectiveOf = (direction: 'outgoing' | 'incoming' | 'both') =>
+  direction === 'both' ? undefined : direction === 'outgoing' ? 'subject' : 'object';
 
 function formatNeighborRelTypes(nb: EgoNeighborItem): string {
-  const labels: string[] = [];
-  for (const rt of nb.relationshipTypes) {
-    const dir = nb.relationshipDirections?.[rt] ?? nb.direction;
-    if (dir === 'both') {
-      const outLabel = formatEntityRelLabel(rt, 'outgoing');
-      const inLabel = formatEntityRelLabel(rt, 'incoming');
-      labels.push(outLabel === inLabel ? outLabel : `${outLabel} / ${inLabel}`);
-    } else {
-      labels.push(formatEntityRelLabel(rt, dir));
-    }
-  }
-  return labels.join(', ');
+  return nb.relationshipTypes
+    .map((type) => formatEntityRelLabel(type, perspectiveOf(nb.relationshipDirections?.[type] ?? nb.direction)))
+    .join(', ');
 }
 
 function EgoClustersCard({
@@ -78,23 +59,23 @@ function EgoClustersCard({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle pb-2.5">
         <h3 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
           <GitFork className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
-          <span>1-Hop Neighborhood Clusters</span>
+          <span>Directly connected</span>
         </h3>
         <span className="text-xs text-ink-muted tabular-nums">
-          {ego.totalDirectNeighbors} verified neighbors
+          {countOf(ego.totalDirectNeighbors, 'name')}
         </span>
       </div>
 
       {ego.clusters.length === 0 ? (
         <p className="text-sm text-ink-secondary">
-          No {ego.mode === 'strict_links' ? 'strict' : 'current'} 1-hop neighbors in this shard.
+          No current connections of this kind.
         </p>
       ) : (
         <div className="space-y-4">
           {ego.clusters.map((cluster) => (
             <div key={cluster.family} className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <strong className="text-xs font-semibold text-ink-secondary">{cluster.label}</strong>
+                <strong className="text-xs font-semibold text-ink-secondary"><GlossaryText text={cluster.label} as="label" /></strong>
                 <StatusBadge tone="neutral">{cluster.totalCount}</StatusBadge>
               </div>
               <ul className="space-y-1.5">
@@ -115,13 +96,13 @@ function EgoClustersCard({
                       >
                         {nb.canonicalName}
                       </a>
-                      {nb.isTier2Ref && <StatusBadge tone="warn">Tier-2</StatusBadge>}
-                      {nb.assumedOpenOnly && <StatusBadge tone="warn">Assumed open</StatusBadge>}
+                      {nb.isTier2Ref && <StatusBadge tone="warn">Less certain</StatusBadge>}
+                      {nb.assumedOpenOnly && <StatusBadge tone="warn">May have ended</StatusBadge>}
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-secondary">
-                      <span>{formatNeighborRelTypes(nb)}</span>
+                      <span><GlossaryText text={formatNeighborRelTypes(nb)} /></span>
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono tabular-nums">deg {nb.degree}</span>
+                      <span className="tabular-nums">{countOf(nb.degree, 'connection')} in all</span>
                     </div>
                   </li>
                 ))}
@@ -148,20 +129,20 @@ function EgoSharedPeersCard({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle pb-2.5">
         <h3 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
           <Users className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
-          <span>Top Shared Connections</span>
+          <span>Linked through someone else</span>
         </h3>
         <span className="text-xs text-ink-muted">
-          Hub cap ≤ {ego.hubCap}
+          {`Skips names with over ${ego.hubCap.toLocaleString('en-US')} connections`}
           {ego.hubNeighborsSkippedForShared > 0
-            ? ` (${ego.hubNeighborsSkippedForShared} hub${ego.hubNeighborsSkippedForShared === 1 ? '' : 's'} skipped)`
+            ? ` (${ego.hubNeighborsSkippedForShared.toLocaleString('en-US')} skipped)`
             : ''}
-          {ego.sharedPeersTruncated ? ' · Bounded 2-hop scan' : ''}
+          {ego.sharedPeersTruncated ? ' · Not every link was checked' : ''}
         </span>
       </div>
 
       {ego.sharedPeers.length === 0 ? (
         <p className="text-sm text-ink-secondary">
-          No shared 2-hop institutional peers found through non-hub connections in this shard.
+          No other names share a connection with this one, apart from very widely connected ones.
         </p>
       ) : (
         <ul className="space-y-2">
@@ -180,25 +161,25 @@ function EgoSharedPeersCard({
                   >
                     {peer.canonicalName}
                   </a>
-                  {peer.isDirectNeighbor && <StatusBadge tone="ok">Direct</StatusBadge>}
+                  {peer.isDirectNeighbor && <StatusBadge tone="ok">Also connected directly</StatusBadge>}
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <StatusBadge tone="neutral">{peer.sharedCount} shared</StatusBadge>
+                  <StatusBadge tone="neutral">{peer.sharedCount} in common</StatusBadge>
                   {onOpenSixDegreesPair && (
                     <Button
                       variant="secondary"
                       size="compact"
                       onClick={() => onOpenSixDegreesPair(ego.centerEntityId, peer.entityId)}
-                      title={`Trace shortest paths between ${ego.centerName} and ${peer.canonicalName}`}
+                      title={`See how ${ego.centerName} and ${peer.canonicalName} are connected`}
                     >
                       <Network className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Paths</span>
+                      <span>See how</span>
                     </Button>
                   )}
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-secondary">
-                <span className="font-medium text-ink-muted">Via:</span>
+                <span className="font-medium text-ink-muted">Through:</span>
                 {peer.sharedConnectors.map((conn) => (
                   <a
                     key={conn.entityId}
@@ -232,13 +213,16 @@ export function EgoNetworkPanel({
 }: EgoNetworkPanelProps) {
   const [userSelectedFamily, setUserSelectedFamily] = useState<RelationshipFamily | 'all' | null>(null);
   const selectedFamily: RelationshipFamily | 'all' =
-    userSelectedFamily ?? (manifest ? chooseDefaultShardFamily(manifest) : 'all');
+    userSelectedFamily ?? (manifest ? chooseBrowserLoadableFamily(manifest) : 'all');
   const [ego, setEgo] = useState<EgoNetworkResult | null>(initialEgoNetwork);
+  /** This reads several times more data than the rest of the page, so it waits until the reader asks. */
+  const [isAsked, setIsAsked] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const browserCanLoad = manifest ? hasBrowserLoadableGraphShard(manifest) : true;
 
   const workerClientRef = useRef<EntitiesWorkerClient | null>(null);
-  const fallbackGraphRef = useRef<{ key: string; graph: CsrGraphIndex } | null>(null);
+  const fallbackSessionRef = useRef<{ key: string; session: GraphSession } | null>(null);
   const reqSeqRef = useRef(0);
   const querySeqRef = useRef(0);
 
@@ -257,15 +241,8 @@ export function EgoNetworkPanel({
     };
   }, []);
 
-  const canLoadInBrowser = hasBrowserLoadableCsrShard(manifest);
-
   useEffect(() => {
-    if (!manifest?.graphArtifacts || !entityId) return;
-    if (!canLoadInBrowser) {
-      setLoading(false);
-      setErrorMsg(null);
-      return;
-    }
+    if (!isAsked || !manifest?.graphArtifacts || !entityId || !browserCanLoad) return;
     const seq = ++querySeqRef.current;
     const shardFamily: RelationshipFamily | 'all' =
       selectedFamily !== 'all' && manifest.graphArtifacts.familyShards[selectedFamily]
@@ -315,28 +292,30 @@ export function EgoNetworkPanel({
           }
         }
 
-        let graph: CsrGraphIndex;
-        if (fallbackGraphRef.current?.key === shardKey) {
-          graph = fallbackGraphRef.current.graph;
+        let session: GraphSession;
+        if (fallbackSessionRef.current?.key === shardKey) {
+          session = fallbackSessionRef.current.session;
         } else {
-          graph = await loadCsrGraphShard(manifest, shardFamily);
+          session = await openGraphSession(manifest, shardFamily);
           if (seq !== querySeqRef.current) return;
-          fallbackGraphRef.current = { key: shardKey, graph };
+          fallbackSessionRef.current = { key: shardKey, session };
         }
         if (seq !== querySeqRef.current) return;
-        setEgo(extractEgoNetwork(graph, egoOptions));
+        const found = await session.egoNetwork(egoOptions);
+        if (seq !== querySeqRef.current) return;
+        setEgo(found);
       } catch (err) {
         if (seq !== querySeqRef.current) return;
         workerClientRef.current?.setLoadedShardKey(null);
         setEgo(null);
-        setErrorMsg(formatEntitiesErrorForReader(err, 'this network neighborhood'));
+        setErrorMsg(formatEntitiesErrorForReader(err, 'these connections'));
       } finally {
         if (seq === querySeqRef.current) setLoading(false);
       }
     };
 
     void run();
-  }, [manifest, entityId, selectedFamily, includeAssumedOpen, canLoadInBrowser]);
+  }, [isAsked, manifest, entityId, selectedFamily, includeAssumedOpen, browserCanLoad]);
 
   if (!manifest?.graphArtifacts && !ego) return null;
 
@@ -344,15 +323,15 @@ export function EgoNetworkPanel({
     <section className="space-y-4 border-t border-line pt-6" aria-labelledby="se-ego-heading">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold text-ink-muted">Browser connection shard</p>
+          <p className="text-xs font-semibold text-ink-muted">From all the records we connect</p>
           <h2 id="se-ego-heading" className="font-editorial font-normal text-xl sm:text-2xl text-ink">
-            Ego Network &amp; Shared Neighbors
+            Who this name is connected to
           </h2>
         </div>
         {ego && (
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge tone="neutral">{ego.totalDirectNeighbors} 1-hop</StatusBadge>
-            <StatusBadge tone="neutral">{ego.sharedPeers.length} shared peers</StatusBadge>
+            <StatusBadge tone="neutral">{ego.totalDirectNeighbors.toLocaleString('en-US')} direct</StatusBadge>
+            <StatusBadge tone="neutral">{ego.sharedPeers.length} through others</StatusBadge>
             <StatusBadge tone="info" icon={<Clock className="h-3 w-3" aria-hidden="true" />}>
               <span className="tabular-nums">{ego.elapsedMs.toFixed(1)} ms</span>
             </StatusBadge>
@@ -360,45 +339,55 @@ export function EgoNetworkPanel({
         )}
       </header>
 
-      {manifest?.graphArtifacts && canLoadInBrowser && (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter ego network by relationship family">
+      {!browserCanLoad && !ego && (
+        <Notice tone="info" role="note">
+          <p className="text-sm">
+            This version of the data is too large to search shared connections inside a browser. Direct connections for this name are listed above.
+          </p>
+        </Notice>
+      )}
+
+      {browserCanLoad && !isAsked && !ego && (
+        <div className="space-y-3">
+          <p className="text-sm text-ink-secondary">
+            See which names share an owner, a director or a client with this one.
+          </p>
+          <Button variant="secondary" onClick={() => setIsAsked(true)}>
+            <Network className="h-4 w-4" aria-hidden="true" />
+            <span>Find shared connections</span>
+          </Button>
+        </div>
+      )}
+
+      {browserCanLoad && manifest?.graphArtifacts && (isAsked || ego) && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by kind of connection">
           <FilterChip
-            label="All families"
+            label="All kinds"
             selected={selectedFamily === 'all'}
-            onClick={() => setUserSelectedFamily('all')}
+            onClick={() => { setIsAsked(true); setUserSelectedFamily('all'); }}
           />
           {RELATIONSHIP_FAMILIES.map((fam) => (
             <FilterChip
               key={fam.id}
               label={fam.shortLabel}
               selected={selectedFamily === fam.id}
-              onClick={() => setUserSelectedFamily(fam.id)}
+              onClick={() => { setIsAsked(true); setUserSelectedFamily(fam.id); }}
             />
           ))}
         </div>
       )}
 
-      {manifest?.graphArtifacts && !canLoadInBrowser && !ego && (
-        <Notice tone="info" title="In-browser neighborhood preview unavailable for this release">
-          <p className="text-sm">
-            This release’s shared network index is larger than the 20 MB in-browser limit. Direct
-            relationships, ownership trees, grants, and primary filing receipts remain available in
-            the sections above.
-          </p>
-        </Notice>
-      )}
-
       {loading && (
         <AsyncState
           kind="loading"
-          subject="1-hop clusters and shared connections"
+          subject="connections"
           variant="cards"
           rows={2}
         />
       )}
 
       {errorMsg && (
-        <Notice tone="warn" title="Neighborhood shard unavailable">
+        <Notice tone="warn" title="The connections did not load">
           <p className="text-sm">{errorMsg}</p>
         </Notice>
       )}

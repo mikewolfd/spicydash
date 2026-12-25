@@ -10,6 +10,8 @@ import {
 } from '../utils/destinationModel';
 import { isSourceSearch } from '../utils/officialUrlComposer';
 import { ExternalLink } from './ui/ExternalLink';
+import { GlossaryText } from './ui/TermDef';
+import { TitleText } from './ui/TitleText';
 
 export interface ActionDestinationProps {
   destination: CivicDestination;
@@ -58,18 +60,18 @@ export function ActionDestination({
 }: ActionDestinationProps) {
   const nav = useCivicNavigation();
 
+  // Official numbers are in the accent style and are never shortened.
+  const linkText = accent ? text : <TitleText text={text} />;
+
   if (destination.kind === 'none') {
     return (
       <span className={fallbackClassName || className}>
-        {children ?? text}
+        {children ?? <GlossaryText text={text} />}
       </span>
     );
   }
 
   if (destination.kind === 'search') {
-    const visibleLabel =
-      destination.label ??
-      (searchLabelPrefix ? `${searchLabelPrefix} ${text}` : text);
     return (
       <a
         href={buildAppRouteHash({ kind: 'results', query: destination.query })}
@@ -82,7 +84,14 @@ export function ActionDestination({
         className={`inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center gap-1.5 rounded-md border border-line-strong bg-card px-2.5 py-1 font-sans text-sm font-medium text-ink no-underline transition-colors hover:border-accent-line hover:bg-subtle cursor-pointer ${className}`.trim()}
       >
         <Search className="h-3.5 w-3.5 shrink-0 text-link" aria-hidden="true" />
-        <span>{children ?? visibleLabel}</span>
+        <span>
+          {children ?? destination.label ?? (
+            <>
+              {searchLabelPrefix && `${searchLabelPrefix} `}
+              <TitleText text={text} />
+            </>
+          )}
+        </span>
       </a>
     );
   }
@@ -97,7 +106,7 @@ export function ActionDestination({
           onClick={(e) => e.stopPropagation()}
           className={`${INTERNAL_LINK_CLASS} ${accent ? 'font-mono civic-id-wrap' : ''} ${className}`.trim()}
         >
-          <span>{children ?? text}</span>
+          <span>{children ?? linkText}</span>
         </a>
       );
     }
@@ -176,7 +185,7 @@ export function ActionDestination({
         accent ? 'font-mono civic-id-wrap' : ''
       } ${className}`.trim()}
     >
-      <span>{children ?? text}</span>
+      <span>{children ?? linkText}</span>
     </a>
   );
 }

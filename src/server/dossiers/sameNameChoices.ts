@@ -22,6 +22,8 @@ interface SameNameChoicesInput {
   choices: SameNameChoice[];
   /** True when every choice has exactly the requested name; false for partial matches. */
   exactName: boolean;
+  /** True when the words are so common that only some of the matches were read. */
+  incomplete?: boolean;
   /** Replaces the standard sentence when the key was not a name. */
   summary?: string;
   /** Record type the links open, when it differs from the page's own type. */
@@ -41,10 +43,16 @@ export function foldName(raw: string): string {
     .trim();
 }
 
+/** The words of a name, as rows are filed by them. */
+export const nameWordKeys = (name: string): string[] => foldName(name).split(' ').filter(Boolean).map((word) => `word:${word}`);
+
+/** A search needs three letters or more. */
+export const isNameSearch = (query: string): boolean => foldName(query).replace(/ /g, '').length >= 3;
+
 /** True when every word of the query is a whole word of the candidate name. */
 export function containsAllNameWords(candidate: string, query: string): boolean {
-  const queryWords = foldName(query).split(' ').filter(Boolean);
-  if (queryWords.join('').length < 3) return false;
+  if (!isNameSearch(query)) return false;
+  const queryWords = foldName(query).split(' ');
   const words = new Set(foldName(candidate).split(' '));
   return queryWords.every((w) => words.has(w));
 }
@@ -59,7 +67,9 @@ export function buildSameNameChoicesDossier(input: SameNameChoicesInput): LiveAr
   const total = choices.length;
   const totalText = total.toLocaleString('en-US');
   const noun = total === 1 ? input.noun.singular : input.noun.plural;
-  const nameSummary = exactName
+  const nameSummary = input.incomplete
+    ? `The words in “${name}” are in the names of too many ${input.noun.plural} to list them all. Here are some. Add a less common word to find the one you want.`
+    : exactName
     ? `${totalText} ${noun} share the name “${name}”. Choose one to open its record.`
     : `No record is named exactly “${name}”. ${totalText} ${noun} ${total === 1 ? 'has' : 'have'} those words in the name. Choose one to open its record.`;
   const summary = input.summary ?? nameSummary;
@@ -90,9 +100,11 @@ export function buildSameNameChoicesDossier(input: SameNameChoicesInput): LiveAr
         title: 'Choose a record',
         subtitle: summary,
         sourceTable,
-        totalMatches: total,
+        totalMatches: input.incomplete ? undefined : total,
         scopeNote:
-          total > MAX_CHOICES_SHOWN
+          input.incomplete
+            ? undefined
+            : total > MAX_CHOICES_SHOWN
             ? `Showing the first ${MAX_CHOICES_SHOWN} of ${totalText}. Add a word to the name to narrow the list.`
             : undefined,
         columns: [

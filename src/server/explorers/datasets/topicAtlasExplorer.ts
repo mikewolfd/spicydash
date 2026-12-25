@@ -46,7 +46,7 @@ export async function loadTopicAtlasExplorer(): Promise<ExplorerDataset> {
   const { atlas, atlasConcepts, atlasSchemes } = await getMultiCatalogData();
   const rows = transformVocabularyRows(atlas.search('', 'all', atlasConcepts.length));
   return {
-    title: 'Explore federal policy topic vocabularies',
+    title: 'Official lists of policy topics',
     subtitle:
       'The official subject lists that Congress, the Federal Register, courts, and agencies use to label their records.',
     searchPlaceholder: 'Search any policy term (e.g. Energy, Medicare, Antitrust, Water)…',

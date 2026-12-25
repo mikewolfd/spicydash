@@ -15,8 +15,11 @@ import {
   entitiesRouteHref,
   formatEntitiesErrorForReader,
   formatEntityRelLabel,
+  formatMergeReason,
+  formatReleaseName,
 } from '../../utils/entities/format.ts';
 import { fetchPowerDiff, fetchPowerDiffIndex } from '../../utils/entities/powerDiff.ts';
+import { formatRecordDate } from '../../utils/recordDates.ts';
 import { AsyncState } from '../ui/AsyncState.tsx';
 import { Card } from '../ui/Card.tsx';
 import { SelectField } from '../ui/ControlRow.tsx';
@@ -38,23 +41,25 @@ type DiffTabId =
   | 'redirects_splits';
 
 const DIFF_TABS: readonly { id: DiffTabId; label: string }[] = [
-  { id: 'ownership', label: 'Ownership & CHOWs' },
-  { id: 'lobbying', label: 'Lobbying & FARA' },
-  { id: 'sanctions_exclusions', label: 'Sanctions & Exclusions' },
-  { id: 'leadership', label: 'Boards & Leadership' },
-  { id: 'redirects_splits', label: 'Redirects & Splits' },
+  { id: 'ownership', label: 'Ownership' },
+  { id: 'lobbying', label: 'Lobbying and foreign agents' },
+  { id: 'sanctions_exclusions', label: 'Sanctions and contract bans' },
+  { id: 'leadership', label: 'Boards and officers' },
+  { id: 'redirects_splits', label: 'Merged or split records' },
 ];
+
+const count = (value: number): string => value.toLocaleString('en-US');
 
 function changeKindBadge(kind: string): { label: string; tone: StatusTone } {
   switch (kind) {
     case 'added':
-      return { label: 'Added', tone: 'ok' };
+      return { label: 'New in the data', tone: 'ok' };
     case 'ended':
       return { label: 'Ended', tone: 'warn' };
     case 'reopened':
-      return { label: 'Reopened', tone: 'info' };
+      return { label: 'Active again', tone: 'info' };
     case 'newly_conflicted':
-      return { label: 'Newly conflicted', tone: 'err' };
+      return { label: 'Sources now disagree', tone: 'err' };
     default:
       return { label: formatEntityRelLabel(kind), tone: 'neutral' };
   }
@@ -117,25 +122,25 @@ function EdgeChangeRow({
           </a>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <StatusBadge tone="ok">Primary source</StatusBadge>
-          {change.assumed_open && <StatusBadge tone="warn">Assumed open</StatusBadge>}
+          <StatusBadge tone="ok">Official filing</StatusBadge>
+          {change.assumed_open && <StatusBadge tone="warn">May have ended</StatusBadge>}
         </div>
       </div>
 
       <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-secondary">
-        <code className="font-mono text-ink-muted">{change.subject.entity_id}</code>
+        <code className="font-mono text-ink-muted civic-id-wrap">{change.subject.entity_id}</code>
         <span aria-hidden="true">→</span>
-        <code className="font-mono text-ink-muted">{change.object.entity_id}</code>
+        <code className="font-mono text-ink-muted civic-id-wrap">{change.object.entity_id}</code>
         {change.valid_from && (
           <>
             <span aria-hidden="true">·</span>
-            <span>From {change.valid_from}</span>
+            <span>From {formatRecordDate(change.valid_from)}</span>
           </>
         )}
         {change.valid_through && (
           <>
             <span aria-hidden="true">·</span>
-            <span>Through {change.valid_through}</span>
+            <span>Through {formatRecordDate(change.valid_through)}</span>
           </>
         )}
       </div>
@@ -157,9 +162,9 @@ function PowerDiffRedirectsPanel({
   return (
     <div className="space-y-6">
       <section className="space-y-3">
-        <h3 className="font-editorial text-lg text-ink">Entity Redirects ({redirects.length})</h3>
+        <h3 className="font-editorial text-lg text-ink">Records merged into another ({redirects.length})</h3>
         {redirects.length === 0 ? (
-          <p className="text-sm text-ink-secondary">No entity redirects in this release window.</p>
+          <p className="text-sm text-ink-secondary">No records were merged between these two versions.</p>
         ) : (
           <ul className="space-y-2.5">
             {redirects.map((item) => (
@@ -169,9 +174,9 @@ function PowerDiffRedirectsPanel({
               >
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <StatusBadge tone="info" icon={<GitBranch className="h-3 w-3" aria-hidden="true" />}>
-                    Redirected
+                    Now part of
                   </StatusBadge>
-                  <code className="font-mono text-xs text-ink-muted">{item.superseded_id}</code>
+                  <code className="font-mono text-xs text-ink-muted civic-id-wrap">{item.superseded_id}</code>
                   <ArrowRight className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
                   <a
                     href={entitiesRouteHref({ entityId: item.current_id })}
@@ -184,9 +189,9 @@ function PowerDiffRedirectsPanel({
                   >
                     {item.canonical_name || item.current_id}
                   </a>
-                  <code className="font-mono text-xs text-ink-muted">{item.current_id}</code>
+                  <code className="font-mono text-xs text-ink-muted civic-id-wrap">{item.current_id}</code>
                 </div>
-                {item.reason && <p className="text-xs text-ink-secondary">Reason: {item.reason}</p>}
+                {item.reason && <p className="text-xs text-ink-secondary">Reason: {formatMergeReason(item.reason)}</p>}
                 {item.locators && item.locators.length > 0 && (
                   <EvidenceReceiptList locators={item.locators} basis="primary" />
                 )}
@@ -197,18 +202,18 @@ function PowerDiffRedirectsPanel({
       </section>
 
       <section className="space-y-3">
-        <h3 className="font-editorial text-lg text-ink">Entity Splits ({splits.length})</h3>
+        <h3 className="font-editorial text-lg text-ink">Records split into several ({splits.length})</h3>
         {splits.length === 0 ? (
-          <p className="text-sm text-ink-secondary">No entity splits in this release window.</p>
+          <p className="text-sm text-ink-secondary">No records were split between these two versions.</p>
         ) : (
           <ul className="space-y-2.5">
             {splits.map((item) => (
               <li key={item.entity_id} className="rounded-md border border-line bg-card p-3.5 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <StatusBadge tone="warn">Split</StatusBadge>
-                  <code className="font-mono text-xs text-ink">{item.entity_id}</code>
+                  <code className="font-mono text-xs text-ink civic-id-wrap">{item.entity_id}</code>
                   {item.entity_kind && (
-                    <span className="text-xs text-ink-muted">({item.entity_kind})</span>
+                    <span className="text-xs text-ink-muted">({formatEntityRelLabel(item.entity_kind).toLowerCase()})</span>
                   )}
                   <ArrowRight className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
                   <div className="flex flex-wrap gap-1.5">
@@ -216,7 +221,7 @@ function PowerDiffRedirectsPanel({
                       <a
                         key={succ}
                         href={entitiesRouteHref({ entityId: succ })}
-                        className="rounded-sm border border-line bg-subtle px-2 py-0.5 font-mono text-xs text-link hover:border-accent-line hover:underline underline-offset-2"
+                        className="rounded-sm border border-line bg-subtle px-2 py-0.5 font-mono text-xs text-link hover:border-accent-line hover:underline underline-offset-2 civic-id-wrap"
                         onClick={(e) => {
                           if (!isPlainLeftClick(e)) return;
                           e.preventDefault();
@@ -228,7 +233,7 @@ function PowerDiffRedirectsPanel({
                     ))}
                   </div>
                 </div>
-                {item.reason && <p className="text-xs text-ink-secondary">Reason: {item.reason}</p>}
+                {item.reason && <p className="text-xs text-ink-secondary">Reason: {formatMergeReason(item.reason)}</p>}
                 {item.locators && item.locators.length > 0 && (
                   <EvidenceReceiptList locators={item.locators} basis="primary" />
                 )}
@@ -260,32 +265,32 @@ function PowerDiffSummaryAndToolbar({
     <>
       <Card padding="compact" className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="space-y-1 min-w-0">
-          <span className="text-xs font-semibold text-ink-muted">Window</span>
-          <p className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-ink">
-            <code className="civic-id-wrap">{diff.prev_release.release_id}</code>
+          <span className="text-xs font-semibold text-ink-muted">Versions compared</span>
+          <p className="flex flex-wrap items-center gap-1.5 text-xs text-ink civic-id-wrap">
+            <span title={diff.prev_release.release_id}>{formatReleaseName(diff.prev_release.release_id)}</span>
             <ArrowRight className="h-3.5 w-3.5 text-ink-muted shrink-0" aria-hidden="true" />
-            <code className="civic-id-wrap">{diff.curr_release.release_id}</code>
+            <span title={diff.curr_release.release_id}>{formatReleaseName(diff.curr_release.release_id)}</span>
           </p>
         </div>
         <div className="space-y-1">
-          <span className="text-xs font-semibold text-ink-muted">Relationship changes</span>
+          <span className="text-xs font-semibold text-ink-muted">Connections</span>
           <p className="text-xs text-ink-secondary tabular-nums">
-            +{diff.summary.edges_added} added · −{diff.summary.edges_ended} ended ·{' '}
-            {diff.summary.edges_reopened} reopened · {diff.summary.edges_newly_conflicted} newly
-            conflicted
+            {count(diff.summary.edges_added)} new in the data · {count(diff.summary.edges_ended)} ended ·{' '}
+            {count(diff.summary.edges_reopened)} active again · {count(diff.summary.edges_newly_conflicted)} that
+            sources now disagree on
           </p>
         </div>
         <div className="space-y-1">
-          <span className="text-xs font-semibold text-ink-muted">Entity continuity</span>
+          <span className="text-xs font-semibold text-ink-muted">Organizations and people</span>
           <p className="text-xs text-ink-secondary tabular-nums">
-            +{diff.summary.entities_added} added · {diff.summary.entities_redirected} redirected ·{' '}
-            {diff.summary.entities_split} split
+            {count(diff.summary.entities_added)} new in the data · {count(diff.summary.entities_redirected)} merged ·{' '}
+            {count(diff.summary.entities_split)} split
           </p>
         </div>
       </Card>
 
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Power-Diff categories">
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Kinds of change">
           {DIFF_TABS.map((tab) => (
             <FilterChip
               key={tab.id}
@@ -301,14 +306,14 @@ function PowerDiffSummaryAndToolbar({
         <div className="flex items-center gap-2 rounded-md border border-line-strong bg-card px-3 h-10 lg:w-72 shrink-0">
           <Search className="h-4 w-4 text-ink-muted shrink-0" aria-hidden="true" />
           <label htmlFor="se-diff-filter-input" className="sr-only">
-            Filter changes by entity name or ID
+            Filter changes by name or ID
           </label>
           <input
             id="se-diff-filter-input"
             type="search"
             value={filterQuery}
             onChange={(e) => onFilterChange(e.target.value)}
-            placeholder="Filter by entity name or ID…"
+            placeholder="Filter by name or ID…"
             className="w-full bg-card text-sm text-ink focus:outline-none"
           />
         </div>
@@ -355,7 +360,7 @@ export function PowerDiffView({ manifest, onNavigateEntity }: PowerDiffViewProps
           setEntries([]);
           setSelectedUrl(manifest.powerDiff.latestUrl);
         } else {
-          setErrorMsg(formatEntitiesErrorForReader(err, 'the Weekly Power-Diff changelog'));
+          setErrorMsg(formatEntitiesErrorForReader(err, 'the list of changes'));
           setLoading(false);
         }
       });
@@ -384,7 +389,7 @@ export function PowerDiffView({ manifest, onNavigateEntity }: PowerDiffViewProps
       .catch((err) => {
         if (!controller.signal.aborted) {
           setDiff(null);
-          setErrorMsg(formatEntitiesErrorForReader(err, 'this Weekly Power-Diff release'));
+          setErrorMsg(formatEntitiesErrorForReader(err, 'this list of changes'));
           setLoading(false);
         }
       });
@@ -453,28 +458,28 @@ export function PowerDiffView({ manifest, onNavigateEntity }: PowerDiffViewProps
   return (
     <div className="space-y-6">
       <Card as="section" className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <p className="text-xs font-semibold text-ink-muted">Release-to-Release Changelog</p>
+        <div className="space-y-1.5 min-w-0">
+          <p className="text-xs font-semibold text-ink-muted">Power-Diff</p>
           <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
-            Weekly Power-Diff
+            What changed since the last version
           </h2>
           <p className="max-w-2xl text-sm text-ink-secondary leading-relaxed">
-            Verified ownership changes, lobbying registrations, federal sanctions, board turnovers,
-            and entity redirects between public SpicyEntities releases.
+            Owners, lobbying, sanctions and board members that differ between two versions of our data.
+            “New in the data” can mean that something just happened, or that we just added its source.
           </p>
         </div>
 
         {entries.length > 0 && (
-          <label className="space-y-1 text-xs font-semibold text-ink-secondary min-w-0 max-w-full md:max-w-sm">
-            <span className="block">Compare releases</span>
+          <label className="min-w-0 max-w-full space-y-1 text-xs font-semibold text-ink-secondary">
+            <span className="block">Compare versions</span>
             <SelectField
-              className="w-full max-w-full"
+              className="w-full max-w-full min-w-0"
               value={selectedUrl}
               onChange={(e) => setSelectedUrl(e.target.value)}
             >
               {entries.map((entry) => (
                 <option key={entry.url} value={entry.url}>
-                  {entry.prevReleaseId} → {entry.currReleaseId}
+                  {formatReleaseName(entry.prevReleaseId)} → {formatReleaseName(entry.currReleaseId)}
                 </option>
               ))}
             </SelectField>
@@ -485,14 +490,14 @@ export function PowerDiffView({ manifest, onNavigateEntity }: PowerDiffViewProps
       {loading && (
         <AsyncState
           kind="loading"
-          subject="verified Power-Diff changelog"
+          subject="the list of changes"
           variant="cards"
           rows={3}
         />
       )}
 
       {errorMsg && !loading && (
-        <Notice tone="warn" title="Weekly Power-Diff is not published yet for this environment">
+        <Notice tone="warn" title="The list of changes did not load">
           <p className="text-sm">{errorMsg}</p>
         </Notice>
       )}
@@ -513,7 +518,7 @@ export function PowerDiffView({ manifest, onNavigateEntity }: PowerDiffViewProps
               filteredBucketRows.length === 0 ? (
                 <Card>
                   <p className="text-sm text-ink-secondary">
-                    No matching changes in this category for this release window.
+                    No changes of this kind match.
                   </p>
                 </Card>
               ) : (

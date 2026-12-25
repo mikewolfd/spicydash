@@ -1,5 +1,7 @@
 import type { LiveArchetypeDossier } from '../../types/entities';
 import type { DataTableRow, DataTableSection } from '../../types/visualizations';
+import { formatReadableDate } from '../../utils/homepageFormatting';
+import { spellOutDates } from '../../utils/readerText';
 import { readNumberCell } from '../blocks/table/sortTableRows';
 
 export interface ChartSegment {
@@ -28,6 +30,7 @@ interface RecordChartText {
   title: string;
   /** What the chart shows, in one sentence worked out from the same rows. */
   finding: string;
+  sourceTable?: string;
 }
 
 /**
@@ -50,6 +53,8 @@ const NO_COLOR = 'var(--color-chart-2)';
 const FOR_COLOR = 'var(--color-chart-3)';
 const AGAINST_COLOR = 'var(--color-chart-4)';
 const NEUTRAL_COLOR = 'var(--color-chart-axis)';
+
+const readableDay = (day: string) => (/^\d{4}-\d{2}-\d{2}$/.test(day) ? formatReadableDate(day) : day);
 
 const formatCount = (value: number) => value.toLocaleString('en-US');
 
@@ -152,7 +157,7 @@ function buildBillVotesChart(dossier: LiveArchetypeDossier): RecordChart | null 
       return {
         id: r.id,
         label: `${r.cells.chamber}: ${r.cells.title}`,
-        sublabel: `${r.cells.date} · ${r.cells.result}`,
+        sublabel: `${spellOutDates(r.cells.date)} · ${r.cells.result}`,
         segments: [
           { label: 'Yes', value: readCell(r, 'yes'), valueLabel: r.cells.yes, color: YES_COLOR },
           { label: 'No', value: readCell(r, 'no'), valueLabel: r.cells.no, color: NO_COLOR },
@@ -166,15 +171,18 @@ function buildBillVotesChart(dossier: LiveArchetypeDossier): RecordChart | null 
   if (rows.length === 0) return null;
   const yes = rows[0].segments[0].value;
   const no = rows[0].segments[1].value;
-  const all = describeCount(tbl.rows.length, 'roll-call vote');
+  const which = rows.length === 1 ? 'The vote' : 'The latest of these';
+  const recorded = tbl.totalMatches ?? tbl.rows.length;
+  const all = recorded > rows.length ? ` The bill had ${describeCount(recorded, 'roll-call vote')} in all.` : '';
   return {
     kind: 'split',
+    sourceTable: tbl.sourceTable,
     id: 'bill-votes-split',
     title: deciding.length > 0 ? 'How the deciding votes went' : 'How the latest votes went',
     finding:
       yes === no
-        ? `The latest of these was tied at ${formatCount(yes)}. Out of ${all} on this bill.`
-        : `The latest of these had a margin of ${describeCount(Math.abs(yes - no), 'vote')}. Out of ${all} on this bill.`,
+        ? `${which} was tied at ${formatCount(yes)}.${all}`
+        : `${which} had a margin of ${describeCount(Math.abs(yes - no), 'vote')}.${all}`,
     rows,
   };
 }
@@ -213,6 +221,7 @@ function buildCosponsorChart(dossier: LiveArchetypeDossier): RecordChart | null 
       : [];
   return {
     kind: 'split',
+    sourceTable: tbl.sourceTable,
     id: 'bill-cosponsor-parties',
     title: 'Who signed on, by party',
     finding:
@@ -243,6 +252,7 @@ function buildSponsoredBillsChart(dossier: LiveArchetypeDossier): RecordChart | 
     : `the ${formatCount(rows.length)} most recent sponsored bills with a policy area, out of ${formatCount(tbl.totalMatches ?? 0)}`;
   return {
     kind: 'bars',
+    sourceTable: tbl.sourceTable,
     id: 'member-bill-areas',
     title: complete ? 'What their bills are about' : 'What their recent bills are about',
     finding: `${topArea} leads with ${formatCount(topCount)}. Counts ${basis}.`,
@@ -289,7 +299,7 @@ function buildConfirmationChart(dossier: LiveArchetypeDossier): RecordChart | nu
       {
         id: r.id,
         label: r.cells.title,
-        sublabel: `Nominated ${r.cells.nominated} by ${r.cells.president}`,
+        sublabel: `Nominated ${spellOutDates(r.cells.nominated)} by ${r.cells.president}`,
         segments: [
           { label: 'Yes', value: Number(vote[1]), valueLabel: vote[1], color: YES_COLOR },
           { label: 'No', value: Number(vote[2]), valueLabel: vote[2], color: NO_COLOR },
@@ -302,6 +312,7 @@ function buildConfirmationChart(dossier: LiveArchetypeDossier): RecordChart | nu
   if (margin <= 0) return null;
   return {
     kind: 'split',
+    sourceTable: tbl.sourceTable,
     id: 'judge-confirmation-votes',
     title: 'Senate confirmation votes',
     finding: `Confirmed ${rows.length > 1 ? 'to the most recent seat ' : ''}by a margin of ${describeCount(margin, 'vote')}.`,
@@ -319,9 +330,34 @@ function buildRecordsByYearChart(
   if (bars.length === 0) return null;
   return {
     kind: 'columns',
+    sourceTable: tbl.sourceTable,
     id: `${config.tableId}-by-year`,
     title: config.title,
     finding: describePeak(bars, config.singular, config.plural),
+    bars,
+  };
+}
+
+/** Amounts by year. A year with a note under it isn't complete, so it is left out. */
+function buildAmountsByYearChart(
+  dossier: LiveArchetypeDossier,
+  config: { tableId: string; yearKey: string; amountKey: string; title: string }
+): RecordChart | null {
+  const tbl = findFilledTable(dossier, config.tableId);
+  if (!tbl || !holdsEveryRow(tbl)) return null;
+  const bars = tbl.rows
+    .filter((r) => !r.cellSubtext?.[config.yearKey])
+    .map((r) => ({ id: r.id, label: r.cells[config.yearKey], value: Math.max(0, readCell(r, config.amountKey)), valueLabel: r.cells[config.amountKey] }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  if (bars.length < 3) return null;
+  const most = bars.reduce((a, b) => (b.value > a.value ? b : a));
+  if (most.value === 0) return null;
+  return {
+    kind: 'columns',
+    sourceTable: tbl.sourceTable,
+    id: `${config.tableId}-by-year`,
+    title: config.title,
+    finding: `The most in one year was ${most.valueLabel}, in ${most.label}. The latest full year, ${bars[bars.length - 1].label}, had ${bars[bars.length - 1].valueLabel}.`,
     bars,
   };
 }
@@ -338,6 +374,7 @@ function buildCountChart(
   if (counts.length < 2) return null;
   return {
     kind: 'bars',
+    sourceTable: tbl.sourceTable,
     id: `${config.tableId}-by-${config.key}`,
     title: config.title,
     finding: config.finding(counts[0][0], counts[0][1], tbl.rows.length),
@@ -361,6 +398,7 @@ function buildReviewLengthChart(dossier: LiveArchetypeDossier): RecordChart | nu
   const longest = bars.reduce((a, b) => (b.value > a.value ? b : a));
   return {
     kind: 'bars',
+    sourceTable: tbl.sourceTable,
     id: 'rule-review-length',
     title: 'How long each White House review took',
     finding: `The longest took ${longest.valueLabel}. Newest review first.`,
@@ -389,6 +427,7 @@ function buildOutsideSpendingChart(dossier: LiveArchetypeDossier): RecordChart |
   );
   return {
     kind: 'split',
+    sourceTable: tbl.sourceTable,
     id: 'pac-support-oppose',
     title: 'Outside spending for and against candidates',
     finding:
@@ -441,6 +480,7 @@ function buildElectionChart(dossier: LiveArchetypeDossier): RecordChart | null {
   const closest = margins.indexOf(Math.min(...margins));
   return {
     kind: 'split',
+    sourceTable: tbl.sourceTable,
     id: 'district-election-shares',
     title: 'How close the general elections were',
     finding:
@@ -467,6 +507,7 @@ function buildLeaseChart(dossier: LiveArchetypeDossier): RecordChart | null {
   if (bars.length < 2) return null;
   return {
     kind: 'bars',
+    sourceTable: tbl.sourceTable,
     id: 'district-lease-sizes',
     title: 'Largest buildings with federal leases',
     finding: 'Size of the whole building. The government may rent only part of it.',
@@ -480,7 +521,7 @@ function build527Chart(dossier: LiveArchetypeDossier): RecordChart | null {
   const spent = tbl.rows
     .map((r) => ({
       id: r.id,
-      label: `${r.cells.begin} to ${r.cells.end}`,
+      label: `${readableDay(r.cells.begin)} to ${readableDay(r.cells.end)}`,
       value: readCell(r, 'schedB'),
       valueLabel: r.cells.schedB,
     }))
@@ -489,6 +530,7 @@ function build527Chart(dossier: LiveArchetypeDossier): RecordChart | null {
   const most = spent.reduce((a, b) => (b.value > a.value ? b : a));
   return {
     kind: 'bars',
+    sourceTable: tbl.sourceTable,
     id: 'irs527-spending',
     title: 'Reported spending by period',
     finding: `The most reported for one of these periods was ${most.valueLabel}. Newest period first.`,
@@ -496,33 +538,8 @@ function build527Chart(dossier: LiveArchetypeDossier): RecordChart | null {
   };
 }
 
-/** Counts from the connections service, which cover every record and not only those on this page. */
-export interface ConnectionCount {
-  id: string;
-  label: string;
-  count: number;
-}
-
-function buildConnectionsChart(counts: ConnectionCount[]): RecordChart | null {
-  const kinds = counts
-    .filter((c) => c.id !== 'all' && c.id !== 'conflict' && c.count > 0)
-    .map((c): [string, number] => [c.label, c.count])
-    .sort((a, b) => b[1] - a[1]);
-  if (kinds.length < 2) return null;
-  return {
-    kind: 'bars',
-    id: 'connection-kinds',
-    title: 'Kinds of connections',
-    finding: `${kinds[0][0]} is the most common kind, with ${describeCount(kinds[0][1], 'record')}.`,
-    bars: toRankedBars(kinds, 'kinds'),
-  };
-}
-
 /** Charts for the top of a record page, most telling first, from data that the page already holds. */
-export function buildRecordCharts(
-  dossier: LiveArchetypeDossier,
-  connectionCounts: ConnectionCount[] = []
-): RecordChart[] {
+export function buildRecordCharts(dossier: LiveArchetypeDossier): RecordChart[] {
   const candidates = [
     buildBillVotesChart(dossier),
     buildCosponsorChart(dossier),
@@ -544,6 +561,12 @@ export function buildRecordCharts(
       title: 'New registrations by year',
       singular: 'registration',
     }),
+    buildAmountsByYearChart(dossier, {
+      tableId: 'country-aid',
+      yearKey: 'year',
+      amountKey: 'adjusted',
+      title: 'U.S. aid paid out by year, adjusted for inflation',
+    }),
     buildReviewLengthChart(dossier),
     buildCountChart(dossier, {
       tableId: 'agency-executive-orders',
@@ -560,7 +583,6 @@ export function buildRecordCharts(
       singular: 'recommendation',
     }),
     buildSponsoredBillsChart(dossier),
-    buildConnectionsChart(connectionCounts),
   ];
   return candidates.filter((c): c is RecordChart => c !== null).slice(0, MAX_CHARTS);
 }

@@ -86,7 +86,7 @@ function lobbyingStats(lobby: LobbyingMetrics): KeyStat[] {
     stats.push(
       usdStat({
         key: 'lobbying-in-house',
-        label: `${period} in-house expenses`,
+        label: `${period} in-house lobbying expenses`,
         value: lobby.totalInHouseExpensesUsd,
         periodLabel: period,
         scopeNote: 'Overlaps firm income. Do not add the two.',
@@ -100,7 +100,7 @@ function lobbyingStats(lobby: LobbyingMetrics): KeyStat[] {
     stats.push(
       usdStat({
         key: 'lobbying-firm-income',
-        label: `${period} firm income`,
+        label: `${period} lobbying firm income`,
         value: lobby.totalFirmIncomeUsd,
         periodLabel: period,
         scopeNote: 'Overlaps in-house expenses. Do not add the two.',

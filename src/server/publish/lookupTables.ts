@@ -32,13 +32,14 @@ import {
   SPONSORED_BILL_COLUMNS,
 } from '../dossiers/archetypes/memberOfCongressDossier.ts';
 import { MEMBER_TERM_COLUMNS } from '../dossiers/archetypes/memberDisclosures.ts';
+import { OFFICE_SPENDING_LOOKUPS } from '../dossiers/archetypes/memberOfficeSpending.ts';
 import { FEC_PROFILE_COLUMNS } from '../dossiers/archetypes/fecProfiles.ts';
 import { SEC_FILINGS } from '../dossiers/archetypes/corporateFamilyEnricher.ts';
 import { JUSTICE_VOTES, SUPREME_COURT_CASES } from '../dossiers/archetypes/courtCaseDossier.ts';
 import { OIRA_REVIEWS } from '../dossiers/archetypes/federalRuleDossier.ts';
 import { FARA_FILINGS, FARA_REGISTRANTS, FOREIGN_PRINCIPALS } from '../dossiers/archetypes/foreignPrincipalDossier.ts';
 import { INDUSTRY_PAYMENTS, MEDICARE_PROVIDERS } from '../dossiers/archetypes/healthcareProviderDossier.ts';
-import { HEARING_COMMITTEES, HEARINGS, TRANSCRIPTS } from '../dossiers/archetypes/hearingVideoDossier.ts';
+import { HEARING_COMMITTEES, HEARINGS, HEARINGS_BY_WORD, TRANSCRIPTS } from '../dossiers/archetypes/hearingVideoDossier.ts';
 import { HOSPITAL_MEASURES, HOSPITAL_REPORTS } from '../dossiers/archetypes/hospitalResearchDossier.ts';
 import { JUDGE_CAREER_LOOKUPS } from '../dossiers/archetypes/judgeCareer.ts';
 import {
@@ -55,6 +56,7 @@ import {
   POLITICAL_GROUP_REPORTS,
   POLITICAL_GROUP_SPENDING,
   POLITICAL_GROUPS,
+  POLITICAL_GROUPS_BY_WORD,
 } from '../dossiers/archetypes/nonprofit527Dossier.ts';
 import { OIRA_MEETINGS } from '../dossiers/archetypes/oiraMeetings.ts';
 import { FEC_COMMITTEES, OUTSIDE_SPENDING } from '../dossiers/archetypes/pacCommitteeDossier.ts';
@@ -65,6 +67,7 @@ import {
   PLACE_LEASES,
   PLACE_MEMBERS,
 } from '../dossiers/archetypes/placeDistrictDossier.ts';
+import { BILL_REPORTS } from '../dossiers/archetypes/reportsToCongress.ts';
 import { MAJOR_RULE_REPORTS, RULE_AGENDA } from '../dossiers/archetypes/ruleAgenda.ts';
 import { RULE_DOCUMENTS, RULE_HISTORY } from '../dossiers/archetypes/ruleDocuments.ts';
 import { DEFINED_FILED_TABLES, DEFINED_LOOKUPS, DEFINED_RUN_TABLES } from '../dossiers/definedRecords/index.ts';
@@ -113,6 +116,7 @@ export const LOOKUP_TABLES: readonly LookupTable[] = [
   INDUSTRY_PAYMENTS,
   TRANSCRIPTS,
   ...JUDGE_CAREER_LOOKUPS,
+  ...OFFICE_SPENDING_LOOKUPS,
   ...DEFINED_LOOKUPS,
 ];
 
@@ -127,8 +131,11 @@ export const FILED_TABLES: readonly FiledTable<unknown>[] = [
   JUDGE_GIFTS,
   SUPREME_COURT_CASES,
   HEARINGS,
+  HEARINGS_BY_WORD,
   HEARING_COMMITTEES,
+  BILL_REPORTS,
   POLITICAL_GROUPS,
+  POLITICAL_GROUPS_BY_WORD,
   POLITICAL_GROUP_REPORTS,
   POLITICAL_GROUP_GIFTS,
   POLITICAL_GROUP_SPENDING,
