@@ -7,8 +7,8 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **845** (641 app/script, 204 tests) |
-| Total lines of code | **160,363** |
-| Total internal edges | **4735** (3712 runtime/side-effect/dynamic, 1023 type-only, 77 dynamic) |
+| Total lines of code | **160,365** |
+| Total internal edges | **4734** (3711 runtime/side-effect/dynamic, 1023 type-only, 77 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -27,7 +27,7 @@ flowchart TD
   L4_hooks["L4 hooks\n23 files · 4,549 lines"]
   L4_server_core["L4 server-core\n11 files · 1,965 lines"]
   L5_server_domain["L5 server-domain\n348 files · 63,053 lines"]
-  L5_ui_components["L5 ui-components\n193 files · 30,675 lines"]
+  L5_ui_components["L5 ui-components\n193 files · 30,677 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 381 lines"]
   L7_root_config["L7 root-config\n1 files · 26 lines"]
@@ -580,8 +580,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/components/archetype/RecordVideosSection.tsx`
-- **Layer:** L5 ui-components · **Lines:** 74 · **Fan-out:** 8 · **Fan-in:** 2
-- **Imports (internal):** `src/components/ui/Card.tsx`, `src/components/ui/SectionHeader.tsx`, `src/components/ui/ShowMore.tsx`, `src/components/ui/SourceLine.tsx`, `src/components/ui/TermDef.tsx`, `src/components/ui/TitleText.tsx`, `src/components/ui/VideoPlayer.tsx`, `src/types/entities.ts` *(type)*
+- **Layer:** L5 ui-components · **Lines:** 74 · **Fan-out:** 7 · **Fan-in:** 2
+- **Imports (internal):** `src/components/ui/Card.tsx`, `src/components/ui/SectionHeader.tsx`, `src/components/ui/ShowMore.tsx`, `src/components/ui/SourceLine.tsx`, `src/components/ui/TitleText.tsx`, `src/components/ui/VideoPlayer.tsx`, `src/types/entities.ts` *(type)*
 - **Imports (external):** `react`
 - **Imported by:** `src/components/archetype/recordVideos.test.tsx` *(dyn)*, `src/components/LiveArchetypeView.tsx`
 
@@ -1513,10 +1513,10 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/components/ui/TermDef.tsx`
-- **Layer:** L5 ui-components · **Lines:** 320 · **Fan-out:** 2 · **Fan-in:** 44
+- **Layer:** L5 ui-components · **Lines:** 320 · **Fan-out:** 2 · **Fan-in:** 43
 - **Imports (internal):** `src/components/ui/glossaryClaims.ts`, `src/data/glossaryTerms.ts`
 - **Imports (external):** `react`
-- **Imported by:** `src/App.tsx`, `src/components/AboutView.tsx`, `src/components/ActionDestination.tsx`, `src/components/ActivityPageView.tsx`, `src/components/ActivityRow.tsx`, `src/components/archetype/DossierEvidenceTable.tsx`, `src/components/archetype/DossierHeader.tsx`, `src/components/archetype/DossierLead.tsx`, `src/components/archetype/DossierLineageAndPaths.tsx`, `src/components/archetype/DossierRelationshipGroupRow.tsx`, `src/components/archetype/MemberVotesSection.tsx`, `src/components/archetype/RecordCharts.tsx`, `src/components/archetype/RecordPassageSection.tsx`, `src/components/archetype/RecordVideosSection.tsx`, `src/components/blocks/charts/BarList.tsx`, `src/components/blocks/ComparisonChartBlock.tsx`, `src/components/blocks/DashboardShell.tsx`, `src/components/blocks/DataTableBlock.tsx`, `src/components/blocks/HowWeCountedBlock.tsx`, `src/components/blocks/ProportionalBarBlock.tsx`, `src/components/blocks/RecordList.tsx`, `src/components/blocks/ScorecardListBlock.tsx`, `src/components/blocks/table/DataTableCell.tsx`, `src/components/blocks/TakeawaysBlock.tsx`, `src/components/blocks/UnifiedLiveExplorerBlock.tsx`, `src/components/DashboardsIndexView.tsx`, `src/components/entities/ConnectionRow.tsx`, `src/components/entities/DerivedControllerCard.tsx`, `src/components/entities/EntityProfileHeader.tsx`, `src/components/entities/MetaLine.tsx`, `src/components/entities/PowerDiffView.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/components/home/HomeHeroSection.tsx`, `src/components/SearchResultsView.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/topic/TopicSections.tsx`, `src/components/ui/ChartFrame.tsx`, `src/components/ui/CollapsedTableCard.tsx`, `src/components/ui/FilterChip.tsx`, `src/components/ui/ResponsiveDataTable.tsx`, `src/components/ui/SectionHeader.tsx`, `src/components/ui/StatTile.tsx`, `src/components/ui/StatusBadge.tsx`, `src/components/ui/TermDef.test.tsx`
+- **Imported by:** `src/App.tsx`, `src/components/AboutView.tsx`, `src/components/ActionDestination.tsx`, `src/components/ActivityPageView.tsx`, `src/components/ActivityRow.tsx`, `src/components/archetype/DossierEvidenceTable.tsx`, `src/components/archetype/DossierHeader.tsx`, `src/components/archetype/DossierLead.tsx`, `src/components/archetype/DossierLineageAndPaths.tsx`, `src/components/archetype/DossierRelationshipGroupRow.tsx`, `src/components/archetype/MemberVotesSection.tsx`, `src/components/archetype/RecordCharts.tsx`, `src/components/archetype/RecordPassageSection.tsx`, `src/components/blocks/charts/BarList.tsx`, `src/components/blocks/ComparisonChartBlock.tsx`, `src/components/blocks/DashboardShell.tsx`, `src/components/blocks/DataTableBlock.tsx`, `src/components/blocks/HowWeCountedBlock.tsx`, `src/components/blocks/ProportionalBarBlock.tsx`, `src/components/blocks/RecordList.tsx`, `src/components/blocks/ScorecardListBlock.tsx`, `src/components/blocks/table/DataTableCell.tsx`, `src/components/blocks/TakeawaysBlock.tsx`, `src/components/blocks/UnifiedLiveExplorerBlock.tsx`, `src/components/DashboardsIndexView.tsx`, `src/components/entities/ConnectionRow.tsx`, `src/components/entities/DerivedControllerCard.tsx`, `src/components/entities/EntityProfileHeader.tsx`, `src/components/entities/MetaLine.tsx`, `src/components/entities/PowerDiffView.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/components/home/HomeHeroSection.tsx`, `src/components/SearchResultsView.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/topic/TopicSections.tsx`, `src/components/ui/ChartFrame.tsx`, `src/components/ui/CollapsedTableCard.tsx`, `src/components/ui/FilterChip.tsx`, `src/components/ui/ResponsiveDataTable.tsx`, `src/components/ui/SectionHeader.tsx`, `src/components/ui/StatTile.tsx`, `src/components/ui/StatusBadge.tsx`, `src/components/ui/TermDef.test.tsx`
 
 ### `src/components/ui/TitleText.tsx`
 - **Layer:** L5 ui-components · **Lines:** 17 · **Fan-out:** 1 · **Fan-in:** 11
@@ -1524,7 +1524,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/ActionDestination.tsx`, `src/components/ActivityRow.tsx`, `src/components/archetype/DossierRelationshipGroupRow.tsx`, `src/components/archetype/RecordVideosSection.tsx`, `src/components/blocks/visualizers/DumbbellVisual.tsx`, `src/components/blocks/visualizers/RankedBarVisual.tsx`, `src/components/blocks/visualizers/StackedSplitVisual.tsx`, `src/components/DdkEtlDrawer.tsx`, `src/components/records/RecordTypeView.tsx`, `src/components/search/SearchDirectoryMatchesSection.tsx`, `src/components/ui/ExternalLink.tsx`
 
 ### `src/components/ui/VideoPlayer.tsx`
-- **Layer:** L5 ui-components · **Lines:** 111 · **Fan-out:** 2 · **Fan-in:** 1
+- **Layer:** L5 ui-components · **Lines:** 113 · **Fan-out:** 2 · **Fan-in:** 1
 - **Imports (internal):** `src/components/ui/ExternalLink.tsx`, `src/utils/videoSources.ts`
 - **Imports (external):** `lucide-react`, `react`
 - **Imported by:** `src/components/archetype/RecordVideosSection.tsx`

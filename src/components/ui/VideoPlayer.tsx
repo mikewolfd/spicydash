@@ -3,14 +3,14 @@ import { Play } from 'lucide-react';
 import { findSenateStream, resolveVideoSource, type VideoSource } from '../../utils/videoSources';
 import { ExternalLink } from './ExternalLink';
 
-const FRAME = 'aspect-video w-full overflow-hidden rounded-md bg-code text-inverse';
+const FRAME = 'aspect-video w-full rounded-md bg-code text-inverse';
 
 function EmbeddedPlayer({ source, title }: { source: VideoSource; title: string }) {
   return (
     <iframe
       src={source.embedUrl}
       title={`Video: ${title}`}
-      className="h-full w-full border-0"
+      className="h-full w-full rounded-md border-0"
       allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
       allowFullScreen
       // YouTube refuses to play for a page that does not say which site it is on.
@@ -45,7 +45,7 @@ function SenatePlayer({ source, title }: { source: Extract<VideoSource, { provid
       <video
         src={state.url}
         aria-label={`Video: ${title}`}
-        className="h-full w-full"
+        className="h-full w-full rounded-md"
         controls
         autoPlay
         playsInline
@@ -64,12 +64,14 @@ export interface VideoPlayerProps {
   /** Such as `youtube:abc` or `senate:banking100126` (see utils/videoSources.ts). */
   videoKey: string;
   title: string;
+  /** Its length or date, shown under the video. */
+  detail?: string;
   isPlaying: boolean;
   onPlay: () => void;
 }
 
 /** One video. Nothing loads from the site that hosts it until the reader presses play. */
-export function VideoPlayer({ videoKey, title, isPlaying, onPlay }: VideoPlayerProps) {
+export function VideoPlayer({ videoKey, title, detail, isPlaying, onPlay }: VideoPlayerProps) {
   const frame = useRef<HTMLDivElement>(null);
   const source = useMemo(() => resolveVideoSource(videoKey), [videoKey]);
   // The pressed button goes away, so focus moves to what took its place.
@@ -86,7 +88,7 @@ export function VideoPlayer({ videoKey, title, isPlaying, onPlay }: VideoPlayerP
             type="button"
             onClick={onPlay}
             aria-label={`Play video: ${title}`}
-            className="group flex h-full w-full cursor-pointer flex-col items-center justify-center gap-3 p-4"
+            className="group flex h-full w-full rounded-md cursor-pointer flex-col items-center justify-center gap-3 p-4"
           >
             <span className="flex h-16 w-16 items-center justify-center rounded-lg bg-accent transition-colors group-hover:bg-accent-hover">
               <Play className="h-7 w-7 translate-x-0.5 fill-current" aria-hidden="true" />
@@ -99,8 +101,8 @@ export function VideoPlayer({ videoKey, title, isPlaying, onPlay }: VideoPlayerP
           <EmbeddedPlayer key={videoKey} source={source} title={title} />
         )}
       </div>
-      <p className="mt-1 flex flex-wrap items-center justify-between gap-x-4 text-xs text-ink-secondary">
-        <span>Plays from {source.providerName}</span>
+      <p className="mt-1 flex flex-wrap items-center justify-between gap-x-4 text-sm text-ink-secondary">
+        <span>{detail}</span>
         <ExternalLink href={source.pageUrl} compact>
           Watch on {source.providerName}
         </ExternalLink>

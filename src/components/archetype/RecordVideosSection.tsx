@@ -4,7 +4,6 @@ import { Card } from '../ui/Card';
 import { SectionHeader } from '../ui/SectionHeader';
 import { ShowMore } from '../ui/ShowMore';
 import { SourceLine } from '../ui/SourceLine';
-import { GlossaryText } from '../ui/TermDef';
 import { TitleText } from '../ui/TitleText';
 import { VideoPlayer } from '../ui/VideoPlayer';
 
@@ -26,12 +25,13 @@ export function RecordVideosSection({ videos }: { videos: RecordVideos }) {
       <SourceLine sourceTable={sourceTable} />
       <div className={`mt-4 grid grid-cols-1 gap-x-6 gap-y-4 ${items.length > 1 ? 'lg:grid-cols-12' : 'max-w-3xl'}`}>
         <div ref={player} className={`scroll-mt-24 ${items.length > 1 ? 'lg:col-span-7' : ''}`.trim()}>
-          <VideoPlayer videoKey={current.key} title={current.label} isPlaying={isPlaying} onPlay={() => setIsPlaying(true)} />
-          {current.detail && (
-            <p className="text-sm text-ink-secondary">
-              <GlossaryText text={current.detail} />
-            </p>
-          )}
+          <VideoPlayer
+            videoKey={current.key}
+            title={current.label}
+            detail={current.detail}
+            isPlaying={isPlaying}
+            onPlay={() => setIsPlaying(true)}
+          />
         </div>
         {items.length > 1 && (
           <div className="lg:col-span-5">
