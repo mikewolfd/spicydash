@@ -4,9 +4,11 @@ import type { LiveArchetypeDossier } from '../../types/entities';
 import type { EntityArchetypeId } from '../../types/navigation';
 import { buildProfileAtAGlance } from '../../utils/atAGlanceSummary';
 import { jumpToSectionById } from '../../utils/destinationModel';
+import { ASK_COMMENTS_LABEL, commentStarterOfRecord } from '../../utils/commentQuestions';
 import { entitiesRouteHref } from '../../utils/entities/format';
 import { isSourceSearch } from '../../utils/officialUrlComposer';
 import { ActionDestination, SourceLink } from '../ActionDestination';
+import { AskAiButton } from '../ai/AskAiButton';
 import { Button } from '../ui/Button';
 import { ControlRow } from '../ui/ControlRow';
 import { ExternalLink } from '../ui/ExternalLink';
@@ -36,6 +38,8 @@ export function DossierLead({
   const hasJumpPrimary = Boolean(primaryJumpTargetId && primaryJumpLabel);
   const hasGraphPrimary = !hasJumpPrimary && Boolean(dossier.inConnectionGraph);
   const spicyEntityId = [dossier.graphNodeId, dossier.key].find((id) => id !== undefined && ENTITY_ID_RE.test(id));
+
+  const commentStarter = commentStarterOfRecord(dossier);
 
   return (
     <>
@@ -101,6 +105,9 @@ export function DossierLead({
             <Network className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Open in Entities</span>
           </a>
+        )}
+        {commentStarter && (
+          <AskAiButton label={ASK_COMMENTS_LABEL} starter={commentStarter} />
         )}
         {dossier.externalLinks?.map((ext) =>
           isSourceSearch(ext.url) ? (

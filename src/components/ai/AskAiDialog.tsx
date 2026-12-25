@@ -1,11 +1,12 @@
 import { useId } from 'react';
 import { X } from 'lucide-react';
+import type { AskAiStarter } from '../../utils/commentQuestions';
 import { Modal } from '../Modal';
 import { AiAppList, ConnectAiSteps } from './AiAppGuide';
 import { AskAiPrompt } from './AskAiPrompt';
 
 /** One window for asking an AI app about these records: the prompt first, the connection last. */
-export function AskAiDialog({ onClose }: { onClose: () => void }) {
+export function AskAiDialog({ starter, onClose }: { starter?: AskAiStarter; onClose: () => void }) {
   const headingId = useId();
   const descId = useId();
   return (
@@ -14,7 +15,7 @@ export function AskAiDialog({ onClose }: { onClose: () => void }) {
         <div className="flex items-start justify-between gap-4 border-b border-line bg-card px-5 py-4 sm:px-6">
           <div>
             <h2 id={headingId} className="font-editorial font-normal text-2xl text-ink">
-              Ask your AI
+              {starter?.heading ?? 'Ask your AI'}
             </h2>
             <p id={descId} className="mt-1 text-sm text-ink-secondary">
               Copy this prompt into your AI app, and it can answer from public records instead of
@@ -34,7 +35,7 @@ export function AskAiDialog({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         <div className="space-y-6 px-5 py-5 sm:px-6">
-          <AskAiPrompt />
+          <AskAiPrompt starter={starter} />
           <section>
             <h3 className="mb-2 text-sm font-semibold text-ink">Which apps can do this</h3>
             <AiAppList />

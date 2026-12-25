@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { AI_CATALOG_URL, AI_CONNECTION_URL } from '../../config/catalogUrls';
 import { installTestDom, uninstallTestDom } from '../../test/domSetup';
 import { AI_EXAMPLE_QUESTIONS } from '../../utils/aiPromptBuilder';
+import { commentStarterOfTopic } from '../../utils/commentQuestions';
 import { AskAiButton } from './AskAiButton';
 
 describe('AskAiButton', () => {
@@ -26,12 +27,23 @@ describe('AskAiButton', () => {
 
     assert.ok(readPrompt().includes(AI_CATALOG_URL));
     fireEvent.change(question, { target: { value: 'Who runs the FCC?' } });
-    assert.ok(readPrompt().endsWith('My question: Who runs the FCC?'));
+    assert.ok(readPrompt().endsWith('My first question: Who runs the FCC?'));
     const [example] = AI_EXAMPLE_QUESTIONS;
     fireEvent.click(screen.getByRole('button', { name: example.label }));
     assert.ok(readPrompt().endsWith(example.question));
 
     const text = container.textContent ?? '';
     assert.ok(text.indexOf(AI_CONNECTION_URL) > text.indexOf('Copy prompt'));
+  });
+
+  it('opens with a question already written, which the reader can change', async () => {
+    const { render, screen, fireEvent } = await import('@testing-library/react');
+    const starter = commentStarterOfTopic('Medicare');
+    render(<AskAiButton label="Ask AI who commented" className="" starter={starter} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Ask AI who commented' }));
+    const question = await screen.findByLabelText<HTMLTextAreaElement>('Your question');
+    assert.equal(question.value, starter.question);
+    assert.ok(screen.getByText(starter.note));
+    assert.ok(!screen.queryByRole('button', { name: AI_EXAMPLE_QUESTIONS[0].label }));
   });
 });
