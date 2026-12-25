@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { isModuleLoadError } from '../utils/moduleLoadError';
+import { isModuleLoadError, uncachedPageUrl } from '../utils/moduleLoadError';
 import { AsyncState } from './ui/AsyncState';
 
 interface ErrorBoundaryProps {
@@ -14,6 +14,10 @@ interface ErrorBoundaryProps {
 
 interface ErrorBoundaryState {
   failure: 'none' | 'download' | 'unexpected';
+}
+
+function loadCurrentVersion(): void {
+  window.location.replace(uncachedPageUrl(window.location.href, Date.now().toString(36)));
 }
 
 /**
@@ -63,7 +67,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               : this.props.detail ?? 'This is a fault on our side. Other pages still work.'
           }
           // React remembers a failed download, so showing the view again cannot work
-          onRetry={isDownload ? () => window.location.reload() : this.handleReset}
+          onRetry={isDownload ? loadCurrentVersion : this.handleReset}
           retryLabel={isDownload ? 'Reload page' : this.props.resetLabel}
         />
       </div>
