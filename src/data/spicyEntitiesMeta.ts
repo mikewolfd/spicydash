@@ -1,4 +1,5 @@
 import type {
+  ConduitHubClass,
   ControlStatus,
   EvidenceGrade,
   RelationshipFamily,
@@ -121,41 +122,70 @@ export const EVIDENCE_GRADE_META: Readonly<
   },
 };
 
+export const CONDUIT_HUB_CLASS_CODES: Readonly<Record<ConduitHubClass, number>> = {
+  daf_conduit: 1,
+  gov_chamber: 2,
+  registered_agent: 3,
+  fund_custodian: 4,
+};
+
+export const CONDUIT_HUB_CLASS_FROM_CODE: readonly (ConduitHubClass | null)[] = [
+  null,
+  'daf_conduit',
+  'gov_chamber',
+  'registered_agent',
+  'fund_custodian',
+];
+
+export const CONDUIT_HUB_CLASS_LABELS: Readonly<Record<ConduitHubClass, string>> = {
+  daf_conduit: 'Donor-advised fund conduit',
+  gov_chamber: 'Government body',
+  registered_agent: 'Registered agent',
+  fund_custodian: 'Fund custodian',
+};
+
 export const RELATIONSHIP_FAMILIES: readonly RelationshipFamilyMeta[] = [
   {
     id: 'lobbying_fara',
     label: 'Lobbying and foreign agents',
     shortLabel: 'Lobbying',
     description:
-      'Federal and state lobbying, public comments to agencies, FCC filings, and agents of foreign governments and companies.',
+      'Federal and state lobbying, labor consultants, public comments to agencies, FCC filings, and agents of foreign governments and companies.',
   },
   {
     id: 'boards_leadership',
     label: 'Boards and officers',
     shortLabel: 'Boards',
     description:
-      'Officers, directors, trustees, fund managers, political committees, and outside spending for or against candidates.',
+      'Officers, directors, utility and Federal Reserve boards, university presidents, auditors, plan service providers, fund managers, political committees, and outside spending.',
   },
   {
     id: 'ownership_control',
     label: 'Ownership',
     shortLabel: 'Ownership',
     description:
-      'Parent companies, subsidiaries, investment funds, mergers, health care and adviser owners, nonprofit grants, and vendor payments.',
+      'Parent companies, subsidiaries, bank and telecom holding parents, broadcast and nuclear licensees, investment funds, mergers, and health care and adviser owners.',
+  },
+  {
+    id: 'grants_payments',
+    label: 'Grants & Payments',
+    shortLabel: 'Grants & Payments',
+    description:
+      'Nonprofit grants, campaign and election vendor payments, Medicare Open Payments to hospitals, and covered drug manufacturers.',
   },
   {
     id: 'sanctions_exclusions',
-    label: 'Sanctions and contract bans',
+    label: 'Sanctions & Enforcement',
     shortLabel: 'Sanctions',
     description:
-      'Parties on the Treasury sanctions list, barred from federal contracts, named in FEC enforcement, or involved in GAO contract protests.',
+      'Parties on the Treasury sanctions list, barred from federal contracts, subject to agency enforcement actions, named in FEC enforcement, or involved in GAO contract protests.',
   },
   {
     id: 'revolving_door_hearings',
     label: 'Government jobs and hearings',
     shortLabel: 'Government jobs',
     description:
-      'Former officials, appointees, committee members, judges, court panels, litigation, education, and hearing witnesses.',
+      'Former officials, appointees, federal advisory committee members, judges, court panels, litigation, education, and hearing witnesses.',
   },
 ] as const;
 
@@ -189,6 +219,7 @@ export const RELATIONSHIP_FAMILY_PREDICATES: Readonly<Record<RelationshipFamily,
     'state_lobbied_bill',
     'lobbied_bill_sponsored_by',
     'sponsored_official_travel',
+    'union_persuader_for',
   ]),
   boards_leadership: new Set([
     'director_of',
@@ -218,6 +249,11 @@ export const RELATIONSHIP_FAMILY_PREDICATES: Readonly<Record<RelationshipFamily,
     'supports_candidate',
     'opposes_candidate',
     'electioneering_about_candidate',
+    'utility_interlock_director_of',
+    'fed_reserve_director_of',
+    'university_president_of',
+    'audited_by',
+    'plan_service_provider_for',
   ]),
   ownership_control: new Set([
     'ultimate_parent',
@@ -246,10 +282,16 @@ export const RELATIONSHIP_FAMILY_PREDICATES: Readonly<Record<RelationshipFamily,
     'sec_adv_indirect_owner_of',
     'epa_tri_parent_of',
     'state_charter_merged_into',
+    'bank_holding_parent_of',
+    'telecom_holding_parent_of',
+    'broadcast_licensee_of',
+    'nuclear_licensee_of',
+  ]),
+  grants_payments: new Set([
     'granted_to',
+    'paid_vendor',
     'pharma_payment_to_hospital',
     'manufactures_covered_drug',
-    'paid_vendor',
     'election_vendor_paid_by',
   ]),
   sanctions_exclusions: new Set([
@@ -264,6 +306,7 @@ export const RELATIONSHIP_FAMILY_PREDICATES: Readonly<Record<RelationshipFamily,
     'designated_by',
     'fec_enforcement_respondent',
     'protested_procurement_at',
+    'enforcement_action_against',
   ]),
   revolving_door_hearings: new Set([
     'former_official_of',
@@ -285,22 +328,19 @@ export const RELATIONSHIP_FAMILY_PREDICATES: Readonly<Record<RelationshipFamily,
     'litigated_in_court',
     'law_firm_appeared_in_court',
     'state_official_dual_employment',
+    'faca_committee_member_of',
   ]),
 };
 
-export const GRANTS_AND_PAYMENTS_PREDICATES: ReadonlySet<string> = new Set([
-  'granted_to',
-  'paid_vendor',
-  'election_vendor_paid_by',
-  'pharma_payment_to_hospital',
-  'manufactures_covered_drug',
-]);
+export const GRANTS_AND_PAYMENTS_PREDICATES: ReadonlySet<string> =
+  RELATIONSHIP_FAMILY_PREDICATES.grants_payments;
 
 export const EGO_FAMILY_LABELS: Readonly<Record<RelationshipFamily | 'other', string>> = {
   lobbying_fara: 'Lobbying and foreign agents',
   boards_leadership: 'Boards and officers',
   ownership_control: 'Ownership',
-  sanctions_exclusions: 'Sanctions and contract bans',
+  grants_payments: 'Grants & Payments',
+  sanctions_exclusions: 'Sanctions & Enforcement',
   revolving_door_hearings: 'Government jobs and hearings',
   other: 'Other connections',
 };
@@ -309,6 +349,7 @@ export const EGO_FAMILY_ORDER: readonly (RelationshipFamily | 'other')[] = [
   'ownership_control',
   'boards_leadership',
   'lobbying_fara',
+  'grants_payments',
   'sanctions_exclusions',
   'revolving_door_hearings',
   'other',
@@ -455,6 +496,8 @@ export const OWNERSHIP_CHILD_TO_PARENT: ReadonlySet<string> = new Set([
   'controlled_by_exempt_org',
   'cms_ma_parent_of',
   'epa_tri_parent_of',
+  'bank_holding_parent_of',
+  'telecom_holding_parent_of',
 ]);
 
 export const OWNERSHIP_PARENT_TO_CHILD: ReadonlySet<string> = new Set([

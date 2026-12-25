@@ -1,6 +1,16 @@
+/**
+ * Edge-Balanced Two-Tier Hub-Capped BiBFS over a compact CSR graph.
+ *
+ * Frontier expansion balances cumulative edge-degree volume across forward and backward trees
+ * (Cerf et al., arXiv:2410.22186v1) while preserving exact shortest-path and tie-breaking
+ * semantics with `sql/six_degrees.sql`. Tier 1 skips intermediate nodes above `tier1HubCap`
+ * or tagged as pass-through conduits (`hub_class`); Tier 2 fallback allows them up to
+ * `tier2HubCap` and attaches explicit conduit metadata so UI views badge conduit hops visibly.
+ */
 import { countOf } from '../joinNames.ts';
 import { FLAG_ASSUMED_OPEN, RELATIONSHIP_FAMILY_IDS } from '../../data/spicyEntitiesMeta.ts';
 import type {
+  ConduitHubClass,
   CsrGraphIndex,
   PathHop,
   RelationshipFamily,
@@ -11,336 +21,64 @@ import type {
 import {
   buildAllowedRelTypeBitset,
   classifyRelationshipFamily,
+  decodeConduitHubClass,
   DEFAULT_MAX_HOPS,
   DEFAULT_MAX_PATHS,
   DEFAULT_TIER1_HUB_CAP,
   DEFAULT_TIER2_HUB_CAP,
   forEachValidNeighbor,
+  isConduitHubClass,
 } from './graphCore.ts';
+import {
+  compareNumberArrays,
+  expandSimpleWalks,
+  nodeKey,
+  reconstructShortestDagPaths,
+  traceHalfDag,
+  type ParentStep,
+  type StoredPath,
+} from './graphPathDag.ts';
 
-interface ParentStep {
-  parent: number;
-  edgeIdx: number;
-  relTypeId: number;
-  dir: 1 | -1;
-  flags: number;
-}
-
-interface StoredPath {
-  hops: number;
-  weight: number;
-  nodes: number[];
-  edges: number[];
-  relTypes: number[];
-  dirs: (1 | -1)[];
-  flags: number[];
-}
-
-interface DagEdge {
-  to: number;
-  edgeIdx: number;
-  relTypeId: number;
-  dir: 1 | -1;
-  flags: number;
-}
-
-interface HeapItem {
-  fEst: number;
-  depth: number;
-  nodes: number[];
-  edges: number[];
-  relTypes: number[];
-  dirs: (1 | -1)[];
-  flags: number[];
-  gBefore: number;
-}
-
-interface WalkState {
-  nodes: number[];
-  edges: number[];
-  relTypes: number[];
-  dirs: (1 | -1)[];
-  flags: number[];
-  cost: number;
-}
-
-function compareNumberArrays(a: readonly number[], b: readonly number[]): number {
-  const len = Math.min(a.length, b.length);
-  for (let i = 0; i < len; i++) {
-    if (a[i] !== b[i]) return a[i] - b[i];
+function frontierEdgeWork(graph: CsrGraphIndex, frontier: readonly number[]): number {
+  let work = 0;
+  for (let i = 0; i < frontier.length; i++) {
+    const u = frontier[i];
+    work += graph.adjOffset[u + 1] - graph.adjOffset[u];
   }
-  return a.length - b.length;
+  return work;
 }
 
-function nodeKey(nodes: readonly number[]): string {
-  return nodes.join(',');
+/** Edge-balanced choice: expand the side with smaller cumulative explored edge-degree sum. */
+export function shouldExpandForward(
+  cumFwdWork: number,
+  fStepWork: number,
+  cumBwdWork: number,
+  bStepWork: number
+): boolean {
+  const nextFwd = cumFwdWork + fStepWork;
+  const nextBwd = cumBwdWork + bStepWork;
+  if (nextFwd !== nextBwd) return nextFwd < nextBwd;
+  return fStepWork <= bStepWork;
 }
 
-class PathMinHeap {
-  private items: HeapItem[] = [];
-
-  get size(): number {
-    return this.items.length;
-  }
-
-  push(item: HeapItem): void {
-    const arr = this.items;
-    arr.push(item);
-    let idx = arr.length - 1;
-    while (idx > 0) {
-      const parent = (idx - 1) >> 1;
-      if (this.compare(arr[idx], arr[parent]) >= 0) break;
-      [arr[idx], arr[parent]] = [arr[parent], arr[idx]];
-      idx = parent;
-    }
-  }
-
-  pop(): HeapItem | undefined {
-    const arr = this.items;
-    if (arr.length === 0) return undefined;
-    const top = arr[0];
-    const last = arr.pop()!;
-    if (arr.length > 0) {
-      arr[0] = last;
-      let idx = 0;
-      const n = arr.length;
-      for (;;) {
-        const left = idx * 2 + 1;
-        const right = left + 1;
-        let smallest = idx;
-        if (left < n && this.compare(arr[left], arr[smallest]) < 0) smallest = left;
-        if (right < n && this.compare(arr[right], arr[smallest]) < 0) smallest = right;
-        if (smallest === idx) break;
-        [arr[idx], arr[smallest]] = [arr[smallest], arr[idx]];
-        idx = smallest;
-      }
-    }
-    return top;
-  }
-
-  private compare(a: HeapItem, b: HeapItem): number {
-    const df = a.fEst - b.fEst;
-    if (Math.abs(df) > 1e-12) return df;
-    const dn = compareNumberArrays(a.nodes, b.nodes);
-    return dn !== 0 ? dn : compareNumberArrays(a.edges, b.edges);
-  }
+function isConduitNode(graph: CsrGraphIndex, idx: number): boolean {
+  return Boolean(graph.hubClasses && isConduitHubClass(graph.hubClasses[idx]));
 }
 
-function pushDagEdge(layer: Map<number, DagEdge[]>, from: number, edge: DagEdge): void {
-  let list = layer.get(from);
-  if (!list) {
-    list = [];
-    layer.set(from, list);
-  }
-  list.push(edge);
-}
-
-function buildShortestDag(
-  dF: number,
-  dB: number,
-  meetNodes: Set<number>,
-  fwdParents: Map<number, ParentStep[]>[],
-  bwdParents: Map<number, ParentStep[]>[]
-): Map<number, DagEdge[]>[] {
-  const totalHops = dF + dB;
-  const dagOut: Map<number, DagEdge[]>[] = Array.from({ length: totalHops }, () => new Map());
-
-  let active = new Set<number>(meetNodes);
-  for (let k = dF; k > 0; k--) {
-    const prevActive = new Set<number>();
-    const pmap = fwdParents[k];
-    for (const child of active) {
-      for (const step of pmap.get(child) ?? []) {
-        pushDagEdge(dagOut[k - 1], step.parent, {
-          to: child,
-          edgeIdx: step.edgeIdx,
-          relTypeId: step.relTypeId,
-          dir: step.dir,
-          flags: step.flags,
-        });
-        prevActive.add(step.parent);
-      }
-    }
-    active = prevActive;
-  }
-
-  active = new Set<number>(meetNodes);
-  for (let k = dB; k > 0; k--) {
-    const nextActive = new Set<number>();
-    const pmap = bwdParents[k];
-    const outLayer = dagOut[dF + (dB - k)];
-    for (const node of active) {
-      for (const step of pmap.get(node) ?? []) {
-        pushDagEdge(outLayer, node, {
-          to: step.parent,
-          edgeIdx: step.edgeIdx,
-          relTypeId: step.relTypeId,
-          dir: step.dir,
-          flags: step.flags,
-        });
-        nextActive.add(step.parent);
-      }
-    }
-    active = nextActive;
-  }
-
-  return dagOut;
-}
-
-function reconstructShortestDagPaths(
-  sIdx: number,
-  tIdx: number,
-  dF: number,
-  dB: number,
-  meetNodes: Set<number>,
-  fwdParents: Map<number, ParentStep[]>[],
-  bwdParents: Map<number, ParentStep[]>[],
+function isIntermediateBlocked(
+  graph: CsrGraphIndex,
+  idx: number,
+  hubCap: number,
   nodeDeg: Int32Array,
-  maxPaths: number
-): Map<string, StoredPath> {
-  const totalHops = dF + dB;
-  const dagOut = buildShortestDag(dF, dB, meetNodes, fwdParents, bwdParents);
-
-  const minRem: Map<number, number>[] = Array.from({ length: totalHops + 1 }, () => new Map());
-  minRem[totalHops].set(tIdx, 0.0);
-  for (let k = totalHops - 1; k >= 0; k--) {
-    const nxtRem = minRem[k + 1];
-    const curRem = minRem[k];
-    for (const [u, edges] of dagOut[k]) {
-      let bestChild = Infinity;
-      for (const e of edges) {
-        const rem = nxtRem.get(e.to);
-        if (rem !== undefined && rem < bestChild) bestChild = rem;
-      }
-      if (!Number.isFinite(bestChild)) continue;
-      const nodeW = k > 0 && k < totalHops ? Math.log2(Math.max(nodeDeg[u], 2)) : 0.0;
-      curRem.set(u, nodeW + bestChild);
-    }
-  }
-
-  const startRem = minRem[0].get(sIdx);
-  if (startRem === undefined) return new Map();
-
-  const heap = new PathMinHeap();
-  heap.push({ fEst: startRem, depth: 0, nodes: [sIdx], edges: [], relTypes: [], dirs: [], flags: [], gBefore: 0.0 });
-  const found = new Map<string, StoredPath>();
-  let cutoffWeight: number | null = null;
-
-  while (heap.size > 0) {
-    const cur = heap.pop()!;
-    if (cutoffWeight !== null && cur.fEst > cutoffWeight + 1e-9) break;
-    const u = cur.nodes[cur.nodes.length - 1];
-    if (cur.depth === totalHops) {
-      if (u === tIdx) {
-        const key = nodeKey(cur.nodes);
-        const prev = found.get(key);
-        if (!prev || compareNumberArrays(cur.edges, prev.edges) < 0) {
-          found.set(key, {
-            hops: totalHops,
-            weight: cur.gBefore,
-            nodes: cur.nodes,
-            edges: cur.edges,
-            relTypes: cur.relTypes,
-            dirs: cur.dirs,
-            flags: cur.flags,
-          });
-        }
-        if (found.size >= maxPaths && cutoffWeight === null) {
-          const weights = Array.from(found.values(), (v) => v.weight).sort((a, b) => a - b);
-          cutoffWeight = weights[maxPaths - 1];
-        }
-      }
-      continue;
-    }
-
-    const nodeW = cur.depth > 0 ? Math.log2(Math.max(nodeDeg[u], 2)) : 0.0;
-    const gNext = cur.gBefore + nodeW;
-    const nxtRem = minRem[cur.depth + 1];
-    for (const e of dagOut[cur.depth].get(u) ?? []) {
-      if (cur.nodes.includes(e.to)) continue;
-      const rem = nxtRem.get(e.to);
-      if (rem === undefined) continue;
-      heap.push({
-        fEst: gNext + rem,
-        depth: cur.depth + 1,
-        nodes: [...cur.nodes, e.to],
-        edges: [...cur.edges, e.edgeIdx],
-        relTypes: [...cur.relTypes, e.relTypeId],
-        dirs: [...cur.dirs, e.dir],
-        flags: [...cur.flags, e.flags],
-        gBefore: gNext,
-      });
-    }
-  }
-  return found;
-}
-
-function traceHalfDag(
-  depth: number,
-  meetNodes: Set<number>,
-  revMaps: Map<number, ParentStep[]>[],
-  originIdx: number
-): Map<number, DagEdge[]>[] | null {
-  const out: Map<number, DagEdge[]>[] = Array.from({ length: depth }, () => new Map());
-  let active = new Set<number>(meetNodes);
-  for (let k = depth; k > 0; k--) {
-    const prevActive = new Set<number>();
-    const rmap = revMaps[k];
-    for (const child of active) {
-      for (const step of rmap.get(child) ?? []) {
-        pushDagEdge(out[k - 1], step.parent, {
-          to: child,
-          edgeIdx: step.edgeIdx,
-          relTypeId: step.relTypeId,
-          dir: step.dir,
-          flags: step.flags,
-        });
-        prevActive.add(step.parent);
-      }
-    }
-    active = prevActive;
-  }
-  return active.has(originIdx) ? out : null;
-}
-
-function expandSimpleWalks(
-  originIdx: number,
-  depth: number,
-  dagLayers: Map<number, DagEdge[]>[],
-  nodeDeg: Int32Array
-): Map<number, WalkState[]> {
-  let walks: WalkState[] = [{ nodes: [originIdx], edges: [], relTypes: [], dirs: [], flags: [], cost: 0 }];
-  for (let k = 0; k < depth; k++) {
-    const nextWalks: WalkState[] = [];
-    for (const w of walks) {
-      const u = w.nodes[w.nodes.length - 1];
-      const stepW = k > 0 ? Math.log2(Math.max(nodeDeg[u], 2)) : 0.0;
-      for (const e of dagLayers[k].get(u) ?? []) {
-        if (w.nodes.includes(e.to)) continue;
-        nextWalks.push({
-          nodes: [...w.nodes, e.to],
-          edges: [...w.edges, e.edgeIdx],
-          relTypes: [...w.relTypes, e.relTypeId],
-          dirs: [...w.dirs, e.dir],
-          flags: [...w.flags, e.flags],
-          cost: w.cost + stepW,
-        });
-      }
-    }
-    walks = nextWalks;
-    if (walks.length === 0) break;
-  }
-  const byMeet = new Map<number, WalkState[]>();
-  for (const w of walks) {
-    const m = w.nodes[w.nodes.length - 1];
-    let list = byMeet.get(m);
-    if (!list) {
-      list = [];
-      byMeet.set(m, list);
-    }
-    list.push(w);
-  }
-  return byMeet;
+  excludeConduits: boolean,
+  skippedHubs?: Set<number>,
+  skippedConduits?: Set<number>
+): boolean {
+  const overHub = nodeDeg[idx] > hubCap;
+  const conduitBlocked = excludeConduits && isConduitNode(graph, idx);
+  if (overHub && skippedHubs) skippedHubs.add(idx);
+  if (conduitBlocked && skippedConduits) skippedConduits.add(idx);
+  return overHub || conduitBlocked;
 }
 
 function expandLengthLayer(
@@ -376,6 +114,7 @@ function enumerateLongerLengthPaths(
   includeAssumedOpen: boolean,
   allowedRelTypes: Uint8Array | null,
   hubCap: number,
+  excludeConduits: boolean,
   nodeDeg: Int32Array,
   found: Map<string, StoredPath>
 ): void {
@@ -385,24 +124,32 @@ function enumerateLongerLengthPaths(
   const bwdRev: Map<number, ParentStep[]>[] = [new Map()];
   let dF = 0;
   let dB = 0;
+  let cumFwdWork = 0;
+  let cumBwdWork = 0;
 
   while (dF + dB < targetLen) {
-    const fExp = Array.from(fwdReach[dF]).filter((u) => u !== tIdx && (dF === 0 || nodeDeg[u] <= hubCap));
-    const bExp = Array.from(bwdReach[dB]).filter((u) => u !== sIdx && (dB === 0 || nodeDeg[u] <= hubCap));
+    const fExp = Array.from(fwdReach[dF]).filter(
+      (u) => u !== tIdx && (dF === 0 || !isIntermediateBlocked(graph, u, hubCap, nodeDeg, excludeConduits))
+    );
+    const bExp = Array.from(bwdReach[dB]).filter(
+      (u) => u !== sIdx && (dB === 0 || !isIntermediateBlocked(graph, u, hubCap, nodeDeg, excludeConduits))
+    );
     if (fExp.length === 0 || bExp.length === 0) return;
 
-    const fWork = fExp.reduce((acc, u) => acc + (graph.adjOffset[u + 1] - graph.adjOffset[u]), 0);
-    const bWork = bExp.reduce((acc, u) => acc + (graph.adjOffset[u + 1] - graph.adjOffset[u]), 0);
+    const fWork = frontierEdgeWork(graph, fExp);
+    const bWork = frontierEdgeWork(graph, bExp);
 
-    if (fWork <= bWork) {
+    if (shouldExpandForward(cumFwdWork, fWork, cumBwdWork, bWork)) {
       const { nextSet, revMap } = expandLengthLayer(graph, fExp, sIdx, false, includeAssumedOpen, allowedRelTypes);
       if (nextSet.size === 0) return;
+      cumFwdWork += fWork;
       fwdReach.push(nextSet);
       fwdRev.push(revMap);
       dF++;
     } else {
       const { nextSet, revMap } = expandLengthLayer(graph, bExp, tIdx, true, includeAssumedOpen, allowedRelTypes);
       if (nextSet.size === 0) return;
+      cumBwdWork += bWork;
       bwdReach.push(nextSet);
       bwdRev.push(revMap);
       dB++;
@@ -411,7 +158,12 @@ function enumerateLongerLengthPaths(
 
   const canMeet = new Set<number>();
   for (const m of fwdReach[dF]) {
-    if (bwdReach[dB].has(m) && (dF === 0 || dB === 0 || nodeDeg[m] <= hubCap)) canMeet.add(m);
+    if (
+      bwdReach[dB].has(m) &&
+      (dF === 0 || dB === 0 || !isIntermediateBlocked(graph, m, hubCap, nodeDeg, excludeConduits))
+    ) {
+      canMeet.add(m);
+    }
   }
   if (canMeet.size === 0) return;
 
@@ -454,6 +206,7 @@ function enumerateLongerLengthPaths(
 interface SingleTierOutput {
   paths: StoredPath[];
   hubNodesSkipped: number;
+  conduitNodesSkipped: number;
 }
 
 function expandBfsStep(
@@ -487,18 +240,20 @@ function expandBfsStep(
 }
 
 function collectEligibleFrontier(
+  graph: CsrGraphIndex,
   layer: Set<number>,
   depth: number,
   targetIdx: number,
   hubCap: number,
+  excludeConduits: boolean,
   nodeDeg: Int32Array,
-  skippedHubs: Set<number>
+  skippedHubs: Set<number>,
+  skippedConduits: Set<number>
 ): number[] {
   const eligible: number[] = [];
   for (const u of layer) {
     if (u === targetIdx) continue;
-    if (depth > 0 && nodeDeg[u] > hubCap) {
-      skippedHubs.add(u);
+    if (depth > 0 && isIntermediateBlocked(graph, u, hubCap, nodeDeg, excludeConduits, skippedHubs, skippedConduits)) {
       continue;
     }
     eligible.push(u);
@@ -507,19 +262,21 @@ function collectEligibleFrontier(
 }
 
 function collectMeetingNodes(
+  graph: CsrGraphIndex,
   newLayer: Set<number>,
   otherLayer: Set<number>,
   dF: number,
   dB: number,
   hubCap: number,
+  excludeConduits: boolean,
   nodeDeg: Int32Array,
-  skippedHubs: Set<number>
+  skippedHubs: Set<number>,
+  skippedConduits: Set<number>
 ): Set<number> {
   const meets = new Set<number>();
   for (const m of newLayer) {
     if (!otherLayer.has(m)) continue;
-    if (dF > 0 && dB > 0 && nodeDeg[m] > hubCap) {
-      skippedHubs.add(m);
+    if (dF > 0 && dB > 0 && isIntermediateBlocked(graph, m, hubCap, nodeDeg, excludeConduits, skippedHubs, skippedConduits)) {
       continue;
     }
     meets.add(m);
@@ -532,6 +289,7 @@ function searchSingleTier(
   sIdx: number,
   tIdx: number,
   hubCap: number,
+  excludeConduits: boolean,
   maxHops: number,
   includeAssumedOpen: boolean,
   allowedRelTypes: Uint8Array | null,
@@ -548,28 +306,40 @@ function searchSingleTier(
   const fwdParents: Map<number, ParentStep[]>[] = [new Map()];
   const bwdParents: Map<number, ParentStep[]>[] = [new Map()];
   const skippedHubs = new Set<number>();
+  const skippedConduits = new Set<number>();
 
   let dF = 0;
   let dB = 0;
+  let cumFwdWork = 0;
+  let cumBwdWork = 0;
   let meetNodes = new Set<number>();
 
   while (dF + dB < maxHops) {
-    const fExp = collectEligibleFrontier(fwdLayers[dF], dF, tIdx, hubCap, nodeDeg, skippedHubs);
-    const bExp = collectEligibleFrontier(bwdLayers[dB], dB, sIdx, hubCap, nodeDeg, skippedHubs);
+    const fExp = collectEligibleFrontier(
+      graph, fwdLayers[dF], dF, tIdx, hubCap, excludeConduits, nodeDeg, skippedHubs, skippedConduits
+    );
+    const bExp = collectEligibleFrontier(
+      graph, bwdLayers[dB], dB, sIdx, hubCap, excludeConduits, nodeDeg, skippedHubs, skippedConduits
+    );
     if (fExp.length === 0 || bExp.length === 0) {
-      return { paths: [], hubNodesSkipped: skippedHubs.size };
+      return { paths: [], hubNodesSkipped: skippedHubs.size, conduitNodesSkipped: skippedConduits.size };
     }
-    const fWork = fExp.reduce((acc, u) => acc + (graph.adjOffset[u + 1] - graph.adjOffset[u]), 0);
-    const bWork = bExp.reduce((acc, u) => acc + (graph.adjOffset[u + 1] - graph.adjOffset[u]), 0);
+    const fWork = frontierEdgeWork(graph, fExp);
+    const bWork = frontierEdgeWork(graph, bExp);
 
-    if (fWork <= bWork) {
+    if (shouldExpandForward(cumFwdWork, fWork, cumBwdWork, bWork)) {
       const nextDepth = dF + 1;
       const { nxtLayer, pmap } = expandBfsStep(graph, fExp, nextDepth, fwdDist, false, includeAssumedOpen, allowedRelTypes);
-      if (nxtLayer.size === 0) return { paths: [], hubNodesSkipped: skippedHubs.size };
+      if (nxtLayer.size === 0) {
+        return { paths: [], hubNodesSkipped: skippedHubs.size, conduitNodesSkipped: skippedConduits.size };
+      }
+      cumFwdWork += fWork;
       fwdLayers.push(nxtLayer);
       fwdParents.push(pmap);
       dF = nextDepth;
-      const meets = collectMeetingNodes(nxtLayer, bwdLayers[dB], dF, dB, hubCap, nodeDeg, skippedHubs);
+      const meets = collectMeetingNodes(
+        graph, nxtLayer, bwdLayers[dB], dF, dB, hubCap, excludeConduits, nodeDeg, skippedHubs, skippedConduits
+      );
       if (meets.size > 0) {
         meetNodes = meets;
         break;
@@ -577,11 +347,16 @@ function searchSingleTier(
     } else {
       const nextDepth = dB + 1;
       const { nxtLayer, pmap } = expandBfsStep(graph, bExp, nextDepth, bwdDist, true, includeAssumedOpen, allowedRelTypes);
-      if (nxtLayer.size === 0) return { paths: [], hubNodesSkipped: skippedHubs.size };
+      if (nxtLayer.size === 0) {
+        return { paths: [], hubNodesSkipped: skippedHubs.size, conduitNodesSkipped: skippedConduits.size };
+      }
+      cumBwdWork += bWork;
       bwdLayers.push(nxtLayer);
       bwdParents.push(pmap);
       dB = nextDepth;
-      const meets = collectMeetingNodes(nxtLayer, fwdLayers[dF], dF, dB, hubCap, nodeDeg, skippedHubs);
+      const meets = collectMeetingNodes(
+        graph, nxtLayer, fwdLayers[dF], dF, dB, hubCap, excludeConduits, nodeDeg, skippedHubs, skippedConduits
+      );
       if (meets.size > 0) {
         meetNodes = meets;
         break;
@@ -589,13 +364,17 @@ function searchSingleTier(
     }
   }
 
-  if (meetNodes.size === 0) return { paths: [], hubNodesSkipped: skippedHubs.size };
+  if (meetNodes.size === 0) {
+    return { paths: [], hubNodesSkipped: skippedHubs.size, conduitNodesSkipped: skippedConduits.size };
+  }
 
   const shortestHops = dF + dB;
   const found = reconstructShortestDagPaths(sIdx, tIdx, dF, dB, meetNodes, fwdParents, bwdParents, nodeDeg, maxPaths);
   if (found.size < maxPaths && shortestHops < maxHops) {
     for (let targetLen = shortestHops + 1; targetLen <= maxHops; targetLen++) {
-      enumerateLongerLengthPaths(graph, sIdx, tIdx, targetLen, includeAssumedOpen, allowedRelTypes, hubCap, nodeDeg, found);
+      enumerateLongerLengthPaths(
+        graph, sIdx, tIdx, targetLen, includeAssumedOpen, allowedRelTypes, hubCap, excludeConduits, nodeDeg, found
+      );
       if (found.size >= maxPaths) break;
     }
   }
@@ -611,7 +390,7 @@ function searchSingleTier(
     })
     .slice(0, maxPaths);
 
-  return { paths: ranked, hubNodesSkipped: skippedHubs.size };
+  return { paths: ranked, hubNodesSkipped: skippedHubs.size, conduitNodesSkipped: skippedConduits.size };
 }
 
 function hydratePaths(
@@ -619,8 +398,21 @@ function hydratePaths(
   tier: 1 | 2,
   stored: readonly StoredPath[]
 ): ShortestPathMatch[] {
+  const hubClassAt = (idx: number): ConduitHubClass | null =>
+    graph.hubClasses ? decodeConduitHubClass(graph.hubClasses[idx]) : null;
+
   return stored.map((item) => {
     const entityIds = item.nodes.map((idx) => graph.entityIds[idx]);
+    let conduitHopCount = 0;
+    const conduitClassSet = new Set<ConduitHubClass>();
+    for (let k = 1; k < item.nodes.length - 1; k++) {
+      const cls = hubClassAt(item.nodes[k]);
+      if (cls) {
+        conduitHopCount++;
+        conduitClassSet.add(cls);
+      }
+    }
+
     const hopsDetail: PathHop[] = [];
     for (let i = 0; i < item.edges.length; i++) {
       const fromIdx = item.nodes[i];
@@ -628,6 +420,11 @@ function hydratePaths(
       const relTypeId = item.relTypes[i];
       const relationshipType = graph.relTypeVocab[relTypeId] ?? `rel_${relTypeId}`;
       const flags = item.flags[i];
+      const fromHubClass = hubClassAt(fromIdx);
+      const toHubClass = hubClassAt(toIdx);
+      const intermediateTo = i + 1 < item.nodes.length - 1 ? toHubClass : null;
+      const intermediateFrom = i > 0 ? fromHubClass : null;
+      const hubClass = intermediateTo ?? intermediateFrom;
       hopsDetail.push({
         fromEntityId: graph.entityIds[fromIdx],
         fromName: graph.canonicalNames[fromIdx] || graph.entityIds[fromIdx],
@@ -640,6 +437,9 @@ function hydratePaths(
         direction: item.dirs[i],
         flags,
         assumedOpen: (flags & FLAG_ASSUMED_OPEN) !== 0,
+        hubClass,
+        fromHubClass,
+        toHubClass,
       });
     }
     return {
@@ -651,12 +451,14 @@ function hydratePaths(
       edgeDirs: item.dirs,
       entityIds,
       hopsDetail,
+      conduitHopCount,
+      conduitClasses: Array.from(conduitClassSet).sort(),
     };
   });
 }
 
 /**
- * Run Two-Tier Progressive Hub-Capped BiBFS over a loaded CsrGraphIndex.
+ * Run Edge-Balanced Two-Tier Progressive Hub-Capped BiBFS over a loaded CsrGraphIndex.
  */
 export function findShortestPaths(
   graph: CsrGraphIndex,
@@ -690,6 +492,7 @@ export function findShortestPaths(
       tierUsed: null,
       hubCapUsed: null,
       hubNodesSkipped: 0,
+      conduitNodesSkipped: 0,
       hubCapExplanation:
         sIdx === undefined && tIdx === undefined
           ? 'Neither name has current connections of this kind.'
@@ -706,6 +509,7 @@ export function findShortestPaths(
       tierUsed: 1,
       hubCapUsed: tier1HubCap,
       hubNodesSkipped: 0,
+      conduitNodesSkipped: 0,
       hubCapExplanation: 'Both names are the same record.',
       elapsedMs: performance.now() - t0,
       paths: [
@@ -718,6 +522,8 @@ export function findShortestPaths(
           edgeDirs: [],
           entityIds: [options.srcEntityId],
           hopsDetail: [],
+          conduitHopCount: 0,
+          conduitClasses: [],
         },
       ],
     };
@@ -730,6 +536,7 @@ export function findShortestPaths(
       tierUsed: null,
       hubCapUsed: null,
       hubNodesSkipped: 0,
+      conduitNodesSkipped: 0,
       hubCapExplanation: 'The search was set to allow no steps.',
       elapsedMs: performance.now() - t0,
       paths: [],
@@ -738,12 +545,18 @@ export function findShortestPaths(
 
   const allowedRelTypes = buildAllowedRelTypeBitset(graph.relTypeVocab, families);
   const nodeDeg = includeAssumedOpen ? graph.linkDegree : graph.strictDegree;
-  const tier1 = searchSingleTier(graph, sIdx, tIdx, tier1HubCap, maxHops, includeAssumedOpen, allowedRelTypes, nodeDeg, maxPaths);
+  const tier1 = searchSingleTier(
+    graph, sIdx, tIdx, tier1HubCap, true, maxHops, includeAssumedOpen, allowedRelTypes, nodeDeg, maxPaths
+  );
 
   if (tier1.paths.length > 0) {
     const skippedNote =
       tier1.hubNodesSkipped > 0
         ? ` It skipped ${countOf(tier1.hubNodesSkipped, 'name')} with more connections than that, because a link through them says little.`
+        : '';
+    const conduitNote =
+      tier1.conduitNodesSkipped > 0
+        ? ` It also skipped ${countOf(tier1.conduitNodesSkipped, 'pass-through intermediary', 'pass-through intermediaries')}.`
         : '';
     return {
       ...baseResult,
@@ -751,23 +564,31 @@ export function findShortestPaths(
       tierUsed: 1,
       hubCapUsed: tier1HubCap,
       hubNodesSkipped: tier1.hubNodesSkipped,
-      hubCapExplanation: `This search went only through names with up to ${tier1HubCap.toLocaleString('en-US')} connections.${skippedNote}`,
+      conduitNodesSkipped: tier1.conduitNodesSkipped,
+      hubCapExplanation: `This search went only through names with up to ${tier1HubCap.toLocaleString('en-US')} connections.${skippedNote}${conduitNote}`,
       elapsedMs: performance.now() - t0,
       paths: hydratePaths(graph, 1, tier1.paths),
     };
   }
 
-  const tier2 = searchSingleTier(graph, sIdx, tIdx, tier2HubCap, maxHops, includeAssumedOpen, allowedRelTypes, nodeDeg, maxPaths);
+  const tier2 = searchSingleTier(
+    graph, sIdx, tIdx, tier2HubCap, false, maxHops, includeAssumedOpen, allowedRelTypes, nodeDeg, maxPaths
+  );
   if (tier2.paths.length > 0) {
+    const hydrated = hydratePaths(graph, 2, tier2.paths);
+    const hasConduit = hydrated.some((p) => (p.conduitHopCount ?? 0) > 0);
     return {
       ...baseResult,
       found: true,
       tierUsed: 2,
       hubCapUsed: tier2HubCap,
       hubNodesSkipped: tier1.hubNodesSkipped + tier2.hubNodesSkipped,
-      hubCapExplanation: `No route within ${countOf(maxHops, 'step')} goes only through names with up to ${tier1HubCap.toLocaleString('en-US')} connections, so this search also used names with up to ${tier2HubCap.toLocaleString('en-US')}. Routes through less connected names come first.`,
+      conduitNodesSkipped: tier1.conduitNodesSkipped,
+      hubCapExplanation: hasConduit
+        ? `No route within ${countOf(maxHops, 'step')} avoids very widely connected names or pass-through intermediaries, so this search also checked names with up to ${tier2HubCap.toLocaleString('en-US')} connections and shared pass-through intermediaries. Routes through less connected names come first.`
+        : `No route within ${countOf(maxHops, 'step')} goes only through names with up to ${tier1HubCap.toLocaleString('en-US')} connections, so this search also used names with up to ${tier2HubCap.toLocaleString('en-US')}. Routes through less connected names come first.`,
       elapsedMs: performance.now() - t0,
-      paths: hydratePaths(graph, 2, tier2.paths),
+      paths: hydrated,
     };
   }
 
@@ -777,6 +598,7 @@ export function findShortestPaths(
     tierUsed: null,
     hubCapUsed: tier2HubCap,
     hubNodesSkipped: tier1.hubNodesSkipped + tier2.hubNodesSkipped,
+    conduitNodesSkipped: tier1.conduitNodesSkipped,
     hubCapExplanation: `We found no route within ${countOf(maxHops, 'step')}. The search skips names with more than ${tier2HubCap.toLocaleString('en-US')} connections.`,
     elapsedMs: performance.now() - t0,
     paths: [],

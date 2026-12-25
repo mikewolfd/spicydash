@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import os from 'node:os';
 import test, { type TestContext } from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -19,7 +20,7 @@ import {
   PERSON_CROSSWALK_COLUMN_SYSTEMS,
 } from '../data/spicyEntitiesMeta.ts';
 import type { EntityDossier, PublicationV2Manifest } from '../types/spicyEntities.ts';
-import { createConnectionTable, fileConnections } from '../server/publish/entityConnections.ts';
+import { buildEntityConnectionFiles, createConnectionTable, fileConnections } from '../server/publish/entityConnections.ts';
 import { loadFiledEntity, MOST_CONNECTIONS_FILED, searchEntityNames } from './entities/connectionFiles.ts';
 import { loadEdgeReceipts, loadEntityDossier, loadOtherNames, loadReceiptsByKeys } from './entities/dossier.ts';
 import { loadEntityJudgements, readPublishableTableRows } from './entities/dossierHelpers.ts';
@@ -68,6 +69,7 @@ interface AllRawFixtures {
   ownership: Record<string, RawFixtureEntry>;
   dark: Record<string, RawFixtureEntry>;
   range: Record<string, RawFixtureEntry>;
+  worker: Record<string, RawFixtureEntry>;
 }
 
 const sha256 = (buf: Buffer): string => createHash('sha256').update(buf).digest('hex');
@@ -896,10 +898,11 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
     'Lobbying and foreign agents',
     'Boards and officers',
     'Ownership',
-    'Sanctions and contract bans',
+    'Grants &amp; Payments',
+    'Sanctions &amp; Enforcement',
     'Government jobs and hearings',
   ]) {
-    assert.ok(sixHtml.replace(/<[^>]+>/g, '').includes(label), `SixDegreesView missing family chip ${label}`);
+    assert.ok(sixHtml.includes(label), `SixDegreesView missing family chip ${label}`);
   }
   assert.match(sixHtml.replace(/<[^>]+>/g, ''), /Disputed connections are never used/);
   assert.doesNotMatch(sixHtml, /type="checkbox"[^>]*checked=""/);
@@ -933,7 +936,7 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
   assert.match(diffHtml, /What changed since the last version/);
 });
 
-test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (12) match canonical seed-v72 edge directions', async (t) => {
+test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (14) match canonical seed-v73 edge directions', async (t) => {
   const expectedParentToChild5 = [
     'parent_of',
     'cms_direct_owner_of',
@@ -941,7 +944,7 @@ test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (12) match can
     'sec_adv_direct_owner_of',
     'sec_adv_indirect_owner_of',
   ];
-  const expectedChildToParent12 = [
+  const expectedChildToParent14 = [
     'ultimate_parent',
     'subsidiary_of',
     'owned_by',
@@ -954,13 +957,15 @@ test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (12) match can
     'controlled_by_exempt_org',
     'cms_ma_parent_of',
     'epa_tri_parent_of',
+    'bank_holding_parent_of',
+    'telecom_holding_parent_of',
   ];
   assert.equal(OWNERSHIP_PARENT_TO_CHILD.size, 5);
   for (const pred of expectedParentToChild5) {
     assert.equal(OWNERSHIP_PARENT_TO_CHILD.has(pred), true, `Missing parent->child predicate ${pred}`);
   }
-  assert.equal(OWNERSHIP_CHILD_TO_PARENT.size, 12);
-  for (const pred of expectedChildToParent12) {
+  assert.equal(OWNERSHIP_CHILD_TO_PARENT.size, 14);
+  for (const pred of expectedChildToParent14) {
     assert.equal(OWNERSHIP_CHILD_TO_PARENT.has(pred), true, `Missing child->parent predicate ${pred}`);
   }
   for (const excluded of [
@@ -971,6 +976,8 @@ test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (12) match can
     'manufactures_covered_drug',
     'gleif_fund_managed_by',
     'state_charter_merged_into',
+    'broadcast_licensee_of',
+    'nuclear_licensee_of',
   ]) {
     assert.equal(OWNERSHIP_CHILD_TO_PARENT.has(excluded), false, `${excluded} must stay out of child->parent tree`);
     assert.equal(OWNERSHIP_PARENT_TO_CHILD.has(excluded), false, `${excluded} must stay out of parent->child tree`);
@@ -2398,8 +2405,8 @@ test('readPublishableTableRows and live-Parquet fallback enforce fail-closed re-
         elapsedMs: 0.5,
         clusters: [
           {
-            family: 'ownership_control',
-            label: 'Ownership',
+            family: 'grants_payments',
+            label: 'Grants & Payments',
             totalCount: 1,
             neighbors: [
               {
@@ -2409,7 +2416,7 @@ test('readPublishableTableRows and live-Parquet fallback enforce fail-closed re-
                 isTier2Ref: false,
                 relationshipTypes: ['granted_to', 'lobbied_agency'],
                 relationshipDirections: { granted_to: 'outgoing', lobbied_agency: 'incoming' },
-                families: ['ownership_control', 'lobbying_fara'],
+                families: ['grants_payments', 'lobbying_fara'],
                 direction: 'both',
                 degree: 3,
                 assumedOpenOnly: false,
@@ -2423,4 +2430,356 @@ test('readPublishableTableRows and live-Parquet fallback enforce fail-closed re-
   );
   assert.match(mixedEgoHtml, /Awarded grant to, Lobbied by/);
   assert.doesNotMatch(mixedEgoHtml, /Lobbied federal agency/);
+});
+
+test('v73 manifest graphArtifacts.active, grants_payments shard, 12 new predicate labels, and bounded/spilled entityConnections parity', async (t) => {
+  const validPin = (relPath: string, bytes = 1024, rows = 10) => ({
+    path: relPath,
+    url: `${ORIGIN}/spicyentities/${relPath}`,
+    sha256: 'c'.repeat(64),
+    bytes,
+    rows,
+  });
+
+  // 1. Optional graphArtifacts.active + grants_payments family shard parse cleanly and fail closed on unsafe inputs
+  const withActive = parsePublicationV2(
+    {
+      ...buildValidManifest(),
+      graphArtifacts: {
+        audience: 'publishable',
+        topology: validPin('releases/seed-v73/graph_topology.parquet', 30_000_000, 5_900_000),
+        nodes: validPin('releases/seed-v73/graph_nodes.parquet', 100_000_000, 3_400_000),
+        active: {
+          topology: validPin('releases/seed-v73/graph/graph_topology_active.parquet', 3_344_957, 674_125),
+          nodes: validPin('releases/seed-v73/graph/graph_nodes_active.parquet', 11_597_251, 504_373),
+        },
+        familyShards: {
+          grants_payments: validPin('releases/seed-v73/graph/graph_topology_grants_payments.parquet', 8_200_000, 2_450_000),
+        },
+      },
+    },
+    MANIFEST_URL
+  );
+  assert.equal(withActive.graphArtifacts?.active?.nodes.rows, 504_373);
+  assert.equal(withActive.graphArtifacts?.active?.topology.rows, 674_125);
+  assert.equal(withActive.graphArtifacts?.familyShards.grants_payments?.family, 'grants_payments');
+
+  const withoutActive = parsePublicationV2(
+    {
+      ...buildValidManifest(),
+      graphArtifacts: {
+        audience: 'publishable',
+        topology: validPin('releases/seed-v72/graph_topology.parquet'),
+        nodes: validPin('releases/seed-v72/graph_nodes.parquet'),
+      },
+    },
+    MANIFEST_URL
+  );
+  assert.equal(withoutActive.graphArtifacts?.active, undefined);
+
+  assert.throws(
+    () =>
+      parsePublicationV2(
+        {
+          ...buildValidManifest(),
+          graphArtifacts: {
+            audience: 'publishable',
+            topology: validPin('releases/seed-v73/graph_topology.parquet'),
+            nodes: validPin('releases/seed-v73/graph_nodes.parquet'),
+            active: {
+              topology: { ...validPin('releases/seed-v73/graph_topology_active.parquet'), path: '../escape.parquet' },
+              nodes: validPin('releases/seed-v73/graph_nodes_active.parquet'),
+            },
+          },
+        },
+        MANIFEST_URL
+      ),
+    /invalid path segment|unsafe relative path/
+  );
+
+  assert.throws(
+    () =>
+      parsePublicationV2(
+        {
+          ...buildValidManifest(),
+          graphArtifacts: {
+            audience: 'publishable',
+            topology: validPin('releases/seed-v73/graph_topology.parquet'),
+            nodes: validPin('releases/seed-v73/graph_nodes.parquet'),
+            active: {
+              topology: validPin('releases/seed-v73/graph_topology_active.parquet'),
+              nodes: { ...validPin('releases/seed-v73/graph_nodes_active.parquet'), url: 'https://evil.example/nodes.parquet' },
+            },
+          },
+        },
+        MANIFEST_URL
+      ),
+    /cross-origin/
+  );
+
+  assert.throws(
+    () =>
+      parsePublicationV2(
+        {
+          ...buildValidManifest(),
+          graphArtifacts: {
+            audience: 'publishable',
+            topology: validPin('releases/seed-v73/graph_topology.parquet'),
+            nodes: validPin('releases/seed-v73/graph_nodes.parquet'),
+            active: {
+              audience: 'internal_evidence_only',
+              topology: validPin('releases/seed-v73/graph_topology_active.parquet'),
+              nodes: validPin('releases/seed-v73/graph_nodes_active.parquet'),
+            },
+          },
+        },
+        MANIFEST_URL
+      ),
+    /privacy refusal/
+  );
+
+  assert.throws(
+    () =>
+      parsePublicationV2(
+        {
+          ...buildValidManifest(),
+          graphArtifacts: {
+            audience: 'publishable',
+            topology: validPin('releases/seed-v73/graph_topology.parquet'),
+            nodes: validPin('releases/seed-v73/graph_nodes.parquet'),
+            active: {
+              audience: 'publishable',
+              topology: validPin('releases/seed-v73/graph_topology_active.parquet'),
+              nodes: validPin('releases/seed-v73/graph_nodes_active.parquet'),
+              unexpectedExtra: true,
+            },
+          },
+        },
+        MANIFEST_URL
+      ),
+    /Disallowed graphArtifacts\.active key "unexpectedExtra"/
+  );
+
+  // 2. All 12 new v73 predicates have plain directional and neutral labels
+  const v73Labels: Array<[string, string, string, string]> = [
+    ['bank_holding_parent_of', 'Bank holding company', 'Subsidiary bank', 'Owned by bank holding company'],
+    ['telecom_holding_parent_of', 'Telecom parent company', 'Telecom subsidiary', 'Owned by telecom parent'],
+    ['broadcast_licensee_of', 'Broadcast station licensed', 'Broadcast licensee', 'Broadcast licensee of'],
+    ['nuclear_licensee_of', 'Nuclear plant licensed', 'Nuclear plant licensee', 'Nuclear licensee of'],
+    ['utility_interlock_director_of', 'Interlocking utility board seat', 'Interlocking utility director', 'Interlocking utility director of'],
+    ['fed_reserve_director_of', 'Federal Reserve board seat', 'Federal Reserve director', 'Federal Reserve director of'],
+    ['university_president_of', 'University led as president', 'University president', 'University president of'],
+    ['audited_by', 'Audited by', 'Audit client', 'Audited by'],
+    ['plan_service_provider_for', 'Benefit plan served', 'Benefit plan service provider', 'Benefit plan service provider for'],
+    ['union_persuader_for', 'Employer client (labor consultant)', 'Hired labor consultant', 'Labor consultant for'],
+    ['faca_committee_member_of', 'Federal advisory committee served on', 'Federal advisory committee member', 'Federal advisory committee member of'],
+    ['enforcement_action_against', 'Enforcement action against', 'Subject of enforcement action by', 'Enforcement action against'],
+  ];
+  for (const [pred, subj, obj, neutral] of v73Labels) {
+    assert.equal(formatEntityRelLabel(pred, 'subject'), subj, `${pred} subject`);
+    assert.equal(formatEntityRelLabel(pred, 'object'), obj, `${pred} object`);
+    assert.equal(formatEntityRelLabel(pred), neutral, `${pred} neutral`);
+  }
+
+  // 3. P1-2: Bounded Top-K createConnectionTable handles high-degree grant hub without giant Int32Arrays
+  const hubNames = new Map<string, string>([['org:grant_hub', 'Grant Hub']]);
+  for (let i = 0; i < 400; i++) hubNames.set(`org:rec_${i}`, `Recipient ${String(i).padStart(4, '0')}`);
+  const boundedTable = createConnectionTable(hubNames);
+  for (let i = 399; i >= 0; i--) {
+    boundedTable.addConnection({
+      relationship_type: 'granted_to',
+      subject_entity_id: 'org:grant_hub',
+      object_entity_id: `org:rec_${i}`,
+      is_current: true,
+      role_detail: `$${i * 100} unique grant purpose`,
+      audience: 'publishable',
+    });
+  }
+  serveFiles(t, new Map(boundedTable.connectionFiles('r1')));
+  const hubGroup = (await loadFiledEntity('org:grant_hub')).entity!.groups[0];
+  assert.deepEqual(hubGroup.counts, [0, 400, 0, 0]);
+  assert.equal(hubGroup.rows.length, MOST_CONNECTIONS_FILED);
+  assert.equal(hubGroup.rows[0].otherName, 'Recipient 0000');
+  assert.equal(hubGroup.rows[MOST_CONNECTIONS_FILED - 1].otherName, 'Recipient 0059');
+  // Verify grantee #0 (kept in hub's Top-60) and grantee #350 (evicted from hub's Top-60) both resolve cleanly via places/packed
+  const rec0 = (await loadFiledEntity('org:rec_0')).entity!.groups[0].rows[0];
+  const rec350 = (await loadFiledEntity('org:rec_350')).entity!.groups[0].rows[0];
+  assert.equal(rec0.otherName, 'Grant Hub');
+  assert.equal(rec350.otherName, 'Grant Hub');
+  assert.equal(rec350.detail, '$35000 unique grant purpose');
+
+  // 4. P1-2: Bucket-spilled streaming fileConnections produces 100% identical pages to in-memory bounded mode
+  const manifest = parsePublicationV2(buildValidManifest(), MANIFEST_URL);
+  const urlMap = new Map<string, Buffer>();
+  for (const [name, table] of Object.entries(manifest.tables)) {
+    urlMap.set(table.parts[0].url, fixtures[name].buf);
+  }
+  urlMap.set(manifest.derivedTables!.ultimate_controllers!.url, fixtures.derived_ultimate_controllers.buf);
+  const mockFetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+    const body = urlMap.get(String(url));
+    if (!body) return new Response('not found', { status: 404 });
+    const rh = (init?.headers as Record<string, string> | undefined)?.Range;
+    if (rh) {
+      const m = /^bytes=(\d+)-(\d+)$/.exec(rh);
+      const start = Number(m![1]);
+      const end = Math.min(body.byteLength - 1, Number(m![2]));
+      const slice = body.subarray(start, end + 1);
+      return new Response(new Uint8Array(slice), {
+        status: 206,
+        headers: { 'Content-Length': String(slice.byteLength), 'Content-Range': `bytes ${start}-${end}/${body.byteLength}` },
+      });
+    }
+    return new Response(new Uint8Array(body), { status: 200, headers: { 'Content-Length': String(body.byteLength) } });
+  }) as typeof fetch;
+
+  const pubNames = new Map<string, string>();
+  for (const [table, idColumn] of [['organizations', 'org_id'], ['people', 'person_id']]) {
+    for (const part of manifest.tables[table].parts) {
+      for (const row of (await readVerifiedParquet(part, manifest.origin, { fetchImpl: mockFetch })).rows) {
+        if (row.audience === 'publishable') pubNames.set(String(row[idColumn]), String(row.canonical_name));
+      }
+    }
+  }
+  const listSpillTmpDirs = () =>
+    readdirSync(os.tmpdir()).filter((entry) => entry.startsWith('spicydash-entity-conn-'));
+  const spillDirsBefore = new Set(listSpillTmpDirs());
+
+  const inMemPages = new Map<string, unknown>();
+  const spilledPages = new Map<string, unknown>();
+  await fileConnections({ addPage: async (n, c) => void inMemPages.set(n, c) }, manifest, pubNames, {
+    fetchImpl: mockFetch,
+    spillThresholdRows: 10_000_000,
+  });
+  await fileConnections({ addPage: async (n, c) => void spilledPages.set(n, c) }, manifest, pubNames, {
+    fetchImpl: mockFetch,
+    spillThresholdRows: 0,
+    spillBuckets: 4,
+  });
+  assert.deepEqual([...spilledPages.keys()].sort(), [...inMemPages.keys()].sort());
+  for (const [pageName, expected] of inMemPages) {
+    assert.deepEqual(spilledPages.get(pageName), expected, `Spilled mismatch on ${pageName}`);
+  }
+  assert.deepEqual(
+    listSpillTmpDirs().filter((d) => !spillDirsBefore.has(d)),
+    [],
+    'Spilled fileConnections must remove its temporary directory on completion'
+  );
+
+  // 4b. Spilled mode also fails closed on invalid derived controller before emitting any pages
+  const badDuc = fixtures.duc_bad_rel;
+  const badDucRaw = buildValidManifest();
+  badDucRaw.derivedTables!.ultimate_controllers.sha256 = badDuc.sha256;
+  badDucRaw.derivedTables!.ultimate_controllers.bytes = badDuc.bytes;
+  badDucRaw.derivedTables!.ultimate_controllers.rows = badDuc.rows;
+  const badDucManifest = parsePublicationV2(badDucRaw, MANIFEST_URL);
+  const badUrlMap = new Map(urlMap);
+  badUrlMap.set(badDucManifest.derivedTables!.ultimate_controllers!.url, badDuc.buf);
+  const badDucFetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+    const body = badUrlMap.get(String(url));
+    if (!body) return new Response('not found', { status: 404 });
+    const rh = (init?.headers as Record<string, string> | undefined)?.Range;
+    if (rh) {
+      const m = /^bytes=(\d+)-(\d+)$/.exec(rh);
+      const start = Number(m![1]);
+      const end = Math.min(body.byteLength - 1, Number(m![2]));
+      const slice = body.subarray(start, end + 1);
+      return new Response(new Uint8Array(slice), {
+        status: 206,
+        headers: { 'Content-Length': String(slice.byteLength), 'Content-Range': `bytes ${start}-${end}/${body.byteLength}` },
+      });
+    }
+    return new Response(new Uint8Array(body), { status: 200, headers: { 'Content-Length': String(body.byteLength) } });
+  }) as typeof fetch;
+  let pagesEmittedOnBadDuc = 0;
+  await assert.rejects(
+    fileConnections({ addPage: async () => void pagesEmittedOnBadDuc++ }, badDucManifest, pubNames, {
+      fetchImpl: badDucFetch,
+      spillThresholdRows: 0,
+      spillBuckets: 4,
+    }),
+    /rk_internal_edge/
+  );
+  assert.equal(pagesEmittedOnBadDuc, 0);
+  assert.deepEqual(
+    listSpillTmpDirs().filter((d) => !spillDirsBefore.has(d)),
+    [],
+    'Spilled fileConnections must remove its temporary directory even after fail-closed rejection'
+  );
+
+  // 5. buildEntityConnectionFiles reads FULL graphArtifacts.nodes (never active-only) so historical names stay intact
+  const workerNodesBuf = Buffer.from(rawFixtures.worker.nodes.b64, 'base64');
+  const workerTopoBuf = Buffer.from(rawFixtures.worker.topo.b64, 'base64');
+  const fullNodesUrl = `${ORIGIN}/spicyentities/releases/seed-v73/graph_nodes.parquet`;
+  const activeNodesUrl = `${ORIGIN}/spicyentities/releases/seed-v73/graph/graph_nodes_active.parquet`;
+  const fullManifestJson = {
+    ...buildValidManifest({ derivedTables: undefined }),
+    graphArtifacts: {
+      audience: 'publishable',
+      nodes: {
+        path: 'releases/seed-v73/graph_nodes.parquet',
+        url: fullNodesUrl,
+        sha256: sha256(workerNodesBuf),
+        bytes: workerNodesBuf.byteLength,
+        rows: 3,
+      },
+      topology: {
+        path: 'releases/seed-v73/graph_topology.parquet',
+        url: `${ORIGIN}/spicyentities/releases/seed-v73/graph_topology.parquet`,
+        sha256: sha256(workerTopoBuf),
+        bytes: workerTopoBuf.byteLength,
+        rows: 2,
+      },
+      active: {
+        nodes: {
+          path: 'releases/seed-v73/graph/graph_nodes_active.parquet',
+          url: activeNodesUrl,
+          sha256: 'd'.repeat(64),
+          bytes: 128,
+          rows: 1,
+        },
+        topology: {
+          path: 'releases/seed-v73/graph/graph_topology_active.parquet',
+          url: `${ORIGIN}/spicyentities/releases/seed-v73/graph/graph_topology_active.parquet`,
+          sha256: sha256(workerTopoBuf),
+          bytes: workerTopoBuf.byteLength,
+          rows: 2,
+        },
+      },
+    },
+  };
+  const fetchedUrls = new Set<string>();
+  const fullOnlyFetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+    const u = String(url);
+    fetchedUrls.add(u);
+    if (u === MANIFEST_URL) {
+      const text = JSON.stringify(fullManifestJson);
+      return new Response(text, { status: 200, headers: { 'Content-Length': String(Buffer.byteLength(text)) } });
+    }
+    if (u === activeNodesUrl) {
+      assert.fail('buildEntityConnectionFiles must read full graphArtifacts.nodes, never graphArtifacts.active.nodes');
+    }
+    const buf = u === fullNodesUrl ? workerNodesBuf : urlMap.get(u);
+    if (!buf) return new Response('404', { status: 404 });
+    const rh = (init?.headers as Record<string, string> | undefined)?.Range;
+    if (rh) {
+      const m = /^bytes=(\d+)-(\d+)$/.exec(rh);
+      const start = Number(m![1]);
+      const end = Math.min(buf.byteLength - 1, Number(m![2]));
+      const slice = buf.subarray(start, end + 1);
+      return new Response(new Uint8Array(slice), {
+        status: 206,
+        headers: { 'Content-Length': String(slice.byteLength), 'Content-Range': `bytes ${start}-${end}/${buf.byteLength}` },
+      });
+    }
+    return new Response(new Uint8Array(buf), { status: 200, headers: { 'Content-Length': String(buf.byteLength) } });
+  }) as typeof fetch;
+
+  // Use a tiny projected_relationships fixture whose endpoints exist in workerNodesBuf (org:alpha -> org:omega)
+  // Expect Error('None of the connections could be filed') because core fixtures use org:acme_corp, proving full nodes were read
+  await assert.rejects(
+    buildEntityConnectionFiles({ addPage: async () => undefined }, MANIFEST_URL, { fetchImpl: fullOnlyFetch }),
+    /None of the connections could be filed/
+  );
+  assert.equal(fetchedUrls.has(fullNodesUrl), true);
+  assert.equal(fetchedUrls.has(activeNodesUrl), false);
 });

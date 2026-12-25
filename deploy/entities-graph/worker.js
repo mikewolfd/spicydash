@@ -18,6 +18,7 @@ const ALLOWLISTED_FAMILIES = new Set([
   "lobbying_fara",
   "boards_leadership",
   "ownership_control",
+  "grants_payments",
   "sanctions_exclusions",
   "revolving_door_hearings",
 ]);
@@ -110,6 +111,8 @@ export function resolveAllowlistedKey(rawPath) {
       if (
         file === "graph_nodes.parquet" ||
         file === "graph_topology.parquet" ||
+        file === "graph_nodes_active.parquet" ||
+        file === "graph_topology_active.parquet" ||
         file === "derived_ultimate_controllers.parquet"
       ) {
         return { key, contentType: "application/vnd.apache.parquet" };
@@ -127,8 +130,11 @@ export function resolveAllowlistedKey(rawPath) {
       return null;
     }
 
-    // Real publish_public.py v2 family CSR shard layout: releases/<release>/graph/graph_topology_<family>.parquet
+    // Real publish_public.py v2 family & active CSR shard layout: releases/<release>/graph/...
     if (segments.length === 4 && segments[2] === "graph") {
+      if (segments[3] === "graph_nodes_active.parquet" || segments[3] === "graph_topology_active.parquet") {
+        return { key, contentType: "application/vnd.apache.parquet" };
+      }
       const famMatch = /^graph_topology_([a-z_]+)\.parquet$/.exec(segments[3]);
       if (famMatch && ALLOWLISTED_FAMILIES.has(famMatch[1])) {
         return { key, contentType: "application/vnd.apache.parquet" };

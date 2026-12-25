@@ -54,6 +54,7 @@ export type LiveParquetConnectionsResult = Pick<
 };
 
 const LIST_OF_FAMILY: Partial<Record<DossierRelationship['family'], DossierList>> = {
+  grants_payments: 'grants',
   sanctions_exclusions: 'sanctions',
   lobbying_fara: 'lobbying',
   boards_leadership: 'leadership',

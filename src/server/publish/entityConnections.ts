@@ -1,38 +1,50 @@
-/** Files every connection under both of its names, and lists the names for search (see utils/entities/connectionFiles.ts). */
+/**
+ * Files every connection under both of its names, and lists the names for search
+ * (see utils/entities/connectionFiles.ts). Uses bounded per-entity Top-K accumulation
+ * and bucket-partitioned disk spill for large releases so tens of millions of edges
+ * stay well inside V8 heap limits while preserving the exact columnar `EntityConnectionFile`
+ * layout and cross-file `places` deduplication.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import readline from 'node:readline';
 import type { ClientRequestOptions, PublicationArtifactPin, PublicationV2Manifest } from '../../types/spicyEntities.ts';
 import {
-  addressOf,
-  ASSUMED_OPEN,
-  CONFLICT,
-  countByStanding,
-  CURRENT,
   ENTITY_CONNECTION_FILES,
-  EXAMPLE_NAMES_FILE,
-  FEW_CONNECTIONS,
   entityConnectionFileAt,
-  entityConnectionFileOf,
-  MOST_CONNECTIONS_FILED,
-  nameFilesOf,
   type EntityConnectionFile,
-  type FiledConnectionGroup,
   type FiledController,
-  packNames,
-  type FiledName,
   type FiledNames,
 } from '../../utils/entities/connectionFiles.ts';
-import { connectionDetail } from '../../utils/entities/connectionDetail.ts';
 import { trimmedText } from '../../utils/entities/dossierHelpers.ts';
-import { fetchPublicationV2, parseDerivedUltimateControllerRow } from '../../utils/entities/manifest.ts';
+import { fetchPublicationV2 } from '../../utils/entities/manifest.ts';
 import {
-  isPosSafeInt,
-  isTier2ReferenceId,
   isValidEntityId,
   openRangeParquet,
   SpicyEntitiesClientError,
 } from '../../utils/entities/transport.ts';
+import {
+  buildEntityDirectory,
+  collectPlacesProvidedByEntity,
+  createSearchFileCollector,
+  finalizeEntityGroups,
+  normalizeRowFields,
+  packConnectionFile,
+  recordDirectedEdge,
+  validateAndStoreController,
+  type EntityAccumulator,
+  type FinalizedGroup,
+  type PublishRow,
+} from './entityConnectionPacker.ts';
 import type { SiteFiles } from './siteFiles.ts';
 
-type Row = Record<string, unknown>;
+export interface FileConnectionsOptions extends ClientRequestOptions {
+  /** Spill directed edges into bucketed temp files when projected_relationships exceeds this row count. */
+  spillThresholdRows?: number;
+  /** Number of temp spill buckets dividing ENTITY_CONNECTION_FILES (power of 2 in [1, 64]). */
+  spillBuckets?: number;
+}
 
 const CONNECTION_COLUMNS = [
   'relationship_key',
@@ -50,252 +62,122 @@ const CONNECTION_COLUMNS = [
   'conflict',
   'audience',
 ];
-const MOST_NAMES_IN_A_FILE = 1500;
-const EXAMPLES = 6;
-const NOTHING = -1;
+const DEFAULT_SPILL_THRESHOLD_ROWS = 200_000;
+const DEFAULT_SPILL_BUCKETS = 32;
+const WRITE_BUFFER_CHARS = 64 * 1024;
 
-const compareTexts = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+type SpilledEdgeRecord = [
+  ownerPos: number,
+  otherPos: number,
+  dirBit: 0 | 1,
+  typeId: number,
+  state: number,
+  validFrom: string | null,
+  validThrough: string | null,
+  episodeCount: number | null,
+  datePrecision: string | null,
+  detail: string | null,
+  assertedBy: string | null,
+  seq: number,
+];
 
-/** Gives each different text a number, because the same few repeat in millions of rows. */
-function createTextList() {
-  const numbers = new Map<string, number>();
-  const texts: string[] = [];
-  return {
-    texts,
-    add(value: unknown): number {
-      const text = trimmedText(value);
-      if (text === null) return NOTHING;
-      let number = numbers.get(text);
-      if (number === undefined) {
-        number = texts.push(text) - 1;
-        numbers.set(text, number);
-      }
-      return number;
-    },
-  };
-}
+type SpilledTopRow = [
+  otherPos: number,
+  state: number,
+  validFrom: string | null,
+  validThrough: string | null,
+  episodeCount: number | null,
+  datePrecision: string | null,
+  detail: string | null,
+  assertedBy: string | null,
+  seq: number,
+];
 
-/** Connections of one kind that a file lists, as row numbers. `counts` is 0 when none are left out. */
-interface ListedGroup extends Pick<FiledConnectionGroup, 'type' | 'direction'> {
-  counts: number[] | 0;
-  rows: number[];
-}
+type SpilledTopGroup = [
+  typeId: number,
+  dirBit: 0 | 1,
+  counts: number[] | 0,
+  rows: SpilledTopRow[],
+];
 
-/** Holds the connections as numbers: as objects, two million of them would fill the memory of the build. */
-export function createConnectionTable(names: ReadonlyMap<string, string>, mostRows: number) {
-  const ids = [...names.keys()];
-  const nameTexts = [...names.values()];
-  const positions = new Map(ids.map((id, i) => [id, i]));
-  const texts = createTextList();
-  const types = createTextList();
-  const column = () => new Int32Array(mostRows);
-  const subjects = column();
-  const objects = column();
-  const kinds = column();
-  const states = column();
-  const froms = column();
-  const throughs = column();
-  const episodes = column();
-  const precisions = column();
-  const details = column();
-  const sources = column();
-  // Each name's connections form a chain, so that no list per name is needed.
-  const nextOfSubject = column();
-  const nextOfObject = column();
-  const lastOfSubject = new Int32Array(ids.length).fill(NOTHING);
-  const lastOfObject = new Int32Array(ids.length).fill(NOTHING);
-  const degrees = new Int32Array(ids.length);
+type SpilledTopEntity = [ownerPos: number, groups: SpilledTopGroup[]];
+type SpilledPlaceRecord = [seq: number, place: number];
+
+/**
+ * Bounded per-entity Top-K connection table: keeps exact standing counts and at most
+ * `MOST_CONNECTIONS_FILED` rows per `(entity, direction, type, standing)` without allocating
+ * full-release edge arrays in RAM.
+ */
+export function createConnectionTable(names: ReadonlyMap<string, string>, _mostRows?: number) {
+  const dir = buildEntityDirectory(names);
+  const degrees = new Int32Array(dir.ids.length);
+  const entities = new Map<number, EntityAccumulator>();
   const controllers = new Map<string, FiledController>();
-  let count = 0;
-
-  const textAt = (number: number): string | null => (number === NOTHING ? null : texts.texts[number]);
-
-  /** The connections that a name's file lists. The rows of a kind are in order of the other name. */
-  function groupsOf(position: number): ListedGroup[] {
-    const groups: ListedGroup[] = [];
-    for (const direction of ['outgoing', 'incoming'] as const) {
-      const [last, next, others] =
-        direction === 'outgoing' ? [lastOfSubject, nextOfSubject, objects] : [lastOfObject, nextOfObject, subjects];
-      const rowsByKind = new Map<number, number[]>();
-      for (let row = last[position]; row !== NOTHING; row = next[row]) {
-        const rows = rowsByKind.get(kinds[row]);
-        if (rows) rows.push(row);
-        else rowsByKind.set(kinds[row], [row]);
-      }
-      for (const [kind, rows] of rowsByKind) {
-        const kept = [0, 0, 0, 0];
-        const listed = rows
-          .map((row) => ({ row, name: nameTexts[others[row]] }))
-          .sort((a, b) => compareTexts(a.name, b.name) || a.row - b.row)
-          .filter(({ row }) => ++kept[states[row] & ~CONFLICT] <= MOST_CONNECTIONS_FILED);
-        groups.push({
-          type: types.texts[kind],
-          direction,
-          counts: listed.length === rows.length ? 0 : countByStanding(rows.map((row) => states[row])),
-          rows: listed.map(({ row }) => row),
-        });
-      }
-    }
-    return groups;
-  }
-
-  /** Finds where each name and each of its listed connections will be, so that other files can lead there. */
-  function placeConnections() {
-    const positionsOfFile: number[][] = Array.from({ length: ENTITY_CONNECTION_FILES }, () => []);
-    const fileNumbers = new Map(positionsOfFile.map((_, n) => [entityConnectionFileAt(n), n]));
-    ids.forEach((id, position) => positionsOfFile[fileNumbers.get(entityConnectionFileOf(id))!].push(position));
-    const addresses = new Int32Array(ids.length);
-    positionsOfFile.forEach((positions, file) => {
-      // Names in order of the alphabet compress better.
-      positions.sort((a, b) => compareTexts(nameTexts[a], nameTexts[b]));
-      positions.forEach((position, i) => (addresses[position] = addressOf(file, i)));
-    });
-    const placeOfSubject = column().fill(NOTHING);
-    const placeOfObject = column().fill(NOTHING);
-    ids.forEach((_, position) => {
-      let place = 0;
-      for (const { direction, rows } of groupsOf(position)) {
-        const places = direction === 'outgoing' ? placeOfSubject : placeOfObject;
-        for (const row of rows) places[row] = place++;
-      }
-    });
-    return { positionsOfFile, addresses, placeOfSubject, placeOfObject };
-  }
-
-  const hasFew = (position: number): boolean => degrees[position] <= FEW_CONNECTIONS;
-
-  function packFile(releaseId: string, positionsInFile: number[], placed: ReturnType<typeof placeConnections>): EntityConnectionFile {
-    const fileTexts = createTextList();
-    const kindNumbers = new Map<string, number>();
-    const file: EntityConnectionFile = {
-      releaseId,
-      ids: positionsInFile.map((position) => ids[position]),
-      names: positionsInFile.map((position) => nameTexts[position]),
-      groupsPerName: [],
-      groupKinds: [],
-      groupRows: [],
-      groupCounts: [],
-      kinds: [],
-      others: [],
-      otherNames: [],
-      places: [],
-      packed: { states: [], froms: [], throughs: [], episodes: [], precisions: [], details: [], sources: [] },
-      texts: fileTexts.texts,
-      controllers: {},
-    };
-    const { packed } = file;
-    for (const position of positionsInFile) {
-      const groups = groupsOf(position);
-      file.groupsPerName.push(groups.length);
-      const controller = controllers.get(ids[position]);
-      if (controller) file.controllers[ids[position]] = controller;
-      for (const { type, direction, counts, rows } of groups) {
-        const isOutgoing = direction === 'outgoing';
-        const kind = `${type} ${direction}`;
-        if (!kindNumbers.has(kind)) kindNumbers.set(kind, file.kinds.push([type, direction]) - 1);
-        file.groupKinds.push(kindNumbers.get(kind)!);
-        file.groupRows.push(rows.length);
-        file.groupCounts.push(counts);
-        for (const row of rows) {
-          const other = isOutgoing ? objects[row] : subjects[row];
-          if (hasFew(position)) {
-            // When both names have few, the file of the first one says it.
-            const isSaidThere = !hasFew(other) || !isOutgoing;
-            const place = isSaidThere ? (isOutgoing ? placed.placeOfObject : placed.placeOfSubject)[row] : NOTHING;
-            file.others.push(placed.addresses[other]);
-            file.places.push(place);
-            if (place !== NOTHING) continue;
-          } else {
-            file.others.push(ids[other]);
-            file.otherNames.push(nameTexts[other]);
-          }
-          packed.states.push(states[row]);
-          packed.froms.push(fileTexts.add(textAt(froms[row])));
-          packed.throughs.push(fileTexts.add(textAt(throughs[row])));
-          packed.episodes.push(episodes[row]);
-          packed.precisions.push(fileTexts.add(textAt(precisions[row])));
-          packed.details.push(fileTexts.add(textAt(details[row])));
-          packed.sources.push(fileTexts.add(textAt(sources[row])));
-        }
-      }
-    }
-    return file;
-  }
+  let seq = 0;
 
   return {
     /** Leaves out a connection to a name that is not in the public data. */
-    addConnection(row: Row): boolean {
+    addConnection(row: PublishRow): boolean {
       if (row.audience !== 'publishable') return false;
-      const subject = positions.get(String(row.subject_entity_id ?? '').trim());
-      const object = positions.get(String(row.object_entity_id ?? '').trim());
-      const type = types.add(row.relationship_type);
-      if (subject === undefined || object === undefined || type === NOTHING) return false;
-      const at = count++;
-      const episodeCount = Number(row.episode_count);
-      subjects[at] = subject;
-      objects[at] = object;
-      kinds[at] = type;
-      states[at] = (row.is_current ? CURRENT : 0) | (row.assumed_open ? ASSUMED_OPEN : 0) | (row.conflict ? CONFLICT : 0);
-      froms[at] = texts.add(row.valid_from);
-      throughs[at] = texts.add(row.valid_through);
-      episodes[at] = isPosSafeInt(episodeCount) ? episodeCount : NOTHING;
-      precisions[at] = texts.add(row.date_precision);
-      details[at] = texts.add(connectionDetail(row.role_detail));
-      sources[at] = texts.add(row.asserted_by);
-      nextOfSubject[at] = lastOfSubject[subject];
-      lastOfSubject[subject] = at;
-      nextOfObject[at] = lastOfObject[object];
-      lastOfObject[object] = at;
-      degrees[subject]++;
-      degrees[object]++;
+      const subjectPos = dir.positions.get(String(row.subject_entity_id ?? '').trim());
+      const objectPos = dir.positions.get(String(row.object_entity_id ?? '').trim());
+      const type = trimmedText(row.relationship_type);
+      if (subjectPos === undefined || objectPos === undefined || type === null) return false;
+      const fields = normalizeRowFields(row);
+      const rowSeq = seq++;
+      degrees[subjectPos]++;
+      degrees[objectPos]++;
+      recordDirectedEdge(entities, subjectPos, 'outgoing', type, {
+        otherPos: objectPos,
+        otherName: dir.nameTexts[objectPos],
+        ...fields,
+        seq: rowSeq,
+      });
+      recordDirectedEdge(entities, objectPos, 'incoming', type, {
+        otherPos: subjectPos,
+        otherName: dir.nameTexts[subjectPos],
+        ...fields,
+        seq: rowSeq,
+      });
       return true;
     },
     /** `publicKeys` are the connections that readers may see. A result that rests on another one is refused. */
-    addController(row: Row, publicKeys: ReadonlySet<string>): void {
-      const subjectId = String(row.subject_entity_id ?? '').trim();
-      if (!positions.has(subjectId)) return;
-      const { subjectEntityId: _subject, ...core } = parseDerivedUltimateControllerRow(row, subjectId);
-      for (const id of [core.ultimateControllerEntityId, ...core.conduitEntityIds]) {
-        if (id !== null && !names.has(id)) {
-          throw new SpicyEntitiesClientError(`Fail-closed privacy refusal: "${id}" controls "${subjectId}" but is not a public name`);
-        }
-      }
-      const hiddenKey = core.supportingRelationshipKeys.find((key) => !publicKeys.has(key));
-      if (hiddenKey !== undefined) {
-        throw new SpicyEntitiesClientError(`Fail-closed integrity refusal: "${hiddenKey}" is not a public connection`);
-      }
-      controllers.set(subjectId, {
-        ...core,
-        ultimateControllerName: core.ultimateControllerEntityId && names.get(core.ultimateControllerEntityId)!,
-        conduitNames: Object.fromEntries(core.conduitEntityIds.map((id) => [id, names.get(id)!])),
-      });
+    addController(row: PublishRow, publicKeys: ReadonlySet<string>): void {
+      validateAndStoreController(controllers, row, names, publicKeys);
     },
     /** Every file of connections, one at a time. */
     *connectionFiles(releaseId: string): Generator<[name: string, file: EntityConnectionFile]> {
-      const placed = placeConnections();
-      for (const [n, positionsInFile] of placed.positionsOfFile.entries()) {
-        yield [entityConnectionFileAt(n), packFile(releaseId, positionsInFile, placed)];
+      const groupsByPos = new Map<number, FinalizedGroup[]>();
+      const placeBySeq = new Map<number, number>();
+      for (const [pos, acc] of entities) {
+        const groups = finalizeEntityGroups(acc);
+        groupsByPos.set(pos, groups);
+        for (const [, rowSeq, place] of collectPlacesProvidedByEntity(pos, groups, degrees)) {
+          placeBySeq.set(rowSeq, place);
+        }
+      }
+      for (let shard = 0; shard < ENTITY_CONNECTION_FILES; shard++) {
+        yield [
+          entityConnectionFileAt(shard),
+          packConnectionFile(
+            releaseId,
+            dir.positionsOfFile[shard],
+            dir,
+            degrees,
+            groupsByPos,
+            placeBySeq,
+            controllers
+          ),
+        ];
       }
     },
     /** Names by search file. A crowded file keeps the names with the most connections, certain ones first among equals. */
     searchFiles(): Map<string, FiledNames> {
-      const files = new Map<string, FiledName[]>();
-      ids.forEach((id, i) => {
-        if (degrees[i] === 0) return;
-        const entry: FiledName = [id, nameTexts[i], degrees[i]];
-        for (const file of nameFilesOf(nameTexts[i])) {
-          const entries = files.get(file);
-          if (entries) entries.push(entry);
-          else files.set(file, [entry]);
-        }
-      });
-      for (const [file, entries] of files) {
-        entries.sort((a, b) => b[2] - a[2] || Number(isTier2ReferenceId(a[0])) - Number(isTier2ReferenceId(b[0])));
-        files.set(file, entries.slice(0, MOST_NAMES_IN_A_FILE).sort((a, b) => compareTexts(a[1], b[1])));
+      const collector = createSearchFileCollector();
+      for (let pos = 0; pos < dir.ids.length; pos++) {
+        if (degrees[pos] > 0) collector.add(dir.ids[pos], dir.nameTexts[pos], degrees[pos]);
       }
-      const examples = ids.flatMap((id, i): FiledName[] => (id.startsWith('org:') && degrees[i] > 0 ? [[id, nameTexts[i], degrees[i]]] : []));
-      files.set(EXAMPLE_NAMES_FILE, examples.sort((a, b) => b[2] - a[2]).slice(0, EXAMPLES));
-      return new Map([...files].map(([file, entries]) => [file, packNames(entries)]));
+      return collector.finish();
     },
   };
 }
@@ -306,7 +188,7 @@ async function* readBlocks(
   origin: string,
   columns: string[],
   options: ClientRequestOptions
-): AsyncGenerator<Row[]> {
+): AsyncGenerator<PublishRow[]> {
   const { metadata } = await openRangeParquet(pin, origin, options);
   let rowStart = 0;
   for (const group of metadata.row_groups) {
@@ -317,10 +199,328 @@ async function* readBlocks(
   }
 }
 
-async function collectRows(blocks: AsyncGenerator<Row[]>): Promise<Row[]> {
-  const rows: Row[] = [];
+async function collectRows(blocks: AsyncGenerator<PublishRow[]>): Promise<PublishRow[]> {
+  const rows: PublishRow[] = [];
   for await (const block of blocks) rows.push(...block);
   return rows;
+}
+
+function resolveBucketCount(requested?: number): number {
+  if (requested === undefined) return DEFAULT_SPILL_BUCKETS;
+  const clamped = Math.max(1, Math.min(64, Math.trunc(requested)));
+  let pow = 1;
+  while (pow * 2 <= clamped) pow *= 2;
+  return pow;
+}
+
+class NdjsonSpillWriter<T> {
+  private buffer = '';
+  private handle: fs.promises.FileHandle | null = null;
+  hasData = false;
+
+  constructor(readonly filePath: string) {}
+
+  async append(record: T): Promise<void> {
+    this.hasData = true;
+    this.buffer += `${JSON.stringify(record)}\n`;
+    if (this.buffer.length >= WRITE_BUFFER_CHARS) await this.flush();
+  }
+
+  async flush(): Promise<void> {
+    if (!this.buffer) return;
+    if (!this.handle) this.handle = await fs.promises.open(this.filePath, 'a');
+    const chunk = this.buffer;
+    this.buffer = '';
+    await this.handle.write(chunk, undefined, 'utf8');
+  }
+
+  async close(flushPending = true): Promise<void> {
+    try {
+      if (flushPending) await this.flush();
+    } finally {
+      if (this.handle) {
+        const h = this.handle;
+        this.handle = null;
+        await h.close();
+      }
+    }
+  }
+}
+
+async function readNdjsonLines<T>(filePath: string, onRecord: (record: T) => void): Promise<void> {
+  const stream = fs.createReadStream(filePath, { encoding: 'utf8' });
+  const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+  try {
+    for await (const line of rl) {
+      if (!line) continue;
+      onRecord(JSON.parse(line) as T);
+    }
+  } finally {
+    rl.close();
+    stream.destroy();
+  }
+}
+
+async function loadSpilledBucket(
+  filePath: string,
+  nameTexts: readonly string[],
+  typeTexts: readonly string[]
+): Promise<Map<number, EntityAccumulator>> {
+  const entities = new Map<number, EntityAccumulator>();
+  const numEntities = nameTexts.length;
+  await readNdjsonLines<SpilledEdgeRecord>(filePath, (rec) => {
+    const [ownerPos, otherPos, dirBit, typeId, state, validFrom, validThrough, episodeCount, datePrecision, detail, assertedBy, seq] =
+      rec;
+    const otherName = otherPos >= 0 && otherPos < numEntities ? nameTexts[otherPos] : undefined;
+    const type = typeTexts[typeId];
+    if (
+      !Number.isInteger(ownerPos) ||
+      ownerPos < 0 ||
+      ownerPos >= numEntities ||
+      otherName === undefined ||
+      type === undefined
+    ) {
+      throw new SpicyEntitiesClientError(
+        `Corrupt connection spill record in ${path.basename(filePath)}: invalid ownerPos=${String(ownerPos)}, otherPos=${String(otherPos)}, or typeId=${String(typeId)}`,
+        'integrity'
+      );
+    }
+    recordDirectedEdge(entities, ownerPos, dirBit === 0 ? 'outgoing' : 'incoming', type, {
+      otherPos,
+      otherName,
+      state,
+      validFrom,
+      validThrough,
+      episodeCount,
+      datePrecision,
+      detail,
+      assertedBy,
+      seq,
+    });
+  });
+  return entities;
+}
+
+async function loadSpilledTopBucket(
+  filePath: string,
+  nameTexts: readonly string[],
+  typeTexts: readonly string[]
+): Promise<Map<number, FinalizedGroup[]>> {
+  const groupsByPos = new Map<number, FinalizedGroup[]>();
+  const numEntities = nameTexts.length;
+  await readNdjsonLines<SpilledTopEntity>(filePath, ([ownerPos, rawGroups]) => {
+    if (!Number.isInteger(ownerPos) || ownerPos < 0 || ownerPos >= numEntities) {
+      throw new SpicyEntitiesClientError(
+        `Corrupt finalized spill record in ${path.basename(filePath)}: invalid ownerPos=${String(ownerPos)}`,
+        'integrity'
+      );
+    }
+    const groups: FinalizedGroup[] = rawGroups.map(([typeId, dirBit, counts, rawRows]) => {
+      const type = typeTexts[typeId];
+      if (type === undefined) {
+        throw new SpicyEntitiesClientError(
+          `Corrupt finalized spill record in ${path.basename(filePath)}: invalid typeId=${String(typeId)}`,
+          'integrity'
+        );
+      }
+      return {
+        type,
+        direction: dirBit === 0 ? 'outgoing' : 'incoming',
+        counts,
+        rows: rawRows.map(([otherPos, state, validFrom, validThrough, episodeCount, datePrecision, detail, assertedBy, seq]) => {
+          const otherName = otherPos >= 0 && otherPos < numEntities ? nameTexts[otherPos] : undefined;
+          if (otherName === undefined) {
+            throw new SpicyEntitiesClientError(
+              `Corrupt finalized spill record in ${path.basename(filePath)}: invalid otherPos=${String(otherPos)}`,
+              'integrity'
+            );
+          }
+          return {
+            otherPos,
+            otherName,
+            state,
+            validFrom,
+            validThrough,
+            episodeCount,
+            datePrecision,
+            detail,
+            assertedBy,
+            seq,
+          };
+        }),
+      };
+    });
+    groupsByPos.set(ownerPos, groups);
+  });
+  return groupsByPos;
+}
+
+async function fileConnectionsSpilled(
+  files: Pick<SiteFiles, 'addPage'>,
+  manifest: PublicationV2Manifest,
+  names: ReadonlyMap<string, string>,
+  controllers: readonly PublishRow[],
+  neededKeys: ReadonlySet<string>,
+  options: FileConnectionsOptions
+): Promise<number> {
+  const connections = manifest.tables.projected_relationships!;
+  const dir = buildEntityDirectory(names);
+  const degrees = new Int32Array(dir.ids.length);
+  const numBuckets = resolveBucketCount(options.spillBuckets);
+  const shardsPerBucket = ENTITY_CONNECTION_FILES / numBuckets;
+  const bucketOfPos = (pos: number): number => Math.floor(dir.shardOfPos[pos] / shardsPerBucket);
+
+  const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'spicydash-entity-conn-'));
+  const edgeWriters = Array.from(
+    { length: numBuckets },
+    (_, b) => new NdjsonSpillWriter<SpilledEdgeRecord>(path.join(tmpDir, `b-${b}.ndjson`))
+  );
+  const topWriters = Array.from(
+    { length: numBuckets },
+    (_, b) => new NdjsonSpillWriter<SpilledTopEntity>(path.join(tmpDir, `top-${b}.ndjson`))
+  );
+  const placeWriters = Array.from(
+    { length: numBuckets },
+    (_, b) => new NdjsonSpillWriter<SpilledPlaceRecord>(path.join(tmpDir, `places-${b}.ndjson`))
+  );
+  const typeIds = new Map<string, number>();
+  const typeTexts: string[] = [];
+  const publicKeys = new Set<string>();
+  let filed = 0;
+  let seq = 0;
+
+  try {
+    // Pass 1: stream all projected_relationships into bucketed temp edge files, tracking only degrees + needed keys.
+    try {
+      for (const part of connections.parts) {
+        for await (const rows of readBlocks(part, manifest.origin, CONNECTION_COLUMNS, options)) {
+          for (const row of rows) {
+            if (row.audience !== 'publishable') continue;
+            const key = String(row.relationship_key ?? '');
+            if (neededKeys.has(key)) publicKeys.add(key);
+            const subjectPos = dir.positions.get(String(row.subject_entity_id ?? '').trim());
+            const objectPos = dir.positions.get(String(row.object_entity_id ?? '').trim());
+            const type = trimmedText(row.relationship_type);
+            if (subjectPos === undefined || objectPos === undefined || type === null) continue;
+            let typeId = typeIds.get(type);
+            if (typeId === undefined) {
+              typeId = typeTexts.push(type) - 1;
+              typeIds.set(type, typeId);
+            }
+            const f = normalizeRowFields(row);
+            const rowSeq = seq++;
+            degrees[subjectPos]++;
+            degrees[objectPos]++;
+            await edgeWriters[bucketOfPos(subjectPos)].append([
+              subjectPos, objectPos, 0, typeId, f.state, f.validFrom, f.validThrough, f.episodeCount, f.datePrecision, f.detail, f.assertedBy, rowSeq,
+            ]);
+            await edgeWriters[bucketOfPos(objectPos)].append([
+              objectPos, subjectPos, 1, typeId, f.state, f.validFrom, f.validThrough, f.episodeCount, f.datePrecision, f.detail, f.assertedBy, rowSeq,
+            ]);
+            filed++;
+          }
+        }
+      }
+      for (const w of edgeWriters) await w.flush();
+    } finally {
+      await Promise.all(edgeWriters.map((w) => w.close(false)));
+    }
+
+    if (filed === 0) throw new Error('None of the connections could be filed');
+    const controllerMap = new Map<string, FiledController>();
+    for (const row of controllers) validateAndStoreController(controllerMap, row, names, publicKeys);
+
+    // Pass 2a: reduce each bucket to bounded Top-K groups and route cross-file `places` pointers by target bucket.
+    try {
+      for (let b = 0; b < numBuckets; b++) {
+        const edgeWriter = edgeWriters[b];
+        if (!edgeWriter.hasData) continue;
+        const bucketEntities = await loadSpilledBucket(edgeWriter.filePath, dir.nameTexts, typeTexts);
+        await fs.promises.unlink(edgeWriter.filePath);
+
+        const startShard = b * shardsPerBucket;
+        const endShard = startShard + shardsPerBucket;
+        for (let shard = startShard; shard < endShard; shard++) {
+          for (const pos of dir.positionsOfFile[shard]) {
+            const acc = bucketEntities.get(pos);
+            if (!acc) continue;
+            const groups = finalizeEntityGroups(acc);
+            for (const [otherPos, rowSeq, place] of collectPlacesProvidedByEntity(pos, groups, degrees)) {
+              await placeWriters[bucketOfPos(otherPos)].append([rowSeq, place]);
+            }
+            const encodedGroups: SpilledTopGroup[] = groups.map((g) => [
+              typeIds.get(g.type)!,
+              g.direction === 'outgoing' ? 0 : 1,
+              g.counts,
+              g.rows.map((r) => [
+                r.otherPos,
+                r.state,
+                r.validFrom,
+                r.validThrough,
+                r.episodeCount,
+                r.datePrecision,
+                r.detail,
+                r.assertedBy,
+                r.seq,
+              ]),
+            ]);
+            await topWriters[b].append([pos, encodedGroups]);
+          }
+        }
+        await topWriters[b].close(true);
+        bucketEntities.clear();
+      }
+      for (const w of placeWriters) await w.flush();
+    } finally {
+      await Promise.all([
+        ...topWriters.map((w) => w.close(false)),
+        ...placeWriters.map((w) => w.close(false)),
+      ]);
+    }
+
+    // Pass 2b: emit exact columnar EntityConnectionFiles per bucket using its local Top-K groups and received places.
+    const searchCollector = createSearchFileCollector();
+    for (let b = 0; b < numBuckets; b++) {
+      const placeBySeq = new Map<number, number>();
+      if (placeWriters[b].hasData) {
+        await readNdjsonLines<SpilledPlaceRecord>(placeWriters[b].filePath, ([rowSeq, place]) => {
+          placeBySeq.set(rowSeq, place);
+        });
+        await fs.promises.unlink(placeWriters[b].filePath);
+      }
+      const groupsByPos = topWriters[b].hasData
+        ? await loadSpilledTopBucket(topWriters[b].filePath, dir.nameTexts, typeTexts)
+        : new Map<number, FinalizedGroup[]>();
+      if (topWriters[b].hasData) await fs.promises.unlink(topWriters[b].filePath);
+
+      const startShard = b * shardsPerBucket;
+      const endShard = startShard + shardsPerBucket;
+      for (let shard = startShard; shard < endShard; shard++) {
+        const positionsInFile = dir.positionsOfFile[shard];
+        for (const pos of positionsInFile) {
+          if (degrees[pos] > 0) searchCollector.add(dir.ids[pos], dir.nameTexts[pos], degrees[pos]);
+        }
+        const file = packConnectionFile(
+          manifest.releaseId,
+          positionsInFile,
+          dir,
+          degrees,
+          groupsByPos,
+          placeBySeq,
+          controllerMap
+        );
+        dir.positionsOfFile[shard] = [];
+        await files.addPage(entityConnectionFileAt(shard), file);
+      }
+      groupsByPos.clear();
+      placeBySeq.clear();
+    }
+
+    for (const [name, entries] of searchCollector.finish()) await files.addPage(name, entries);
+    return filed;
+  } finally {
+    await fs.promises.rm(tmpDir, { recursive: true, force: true });
+  }
 }
 
 /** `names` are the names that readers may see. */
@@ -328,7 +528,7 @@ export async function fileConnections(
   files: Pick<SiteFiles, 'addPage'>,
   manifest: PublicationV2Manifest,
   names: ReadonlyMap<string, string>,
-  options: ClientRequestOptions = {}
+  options: FileConnectionsOptions = {}
 ): Promise<void> {
   const connections = manifest.tables.projected_relationships;
   if (!connections) throw new Error('The entities data has no connections');
@@ -339,8 +539,16 @@ export async function fileConnections(
       Array.isArray(row.supporting_relationship_keys) ? (row.supporting_relationship_keys as string[]) : []
     )
   );
+
+  const spillThreshold = options.spillThresholdRows ?? DEFAULT_SPILL_THRESHOLD_ROWS;
+  if (connections.rows > spillThreshold) {
+    const filed = await fileConnectionsSpilled(files, manifest, names, controllers, neededKeys, options);
+    console.log(`[publish] entities: ${filed} of ${connections.rows} connections between ${names.size} names (bucket-streamed)`);
+    return;
+  }
+
   const publicKeys = new Set<string>();
-  const table = createConnectionTable(names, connections.rows);
+  const table = createConnectionTable(names);
   let filed = 0;
   for (const part of connections.parts) {
     for await (const rows of readBlocks(part, manifest.origin, CONNECTION_COLUMNS, options)) {
@@ -359,16 +567,21 @@ export async function fileConnections(
   console.log(`[publish] entities: ${filed} of ${connections.rows} connections between ${names.size} names`);
 }
 
-export async function buildEntityConnectionFiles(files: SiteFiles): Promise<void> {
-  const manifest = await fetchPublicationV2();
+/** Reads full `graphArtifacts.nodes` (never active-only) so historical-only dossier names are preserved. */
+export async function buildEntityConnectionFiles(
+  files: Pick<SiteFiles, 'addPage'>,
+  manifestUrl?: string,
+  options: FileConnectionsOptions = {}
+): Promise<void> {
+  const manifest = await fetchPublicationV2(manifestUrl, options);
   const nodes = manifest.graphArtifacts?.nodes;
   if (!nodes) throw new Error('The entities data has no list of names');
   const names = new Map<string, string>();
-  for await (const rows of readBlocks(nodes, manifest.origin, ['entity_id', 'canonical_name'], {})) {
+  for await (const rows of readBlocks(nodes, manifest.origin, ['entity_id', 'canonical_name'], options)) {
     for (const row of rows) {
       const id = String(row.entity_id ?? '').trim();
       if (isValidEntityId(id)) names.set(id, trimmedText(row.canonical_name) ?? id);
     }
   }
-  await fileConnections(files, manifest, names);
+  await fileConnections(files, manifest, names, options);
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeftRight, Network } from 'lucide-react';
+import { CONDUIT_HUB_CLASS_LABELS } from '../../data/spicyEntitiesMeta.ts';
 import type {
   DirectoryEntityItem,
   PathHop,
@@ -34,6 +35,7 @@ import { ControlRow, SelectField } from '../ui/ControlRow.tsx';
 import { FilterChip } from '../ui/FilterChip.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { SectionHeader } from '../ui/SectionHeader.tsx';
+import { StatusBadge } from '../ui/StatusBadge.tsx';
 import { GlossaryText } from '../ui/TermDef.tsx';
 import { ConnectionBadges, ConnectionRow } from './ConnectionRow.tsx';
 import { EntityLink, useFiledName } from './EntityLink.tsx';
@@ -56,9 +58,8 @@ interface PickedEnd {
   text: string | null;
 }
 
-/** No kind chosen: each is searched in turn, the smallest download first. */
+/** No kind chosen: all are searched at once, or in turn where they are too large to load together. */
 const ANY_KIND: RelationshipFamily[] = [];
-const FIRST_KIND: RelationshipFamily[] = ['lobbying_fara'];
 
 const NOTHING_PICKED: PickedEnd = { entityId: '', text: '' };
 
@@ -109,7 +110,14 @@ function RouteStep({ hop, manifest }: { hop: PathHop; manifest: PublicationV2Man
         entityId={hop.toEntityId}
         name={hop.toName}
         relation={formatEntityRelLabel(hop.relationshipType, hop.direction === 1 ? 'subject' : 'object')}
-        badges={<ConnectionBadges assumedOpen={hop.assumedOpen} />}
+        badges={
+          <>
+            <ConnectionBadges assumedOpen={hop.assumedOpen} />
+            {hop.toHubClass && (
+              <StatusBadge tone="warn">{CONDUIT_HUB_CLASS_LABELS[hop.toHubClass]}</StatusBadge>
+            )}
+          </>
+        }
         loadReceipts={
           manifest
             ? () => loadEdgeReceipts(manifest, hop.fromEntityId, hop.toEntityId, hop.relationshipType)
@@ -138,16 +146,12 @@ function SixDegreesResultsPanel({
         <SectionHeader title={`No connection found within ${countOf(maxHops, 'step')}`} />
         <p className="max-w-prose text-sm leading-relaxed text-ink-secondary">
           {searched.length > 1 ? (
-            <>
-              We searched {joinNames(searched.map(({ label }) => `“${label}”`))}, one at a time.{' '}
-              {maxHops < MOST_STEPS && 'Try allowing more steps.'}
-            </>
+            <>We searched {joinNames(searched.map(({ label }) => `“${label}”`))}, one at a time.</>
           ) : (
-            <>
-              <GlossaryText text={result.hubCapExplanation} /> Try another kind of connection
-              {maxHops < MOST_STEPS ? ', or allow more steps.' : '.'}
-            </>
+            <GlossaryText text={result.hubCapExplanation} />
           )}
+          {searched.length === 1 && ' Another kind of connection may join them.'}
+          {maxHops < MOST_STEPS && ' You can also allow more steps.'}
         </p>
       </Card>
     );
@@ -172,16 +176,32 @@ function SixDegreesResultsPanel({
           {result.paths.map((path, idx) => (
             <li key={`${path.entityIds.join('->')}-${idx}`}>
               <Card as="div">
-                {result.paths.length > 1 && (
-                  <h3 className="mb-2 text-xs font-semibold text-ink-muted">
-                    Route {idx + 1} · {countOf(path.hops, 'step')}
-                  </h3>
+                {(result.paths.length > 1 || (path.conduitHopCount ?? 0) > 0) && (
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    {result.paths.length > 1 && (
+                      <h3 className="text-xs font-semibold text-ink-muted">
+                        Route {idx + 1} · {countOf(path.hops, 'step')}
+                      </h3>
+                    )}
+                    {(path.conduitHopCount ?? 0) > 0 && (
+                      <StatusBadge tone="warn">
+                        Passes through {countOf(path.conduitHopCount ?? 0, 'shared intermediary', 'shared intermediaries')}
+                      </StatusBadge>
+                    )}
+                  </div>
                 )}
-                <EntityLink
-                  entityId={path.hopsDetail[0].fromEntityId}
-                  name={path.hopsDetail[0].fromName}
-                  className="inline-flex min-h-11 items-center text-sm font-semibold sm:min-h-7"
-                />
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <EntityLink
+                    entityId={path.hopsDetail[0].fromEntityId}
+                    name={path.hopsDetail[0].fromName}
+                    className="inline-flex min-h-11 items-center text-sm font-semibold sm:min-h-7"
+                  />
+                  {path.hopsDetail[0].fromHubClass && (
+                    <StatusBadge tone="warn">
+                      {CONDUIT_HUB_CLASS_LABELS[path.hopsDetail[0].fromHubClass]}
+                    </StatusBadge>
+                  )}
+                </div>
                 <ol>
                   {path.hopsDetail.map((hop, hopIdx) => (
                     <RouteStep key={`${hop.edgeIdx}-${hopIdx}`} hop={hop} manifest={manifest} />
@@ -255,9 +275,7 @@ function SixDegreesSearchForm({
         <div className="space-y-1">
           <p className="text-xs font-semibold text-ink-secondary">Kinds of connection</p>
           <ChipRow label="Kinds of connection">
-            {isOneKindOnly && (
-              <FilterChip label="Any kind" selected={selectedFamilies.length === 0} onClick={onAnyFamily} />
-            )}
+            <FilterChip label="Any kind" selected={selectedFamilies.length === 0} onClick={onAnyFamily} />
             {families.map((fam) => (
               <FilterChip
                 key={fam.id}
@@ -377,9 +395,9 @@ export function SixDegreesView({
   const [src, setSrc] = useState(() => pickedFrom(srcEntityId));
   const [dst, setDst] = useState(() => pickedFrom(dstEntityId));
   const [userSelectedFamilies, setUserSelectedFamilies] = useState<RelationshipFamily[] | null>(null);
-  const isOneKindOnly = Boolean(manifest?.graphArtifacts && !fitsInBrowser(manifest, 'all'));
+  const canSearchAll = !manifest?.graphArtifacts || fitsInBrowser(manifest, 'all');
   // The same array until the choice changes: a search runs again whenever this does.
-  const selectedFamilies = userSelectedFamilies ?? (isOneKindOnly ? ANY_KIND : FIRST_KIND);
+  const selectedFamilies = userSelectedFamilies ?? ANY_KIND;
   const [includeAssumedOpen, setIncludeAssumedOpen] = useState(false);
   const [maxHops, setMaxHops] = useState(MOST_STEPS);
   const [loading, setLoading] = useState(false);
@@ -418,7 +436,7 @@ export function SixDegreesView({
   function toggleFamily(fam: RelationshipFamily) {
     setUserSelectedFamilies((prev) => {
       const base = prev ?? selectedFamilies;
-      if (isOneKindOnly) return [fam];
+      if (!canSearchAll) return [fam];
       return base.includes(fam) ? base.filter((f) => f !== fam) : [...base, fam];
     });
   }
@@ -450,12 +468,14 @@ export function SixDegreesView({
       setProxyEndpoint(null);
       setStatusNote(null);
 
-      const { familyShards } = manifest.graphArtifacts;
+      const { active, familyShards } = manifest.graphArtifacts;
+      const hasOneKind = selectedFamilies.length === 1;
       const queue: (RelationshipFamilyMeta | null)[] = loadableFamilies(manifest)
         .filter(({ id }) => familyShards[id] && (selectedFamilies.length === 0 || selectedFamilies.includes(id)))
         .sort((a, b) => familyShards[a.id]!.topology.bytes - familyShards[b.id]!.topology.bytes);
-      // Several kinds that the reader chose together are in the file of all kinds.
-      if (queue.length === 0 || selectedFamilies.length > 1) queue.splice(0, queue.length, null);
+      // The file of all kinds answers in one go. One chosen kind has a smaller file of its own.
+      const useAllKinds = canSearchAll && (Boolean(active) || !hasOneKind);
+      if (queue.length === 0 || useAllKinds) queue.splice(0, queue.length, null);
 
       const searchOptions = {
         srcEntityId: cleanSrc,
@@ -529,7 +549,7 @@ export function SixDegreesView({
         src={src}
         dst={dst}
         families={families}
-        isOneKindOnly={isOneKindOnly}
+        isOneKindOnly={!canSearchAll}
         allKindsBytes={families.reduce(
           (bytes, { id }) => bytes + (manifest?.graphArtifacts?.familyShards[id]?.topology.bytes ?? 0),
           0
