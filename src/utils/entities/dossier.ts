@@ -26,6 +26,7 @@ import {
   indexCoreEntities,
   readPublishableTableRows,
   resolveEntityRedirectsAndSplits,
+  type CoreEntityMap,
 } from './dossierHelpers.ts';
 import {
   bucketDossierRelationships,
@@ -47,6 +48,40 @@ import {
   readVerifiedParquet,
   SpicyEntitiesClientError,
 } from './transport.ts';
+
+function hydrateDerivedUltimateController(
+  derivedCore: Omit<
+    DerivedUltimateController,
+    'ultimateControllerName' | 'conduitNames' | 'supportingReceipts'
+  > | null,
+  entityNameMap: CoreEntityMap,
+  receiptsByRkey: Map<string, EvidenceReceipt[]>
+): DerivedUltimateController | null {
+  if (!derivedCore) return null;
+  const conduitNames: Record<string, string> = {};
+  for (const cid of derivedCore.conduitEntityIds) {
+    conduitNames[cid] = entityNameMap.get(cid)?.name ?? cid;
+  }
+  const supportingReceipts: EvidenceReceipt[] = [];
+  const seenSupLoc = new Set<string>();
+  for (const rk of derivedCore.supportingRelationshipKeys) {
+    for (const rec of receiptsByRkey.get(rk) ?? []) {
+      if (!seenSupLoc.has(rec.rawLocator)) {
+        seenSupLoc.add(rec.rawLocator);
+        supportingReceipts.push(rec);
+      }
+    }
+  }
+  return {
+    ...derivedCore,
+    ultimateControllerName: derivedCore.ultimateControllerEntityId
+      ? entityNameMap.get(derivedCore.ultimateControllerEntityId)?.name ??
+        derivedCore.ultimateControllerEntityId
+      : null,
+    conduitNames,
+    supportingReceipts,
+  };
+}
 
 /**
  * Load an entity profile directly from verified `publication.v2.json` Parquet parts.
@@ -181,6 +216,7 @@ export async function loadEntityDossier(
     otherRelRaw,
     touchedRelationshipKeys,
     touchedRelationshipTypes,
+    touchedKeysByType,
     publishableRelKeys,
     publishableRelTypeByKey,
   } = await collectEntityRelationships(
@@ -199,13 +235,24 @@ export async function loadEntityDossier(
     resolvedId,
     entityNameMap,
     publishableRelKeys,
+    publishableRelTypeByKey,
     touchedRelationshipKeys,
-    options
+    options,
+    hasOversizedOrgParts,
+    warnings
   );
   if (derivedCore) {
     for (const rk of derivedCore.supportingRelationshipKeys) {
       const rtype = publishableRelTypeByKey.get(rk);
-      if (rtype) touchedRelationshipTypes.add(rtype);
+      if (rtype) {
+        touchedRelationshipTypes.add(rtype);
+        let bucket = touchedKeysByType.get(rtype);
+        if (!bucket) {
+          bucket = new Set();
+          touchedKeysByType.set(rtype, bucket);
+        }
+        bucket.add(rk);
+      }
     }
   }
 
@@ -214,7 +261,8 @@ export async function loadEntityDossier(
     touchedRelationshipKeys,
     options,
     warnings,
-    touchedRelationshipTypes
+    touchedRelationshipTypes,
+    touchedKeysByType
   );
 
   const parents: DossierOwnershipEdge[] = parentsRaw
@@ -232,31 +280,11 @@ export async function loadEntityDossier(
     otherRelationships,
   } = bucketDossierRelationships(otherRelRaw, episodeSummaryByRkey, receiptsByRkey, maxPerBucket);
 
-  let derivedUltimateController: DerivedUltimateController | null = null;
-  if (derivedCore) {
-    const conduitNames: Record<string, string> = {};
-    for (const cid of derivedCore.conduitEntityIds) {
-      conduitNames[cid] = entityNameMap.get(cid)?.name ?? cid;
-    }
-    const supportingReceipts: EvidenceReceipt[] = [];
-    const seenSupLoc = new Set<string>();
-    for (const rk of derivedCore.supportingRelationshipKeys) {
-      for (const rec of receiptsByRkey.get(rk) ?? []) {
-        if (!seenSupLoc.has(rec.rawLocator)) {
-          seenSupLoc.add(rec.rawLocator);
-          supportingReceipts.push(rec);
-        }
-      }
-    }
-    derivedUltimateController = {
-      ...derivedCore,
-      ultimateControllerName: derivedCore.ultimateControllerEntityId
-        ? entityNameMap.get(derivedCore.ultimateControllerEntityId)?.name ?? derivedCore.ultimateControllerEntityId
-        : null,
-      conduitNames,
-      supportingReceipts,
-    };
-  }
+  const derivedUltimateController = hydrateDerivedUltimateController(
+    derivedCore,
+    entityNameMap,
+    receiptsByRkey
+  );
 
   return {
     found: true,

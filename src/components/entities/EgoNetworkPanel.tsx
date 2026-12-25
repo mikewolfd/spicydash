@@ -3,6 +3,7 @@ import { Clock, GitFork, Network, Users } from 'lucide-react';
 import { RELATIONSHIP_FAMILIES } from '../../data/spicyEntitiesMeta.ts';
 import type {
   CsrGraphIndex,
+  EgoNeighborItem,
   EgoNetworkResult,
   PublicationV2Manifest,
   RelationshipFamily,
@@ -48,6 +49,21 @@ function chooseDefaultShardFamily(manifest: PublicationV2Manifest): Relationship
     }
   }
   return 'all';
+}
+
+function formatNeighborRelTypes(nb: EgoNeighborItem): string {
+  const labels: string[] = [];
+  for (const rt of nb.relationshipTypes) {
+    const dir = nb.relationshipDirections?.[rt] ?? nb.direction;
+    if (dir === 'both') {
+      const outLabel = formatEntityRelLabel(rt, 'outgoing');
+      const inLabel = formatEntityRelLabel(rt, 'incoming');
+      labels.push(outLabel === inLabel ? outLabel : `${outLabel} / ${inLabel}`);
+    } else {
+      labels.push(formatEntityRelLabel(rt, dir));
+    }
+  }
+  return labels.join(', ');
 }
 
 function EgoClustersCard({
@@ -103,13 +119,7 @@ function EgoClustersCard({
                       {nb.assumedOpenOnly && <StatusBadge tone="warn">Assumed open</StatusBadge>}
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-secondary">
-                      <span>
-                        {nb.relationshipTypes
-                          .map((rt) =>
-                            formatEntityRelLabel(rt, nb.direction === 'incoming' ? 'incoming' : 'outgoing')
-                          )
-                          .join(', ')}
-                      </span>
+                      <span>{formatNeighborRelTypes(nb)}</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono tabular-nums">deg {nb.degree}</span>
                     </div>

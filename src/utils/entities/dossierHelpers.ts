@@ -21,6 +21,7 @@ import {
   ARCHIVE_KEY_RE,
   entityKindFromId,
   isNonNegSafeInt,
+  isRangeFallbackError,
   isValidEntityId,
   MAX_PARQUET_BYTES,
   MAX_TABLE_PARQUET_BYTES,
@@ -40,7 +41,7 @@ export interface EpisodeSummary {
   observedAt: string | null;
 }
 
-function appendPublishableRows(
+export function appendPublishableRows(
   decodedRows: readonly Record<string, unknown>[],
   requireAudienceCol: boolean,
   out: Record<string, unknown>[]
@@ -53,6 +54,14 @@ function appendPublishableRows(
     }
     out.push(row);
   }
+}
+
+function buildProjectedColumns(
+  columns: readonly string[] | undefined,
+  keyColumns?: readonly string[]
+): string[] | undefined {
+  if (!columns) return undefined;
+  return Array.from(new Set([...columns, 'audience', ...(keyColumns ?? [])]));
 }
 
 export async function readPublishableTableRows(
@@ -73,12 +82,14 @@ export async function readPublishableTableRows(
   const selectedParts = options.partFilter ? table.parts.filter(options.partFilter) : table.parts;
   const requireAudienceCol = AUDIENCE_REQUIRED_TABLES.has(tableName);
   const rows: Record<string, unknown>[] = [];
+  const verifiedCols = buildProjectedColumns(options.columns);
+  const rangeCols = buildProjectedColumns(options.columns, options.keyLookup?.columns);
 
   for (const part of selectedParts) {
     if (part.bytes <= maxBytes) {
       const decoded = await readVerifiedParquet(part, manifest.origin, {
         ...options,
-        columns: options.columns,
+        columns: verifiedCols,
         label: `${tableName}/${part.partId}`,
       });
       appendPublishableRows(decoded.rows, requireAudienceCol, rows);
@@ -92,7 +103,7 @@ export async function readPublishableTableRows(
       try {
         const res = await readBoundedMatchingParquetRows(part, manifest.origin, {
           ...options,
-          columns: options.columns,
+          columns: rangeCols,
           keyLookup: options.keyLookup,
           maxRangeBudgetBytes: options.maxRangeBudgetBytes,
           maxMatchingRowGroups: options.maxMatchingRowGroups,
@@ -102,8 +113,9 @@ export async function readPublishableTableRows(
           appendPublishableRows(res.rows, requireAudienceCol, rows);
           continue;
         }
-      } catch {
-        // Expected: fall back to skipping an oversized shard if Range reads are unsupported.
+      } catch (err) {
+        if (!isRangeFallbackError(err, options.signal)) throw err;
+        // Expected: Range unavailable (200/416), budget cap reached, or transient Range fetch failure; degrade with warning.
       }
     }
     options.warnings?.push(

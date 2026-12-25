@@ -29,11 +29,27 @@ export const MAX_MANIFEST_BYTES = 8 * 1024 * 1024; // 8 MiB hard JSON manifest/d
 export const HEX64_RE = /^[0-9a-f]{64}$/;
 export const SAFE_SEGMENT_RE = /^[A-Za-z0-9._=-]{1,192}$/;
 
+export type SpicyEntitiesClientErrorCode =
+  | 'validation'
+  | 'security'
+  | 'integrity'
+  | 'range_unavailable';
+
 export class SpicyEntitiesClientError extends Error {
-  constructor(message: string) {
+  readonly code: SpicyEntitiesClientErrorCode;
+  constructor(message: string, code: SpicyEntitiesClientErrorCode = 'validation') {
     super(message);
     this.name = 'SpicyEntitiesClientError';
+    this.code = code;
   }
+}
+
+/** True only for expected Range-unavailability/budget failures; never swallows abort, security, or integrity errors. */
+export function isRangeFallbackError(err: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return false;
+  if (err instanceof Error && err.name === 'AbortError') return false;
+  if (err instanceof SpicyEntitiesClientError) return err.code === 'range_unavailable';
+  return err instanceof TypeError;
 }
 
 export function isValidEntityId(value: unknown): value is string {
@@ -113,14 +129,15 @@ export function assertSameOriginUrl(
     throw new SpicyEntitiesClientError(`${label}: malformed URL "${urlStr}"`);
   }
   if (!isAllowedProtocol(parsed, allowLocalHttp)) {
-    throw new SpicyEntitiesClientError(`${label}: URL must use HTTPS (${parsed.protocol})`);
+    throw new SpicyEntitiesClientError(`${label}: URL must use HTTPS (${parsed.protocol})`, 'security');
   }
   if (parsed.username || parsed.password) {
-    throw new SpicyEntitiesClientError(`${label}: credentials in URL are forbidden`);
+    throw new SpicyEntitiesClientError(`${label}: credentials in URL are forbidden`, 'security');
   }
   if (parsed.origin !== expectedOrigin) {
     throw new SpicyEntitiesClientError(
-      `${label}: cross-origin URL refused (got ${parsed.origin}, expected ${expectedOrigin})`
+      `${label}: cross-origin URL refused (got ${parsed.origin}, expected ${expectedOrigin})`,
+      'security'
     );
   }
   return parsed.href;
@@ -355,20 +372,22 @@ async function readBoundedResponseBody(
   if (clHeader !== null) {
     if (!/^\d+$/.test(clHeader.trim())) {
       await discardBody(response);
-      throw new SpicyEntitiesClientError(`${label}: malformed Content-Length header`);
+      throw new SpicyEntitiesClientError(`${label}: malformed Content-Length header`, 'integrity');
     }
     const declared = Number(clHeader.trim());
     if (!Number.isSafeInteger(declared) || declared !== expectedLength) {
       await discardBody(response);
       throw new SpicyEntitiesClientError(
-        `${label}: Content-Length (${declared}) !== expected (${expectedLength})`
+        `${label}: Content-Length (${declared}) !== expected (${expectedLength})`,
+        'integrity'
       );
     }
   }
   const bytes = await readStreamWithCeiling(response, expectedLength, label);
   if (bytes.byteLength !== expectedLength) {
     throw new SpicyEntitiesClientError(
-      `${label}: payload length (${bytes.byteLength}) !== expected (${expectedLength})`
+      `${label}: payload length (${bytes.byteLength}) !== expected (${expectedLength})`,
+      'integrity'
     );
   }
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -434,12 +453,14 @@ export function createBoundedRangeAsyncBuffer(
       const span = clampedEnd - clampedStart;
       if (span > MAX_PARQUET_BYTES) {
         throw new SpicyEntitiesClientError(
-          `${label}: single byte-range request (${span} bytes) exceeds 20 MiB ceiling`
+          `${label}: single byte-range request (${span} bytes) exceeds 20 MiB ceiling`,
+          'range_unavailable'
         );
       }
       if (bytesReserved + span > maxBudget) {
         throw new SpicyEntitiesClientError(
-          `${label}: cumulative byte-range budget (${(maxBudget / (1024 * 1024)).toFixed(1)} MiB) exceeded`
+          `${label}: cumulative byte-range budget (${(maxBudget / (1024 * 1024)).toFixed(1)} MiB) exceeded`,
+          'range_unavailable'
         );
       }
 
@@ -460,7 +481,7 @@ export function createBoundedRangeAsyncBuffer(
 
         if (response.redirected || (response.status >= 300 && response.status < 400)) {
           await discardBody(response);
-          throw new SpicyEntitiesClientError(`${label}: HTTP redirects are refused fail-closed`);
+          throw new SpicyEntitiesClientError(`${label}: HTTP redirects are refused fail-closed`, 'security');
         }
         if (response.url) {
           try {
@@ -480,7 +501,7 @@ export function createBoundedRangeAsyncBuffer(
           );
           if (rangeError) {
             await discardBody(response);
-            throw new SpicyEntitiesClientError(rangeError);
+            throw new SpicyEntitiesClientError(rangeError, 'integrity');
           }
           const ab = await readBoundedResponseBody(response, span, label);
           bytesRead += ab.byteLength;
@@ -492,7 +513,8 @@ export function createBoundedRangeAsyncBuffer(
             if (bytesReserved + extraNeeded > maxBudget) {
               await discardBody(response);
               throw new SpicyEntitiesClientError(
-                `${label}: server returned 200 instead of 206 Range for oversized shard`
+                `${label}: server returned 200 instead of 206 Range for oversized shard`,
+                'range_unavailable'
               );
             }
             bytesReserved += extraNeeded;
@@ -503,7 +525,10 @@ export function createBoundedRangeAsyncBuffer(
           return ab.slice(clampedStart, clampedEnd);
         }
         await discardBody(response);
-        throw new SpicyEntitiesClientError(`${label}: HTTP ${response.status} on Range request`);
+        throw new SpicyEntitiesClientError(
+          `${label}: HTTP ${response.status} on Range request`,
+          response.status === 416 ? 'range_unavailable' : 'integrity'
+        );
       } catch (error) {
         bytesReserved = Math.max(bytesRead, bytesReserved - reservedForCall);
         throw error;
@@ -568,18 +593,51 @@ export interface BoundedMatchingParquetResult {
   bytesRead: number;
 }
 
-function statToString(raw: unknown): string | null {
-  if (typeof raw === 'string') return raw;
-  if (raw instanceof Uint8Array) return new TextDecoder().decode(raw);
-  return null;
+const UTF8_ENCODER = new TextEncoder();
+
+function isUtf8InBounds(target: Uint8Array, minBytes: Uint8Array, maxBytes: Uint8Array): boolean {
+  const minLen = Math.min(target.length, minBytes.length);
+  let minCmp = target.length - minBytes.length;
+  for (let i = 0; i < minLen; i++) {
+    if (target[i] !== minBytes[i]) {
+      minCmp = target[i] - minBytes[i];
+      break;
+    }
+  }
+  if (minCmp < 0) return false;
+
+  const maxLen = Math.min(target.length, maxBytes.length);
+  let maxCmp = target.length - maxBytes.length;
+  for (let i = 0; i < maxLen; i++) {
+    if (target[i] !== maxBytes[i]) {
+      maxCmp = target[i] - maxBytes[i];
+      break;
+    }
+  }
+  return maxCmp <= 0;
 }
 
-function classifyRowGroupForKeys(
+function statToUtf8Bytes(raw: unknown, allowNonAscii: boolean): Uint8Array | null {
+  let bytes: Uint8Array;
+  if (raw instanceof Uint8Array) bytes = raw;
+  else if (typeof raw === 'string') bytes = UTF8_ENCODER.encode(raw);
+  else return null;
+  if (!allowNonAscii) {
+    for (let i = 0; i < bytes.length; i++) {
+      if (bytes[i] >= 0x80) return null;
+    }
+  }
+  return bytes;
+}
+
+export function classifyRowGroupForKeys(
   rg: RowGroup,
   keyCols: ReadonlySet<string>,
   targetValues: readonly string[]
 ): 'match' | 'skip' | 'unprunable' {
+  const targetBytes = targetValues.map((v) => UTF8_ENCODER.encode(v));
   let sawStringBounds = false;
+  let sawUnboundedKeyCol = false;
   let sawKeyCol = false;
   let allKeyColsNull = true;
 
@@ -588,16 +646,26 @@ function classifyRowGroupForKeys(
     if (!path || path.length !== 1 || !keyCols.has(path[0])) continue;
     sawKeyCol = true;
     const stats = col.meta_data?.statistics;
-    if (stats?.null_count === rg.num_rows) continue;
+    if (stats?.null_count != null && BigInt(stats.null_count) === BigInt(rg.num_rows)) continue;
     allKeyColsNull = false;
-    const minVal = statToString(stats?.min_value ?? stats?.min);
-    const maxVal = statToString(stats?.max_value ?? stats?.max);
-    if (minVal === null || maxVal === null) continue;
+    const useExact = stats?.min_value !== undefined && stats?.max_value !== undefined;
+    const minBytes = useExact
+      ? statToUtf8Bytes(stats.min_value, true)
+      : statToUtf8Bytes(stats?.min, false);
+    const maxBytes = useExact
+      ? statToUtf8Bytes(stats.max_value, true)
+      : statToUtf8Bytes(stats?.max, false);
+    if (minBytes === null || maxBytes === null) {
+      sawUnboundedKeyCol = true;
+      continue;
+    }
     sawStringBounds = true;
-    if (targetValues.some((v) => v >= minVal && v <= maxVal)) return 'match';
+    if (targetBytes.some((vb) => isUtf8InBounds(vb, minBytes, maxBytes))) {
+      return 'match';
+    }
   }
-  if (sawStringBounds) return 'skip';
-  if (sawKeyCol && allKeyColsNull) return 'skip';
+  if (!sawUnboundedKeyCol && sawStringBounds) return 'skip';
+  if (!sawUnboundedKeyCol && sawKeyCol && allKeyColsNull) return 'skip';
   return 'unprunable';
 }
 
@@ -614,7 +682,7 @@ function estimateRowGroupCompressedBytes(rg: RowGroup, resolvedColumns?: readonl
 
 /**
  * Bounded row-group-pruned HTTP Byte-Range lookup for sorted v2 table shards (20-64 MiB).
- * Reads only the Parquet footer and the small subset of row groups whose string min/max
+ * Reads only the Parquet footer and the small subset of row groups whose UTF-8 min/max
  * statistics overlap `keyLookup.values`, staying strictly within `maxRangeBudgetBytes`.
  */
 export async function readBoundedMatchingParquetRows(
@@ -643,11 +711,12 @@ export async function readBoundedMatchingParquetRows(
   const metadata = await parquetMetadataAsync(asyncBuf, { geoparquet: false });
   const numRows = Number(metadata.num_rows);
   if (!Number.isSafeInteger(numRows) || numRows < 0) {
-    throw new SpicyEntitiesClientError('Invalid Parquet num_rows in file metadata');
+    throw new SpicyEntitiesClientError('Invalid Parquet num_rows in file metadata', 'integrity');
   }
   if (numRows !== artifact.rows) {
     throw new SpicyEntitiesClientError(
-      `Parquet row count mismatch (expected ${artifact.rows}, footer reported ${numRows})`
+      `Parquet row count mismatch (expected ${artifact.rows}, footer reported ${numRows})`,
+      'integrity'
     );
   }
   if (numRows === 0) {
@@ -656,7 +725,10 @@ export async function readBoundedMatchingParquetRows(
 
   const keyCols = new Set(options.keyLookup.columns);
   const targetValues = Array.from(options.keyLookup.values);
-  const resolvedColumns = intersectSchemaColumns(metadata, options.columns);
+  const requestedColumns = options.columns
+    ? Array.from(new Set([...options.columns, ...options.keyLookup.columns]))
+    : undefined;
+  const resolvedColumns = intersectSchemaColumns(metadata, requestedColumns);
   const matchedRanges: Array<{ rowStart: number; rowEnd: number }> = [];
   let rowOffset = 0;
   let estBytes = 0;

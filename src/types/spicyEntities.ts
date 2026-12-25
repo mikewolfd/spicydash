@@ -547,6 +547,7 @@ export interface EgoNeighborItem {
   entityKind: SpicyEntityKind;
   isTier2Ref: boolean;
   relationshipTypes: string[];
+  relationshipDirections?: Partial<Record<string, 'outgoing' | 'incoming' | 'both'>>;
   families: (RelationshipFamily | 'other')[];
   direction: 'outgoing' | 'incoming' | 'both';
   degree: number;

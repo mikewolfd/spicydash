@@ -702,4 +702,21 @@ test('extractEgoNetwork builds 1-hop family clusters, ranks 2-hop shared neighbo
     cappedEgo.sharedPeers[0].sharedConnectors.map((c) => c.entityId),
     ['person:conn_a']
   );
+
+  // Per-predicate directionality when mixed incoming & outgoing edges connect the same neighbor
+  const mixedCsr = buildCsrGraph(
+    [makeNode(0, 'org:center', 'Center', 2), makeNode(1, 'org:peer', 'Peer', 2)],
+    [
+      { edge_idx: 0, src_idx: 0, dst_idx: 1, rel_type_id: 0, flags: STRICT }, // outgoing lobbies_for
+      { edge_idx: 1, src_idx: 1, dst_idx: 0, rel_type_id: 1, flags: STRICT }, // incoming director_of
+    ],
+    ['lobbies_for', 'director_of']
+  );
+  const mixedEgo = extractEgoNetwork(mixedCsr, { entityId: 'org:center' });
+  const peerNb = mixedEgo.clusters[0].neighbors[0];
+  assert.equal(peerNb.direction, 'both');
+  assert.deepEqual(peerNb.relationshipDirections, {
+    lobbies_for: 'outgoing',
+    director_of: 'incoming',
+  });
 });

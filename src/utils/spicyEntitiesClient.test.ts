@@ -24,6 +24,7 @@ import {
   searchEntityShards,
 } from './entities/dossier.ts';
 import { readPublishableTableRows } from './entities/dossierHelpers.ts';
+import { loadEpisodeReceiptsByKey } from './entities/dossierRelationships.ts';
 import {
   formatEntitiesErrorForReader,
   formatEntitiesReleaseCounts,
@@ -39,14 +40,17 @@ import {
   parsePowerDiffV1,
 } from './entities/powerDiff.ts';
 import {
+  classifyRowGroupForKeys,
   createBoundedRangeAsyncBuffer,
   fetchStrictBytes,
   isTier2ReferenceId,
   isValidEntityId,
   MAX_PARQUET_BYTES,
   parseEvidenceLocator,
+  readBoundedMatchingParquetRows,
   readVerifiedParquet,
 } from './entities/transport.ts';
+import type { RowGroup } from 'hyparquet';
 import { sanitizeUserErrorText } from './userSafeError.ts';
 
 interface RawFixtureEntry {
@@ -66,6 +70,7 @@ interface AllRawFixtures {
   ownership: Record<string, RawFixtureEntry>;
   dark: Record<string, RawFixtureEntry>;
   search: Record<string, RawFixtureEntry>;
+  range: Record<string, RawFixtureEntry>;
 }
 
 const sha256 = (buf: Buffer): string => createHash('sha256').update(buf).digest('hex');
@@ -87,6 +92,7 @@ const fixtures = decodeGroup(rawFixtures.core);
 const ownershipFixtures = decodeGroup(rawFixtures.ownership);
 const darkFixtures = decodeGroup(rawFixtures.dark);
 const searchFixtures = decodeGroup(rawFixtures.search);
+const rangeFixtures = decodeGroup(rawFixtures.range);
 
 const ORIGIN = 'https://data.spicygov.ai';
 const MANIFEST_URL = `${ORIGIN}/spicyentities/publication.v2.json`;
@@ -1452,13 +1458,27 @@ test('formatEntitiesErrorForReader preserves every branch through sanitizeUserEr
 });
 
 test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipts, oversized CSR notice, and bounded Range table lookup', async () => {
-  // 1. Directional phrasing never inverts incoming relationships
+  // 1. Directional phrasing never inverts incoming relationships (including Finding 2 & P2 #7 pairs)
   assert.equal(formatEntityRelLabel('granted_to', 'outgoing'), 'Awarded grant to');
   assert.equal(formatEntityRelLabel('granted_to', 'incoming'), 'Received grant from');
-  assert.equal(formatEntityRelLabel('paid_vendor', 'outgoing'), 'Paid campaign vendor');
-  assert.equal(formatEntityRelLabel('paid_vendor', 'incoming'), 'Paid as campaign vendor by');
+  assert.equal(formatEntityRelLabel('paid_vendor', 'outgoing'), 'Paid vendor');
+  assert.equal(formatEntityRelLabel('paid_vendor', 'incoming'), 'Paid as vendor by');
   assert.equal(formatEntityRelLabel('election_vendor_paid_by', 'outgoing'), 'Election vendor paid by');
   assert.equal(formatEntityRelLabel('election_vendor_paid_by', 'incoming'), 'Paid election vendor');
+  assert.equal(formatEntityRelLabel('manufactures_covered_drug', 'outgoing'), 'Manufactures covered drug');
+  assert.equal(formatEntityRelLabel('manufactures_covered_drug', 'incoming'), 'Covered drug manufacturer');
+  assert.equal(formatEntityRelLabel('epa_tri_parent_of', 'outgoing'), 'EPA TRI facility of parent');
+  assert.equal(formatEntityRelLabel('epa_tri_parent_of', 'incoming'), 'EPA TRI facility');
+  assert.equal(formatEntityRelLabel('cms_ma_parent_of', 'outgoing'), 'CMS Medicare Advantage plan of');
+  assert.equal(formatEntityRelLabel('cms_ma_parent_of', 'incoming'), 'CMS Medicare Advantage plan');
+  assert.equal(formatEntityRelLabel('ror_parent_of', 'outgoing'), 'ROR child of');
+  assert.equal(formatEntityRelLabel('ror_parent_of', 'incoming'), 'ROR child organization');
+  assert.equal(formatEntityRelLabel('ror_successor_of', 'outgoing'), 'Succeeded (ROR) by');
+  assert.equal(formatEntityRelLabel('ror_successor_of', 'incoming'), 'ROR successor of');
+  assert.equal(formatEntityRelLabel('sec_ncen_adviser_of', 'outgoing'), 'SEC N-CEN advised by');
+  assert.equal(formatEntityRelLabel('sec_ncen_adviser_of', 'incoming'), 'SEC N-CEN adviser to');
+  assert.equal(formatEntityRelLabel('lobbyist_connected_pac', 'outgoing'), 'Lobbyist-connected PAC registered with');
+  assert.equal(formatEntityRelLabel('lobbyist_connected_pac', 'incoming'), 'Lobbyist-connected PAC');
   assert.equal(formatEntityRelLabel('lobbied_agency', 'outgoing'), 'Lobbied federal agency');
   assert.equal(formatEntityRelLabel('lobbied_agency', 'incoming'), 'Lobbied by');
   assert.equal(formatEntityRelLabel('commented_on_agency', 'outgoing'), 'Submitted public comment to');
@@ -1474,7 +1494,27 @@ test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipt
   assert.equal(formatEntityRelLabel('pudl_ex21_subsidiary_of', 'outgoing'), 'SEC Ex. 21 subsidiary of');
   assert.equal(formatEntityRelLabel('gleif_subfund_of', 'outgoing'), 'GLEIF sub-fund of');
   assert.equal(formatEntityRelLabel('state_charter_merged_into', 'outgoing'), 'State charter merged into');
-  assert.equal(formatEntityRelLabel('state_charter_merged_into', 'incoming'), 'Absorbed in state charter merger');
+  assert.equal(
+    formatEntityRelLabel('state_charter_merged_into', 'incoming'),
+    'Absorbed predecessor in state charter merger'
+  );
+  for (const ownPred of [
+    'gleif_direct_parent',
+    'gleif_ultimate_parent',
+    'ultimate_parent',
+    'subsidiary_of',
+    'owned_by',
+    'majority_owned_by',
+    'controlled_by_exempt_org',
+    'parent_of',
+    'cms_direct_owner_of',
+    'cms_indirect_owner_of',
+    'sec_adv_direct_owner_of',
+    'sec_adv_indirect_owner_of',
+  ]) {
+    const inv = formatEntityRelLabel(ownPred, 'incoming');
+    assert.doesNotMatch(inv, /\(incoming\)/, `Ownership predicate ${ownPred} missing clean inverse`);
+  }
   assert.equal(GRANTS_AND_PAYMENTS_PREDICATES.size, 5);
 
   // 2. Grants, Vendors & Funding section renders incoming granted_to as "Received grant from"
@@ -1716,4 +1756,466 @@ test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipt
     '309.8K public people',
     '5.9M relationships',
   ]);
+});
+
+test('classifyRowGroupForKeys handles multi-col partial stats, UTF-8 byte order, legacy signed stats, and BigInt null_count', () => {
+  const makeRg = (
+    numRows: bigint,
+    cols: Array<{ name: string; stats?: Record<string, unknown> }>
+  ): RowGroup =>
+    ({
+      num_rows: numRows,
+      total_byte_size: BigInt(1024),
+      columns: cols.map((c) => ({
+        file_offset: BigInt(0),
+        meta_data: {
+          path_in_schema: [c.name],
+          total_compressed_size: BigInt(256),
+          statistics: c.stats,
+        },
+      })),
+    }) as unknown as RowGroup;
+
+  // Multi-column partial stats: col A misses, col B is non-null without stats => MUST be unprunable (never false skip!)
+  const partialStatsRg = makeRg(BigInt(100), [
+    { name: 'org_id', stats: { min_value: 'org:a', max_value: 'org:b', null_count: BigInt(0) } },
+    { name: 'entity_id', stats: { null_count: BigInt(0) } },
+  ]);
+  assert.equal(
+    classifyRowGroupForKeys(partialStatsRg, new Set(['org_id', 'entity_id']), ['org:z']),
+    'unprunable'
+  );
+
+  // Col A misses, col B is 100% null (BigInt === BigInt) => safe to skip
+  const nullSecondColRg = makeRg(BigInt(100), [
+    { name: 'org_id', stats: { min_value: 'org:a', max_value: 'org:b', null_count: BigInt(0) } },
+    { name: 'entity_id', stats: { null_count: BigInt(100) } },
+  ]);
+  assert.equal(
+    classifyRowGroupForKeys(nullSecondColRg, new Set(['org_id', 'entity_id']), ['org:z']),
+    'skip'
+  );
+
+  // UTF-8 unsigned byte order vs UTF-16: '\uE000' (0xEE) < '\u{10000}' (0xF0) in UTF-8, opposite of UTF-16!
+  const unicodeRg = makeRg(BigInt(10), [
+    { name: 'org_id', stats: { min_value: '\uE000', max_value: '\u{10FFFF}', null_count: BigInt(0) } },
+  ]);
+  assert.equal(classifyRowGroupForKeys(unicodeRg, new Set(['org_id']), ['\u{10000}']), 'match');
+
+  // Legacy min/max with non-ASCII bytes refused as unprunable (legacy signed-byte ambiguity)
+  const legacyNonAsciiRg = makeRg(BigInt(10), [
+    { name: 'org_id', stats: { min: '\u00E9', max: '\u00FF', null_count: BigInt(0) } },
+  ]);
+  assert.equal(classifyRowGroupForKeys(legacyNonAsciiRg, new Set(['org_id']), ['org:a']), 'unprunable');
+
+  // Legacy min/max with ASCII-only bytes prunes cleanly (including empty-string bounds)
+  const legacyAsciiRg = makeRg(BigInt(10), [
+    { name: 'org_id', stats: { min: 'org:a', max: 'org:c', null_count: BigInt(0) } },
+  ]);
+  assert.equal(classifyRowGroupForKeys(legacyAsciiRg, new Set(['org_id']), ['org:b']), 'match');
+  assert.equal(classifyRowGroupForKeys(legacyAsciiRg, new Set(['org_id']), ['org:z']), 'skip');
+  assert.equal(classifyRowGroupForKeys(legacyAsciiRg, new Set(['org_id']), ['']), 'skip');
+  const emptyMaxRg = makeRg(BigInt(10), [
+    { name: 'org_id', stats: { min_value: '', max_value: '', null_count: BigInt(0) } },
+  ]);
+  assert.equal(classifyRowGroupForKeys(emptyMaxRg, new Set(['org_id']), ['org:a']), 'skip');
+});
+
+test('readPublishableTableRows enforces fail-closed re-throw, column projection union, oversized incoming warnings, and multi-hop derived controller hydration', async () => {
+  const manifest = parsePublicationV2(buildValidManifest(), MANIFEST_URL);
+  const urlMap = new Map<string, Buffer>();
+  for (const [name, table] of Object.entries(manifest.tables)) {
+    urlMap.set(table.parts[0].url, fixtures[name].buf);
+  }
+  urlMap.set(manifest.derivedTables!.ultimate_controllers!.url, fixtures.derived_ultimate_controllers.buf);
+
+  const makeRangeFetch = (override?: (url: string, rangeHdr?: string) => Response | Promise<Response>) =>
+    (async (url: RequestInfo | URL, init?: RequestInit) => {
+      const urlStr = String(url);
+      const hdrs = init?.headers as Record<string, string> | undefined;
+      const rh = hdrs?.Range ?? hdrs?.range;
+      if (override) {
+        const custom = await override(urlStr, rh);
+        if (custom) return custom;
+      }
+      const buf = urlMap.get(urlStr);
+      if (!buf) return new Response('404', { status: 404 });
+      if (rh) {
+        const m = /^bytes=(\d+)-(\d+)$/.exec(rh);
+        const start = Number(m![1]);
+        const end = Math.min(buf.byteLength - 1, Number(m![2]));
+        const slice = buf.subarray(start, end + 1);
+        return new Response(new Uint8Array(slice), {
+          status: 206,
+          headers: {
+            'Content-Length': String(slice.byteLength),
+            'Content-Range': `bytes ${start}-${end}/${buf.byteLength}`,
+          },
+        });
+      }
+      return new Response(new Uint8Array(buf), {
+        status: 200,
+        headers: { 'Content-Length': String(buf.byteLength) },
+      });
+    }) as typeof fetch;
+
+  // 1. Column projection union: requesting only ['canonical_name'] still unions key col & 'audience' and excludes non-publishable rows
+  const projected = await readPublishableTableRows(manifest, 'organizations', {
+    fetchImpl: makeRangeFetch(),
+    maxParquetBytes: 512,
+    columns: ['canonical_name'],
+    keyLookup: { columns: ['org_id'], values: new Set(['org:acme_corp']) },
+  });
+  assert.equal(projected.length, 1);
+  assert.equal(projected[0].canonical_name, 'Acme Corporation');
+  assert.equal(projected[0].audience, 'publishable');
+
+  // 2. Fail-closed re-throw on redirect, Content-Range mismatch, num_rows mismatch, and AbortError
+  await assert.rejects(
+    readPublishableTableRows(manifest, 'organizations', {
+      fetchImpl: (async () =>
+        new Response(null, { status: 302, headers: { Location: 'https://evil.example/' } })) as typeof fetch,
+      maxParquetBytes: 512,
+      keyLookup: { columns: ['org_id'], values: new Set(['org:acme_corp']) },
+    }),
+    /redirects are refused/
+  );
+  await assert.rejects(
+    readPublishableTableRows(manifest, 'organizations', {
+      fetchImpl: (async () =>
+        new Response(new Uint8Array(16), {
+          status: 206,
+          headers: { 'Content-Length': '16', 'Content-Range': 'bytes 0-15/999999' },
+        })) as typeof fetch,
+      maxParquetBytes: 512,
+      keyLookup: { columns: ['org_id'], values: new Set(['org:acme_corp']) },
+    }),
+    /disagreed with pinned bytes/
+  );
+  const badRowManifest = parsePublicationV2(buildValidManifest(), MANIFEST_URL);
+  badRowManifest.tables.organizations.parts[0] = {
+    ...badRowManifest.tables.organizations.parts[0],
+    rows: badRowManifest.tables.organizations.parts[0].rows + 1,
+  };
+  await assert.rejects(
+    readPublishableTableRows(badRowManifest, 'organizations', {
+      fetchImpl: makeRangeFetch(),
+      maxParquetBytes: 512,
+      keyLookup: { columns: ['org_id'], values: new Set(['org:acme_corp']) },
+    }),
+    /row count mismatch/
+  );
+  const ac = new AbortController();
+  ac.abort(new DOMException('Cancelled', 'AbortError'));
+  await assert.rejects(
+    readPublishableTableRows(manifest, 'organizations', {
+      fetchImpl: makeRangeFetch(),
+      maxParquetBytes: 512,
+      signal: ac.signal,
+      keyLookup: { columns: ['org_id'], values: new Set(['org:acme_corp']) },
+    }),
+    /Abort|Cancelled/
+  );
+
+  // 3. Expected Range fallback (HTTP 416) degrades cleanly with warning instead of crashing
+  const fallbackWarnings: string[] = [];
+  const fallbackRows = await readPublishableTableRows(manifest, 'organizations', {
+    fetchImpl: (async () => new Response('range not satisfiable', { status: 416 })) as typeof fetch,
+    maxParquetBytes: 512,
+    keyLookup: { columns: ['org_id'], values: new Set(['org:acme_corp']) },
+    warnings: fallbackWarnings,
+  });
+  assert.equal(fallbackRows.length, 0);
+  assert.equal(fallbackWarnings.length, 1);
+
+  // 4. Multi-row-group skipping vs matching, 'too_large' cap, and audience === 'publishable' exclusion on Range rows
+  const rangeOrg = rangeFixtures.organizations;
+  const rangeRel = rangeFixtures.projected_relationships;
+  const rangeDuc = rangeFixtures.derived_ultimate_controllers;
+  const rangeOrgUrl = `${ORIGIN}/spicyentities/releases/seed-v72/organizations/part-range.parquet`;
+  const rangeRelUrl = `${ORIGIN}/spicyentities/releases/seed-v72/projected_relationships/part-range.parquet`;
+  const rangeDucUrl = `${ORIGIN}/spicyentities/releases/seed-v72/derived_ultimate_controllers.parquet`;
+
+  const rangeManifest = parsePublicationV2(
+    buildValidManifest({
+      tables: {
+        organizations: {
+          audience: 'publishable',
+          rows: rangeOrg.rows,
+          bytes: rangeOrg.bytes,
+          partitionKeys: [],
+          parts: [
+            {
+              partId: 'part-range',
+              path: 'releases/seed-v72/organizations/part-range.parquet',
+              url: rangeOrgUrl,
+              sha256: rangeOrg.sha256,
+              bytes: rangeOrg.bytes,
+              rows: rangeOrg.rows,
+              partitionValues: {},
+            },
+          ],
+        },
+        projected_relationships: {
+          audience: 'publishable',
+          rows: rangeRel.rows,
+          bytes: rangeRel.bytes,
+          partitionKeys: [],
+          parts: [
+            {
+              partId: 'part-range',
+              path: 'releases/seed-v72/projected_relationships/part-range.parquet',
+              url: rangeRelUrl,
+              sha256: rangeRel.sha256,
+              bytes: rangeRel.bytes,
+              rows: rangeRel.rows,
+              partitionValues: {},
+            },
+          ],
+        },
+      },
+      derivedTables: {
+        audience: 'publishable',
+        ultimate_controllers: {
+          assertionBasis: 'derived',
+          methodVersion: 'alpha-icon@v1',
+          path: 'releases/seed-v72/derived_ultimate_controllers.parquet',
+          url: rangeDucUrl,
+          sha256: rangeDuc.sha256,
+          bytes: rangeDuc.bytes,
+          rows: rangeDuc.rows,
+        },
+      },
+    }),
+    MANIFEST_URL
+  );
+  const rangeUrlMap = new Map<string, Buffer>([
+    [rangeOrgUrl, rangeOrg.buf],
+    [rangeRelUrl, rangeRel.buf],
+    [rangeDucUrl, rangeDuc.buf],
+  ]);
+  const makeRangeFixtureFetch = (override?: (url: string, rh?: string) => Response | undefined) =>
+    (async (url: RequestInfo | URL, init?: RequestInit) => {
+      const urlStr = String(url);
+      const hdrs = init?.headers as Record<string, string> | undefined;
+      const rh = hdrs?.Range ?? hdrs?.range;
+      const custom = override?.(urlStr, rh);
+      if (custom) return custom;
+      const buf = rangeUrlMap.get(urlStr);
+      if (!buf) return new Response('404', { status: 404 });
+      if (rh) {
+        const m = /^bytes=(\d+)-(\d+)$/.exec(rh);
+        const start = Number(m![1]);
+        const end = Math.min(buf.byteLength - 1, Number(m![2]));
+        const slice = buf.subarray(start, end + 1);
+        return new Response(new Uint8Array(slice), {
+          status: 206,
+          headers: {
+            'Content-Length': String(slice.byteLength),
+            'Content-Range': `bytes ${start}-${end}/${buf.byteLength}`,
+          },
+        });
+      }
+      return new Response(new Uint8Array(buf), {
+        status: 200,
+        headers: { 'Content-Length': String(buf.byteLength) },
+      });
+    }) as typeof fetch;
+
+  // Multi-RG matching vs skipping: querying org:zz_ultimate matches RG 1 only; org:private_hidden is excluded by audience filter
+  const onlyRg1 = await readBoundedMatchingParquetRows(
+    rangeManifest.tables.organizations.parts[0],
+    ORIGIN,
+    {
+      fetchImpl: makeRangeFixtureFetch(),
+      keyLookup: { columns: ['org_id'], values: new Set(['org:zz_ultimate']) },
+      maxMatchingRowGroups: 1,
+    }
+  );
+  assert.equal(onlyRg1.status, 'ok');
+  assert.equal(onlyRg1.rows.length, 1);
+  assert.equal(onlyRg1.rows[0].canonical_name, 'Zeta Ultimate Holdings');
+
+  // 'too_large' when matching keys span 2 row groups with maxMatchingRowGroups=1
+  const tooManyGroups = await readBoundedMatchingParquetRows(
+    rangeManifest.tables.organizations.parts[0],
+    ORIGIN,
+    {
+      fetchImpl: makeRangeFixtureFetch(),
+      keyLookup: { columns: ['org_id'], values: new Set(['org:acme_corp', 'org:zz_ultimate']) },
+      maxMatchingRowGroups: 1,
+    }
+  );
+  assert.equal(tooManyGroups.status, 'too_large');
+
+  // audience === 'publishable' exclusion on Range-returned rows
+  const hiddenOrgRows = await readPublishableTableRows(rangeManifest, 'organizations', {
+    fetchImpl: makeRangeFixtureFetch(),
+    maxParquetBytes: 6000,
+    keyLookup: { columns: ['org_id'], values: new Set(['org:private_hidden']) },
+  });
+  assert.equal(hiddenOrgRows.length, 0);
+
+  // 5. Full loadEntityDossier with oversized organizations (14.8 KB > 6 KB) + projected_relationships (14.8 KB > 6 KB):
+  //    hydrates multi-hop controller (org:zz_ultimate), conduit (org:holding_shell), incoming grant (org:grant_donor),
+  //    verifies multi-hop supporting edge rk_hop2, excludes internal rk_priv_edge, with ZERO warnings!
+  const multiHopDossier = await loadEntityDossier(rangeManifest, 'org:acme_corp', {
+    fetchImpl: makeRangeFixtureFetch(),
+    maxParquetBytes: 6000,
+  });
+  assert.equal(multiHopDossier.found, true);
+  assert.equal(multiHopDossier.warnings.length, 0, JSON.stringify(multiHopDossier.warnings));
+  assert.equal(multiHopDossier.derivedUltimateController?.ultimateControllerEntityId, 'org:zz_ultimate');
+  assert.equal(multiHopDossier.derivedUltimateController?.ultimateControllerName, 'Zeta Ultimate Holdings');
+  assert.deepEqual(multiHopDossier.derivedUltimateController?.conduitEntityIds, ['org:holding_shell']);
+  assert.equal(multiHopDossier.derivedUltimateController?.conduitNames['org:holding_shell'], 'Acme Holding Shell LLC');
+  assert.equal(multiHopDossier.grantsAndPayments.length, 1);
+  assert.equal(multiHopDossier.grantsAndPayments[0].direction, 'incoming');
+  assert.equal(multiHopDossier.grantsAndPayments[0].counterpartyName, 'Civic Grant Foundation');
+  assert.equal(multiHopDossier.ownershipTree.parents.length, 1);
+  assert.equal(multiHopDossier.ownershipTree.parents[0].entityId, 'org:holding_shell');
+
+  // 5b. When incoming object_entity_id Range lookup fails on oversized projected_relationships (416),
+  //     outgoing edges still load AND explicit incoming-omitted warning is emitted!
+  let relRangeCalls = 0;
+  const incomingFailFetch = makeRangeFixtureFetch((urlStr, rh) => {
+    if (urlStr === rangeRelUrl && rh) {
+      relRangeCalls++;
+      // Calls 1-2: outgoing subject_entity_id (footer + RG 0); calls 3+: fail incoming object_entity_id with 416
+      if (relRangeCalls >= 3 && relRangeCalls <= 4) {
+        return new Response('range not satisfiable', { status: 416 });
+      }
+    }
+    return undefined;
+  });
+  const partialRelDossier = await loadEntityDossier(rangeManifest, 'org:acme_corp', {
+    fetchImpl: incomingFailFetch,
+    maxParquetBytes: 6000,
+  });
+  assert.equal(partialRelDossier.found, true);
+  assert.equal(partialRelDossier.ownershipTree.parents.length, 1);
+  assert.ok(
+    partialRelDossier.warnings.some((w) => /loaded outgoing relationships only; incoming relationships exceed/i.test(w)),
+    `Expected explicit incoming-omitted warning, got: ${JSON.stringify(partialRelDossier.warnings)}`
+  );
+
+  // 5c. When oversized projected_relationships fails all Range reads (416), multi-hop derived controller omits cleanly with warning (never crashes dossier!)
+  const relBlockedFetch = makeRangeFixtureFetch((urlStr, rh) => {
+    if (urlStr === rangeRelUrl && rh) return new Response('range not satisfiable', { status: 416 });
+    return undefined;
+  });
+  const omittedDucDossier = await loadEntityDossier(rangeManifest, 'org:acme_corp', {
+    fetchImpl: relBlockedFetch,
+    maxParquetBytes: 6000,
+  });
+  assert.equal(omittedDucDossier.found, true);
+  assert.equal(omittedDucDossier.derivedUltimateController, null);
+  assert.ok(
+    omittedDucDossier.warnings.some((w) => /Computed ultimate controller omitted/i.test(w)),
+    `Expected derived-controller omission warning, got: ${JSON.stringify(omittedDucDossier.warnings)}`
+  );
+
+  // 5d. Per-type episode partition scoping in loadEpisodeReceiptsByKey skips untouched partitions
+  const epBuf = fixtures.relationship_episodes.buf;
+  const epSubUrl = `${ORIGIN}/spicyentities/releases/seed-v72/relationship_episodes/relationship_type=subsidiary_of/part-0.parquet`;
+  const epGrantUrl = `${ORIGIN}/spicyentities/releases/seed-v72/relationship_episodes/relationship_type=granted_to/part-0.parquet`;
+  const epManifest = parsePublicationV2(
+    buildValidManifest({
+      tables: {
+        ...buildValidManifest().tables,
+        relationship_episodes: {
+          audience: 'publishable',
+          rows: fixtures.relationship_episodes.rows * 2,
+          bytes: epBuf.byteLength * 2,
+          partitionKeys: ['relationship_type'],
+          parts: [
+            {
+              partId: 'relationship_type=subsidiary_of',
+              path: 'releases/seed-v72/relationship_episodes/relationship_type=subsidiary_of/part-0.parquet',
+              url: epSubUrl,
+              sha256: fixtures.relationship_episodes.sha256,
+              bytes: epBuf.byteLength,
+              rows: fixtures.relationship_episodes.rows,
+              partitionValues: { relationship_type: 'subsidiary_of' },
+            },
+            {
+              partId: 'relationship_type=granted_to',
+              path: 'releases/seed-v72/relationship_episodes/relationship_type=granted_to/part-0.parquet',
+              url: epGrantUrl,
+              sha256: fixtures.relationship_episodes.sha256,
+              bytes: epBuf.byteLength,
+              rows: fixtures.relationship_episodes.rows,
+              partitionValues: { relationship_type: 'granted_to' },
+            },
+          ],
+        },
+      },
+    }),
+    MANIFEST_URL
+  );
+  const fetchedEpUrls: string[] = [];
+  await loadEpisodeReceiptsByKey(
+    epManifest,
+    new Set(['rk_own_1']),
+    {
+      fetchImpl: (async (url: RequestInfo | URL) => {
+        fetchedEpUrls.push(String(url));
+        return new Response(new Uint8Array(epBuf), {
+          status: 200,
+          headers: { 'Content-Length': String(epBuf.byteLength) },
+        });
+      }) as typeof fetch,
+    },
+    [],
+    new Set(['subsidiary_of']),
+    new Map([['subsidiary_of', new Set(['rk_own_1'])]])
+  );
+  assert.deepEqual(fetchedEpUrls, [epSubUrl]);
+
+  // 6. EgoNetworkPanel renders per-predicate direction cleanly when nb.direction === 'both'
+  const mixedEgoHtml = renderToStaticMarkup(
+    React.createElement(EgoNetworkPanel, {
+      manifest: null,
+      entityId: 'org:center',
+      includeAssumedOpen: false,
+      initialEgoNetwork: {
+        found: true,
+        centerEntityId: 'org:center',
+        centerName: 'Center Org',
+        centerKind: 'organization',
+        totalDirectNeighbors: 1,
+        hubCap: 250,
+        hubNeighborsSkippedForShared: 0,
+        sharedPeersTruncated: false,
+        mode: 'strict_links',
+        relationshipFamilies: [],
+        elapsedMs: 0.5,
+        clusters: [
+          {
+            family: 'ownership_control',
+            label: 'Ownership & Control',
+            totalCount: 1,
+            neighbors: [
+              {
+                entityId: 'org:peer',
+                canonicalName: 'Peer Org',
+                entityKind: 'organization',
+                isTier2Ref: false,
+                relationshipTypes: ['granted_to', 'lobbied_agency'],
+                relationshipDirections: { granted_to: 'outgoing', lobbied_agency: 'incoming' },
+                families: ['ownership_control', 'lobbying_fara'],
+                direction: 'both',
+                degree: 3,
+                assumedOpenOnly: false,
+              },
+            ],
+          },
+        ],
+        sharedPeers: [],
+      },
+      onNavigateEntity: () => undefined,
+    })
+  );
+  assert.match(mixedEgoHtml, /Awarded grant to, Lobbied by/);
+  assert.doesNotMatch(mixedEgoHtml, /Lobbied federal agency/);
 });
