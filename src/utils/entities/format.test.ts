@@ -3,7 +3,9 @@ import test from 'node:test';
 import {
   formatEntityDateSpan,
   formatEntityEpisodeMeta,
+  formatEntityName,
   formatEntityRelLabel,
+  formatEntitySource,
   formatReleaseName,
 } from './format.ts';
 
@@ -38,4 +40,20 @@ test('dates and what is known about them are in words', () => {
 test('a version of the data has a short name', () => {
   assert.equal(formatReleaseName('urn:example:release:seed-v71:abc'), 'Version 71');
   assert.equal(formatReleaseName('nightly'), 'nightly');
+});
+
+test('a source is named by its publisher, never by its code', () => {
+  assert.equal(formatEntitySource('sam:exclusions'), 'SAM.gov exclusions list');
+  assert.equal(formatEntitySource('irs990:schedule-r'), 'IRS');
+  assert.equal(formatEntitySource('sec-adv:schedule-a'), 'SEC');
+  // Another system that begins with the same letters
+  assert.equal(formatEntitySource('secretary_of_state:filings'), 'Secretary of state filings');
+  assert.equal(formatEntitySource('congressional-tech:witness-appearances'), 'Congressional hearing records');
+  assert.equal(formatEntitySource('usaspending:prime-transaction-parent; usaspending:recipient-profile'), 'USAspending');
+});
+
+test('a name in capitals reads as a name', () => {
+  assert.equal(formatEntityName('BANK OF AMERICA CORP /DE/'), 'Bank of America Corp.');
+  assert.equal(formatEntityName('HCA HEALTHCARE, INC.'), 'HCA Healthcare, Inc.');
+  assert.equal(formatEntityName('Aon plc'), 'Aon plc');
 });

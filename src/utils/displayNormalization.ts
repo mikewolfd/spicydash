@@ -19,6 +19,8 @@ const PRESERVED_ACRONYMS = new Set([
   'SSA', 'USPTO', 'CFTC', 'NRC', 'NTSB', 'FAA', 'FEMA', 'USPS', 'NIH', 'CDC',
   'OPM', 'FHLB', 'FHA', 'USAA', '3M', 'U.S.', 'U.S.A.', 'U.S.C.', 'RCRA',
   'AOC', 'ACA', 'STL', 'FBI', 'CIA',
+  // Companies and universities that go by their initials
+  'HCA', 'AEP', 'UPS', 'AIG', 'ADP', 'CACI', 'SAIC', 'ITT', 'AES', 'MIT', 'UCLA',
   'NSA', 'DEA', 'ATF', 'TSA', 'CBP', 'BLM', 'NPS', 'FWS', 'USFS', 'HUD',
   'USAID', 'DARPA', 'NSF', 'NNSA', 'ERISA', 'HIPAA', 'FERPA',
   'FOIA', 'NEPA', 'FISA', 'TARP',
@@ -445,6 +447,8 @@ export function normalizeCaseName(raw: string | null | undefined): string {
     String(raw ?? '').replace(/\s+/g, ' ').trim()
   );
   if (!prepped) return '';
+  // Some records leave out who brought the case: "v. Oz"
+  if (/^vs?\.?\s/.test(prepped)) return `Unnamed party v. ${normalizeCaseName(prepped.replace(/^vs?\.?\s+/, ''))}`;
   // Title-case each party side independently so ALL-CAPS parties normalize
   // cleanly even when the other side is already mixed-case.
   const sides = prepped.split(/\s+(?:v\.?|vs\.?|V\.?|VS\.?)\s+/);

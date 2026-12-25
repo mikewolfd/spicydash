@@ -61,7 +61,7 @@ const STARTER_CHIPS: LiveStarterChip[] = [
     label: 'Senate Commerce',
     query: 'Senate Committee on Commerce, Science, and Transportation',
     archetype: 'congressional-committee',
-    entityKey: 'Senate Committee on Commerce, Science, and Transportation',
+    entityKey: 'SSCM00',
   },
 ];
 
@@ -103,7 +103,10 @@ export function HomeHeroSection({
         </h1>
 
         <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-secondary">
-          <GlossaryText text="Search federal agencies, lawmakers, judges, bills, rules, court cases, lobbying, and public spending." />
+          <GlossaryText text="Search federal agencies, lawmakers, judges, bills, rules, court cases, lobbying, and public spending." />{' '}
+          <a href="#/about" className="font-medium text-link underline-offset-2 hover:underline">
+            New here? See how to use it, with or without AI.
+          </a>
         </p>
 
         <div className="mt-6 max-w-2xl">

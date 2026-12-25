@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { PublicationV2Manifest } from '../../types/spicyEntities.ts';
 import { installTestDom, uninstallTestDom } from '../../test/domSetup.ts';
+import { forgetSiteFiles } from '../../utils/siteData.ts';
 import { SixDegreesView } from './SixDegreesView.tsx';
 
 const ORIGIN = 'https://data.spicygov.ai';
@@ -119,6 +120,7 @@ describe('SixDegreesView (live mount with seed-v73 graphArtifacts.active)', () =
   afterEach(async () => {
     const { cleanup } = await import('@testing-library/react');
     cleanup();
+    forgetSiteFiles();
     globalThis.fetch = realFetch;
     console.error = realConsoleError;
     uninstallTestDom();
@@ -129,12 +131,10 @@ describe('SixDegreesView (live mount with seed-v73 graphArtifacts.active)', () =
     const { container } = render(
       <SixDegreesView
         manifest={v73ActiveManifest}
-        manifestError={null}
         srcEntityId="org:01_donor"
         dstEntityId="org:10_gov_target"
         examples={[]}
         onUpdateQuery={() => undefined}
-        onNavigateEntity={() => undefined}
       />
     );
 
@@ -169,12 +169,10 @@ describe('SixDegreesView (live mount with seed-v73 graphArtifacts.active)', () =
     const { container } = render(
       <SixDegreesView
         manifest={v73ActiveManifest}
-        manifestError={null}
         srcEntityId="org:01_donor"
         dstEntityId="org:07_custodian_target"
         examples={[]}
         onUpdateQuery={() => undefined}
-        onNavigateEntity={() => undefined}
       />
     );
 

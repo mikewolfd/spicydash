@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { Building2, UserCheck } from 'lucide-react';
 import type { GraphNodeSummary } from '../../../types/graph';
 import { fetchGraphNodes } from '../../../utils/multiCatalogClient';
-import { TextInput } from '../../ui/ControlRow';
+import { SuggestionBox } from '../../ui/SuggestionBox';
 import { isOrganizationKind } from './TracerNodeLink';
 
 const LOOKUP_DELAY_MS = 140;
@@ -83,165 +83,35 @@ export function TracerNodeAutocomplete({
   onSelectNode,
 }: TracerNodeAutocompleteProps) {
   const [open, setOpen] = useState(false);
-  const [highlight, setHighlight] = useState<{ nodes: GraphNodeSummary[]; index: number } | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
   const isOpen = open && !busy;
   const lookup = useNodeLookup(value, isOpen);
-  const { nodes } = lookup;
-  // Kept with its list, so a new list starts without one. Resetting it afterwards could undo a key press.
-  const activeIndex = highlight?.nodes === nodes ? highlight.index : -1;
-  const setActiveIndex = (index: number) => setHighlight({ nodes, index });
-  const listboxId = `${id}-listbox`;
-  const statusId = `${id}-status`;
-  const showList = isOpen && nodes.length > 0;
-  const message = isOpen ? describeLookup(lookup, value) : '';
-  const optionId = (idx: number) => `${listboxId}-option-${idx}`;
-
-  useEffect(() => {
-    function handleOutsideClick(event: MouseEvent) {
-      if (!containerRef.current?.contains(event.target as Node)) setOpen(false);
-    }
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, []);
-
-  function choose(node: GraphNodeSummary) {
-    onSelectNode(node);
-    setOpen(false);
-  }
-
-  function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'Escape' && isOpen) {
-      e.preventDefault();
-      setOpen(false);
-      return;
-    }
-    if (e.key === 'Enter' && showList && nodes[activeIndex]) {
-      e.preventDefault();
-      choose(nodes[activeIndex]);
-      return;
-    }
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    e.preventDefault();
-    if (!isOpen) {
-      setOpen(true);
-      return;
-    }
-    if (nodes.length === 0) return;
-    const step = e.key === 'ArrowDown' ? 1 : -1;
-    const start = activeIndex < 0 && step < 0 ? 0 : activeIndex;
-    setActiveIndex((start + step + nodes.length) % nodes.length);
-  }
 
   return (
-    <div
-      ref={containerRef}
-      className="relative"
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-      }}
-    >
-      <label
-        htmlFor={id}
-        className="block text-xs font-semibold text-ink-secondary mb-1"
-      >
-        {label}
-      </label>
-      <TextInput
-        id={id}
-        type="text"
-        role="combobox"
-        aria-autocomplete="list"
-        aria-expanded={showList}
-        aria-controls={listboxId}
-        aria-activedescendant={showList && activeIndex >= 0 ? optionId(activeIndex) : undefined}
-        aria-describedby={statusId}
-        value={value}
-        autoComplete="off"
-        readOnly={busy}
-        onFocus={() => setOpen(true)}
-        onKeyDown={handleKeyDown}
-        onChange={(e) => {
-          onChangeText(e.target.value);
-          setOpen(true);
-        }}
-        placeholder={placeholder}
-        className="w-full"
-      />
-      {showList && (
-        <ul
-          id={listboxId}
-          role="listbox"
-          aria-label={`${label} suggestions`}
-          className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-md border border-line bg-card shadow-sm"
-        >
-          {nodes.map((node, idx) => (
-            <SuggestionOption
-              key={node.id}
-              id={optionId(idx)}
-              node={node}
-              isActive={idx === activeIndex}
-              onHover={() => setActiveIndex(idx)}
-              onChoose={() => choose(node)}
-            />
-          ))}
-        </ul>
-      )}
-      <div
-        id={statusId}
-        role="status"
-        className={
-          message && !showList
-            ? 'absolute left-0 right-0 top-full z-30 mt-1 rounded-md border border-line bg-card px-3 py-2.5 text-xs text-ink-secondary shadow-sm'
-            : 'sr-only'
-        }
-      >
-        {message}
-      </div>
-    </div>
-  );
-}
-
-function SuggestionOption({
-  id,
-  node,
-  isActive,
-  onHover,
-  onChoose,
-}: {
-  id: string;
-  node: GraphNodeSummary;
-  isActive: boolean;
-  onHover: () => void;
-  onChoose: () => void;
-}) {
-  const Icon = isOrganizationKind(node.kind) ? Building2 : UserCheck;
-  return (
-    <li
+    <SuggestionBox
       id={id}
-      role="option"
-      aria-selected={isActive}
-      onMouseEnter={onHover}
-      // Keeps focus in the text box, so the list does not close before the click lands.
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onChoose}
-      className={`flex min-h-11 sm:min-h-9 w-full items-center justify-between gap-2 border-b border-line-subtle px-3 py-2 text-left text-xs transition-colors last:border-b-0 cursor-pointer ${
-        isActive ? 'bg-subtle' : 'hover:bg-subtle'
-      }`}
-    >
-      <span className="flex items-center gap-2 min-w-0">
-        <span
-          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-sm border border-line bg-subtle text-ink-secondary"
-          aria-hidden="true"
-        >
-          <Icon className="h-3.5 w-3.5" />
-        </span>
-        <span className="font-medium text-ink truncate">{node.label}</span>
-      </span>
-      <span className="shrink-0 text-xs text-ink-muted">
-        <span className="font-mono tabular-nums">{node.degree}</span>{' '}
-        {node.degree === 1 ? 'link' : 'links'}
-      </span>
-    </li>
+      label={label}
+      value={value}
+      placeholder={placeholder}
+      busy={busy}
+      open={open}
+      onOpenChange={setOpen}
+      message={describeLookup(lookup, value)}
+      suggestions={lookup.nodes.map((node) => ({
+        id: node.id,
+        label: node.label,
+        Icon: isOrganizationKind(node.kind) ? Building2 : UserCheck,
+        detail: (
+          <>
+            <span className="font-mono tabular-nums">{node.degree}</span>{' '}
+            {node.degree === 1 ? 'link' : 'links'}
+          </>
+        ),
+      }))}
+      onChangeText={onChangeText}
+      onChoose={(nodeId) => {
+        const node = lookup.nodes.find((found) => found.id === nodeId);
+        if (node) onSelectNode(node);
+      }}
+    />
   );
 }

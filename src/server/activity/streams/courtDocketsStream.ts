@@ -5,6 +5,7 @@ import {
   formatNatureOfSuit,
 } from '../../../utils/civicLabelFormatters.ts';
 import { normalizeCaseName } from '../../../utils/displayNormalization.ts';
+import { isOrganizationParty } from '../../../utils/organizationNames.ts';
 import {
   clipActivityText,
   compareDescDate,
@@ -23,6 +24,16 @@ function composeDocketUrl(docketId: string, caseName: string): string {
   return `https://www.courtlistener.com/docket/${encodeURIComponent(docketId)}/${slug}/`;
 }
 
+/**
+ * Many who sue an agency are private people, often over their own immigration or benefits case.
+ * The feed puts names in front of every visitor, so it names only cases that an organization brought.
+ */
+function isBroughtByOrganization(caseName: string): boolean {
+  const [plaintiff, ...defendants] = caseName.split(' v. ');
+  if (!isOrganizationParty(plaintiff)) return false;
+  return !/^united states\b/i.test(plaintiff) || defendants.every(isOrganizationParty);
+}
+
 export function transformCourtDocketActivityRows(
   rows: Record<string, unknown>[],
   maxIsoDate?: string
@@ -36,7 +47,7 @@ export function transformCourtDocketActivityRows(
       date: parseStrictIsoDate(r.date_filed, maxIsoDate),
       suit: str(r.nature_of_suit),
     }))
-    .filter((r) => r.caseName && r.date)
+    .filter((r) => r.date && isBroughtByOrganization(r.caseName))
     .sort((a, b) => compareDescDate(a.date, b.date));
 
   const items: LiveActivityItem[] = [];

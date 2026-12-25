@@ -6,6 +6,10 @@
 export const DDK_CATALOG_WEB_URL = 'https://ddk.spicygov.ai/';
 /** The address people add to an AI assistant. The bare spicygov.ai/mcp address is a web page, not this service. */
 export const AI_CONNECTION_URL = 'https://mcp.spicygov.ai/mcp';
+/** The list of every public table, short enough for an AI app to read. */
+export const AI_CATALOG_URL = 'https://ddk.spicygov.ai/api/catalogs/spicygov?compact=1';
+/** The sites an AI app has to be allowed to open: the list of tables, then the files. */
+export const AI_DATA_SITES = ['ddk.spicygov.ai', 'data.spicygov.ai'] as const;
 export const DDK_DATA_ORIGIN = 'https://data.spicygov.ai/';
 export const DDK_ALLOWED_CATALOG_HOST = 'data.spicygov.ai';
 

@@ -1,4 +1,3 @@
-import { lazy, Suspense, useRef, useState } from 'react';
 import type { EntityArchetypeId, FeedStream } from '../types/navigation';
 import type { LiveDdkIndex } from '../types/catalog';
 import type {
@@ -14,12 +13,6 @@ import { HomeDashboardsSection } from './home/HomeDashboardsSection';
 import { HomeHeroSection } from './home/HomeHeroSection';
 import { HomeTopicsSection } from './home/HomeTopicsSection';
 import { NextQuestions } from './ui/NextQuestions';
-
-const BuildWithAiDialog = lazy(() =>
-  import('./BuildWithAiDialog').then((module) => ({
-    default: module.BuildWithAiDialog,
-  }))
-);
 
 interface SearchHomeViewProps {
   query: string;
@@ -92,9 +85,6 @@ export function SearchHomeView({
   onRetryTopics,
   topics = [],
 }: SearchHomeViewProps) {
-  const [aiDialogOpen, setAiDialogOpen] = useState(false);
-  const aiTriggerRef = useRef<HTMLButtonElement | null>(null);
-
   return (
     <main className="mx-auto max-w-6xl px-4 sm:px-6 pb-16">
       <HomeHeroSection
@@ -126,8 +116,6 @@ export function SearchHomeView({
         showAllInsights={showAllInsights}
         onChangeShowAllInsights={onChangeShowAllInsights}
         onOpenInsight={onOpenInsight}
-        onOpenAiDialog={() => setAiDialogOpen(true)}
-        aiTriggerRef={aiTriggerRef}
       />
 
       <HomeActivityFeedSection
@@ -147,16 +135,6 @@ export function SearchHomeView({
       <NextQuestions questions={buildHomeNextQuestions(insights, topicsIndex)} className="mt-12" />
 
       <HomeCatalogAccessStrip liveDdkIndex={liveDdkIndex} />
-
-      {aiDialogOpen && (
-        <Suspense fallback={null}>
-          <BuildWithAiDialog
-            open={aiDialogOpen}
-            onClose={() => setAiDialogOpen(false)}
-            liveDdkIndex={liveDdkIndex}
-          />
-        </Suspense>
-      )}
     </main>
   );
 }

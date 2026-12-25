@@ -97,6 +97,37 @@ test('buildBudgetInsight prefers latest cbo_historical_budget vintage and preser
   assert.ok(result.cardSummary.includes('$1.78T'));
 });
 
+test('buildBudgetInsight leads with the newest fiscal year Treasury has closed, and dates the CBO breakdown', () => {
+  const cbo = (variable: string, value: number) => ({ vintage: '2026-02', variable, date: 'FY2025', value, unit: 'billions_of_dollars' });
+  const treasury = (fields: Record<string, unknown>) => ({
+    report_date: '2026-09-30', economic_fiscal_year: 2026, period_kind: 'fiscal_year_to_date', period_end: '2026-09-30',
+    budget_receipts_usd: 5_403_000_000_000, budget_outlays_usd: 7_396_000_000_000, ...fields,
+  });
+  const build = (statements: ReturnType<typeof treasury>[]) =>
+    buildBudgetInsight(
+      baseOf('insight-budget'), [], [], [], ctx,
+      [cbo('outlays', 7009.986), cbo('revenues', 5234.616), cbo('disc_total', 1872), cbo('outlays_net_interest', 969.938), cbo('rev_individual_income', 2656)],
+      statements
+    );
+
+  const newer = build([
+    treasury({}),
+    treasury({ period_kind: 'month', budget_outlays_usd: 1 }),
+    treasury({ economic_fiscal_year: 2025, period_end: '2025-09-30', budget_outlays_usd: 2 }),
+  ]);
+  assert.equal(newer.cardHeadline, 'The federal government spent $7.40T and collected $5.40T in fiscal year 2026, a $1.99T deficit');
+  assert.deepEqual(newer.stats.map((s) => [s.label, s.value]), [
+    ['FY 2026 outlays', '$7.40T'], ['FY 2026 revenue', '$5.40T'], ['FY 2025 net interest', '$969.94B'],
+  ]);
+  assert.deepEqual(newer.comparisonChart.points.map((p) => p.label), ['FY 2025', 'FY 2026']);
+  assert.equal(newer.moneySectionTitle, 'Where FY 2025 spending went ($7.01T)');
+  assert.ok(newer.takeaways.every((line) => line.includes('fiscal year 2025')));
+
+  // A fiscal year still under way, and one that CBO already has, change nothing.
+  const running = build([treasury({ report_date: '2026-11-30', economic_fiscal_year: 2027, period_end: '2026-11-30' })]);
+  assert.match(running.cardHeadline, /\$7\.01T .* fiscal year 2025/);
+});
+
 test('buildHealthcareInsight strictly uses all_manufacturers for Part D + Medicaid, preserves Humira(Cf) Pen, separates Part B, and surfaces hospital cohort_year', () => {
   const result = buildHealthcareInsight(
     baseOf('insight-healthcare'),

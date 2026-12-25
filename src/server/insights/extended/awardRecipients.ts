@@ -82,7 +82,7 @@ export function awardRecipientsChart(
   return {
     id: 'award-recipients-chart',
     title: 'Who was awarded the most federal money',
-    subtitle: `Contracts, grants, loans and other aid over the past 12 months (catalog dated ${asOf}). A company's total includes its subsidiaries. Much federal money, such as Medicaid, goes to state agencies first.`,
+    subtitle: `Contracts, grants, loans and other aid over the past 12 months (catalog dated ${asOf}). A company's total includes its subsidiaries. Much federal money, such as Medicaid, goes to state agencies first. Names are shown as registered, so a state's total can be listed under one of its offices.`,
     variant: 'horizontal',
     primarySeriesName: 'Federal awards',
     unit: 'usd',

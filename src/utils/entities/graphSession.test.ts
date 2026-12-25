@@ -3,18 +3,20 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { FLAG_IS_CURRENT, FLAG_IS_LINK, FLAG_IS_STRICT_LINK } from '../../data/spicyEntitiesMeta.ts';
-import type { GraphTopologyRow, PublicationV2Manifest } from '../../types/spicyEntities.ts';
+import type { PublicationV2Manifest } from '../../types/spicyEntities.ts';
 import {
   connectGraphNodes,
+  createEdgeColumns,
   estimatedNodeStringBytes,
   graphArrayBytes,
   GraphValidationError,
-  MAX_GRAPH_RAM_BYTES,
+  MAX_EAGER_NAME_RAM_BYTES,
 } from './graphCore.ts';
 import {
   chooseBrowserLoadableFamily,
   fitsInBrowser,
   hasBrowserLoadableGraphShard,
+  loadableFamilies,
   openGraphSession,
   shouldLoadNamesEagerly,
 } from './graphSession.ts';
@@ -88,17 +90,33 @@ test('a names file over the size limit is read in part and gives the same answer
   assert.equal((await inPart.egoNetwork({ entityId: 'org:unknown' })).found, false);
 });
 
-test('one kind of connection fits in a browser at the size of the v71 release, all kinds together do not', () => {
-  const sized = (topologyRows: number) =>
-    ({
-      graphArtifacts: {
-        nodes: { ...pin('nodes', 1_231_707), bytes: 38_097_688 },
-        topology: { ...pin('topo', topologyRows), bytes: 4_348_755 },
-        familyShards: {},
+test('names that no connection of a kind joins take no room, and are not found in it', async () => {
+  const { topology } = manifest.graphArtifacts!;
+  const inPart = await openGraphSession(manifest, 'all', { fetchImpl, maxParquetBytes: topology.bytes });
+  const whole = await openGraphSession(manifest, 'all', { fetchImpl });
+  assert.equal(whole.graph.numNodes, 3);
+  const joined = new Set(whole.graph.adjNeighbor);
+  assert.equal(inPart.graph.numNodes, joined.size);
+});
+
+test('every kind of connection of the v72 release can be searched, one at a time', () => {
+  const shard = (bytes: number, rows: number) => ({ topology: { ...pin('topo', rows), bytes } });
+  const release = {
+    graphArtifacts: {
+      nodes: { ...pin('nodes', 3_459_207), bytes: 108_800_000 },
+      topology: { ...pin('topo', 5_914_788), bytes: 30_300_000 },
+      familyShards: {
+        lobbying_fara: shard(6_600_000, 1_311_399),
+        boards_leadership: shard(1_300_000, 244_733),
+        ownership_control: shard(18_900_000, 4_186_437),
+        sanctions_exclusions: shard(180_000, 34_961),
+        revolving_door_hearings: shard(860_000, 137_258),
       },
-    }) as unknown as PublicationV2Manifest;
-  assert.equal(fitsInBrowser(sized(825_608), 'all'), true);
-  assert.equal(fitsInBrowser(sized(1_903_414), 'all'), false);
+    },
+  } as unknown as PublicationV2Manifest;
+  assert.equal(fitsInBrowser(release, 'all'), false);
+  assert.equal(loadableFamilies(release).length, 5);
+  assert.equal(chooseBrowserLoadableFamily(release, 'lobbying_fara'), 'lobbying_fara');
 });
 
 test('P0-1: RAM-gated lazy name loading handles seed-v72 active CSR (504K nodes / 674K edges, 11.06 MiB nodes) cleanly under 48 MiB', async () => {
@@ -126,21 +144,23 @@ test('P0-1: RAM-gated lazy name loading handles seed-v72 active CSR (504K nodes 
   assert.equal(hasBrowserLoadableGraphShard(v72ActiveManifest), true);
   assert.equal(chooseBrowserLoadableFamily(v72ActiveManifest, 'lobbying_fara'), 'all');
 
-  // Even though nodes.bytes (11.06 MiB) <= 20 MiB, eager JS strings (~77 MiB) would blow past 48 MiB
+  // Even though nodes.bytes (11.06 MiB) <= 20 MiB, eager JS strings (~77 MiB) would blow past the 48 MiB eager-name cap
   const activePins = v72ActiveManifest.graphArtifacts!.active!;
   const arrayRam = graphArrayBytes(activeNodesRows, activeTopoRows);
   const eagerRam = arrayRam + estimatedNodeStringBytes(activeNodesRows);
   assert.ok(arrayRam < 25 * 1024 * 1024, `expected typed arrays < 25 MiB, got ${arrayRam}`);
-  assert.ok(eagerRam > MAX_GRAPH_RAM_BYTES, `expected eager RAM > 48 MiB, got ${eagerRam}`);
+  assert.ok(eagerRam > MAX_EAGER_NAME_RAM_BYTES, `expected eager RAM > 48 MiB, got ${eagerRam}`);
   assert.equal(shouldLoadNamesEagerly(activePins), false);
 
   // Build actual 504,373-node / 674,125-edge CSR in lazy mode (stringBytes = 0) without throwing GraphValidationError
   const STRICT = FLAG_IS_CURRENT | FLAG_IS_LINK | FLAG_IS_STRICT_LINK;
-  const syntheticEdges = new Array<GraphTopologyRow>(activeTopoRows);
+  const syntheticEdges = createEdgeColumns(activeTopoRows);
   for (let i = 0; i < activeTopoRows; i++) {
-    const src = i % activeNodesRows;
-    const dst = (i + 1 + Math.floor(i / activeNodesRows)) % activeNodesRows;
-    syntheticEdges[i] = { edge_idx: i, src_idx: src, dst_idx: dst, rel_type_id: 0, flags: STRICT };
+    syntheticEdges.edge_idx[i] = i;
+    syntheticEdges.src_idx[i] = i % activeNodesRows;
+    syntheticEdges.dst_idx[i] = (i + 1 + Math.floor(i / activeNodesRows)) % activeNodesRows;
+    syntheticEdges.rel_type_id[i] = 0;
+    syntheticEdges.flags[i] = STRICT;
   }
   const lazyTable = {
     numNodes: activeNodesRows,
@@ -153,15 +173,23 @@ test('P0-1: RAM-gated lazy name loading handles seed-v72 active CSR (504K nodes 
     entityToIdx: new Map<string, number>(),
     stringBytes: 0,
   };
-  const csr = connectGraphNodes(lazyTable, syntheticEdges, ['lobbies_for']);
+  const csr = connectGraphNodes(lazyTable, syntheticEdges, ['lobbies_for'], {
+    maxRamBytes: MAX_EAGER_NAME_RAM_BYTES,
+  });
   assert.equal(csr.numNodes, activeNodesRows);
   assert.equal(csr.numDirectedEdges, activeTopoRows);
-  assert.ok(csr.estimatedBytes <= MAX_GRAPH_RAM_BYTES);
+  assert.ok(csr.estimatedBytes <= MAX_EAGER_NAME_RAM_BYTES);
   assert.ok(csr.estimatedBytes < 25 * 1024 * 1024);
 
   // Confirm eager stringBytes at this scale WOULD exceed 48 MiB and throw GraphValidationError
   assert.throws(
-    () => connectGraphNodes({ ...lazyTable, stringBytes: estimatedNodeStringBytes(activeNodesRows) }, syntheticEdges, ['lobbies_for']),
+    () =>
+      connectGraphNodes(
+        { ...lazyTable, stringBytes: estimatedNodeStringBytes(activeNodesRows) },
+        syntheticEdges,
+        ['lobbies_for'],
+        { maxRamBytes: MAX_EAGER_NAME_RAM_BYTES }
+      ),
     GraphValidationError
   );
 

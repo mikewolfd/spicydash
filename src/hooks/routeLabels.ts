@@ -48,7 +48,7 @@ export function resolveDocumentTitle(
           ? 'Find a connection · Entities'
           : view.tab === 'power-diff'
             ? 'What changed · Entities'
-            : 'Entities';
+            : (view.entityId && overrides.pageTitle) || 'Entities';
       break;
     case 'topics':
       name = 'Topics';
@@ -109,7 +109,7 @@ export function resolveBackLabel(
     case 'dashboards':
       return 'Back to dashboards';
     case 'entities':
-      return 'Back to entities';
+      return prev.entityId && prev.pageTitle ? backTo(prev.pageTitle) : 'Back to entities';
     case 'topics':
       return 'Back to topics';
     case 'activity':

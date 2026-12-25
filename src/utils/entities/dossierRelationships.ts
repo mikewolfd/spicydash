@@ -3,6 +3,7 @@
  * static `entity-connections/` files are unavailable. Supports bounded row-group Range
  * lookups on 20–64 MiB v2 shards with explicit warnings and fail-closed verification.
  */
+import { connectionDetail } from './connectionDetail.ts';
 import {
   GRANTS_AND_PAYMENTS_PREDICATES,
   OWNERSHIP_CHILD_TO_PARENT,
@@ -539,6 +540,7 @@ export async function loadLiveParquetConnections(
       episodeCount: isPosSafeInt(epCntRaw) ? epCntRaw : null,
       datePrecision:
         r.date_precision == null || !String(r.date_precision).trim() ? null : String(r.date_precision).trim(),
+      roleDetail: connectionDetail(r.role_detail),
     };
     if (list === 'parents' || list === 'subsidiaries') {
       if (owners[list].length < MAX_PER_LIST) {
@@ -551,7 +553,6 @@ export async function loadLiveParquetConnections(
         counterpartyId,
         counterpartyName: cpMeta?.name ?? counterpartyId,
         counterpartyKind: cpMeta?.kind ?? entityKindFromId(counterpartyId),
-        roleDetail: r.role_detail == null ? null : String(r.role_detail),
         assertedBy: r.asserted_by == null ? null : String(r.asserted_by),
       });
     }

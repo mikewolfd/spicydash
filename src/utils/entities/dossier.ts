@@ -84,7 +84,8 @@ function listConnections(
     sanctions: [],
     other: [],
   };
-  for (const { type, direction, counts, rows } of entity?.groups ?? []) {
+  const groups = (entity?.groups ?? []).map((group) => {
+    const { type, direction } = group;
     const low = type.toLowerCase();
     const family = classifyRelationshipFamily(type);
     const isOwnership = OWNERSHIP_CHILD_TO_PARENT.has(low) || OWNERSHIP_PARENT_TO_CHILD.has(low);
@@ -96,11 +97,18 @@ function listConnections(
       : GRANTS_AND_PAYMENTS_PREDICATES.has(low)
         ? 'grants'
         : LIST_OF_FAMILY[family] ?? 'other';
+    return { ...group, family, list };
+  });
+  for (const { list, counts } of groups) {
     counts.forEach((count, state) => {
       (isShown(state) ? totals : hidden)[list] += count;
     });
-    for (const [id, name, state, validFrom, validThrough, episodeCount, datePrecision, roleDetail, assertedBy] of rows) {
-      if (!isShown(state)) continue;
+  }
+  for (const { type, direction, family, list, rows } of groups) {
+    // Grants of past years and old subsidiaries are all that many names have. An empty list would hide them.
+    const hasOnlyPast = totals[list] === 0;
+    for (const { otherId, otherName, state, validFrom, validThrough, episodeCount, datePrecision, detail, assertedBy } of rows) {
+      if (!hasOnlyPast && !isShown(state)) continue;
       const shared = {
         relationshipType: type,
         direction,
@@ -111,17 +119,17 @@ function listConnections(
         conflict: Boolean(state & CONFLICT),
         episodeCount,
         datePrecision,
+        roleDetail: detail,
       };
       if (list === 'parents' || list === 'subsidiaries') {
-        owners[list].push({ ...shared, entityId: id, canonicalName: name ?? id });
+        owners[list].push({ ...shared, entityId: otherId, canonicalName: otherName });
       } else {
         others[list].push({
           ...shared,
           family,
-          counterpartyId: id,
-          counterpartyName: name ?? id,
-          counterpartyKind: entityKindFromId(id),
-          roleDetail,
+          counterpartyId: otherId,
+          counterpartyName: otherName,
+          counterpartyKind: entityKindFromId(otherId),
           assertedBy,
         });
       }

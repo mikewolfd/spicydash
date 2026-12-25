@@ -8,7 +8,16 @@ export const SITE_NAME = 'SpicyGov';
 export const SITE_INDEPENDENCE_NOTE =
   'An independent site built from public federal records. It is not run by the U.S. government.';
 
+/** What the site is for, in one sentence. The About page and its link preview both open with it. */
+export const SITE_PURPOSE = `${SITE_NAME} lets you look up what the federal government does: who voted for what, where the money goes, and who is trying to influence it.`;
+
 export const SITE_CODE_URL = 'https://github.com/mikewolfd/spicydash';
 
 /** Anyone can read what is posted here. */
 export const REPORT_MISTAKE_URL = `${SITE_CODE_URL}/issues`;
+
+/** The site's public address. Link previews need whole addresses, wherever the site was built. */
+export const SITE_ADDRESS = 'https://spicygov.ai/';
+
+/** The picture that LinkedIn, Slack and others show with a link, 1200 by 627 pixels. */
+export const SHARE_IMAGE = 'share-image.jpg';

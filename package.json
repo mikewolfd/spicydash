@@ -10,7 +10,7 @@
     "dev": "vite",
     "data": "node --max-old-space-size=8000 --import tsx scripts/build-data.ts",
     "test": "node --import tsx --test --test-timeout=15000 'src/server/**/*.test.ts' 'src/utils/**/*.test.ts' 'src/data/*.test.ts' 'scripts/*.test.ts' 'src/components/**/*.test.tsx' 'src/hooks/*.test.ts' 'src/hooks/*.test.tsx'",
-    "build": "vite build",
+    "build": "vite build && tsx scripts/build-share-pages.ts",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "check": "npm run check:docs && tsx scripts/check-standards.ts && npm run lint && npm test && npm run build && tsx scripts/check-bundle.ts",

@@ -3,6 +3,7 @@ import { useTopicBriefing } from '../hooks/useTopicBriefing';
 import type { TopicBriefingPayload, TopicLens } from '../types/entities';
 import { DataTableBlock } from './blocks/DataTableBlock';
 import { NotFoundView } from './NotFoundView';
+import { ShareButton } from './ShareButton';
 import { PageToolbar, type PageSearchProps } from './PageToolbar';
 import {
   TopicBills,
@@ -161,6 +162,9 @@ export function TopicLensView({
                 <TopicOrigin briefing={briefing} />
                 {briefing.updatedDate && ` · Updated ${briefing.updatedDate}`}
               </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <ShareButton page={{ kind: 'topic', id: briefing.slug }} title={briefing.name} />
+              </div>
             </>
           )}
         </div>

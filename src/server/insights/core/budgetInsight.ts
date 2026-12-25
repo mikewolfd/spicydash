@@ -15,6 +15,7 @@ import {
   type CoreInsightLoaderContext,
   type LiveBuildContext,
   type TreasuryDebtRow,
+  type TreasuryStatementRow,
 } from './coreTypes.ts';
 import { scaledUsdChart, usdStat, type KeyedStat } from '../insightStats.ts';
 
@@ -216,6 +217,26 @@ function aggregateBudgetYears(
   };
 }
 
+/**
+ * The final Treasury statement of a fiscal year comes out in October. CBO adds the year to its
+ * tables months later, so until then the newest totals come from Treasury, without the parts.
+ */
+function newerTreasuryYears(statements: TreasuryStatementRow[], afterFy: number): FiscalYear[] {
+  const byFy = new Map<number, { reportDate: string; entry: FyBudgetEntry }>();
+  for (const row of statements) {
+    const fy = Math.round(asNumber(row.economic_fiscal_year));
+    const reportDate = formatIsoDate(row.report_date);
+    if (row.period_kind !== 'fiscal_year_to_date' || fy <= afterFy) continue;
+    if (formatIsoDate(row.period_end) !== `${fy}-09-30`) continue;
+    const outlayTotal = asNumber(row.budget_outlays_usd) / 1e9;
+    const revenueTotal = asNumber(row.budget_receipts_usd) / 1e9;
+    if (outlayTotal <= 0 || revenueTotal <= 0) continue;
+    if ((byFy.get(fy)?.reportDate ?? '') > reportDate) continue;
+    byFy.set(fy, { reportDate, entry: { ...emptyFyBudgetEntry(), outlayTotal, revenueTotal } });
+  }
+  return [...byFy].sort((a, b) => a[0] - b[0]).map(([fy, { entry }]) => toFiscalYear(fy, entry));
+}
+
 function buildBudgetSpendingItems(params: {
   year: FiscalYear;
   cboSourceTable: string;
@@ -413,13 +434,21 @@ function budgetPreview(year: FiscalYear, hasFullSplit: boolean): InsightDashboar
   });
 }
 
+/** Where the amounts of one year come from. */
+interface YearSource {
+  note: string;
+  table: string;
+}
+
 function budgetStats(
   year: FiscalYear,
-  debt: FederalDebt | null,
-  sourceNote: string,
-  sourceTable: string
+  yearSource: YearSource,
+  detail: FiscalYear,
+  detailSource: YearSource,
+  debt: FederalDebt | null
 ): KeyedStat[] {
   const period = `FY ${year.fy}`;
+  const detailPeriod = `FY ${detail.fy}`;
   const share = year.gdpShareText ? `, or ${year.gdpShareText}` : '';
   return [
     usdStat({
@@ -427,8 +456,8 @@ function budgetStats(
       label: `${period} outlays`,
       value: year.outlaysUsd,
       periodLabel: period,
-      plainNote: `Total federal spending. ${sourceNote}.`,
-      stafferNote: `${sourceTable} · FY${year.fy}`,
+      plainNote: `Total federal spending. ${yearSource.note}.`,
+      stafferNote: `${yearSource.table} · FY${year.fy}`,
     }),
     usdStat({
       key: 'revenue',
@@ -436,17 +465,17 @@ function budgetStats(
       value: year.revenueUsd,
       periodLabel: period,
       plainNote: `Leaves a ${year.balanceText}${share}.`,
-      stafferNote: `${sourceTable} · revenues`,
+      stafferNote: `${yearSource.table} · revenues`,
     }),
-    ...(year.interestUsd > 0
+    ...(detail.interestUsd > 0
       ? [
           usdStat({
             key: 'net-interest',
-            label: `${period} net interest`,
-            value: year.interestUsd,
-            periodLabel: period,
-            plainNote: `${year.outlayPct(year.entry.netInterest)}% of ${period} spending`,
-            stafferNote: `${sourceTable} · net interest`,
+            label: `${detailPeriod} net interest`,
+            value: detail.interestUsd,
+            periodLabel: detailPeriod,
+            plainNote: `${detail.outlayPct(detail.entry.netInterest)}% of ${detailPeriod} spending`,
+            stafferNote: `${detailSource.table} · net interest`,
           }),
         ]
       : []),
@@ -493,17 +522,31 @@ export function buildBudgetInsight(
   debtObs: TreasuryDebtRow[],
   costEstimates: CboCostEstimateRow[],
   ctx: LiveBuildContext,
-  historicalBudget: CboHistoricalBudgetRow[] = []
+  historicalBudget: CboHistoricalBudgetRow[] = [],
+  treasuryStatements: TreasuryStatementRow[] = []
 ): InsightDashboard {
   const { completeYears, usedHistoricalBudget, activeVintage } =
     aggregateBudgetYears(evalActuals, historicalBudget);
-  const latest = completeYears.at(-1);
-  if (!latest) return base;
+  // The parts of spending and revenue come from CBO, so their year can be older than the totals.
+  const detail = completeYears.at(-1);
+  if (!detail) return base;
 
-  const { fy, entry } = latest;
-  const recent5 = completeYears.slice(-5);
-  const sourceTable = usedHistoricalBudget ? 'cbo_historical_budget' : 'cbo_eval_actuals';
-  const sourceNote = `CBO historical actuals${activeVintage ? `, published ${activeVintage}` : ''}`;
+  const treasuryYears = newerTreasuryYears(treasuryStatements, detail.fy);
+  const latest = treasuryYears.at(-1) ?? detail;
+  const isDetailOlder = latest !== detail;
+  const { fy } = latest;
+  const { entry } = detail;
+  const recent5 = [...completeYears, ...treasuryYears].slice(-5);
+  const detailSource: YearSource = {
+    note: `CBO historical actuals${activeVintage ? `, published ${activeVintage}` : ''}`,
+    table: usedHistoricalBudget ? 'cbo_historical_budget' : 'cbo_eval_actuals',
+  };
+  const latestSource: YearSource = isDetailOlder
+    ? { note: `Treasury’s final monthly statement for fiscal year ${fy}`, table: 'treasury_statement_periods' }
+    : detailSource;
+  const chartSource = isDetailOlder
+    ? `${detailSource.note}, and Treasury’s final monthly statement for fiscal year ${fy}`
+    : detailSource.note;
   const debt = latestFederalDebt(debtObs);
   const debtNote = debt
     ? ` Total federal debt was ${formatUsdCompact(debt.totalUsd)} on ${debt.asOfLabel}, a separate daily Treasury figure.`
@@ -515,15 +558,15 @@ export function buildBudgetInsight(
   const gdpShare = latest.gdpShareText ? ` (${latest.gdpShareText})` : '';
   const interest =
     entry.netInterest > 0
-      ? `${formatUsdCompact(latest.interestUsd)} went to interest on the debt, ${latest.outlayPct(entry.netInterest)}% of spending.`
+      ? `${isDetailOlder ? `In fiscal year ${detail.fy}, the newest year with a full breakdown, ` : ''}${formatUsdCompact(detail.interestUsd)} went to interest on the debt, ${detail.outlayPct(entry.netInterest)}% of spending.`
       : null;
   const discretionary =
     entry.discretionary > 0
-      ? `Congress set ${formatUsdCompact(entry.discretionary * 1e9)} of the spending in yearly bills, ${latest.outlayPct(entry.discretionary)}% of the total. The rest follows standing law.`
+      ? `Congress set ${formatUsdCompact(entry.discretionary * 1e9)} of the ${isDetailOlder ? `fiscal year ${detail.fy} ` : ''}spending in yearly bills, ${detail.outlayPct(entry.discretionary)}% of the total. The rest follows standing law.`
       : null;
   const revenueMix =
     entry.indivTax > 0
-      ? `Individual income taxes brought in ${latest.revenuePct(entry.indivTax)}% of revenue, payroll taxes ${latest.revenuePct(entry.payrollTax)}% and corporate income taxes ${latest.revenuePct(entry.corpTax)}%.`
+      ? `Individual income taxes brought in ${detail.revenuePct(entry.indivTax)}% of ${isDetailOlder ? `fiscal year ${detail.fy} ` : ''}revenue, payroll taxes ${detail.revenuePct(entry.payrollTax)}% and corporate income taxes ${detail.revenuePct(entry.corpTax)}%.`
       : null;
 
   return {
@@ -533,17 +576,17 @@ export function buildBudgetInsight(
     releaseId: ctx.releaseId,
     updatedDate: ctx.updatedDate,
     cardHeadline: `The federal government spent ${spent} and collected ${collected} in fiscal year ${fy}, a ${latest.balanceText}${gdpShare}`,
-    cardSummary: `Congressional Budget Office figures for fiscal year ${fy} show ${spent} in spending, ${collected} in revenue and a ${latest.balanceText}${gdpShare}.${interest ? ` ${interest}` : ''}`,
-    stackedPreview: budgetPreview(latest, hasFullSplit),
+    cardSummary: `${isDetailOlder ? 'Treasury' : 'Congressional Budget Office'} figures for fiscal year ${fy} show ${spent} in spending, ${collected} in revenue and a ${latest.balanceText}${gdpShare}.${interest ? ` ${interest}` : ''}`,
+    stackedPreview: budgetPreview(detail, hasFullSplit),
     plainSummary: `In fiscal year ${fy} the federal government spent ${spent} and collected ${collected}, leaving a ${latest.balanceText}${gdpShare}.${interest ? ` ${interest}` : ''}`,
     takeaways: [discretionary, revenueMix].filter((line): line is string => line !== null),
-    stats: budgetStats(latest, debt, sourceNote, sourceTable),
+    stats: budgetStats(latest, latestSource, detail, detailSource, debt),
     comparisonChart: scaledUsdChart(
       {
         id: 'cbo-actual-outlays-vs-revenue',
         variant: 'bar-line-combo',
         title: `Federal spending, revenue and annual deficit (FY ${recent5[0].fy} to FY ${fy})`,
-        subtitle: `Bars compare spending and revenue in trillions of dollars, not adjusted for inflation. The line shows the size of the annual deficit. Source: ${sourceNote}.`,
+        subtitle: `Bars compare spending and revenue in trillions of dollars, not adjusted for inflation. The line shows the size of the annual deficit. Source: ${chartSource}.`,
         primarySeriesName: 'Federal spending ($T)',
         secondarySeriesName: 'Federal revenue ($T)',
         lineSeriesName: 'Annual deficit ($T)',
@@ -551,16 +594,16 @@ export function buildBudgetInsight(
         lineAxis: 'same',
         lineUnit: 'usd',
         unit: 'usd',
-        sourceTable,
+        sourceTable: detailSource.table,
         points: budgetChartPoints(recent5),
       },
       1e12
     ),
-    moneySectionTitle: `Where FY ${fy} spending went (${spent})`,
-    moneySectionNote: `${sourceNote}.`,
+    moneySectionTitle: `Where FY ${detail.fy} spending went (${formatUsdCompact(detail.outlaysUsd)})`,
+    moneySectionNote: `${detailSource.note}.${isDetailOlder ? ` CBO has not published the parts of fiscal year ${fy} in this table yet.` : ''}`,
     moneyItems: buildBudgetSpendingItems({
-      year: latest,
-      cboSourceTable: sourceTable,
+      year: detail,
+      cboSourceTable: detailSource.table,
       hasFullSplit,
       debtNote,
     }).filter((item) => item.amountUsd > 0),
@@ -571,7 +614,7 @@ export function buildBudgetInsight(
 export async function loadBudgetInsight(
   loaderCtx: CoreInsightLoaderContext
 ): Promise<InsightDashboard> {
-  const [historicalBudget, evalActuals, debtObs, costEstimates] =
+  const [historicalBudget, evalActuals, debtObs, costEstimates, treasuryStatements] =
     await Promise.all([
       loaderCtx.read<CboHistoricalBudgetRow>('cbo_historical_budget', [
         'vintage',
@@ -602,6 +645,14 @@ export async function loadBudgetInsight(
         'description',
         'report_citation_count',
       ]),
+      loaderCtx.read<TreasuryStatementRow>('treasury_statement_periods', [
+        'report_date',
+        'economic_fiscal_year',
+        'period_kind',
+        'period_end',
+        'budget_receipts_usd',
+        'budget_outlays_usd',
+      ]),
     ]);
   return buildBudgetInsight(
     loaderCtx.base,
@@ -609,6 +660,7 @@ export async function loadBudgetInsight(
     debtObs,
     costEstimates,
     loaderCtx.ctx,
-    historicalBudget
+    historicalBudget,
+    treasuryStatements
   );
 }

@@ -34,6 +34,8 @@ export interface DashboardShellProps {
   /** Single filled primary in-site action button (CL-UX-1 D3) */
   primaryActionLabel?: string;
   primaryActionTargetId?: string;
+  /** Shown beside the main button. */
+  shareAction?: ReactNode;
   /** More controls after the standard ones. */
   extraActions?: ReactNode;
   /** Primary fallback source table when a KeyStat does not name a table in stafferNote */
@@ -61,6 +63,7 @@ export function DashboardShell({
   primaryActionTargetId,
   defaultSourceTable,
   extraActions,
+  shareAction,
 }: DashboardShellProps) {
   const effectiveMetaItems = [
     ...metaItems.filter(
@@ -128,6 +131,7 @@ export function DashboardShell({
                 <ArrowDown className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{primaryActionLabel}</span>
               </Button>
+              {shareAction}
             </ControlRow>
           )}
         </div>

@@ -1,6 +1,8 @@
 /** Loads the few directory entries that one page needs. */
 import type { GraphEdgeRecord } from '../../types/graph.ts';
+import { normalizeEntityMatchText } from '../../utils/entityGraphMatching.ts';
 import { directoryFileOf, isNotFound, loadSiteFile, type DirectoryFile } from '../../utils/siteData.ts';
+import { uniqueCommitteeByName } from './graphIndexBuilders.ts';
 import {
   assembleDirectory,
   type DirectoryEntry,
@@ -78,11 +80,15 @@ export async function loadPopularActs(): Promise<NonNullable<LinkLists['popularA
   return (await loadLists()).popularActs ?? loadSiteFile('popular-acts');
 }
 
-/** Committees go by a code and agencies by an address, but both are filed under a directory ID. */
+/** Committees go by a code or their name and agencies by an address, but both are filed under a directory ID. */
 async function findOwnEntries(keys: readonly string[]): Promise<DirectoryEntry[]> {
   if (keys.length === 0) return [];
   const wanted = new Set(keys.map((key) => key.trim().toLowerCase()));
-  const { committeeOrgIds, agencyOrgIds } = await loadLists();
+  const { committeeOrgIds, agencyOrgIds, congressionalCommittees } = await loadLists();
+  for (const key of keys) {
+    const committee = uniqueCommitteeByName(congressionalCommittees, normalizeEntityMatchText(key));
+    if (committee) wanted.add(committee.system_code.toLowerCase());
+  }
   const orgIds = [...committeeOrgIds, ...agencyOrgIds].flatMap(([key, orgId]) =>
     wanted.has(key.toLowerCase()) ? [orgId] : []
   );

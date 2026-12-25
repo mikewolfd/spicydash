@@ -1,13 +1,10 @@
-import { useState } from 'react';
-import { Database, Plug } from 'lucide-react';
+import { Database, MessageCircleQuestion } from 'lucide-react';
 import type { LiveDdkIndex } from '../../types/catalog';
-import { AI_CONNECTION_URL } from '../../config/catalogUrls';
 import { DDK_CATALOG_WEB_URL, DDK_POINTER_URL } from '../../utils/ddkBridge';
 import { formatRowCount } from '../../utils/formatters';
-import { ConnectAiButton } from '../ConnectAiButton';
+import { AskAiButton } from '../ai/AskAiButton';
 import { Card } from '../ui/Card';
 import { ControlRow } from '../ui/ControlRow';
-import { CopyButton } from '../ui/CopyButton';
 import { ExternalLink } from '../ui/ExternalLink';
 
 const SECONDARY_LINK_CLASS =
@@ -20,8 +17,6 @@ interface HomeCatalogAccessStripProps {
 export function HomeCatalogAccessStrip({
   liveDdkIndex,
 }: HomeCatalogAccessStripProps) {
-  const [copyAiFallback, setCopyAiFallback] = useState(false);
-
   return (
     <section
       aria-labelledby="data-access-heading"
@@ -31,7 +26,7 @@ export function HomeCatalogAccessStrip({
         id="data-access-heading"
         className="font-editorial font-normal text-2xl sm:text-3xl text-ink"
       >
-        For developers and researchers
+        Ask your own questions
       </h2>
       <p className="mt-1 mb-5 text-sm text-ink-secondary">
         This site is built from public data tables. You can use them too.
@@ -80,42 +75,28 @@ export function HomeCatalogAccessStrip({
           <div className="pt-6 lg:pt-0 lg:pl-8 min-w-0">
             <div className="flex items-center gap-2.5">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-subtle text-ink-secondary">
-                <Plug className="h-4 w-4" aria-hidden="true" />
+                <MessageCircleQuestion className="h-4 w-4" aria-hidden="true" />
               </span>
               <div className="min-w-0">
                 <h3 className="font-editorial font-normal text-xl text-ink">
-                  Ask questions with your AI assistant
+                  Ask with your AI app
                 </h3>
-                <p className="font-mono text-xs text-ink-muted civic-id-wrap">
-                  {AI_CONNECTION_URL}
-                </p>
+                <p className="text-xs text-ink-muted">Nothing to install</p>
               </div>
             </div>
             <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">
-              Add this address as a connector in Claude, ChatGPT, or another AI
-              tool, and it can look things up in these records for you. Try:{' '}
-              <span className="italic text-ink">
-                “Which top Medicare drug makers lobbied Congress while drug rules were under review?”
-              </span>
+              Type a question, copy the prompt we write for you, and paste it into an AI app that can
+              open data files. It answers from these records.
             </p>
             <ControlRow className="mt-4">
-              <CopyButton
-                text={AI_CONNECTION_URL}
-                label="Copy address"
-                copiedLabel="Address copied"
-                errorLabel="Copy failed"
-                onCopyResult={(ok) => setCopyAiFallback(!ok)}
-              />
-              <ConnectAiButton
-                label="Show setup steps"
-                className="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-0 sm:h-9 rounded-md px-3 text-sm font-semibold text-link hover:bg-subtle whitespace-nowrap cursor-pointer"
-              />
+              <AskAiButton label="Write my prompt" className={`${SECONDARY_LINK_CLASS} cursor-pointer`} />
+              <a
+                href="#/about"
+                className="inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center px-2 text-sm font-semibold text-link underline-offset-2 hover:underline"
+              >
+                New to AI? Start here
+              </a>
             </ControlRow>
-            {copyAiFallback && (
-              <p role="status" className="mt-2 text-xs text-ink-secondary">
-                Copying is not available in this browser. Select the address above and copy it.
-              </p>
-            )}
           </div>
         </div>
       </Card>

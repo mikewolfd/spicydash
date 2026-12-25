@@ -1,5 +1,5 @@
-import { useMemo, type RefObject } from 'react';
-import { Code2, RotateCcw } from 'lucide-react';
+import { useMemo } from 'react';
+import { RotateCcw } from 'lucide-react';
 import {
   DASHBOARD_CATALOG_26,
   DASHBOARD_GROUPS,
@@ -10,6 +10,7 @@ import {
 import { useUrlWidgetParam } from '../../hooks/useUrlWidgetParams';
 import type { InsightDashboard } from '../../types/entities';
 import { buildProposeDashboardGithubUrl } from '../../utils/aiPromptBuilder';
+import { AskAiButton } from '../ai/AskAiButton';
 import { AsyncState } from '../ui/AsyncState';
 import { Button } from '../ui/Button';
 import { ControlRow, SelectField } from '../ui/ControlRow';
@@ -32,8 +33,6 @@ interface HomeDashboardsSectionProps {
   showAllInsights: boolean;
   onChangeShowAllInsights: (show: boolean) => void;
   onOpenInsight: (insight: InsightDashboard) => void;
-  onOpenAiDialog: () => void;
-  aiTriggerRef: RefObject<HTMLButtonElement | null>;
 }
 
 function resolveGroupForInsight(insight: InsightDashboard): DashboardGroupId | null {
@@ -172,8 +171,6 @@ export function HomeDashboardsSection({
   showAllInsights,
   onChangeShowAllInsights,
   onOpenInsight,
-  onOpenAiDialog,
-  aiTriggerRef,
 }: HomeDashboardsSectionProps) {
   const [groupParam, setActiveGroup] = useUrlWidgetParam(GROUP_URL_PARAM, 'all');
   const activeGroupDef = DASHBOARD_GROUPS.find((group) => group.id === groupParam);
@@ -249,15 +246,10 @@ export function HomeDashboardsSection({
           </p>
         </div>
         <ControlRow className="w-full sm:w-auto shrink-0">
-          <Button
-            ref={aiTriggerRef}
-            variant="secondary"
-            onClick={onOpenAiDialog}
-            className="w-full sm:w-auto"
-          >
-            <Code2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Build with your AI</span>
-          </Button>
+          <AskAiButton
+            label="Ask your AI"
+            className="inline-flex w-full sm:w-auto min-h-11 sm:min-h-0 sm:h-9 items-center justify-center gap-1.5 rounded-md border border-line-strong bg-card px-3.5 text-sm font-semibold text-ink transition-colors hover:border-accent-line hover:bg-subtle whitespace-nowrap cursor-pointer"
+          />
           <ExternalLink
             href={PROPOSE_DASHBOARD_URL}
             variant="plain"

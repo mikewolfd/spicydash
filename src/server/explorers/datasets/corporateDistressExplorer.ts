@@ -126,9 +126,13 @@ const COMPANY_ENDING =
 /** A person who traded under a company's name is still a person: "Jane Doe dba Doe Plumbing LLC". */
 const PERSON_WITH_COMPANY = /\b(?:[adf]\W?[bk]\W?a|dba|aka|fka|fdba|formerly|individually|estate of)\b|\ba\/k\/a|\bd\/b\/a|\band\b(?!\s+(?:sons?|daughters?|company|co|associates|brothers|partners)\b)/i;
 
-/** Most people in bankruptcy court are private, so a case is listed only when its name is plainly a company's. */
+/**
+ * Most people in bankruptcy court are private, so a case is listed only when its name is plainly
+ * a company's. In "Jane Doe v. Acme, Inc." every side has to be one.
+ */
 export const isCompanyDebtor = (caseName: string): boolean =>
-  COMPANY_ENDING.test(caseName.trim()) && !PERSON_WITH_COMPANY.test(caseName);
+  !PERSON_WITH_COMPANY.test(caseName) &&
+  caseName.split(/(?:^|\s+)vs?\.?\s+/i).every((side) => COMPANY_ENDING.test(side.trim()));
 
 export function transformBankruptcyDocketRows(
   raw: Record<string, unknown>[],
