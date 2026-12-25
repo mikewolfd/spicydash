@@ -124,6 +124,7 @@ export function AppMainRouter(props: AppMainRouterProps) {
             dst={view.dst}
             onGoHome={router.handleGoHome}
             onNavigateEntities={router.handleNavigateEntities}
+            onTitleResolved={router.setPageTitle}
           />
         </Suspense>
       );

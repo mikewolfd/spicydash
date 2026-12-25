@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, GitBranch, Search, ShieldAlert } from 'lucide-react';
 import {
   DEFAULT_SPICYENTITIES_ORIGIN,
   SPICYENTITIES_POWER_DIFF_INDEX_URL,
@@ -10,27 +9,36 @@ import type {
   PowerDiffV1,
   PublicationV2Manifest,
 } from '../../types/spicyEntities.ts';
-import { isPlainLeftClick } from '../../utils/destinationModel.ts';
 import {
-  entitiesRouteHref,
   formatEntitiesErrorForReader,
+  formatEntityDateSpan,
+  formatEntityName,
   formatEntityRelLabel,
+  formatEntitySource,
   formatMergeReason,
   formatReleaseName,
 } from '../../utils/entities/format.ts';
 import { fetchPowerDiff, fetchPowerDiffIndex } from '../../utils/entities/powerDiff.ts';
+import { countOf } from '../../utils/joinNames.ts';
 import { formatRecordDate } from '../../utils/recordDates.ts';
 import { AsyncState } from '../ui/AsyncState.tsx';
-import { Card } from '../ui/Card.tsx';
-import { SelectField } from '../ui/ControlRow.tsx';
+import { ChipRow } from '../ui/ChipRow.tsx';
+import { SelectField, TextInput } from '../ui/ControlRow.tsx';
 import { FilterChip } from '../ui/FilterChip.tsx';
 import { Notice } from '../ui/Notice.tsx';
-import { StatusBadge, type StatusTone } from '../ui/StatusBadge.tsx';
+import { SectionHeader } from '../ui/SectionHeader.tsx';
+import { StatGrid } from '../ui/StatGrid.tsx';
+import { StatTile } from '../ui/StatTile.tsx';
+import { StatusBadge } from '../ui/StatusBadge.tsx';
+import { GlossaryText } from '../ui/TermDef.tsx';
+import { ConnectionBadges, LIST_ROW_CLASS } from './ConnectionRow.tsx';
+import { EntityLink, EntityLinkById } from './EntityLink.tsx';
 import { EvidenceReceiptList } from './EvidenceReceiptList.tsx';
+import { ListCard } from './ListCard.tsx';
+import { MetaLine } from './MetaLine.tsx';
 
 export interface PowerDiffViewProps {
   manifest: PublicationV2Manifest | null;
-  onNavigateEntity: (entityId: string) => void;
 }
 
 type DiffTabId =
@@ -48,281 +56,157 @@ const DIFF_TABS: readonly { id: DiffTabId; label: string }[] = [
   { id: 'redirects_splits', label: 'Merged or split records' },
 ];
 
-const count = (value: number): string => value.toLocaleString('en-US');
+const ROWS_AT_FIRST = 10;
 
-function changeKindBadge(kind: string): { label: string; tone: StatusTone } {
+/** Only an unusual change needs a badge: most connections are new in the data. */
+function ChangeBadge({ kind }: { kind: string }) {
   switch (kind) {
     case 'added':
-      return { label: 'New in the data', tone: 'ok' };
+      return null;
     case 'ended':
-      return { label: 'Ended', tone: 'warn' };
+      return <StatusBadge tone="warn">Ended</StatusBadge>;
     case 'reopened':
-      return { label: 'Active again', tone: 'info' };
+      return <StatusBadge tone="info">Active again</StatusBadge>;
     case 'newly_conflicted':
-      return { label: 'Sources now disagree', tone: 'err' };
+      return <StatusBadge tone="err">Sources now disagree</StatusBadge>;
     default:
-      return { label: formatEntityRelLabel(kind), tone: 'neutral' };
+      return <StatusBadge>{formatEntityRelLabel(kind)}</StatusBadge>;
   }
 }
 
-function EdgeChangeRow({
-  change,
-  destructiveTone,
-  onNavigateEntity,
-}: {
-  change: PowerDiffEdgeChange;
-  destructiveTone: boolean;
-  onNavigateEntity: (id: string) => void;
-}) {
-  const badge = changeKindBadge(change.change_kind);
-  const isAlert = destructiveTone || Boolean(change.conflict);
+/** "Subsidiary of" between two names is "subsidiary of". "SEC adviser of" keeps its capitals. */
+const midSentence = (label: string): string => label.replace(/^[A-Z](?=[a-z\s])/, (first) => first.toLowerCase());
+
+function EdgeChangeRow({ change }: { change: PowerDiffEdgeChange }) {
+  const { subject, object } = change;
   return (
-    <li
-      className={`rounded-md border p-3.5 ${
-        isAlert ? 'border-err-line bg-err-bg' : 'border-line bg-card'
-      }`}
-    >
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5 text-sm">
-          <StatusBadge
-            tone={badge.tone}
-            icon={
-              change.change_kind === 'newly_conflicted' ? (
-                <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-              ) : undefined
-            }
-          >
-            {badge.label}
-          </StatusBadge>
-          <a
-            href={entitiesRouteHref({ entityId: change.subject.entity_id })}
-            className="font-semibold text-link hover:underline underline-offset-2"
-            onClick={(e) => {
-              if (!isPlainLeftClick(e)) return;
-              e.preventDefault();
-              onNavigateEntity(change.subject.entity_id);
-            }}
-          >
-            {change.subject.canonical_name}
-          </a>
-          <span className="font-medium text-ink-secondary">
-            {formatEntityRelLabel(change.relationship_type)}
-          </span>
-          <ArrowRight className="h-3.5 w-3.5 text-ink-muted shrink-0" aria-hidden="true" />
-          <a
-            href={entitiesRouteHref({ entityId: change.object.entity_id })}
-            className="font-semibold text-link hover:underline underline-offset-2"
-            onClick={(e) => {
-              if (!isPlainLeftClick(e)) return;
-              e.preventDefault();
-              onNavigateEntity(change.object.entity_id);
-            }}
-          >
-            {change.object.canonical_name}
-          </a>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <StatusBadge tone="ok">Official filing</StatusBadge>
-          {change.assumed_open && <StatusBadge tone="warn">May have ended</StatusBadge>}
-        </div>
-      </div>
-
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-secondary">
-        <code className="font-mono text-ink-muted civic-id-wrap">{change.subject.entity_id}</code>
-        <span aria-hidden="true">→</span>
-        <code className="font-mono text-ink-muted civic-id-wrap">{change.object.entity_id}</code>
-        {change.valid_from && (
-          <>
-            <span aria-hidden="true">·</span>
-            <span>From {formatRecordDate(change.valid_from)}</span>
-          </>
-        )}
-        {change.valid_through && (
-          <>
-            <span aria-hidden="true">·</span>
-            <span>Through {formatRecordDate(change.valid_through)}</span>
-          </>
-        )}
-      </div>
-
-      <EvidenceReceiptList locators={change.locators} basis="primary" />
+    <li className={LIST_ROW_CLASS}>
+      <EvidenceReceiptList
+        locators={change.locators}
+        summaryLabel="Filings"
+        about={`${formatEntityName(subject.canonical_name)} and ${formatEntityName(object.canonical_name)}`}
+        heading={
+          <div className="min-w-0 space-y-1">
+            <p className="text-sm leading-relaxed text-ink-secondary">
+              <EntityLink entityId={subject.entity_id} name={subject.canonical_name} />{' '}
+              <GlossaryText text={midSentence(formatEntityRelLabel(change.relationship_type))} />{' '}
+              <EntityLink entityId={object.entity_id} name={object.canonical_name} />
+            </p>
+            <div className="flex flex-wrap gap-2 empty:hidden">
+              <ChangeBadge kind={change.change_kind} />
+              <ConnectionBadges assumedOpen={change.assumed_open} />
+            </div>
+          </div>
+        }
+      >
+        <MetaLine
+          parts={[
+            (change.valid_from || change.valid_through) &&
+              formatEntityDateSpan(
+                change.valid_from ?? null,
+                change.valid_through ?? null,
+                change.is_current ?? false
+              ),
+            change.asserted_by && formatEntitySource(change.asserted_by),
+          ]}
+        />
+      </EvidenceReceiptList>
     </li>
   );
 }
 
-function PowerDiffRedirectsPanel({
+function RecordChanges({
   redirects,
   splits,
-  onNavigateEntity,
 }: {
   redirects: PowerDiffV1['entities_redirected'];
   splits: PowerDiffV1['entities_split'];
-  onNavigateEntity: (entityId: string) => void;
 }) {
   return (
     <div className="space-y-6">
-      <section className="space-y-3">
-        <h3 className="font-editorial text-lg text-ink">Records merged into another ({redirects.length})</h3>
-        {redirects.length === 0 ? (
-          <p className="text-sm text-ink-secondary">No records were merged between these two versions.</p>
-        ) : (
-          <ul className="space-y-2.5">
-            {redirects.map((item) => (
-              <li
-                key={`${item.superseded_id}-${item.current_id}`}
-                className="rounded-md border border-line bg-card p-3.5 space-y-1.5"
-              >
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <StatusBadge tone="info" icon={<GitBranch className="h-3 w-3" aria-hidden="true" />}>
-                    Now part of
-                  </StatusBadge>
-                  <code className="font-mono text-xs text-ink-muted civic-id-wrap">{item.superseded_id}</code>
-                  <ArrowRight className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
-                  <a
-                    href={entitiesRouteHref({ entityId: item.current_id })}
-                    className="font-semibold text-link hover:underline underline-offset-2"
-                    onClick={(e) => {
-                      if (!isPlainLeftClick(e)) return;
-                      e.preventDefault();
-                      onNavigateEntity(item.current_id);
-                    }}
-                  >
-                    {item.canonical_name || item.current_id}
-                  </a>
-                  <code className="font-mono text-xs text-ink-muted civic-id-wrap">{item.current_id}</code>
-                </div>
-                {item.reason && <p className="text-xs text-ink-secondary">Reason: {formatMergeReason(item.reason)}</p>}
-                {item.locators && item.locators.length > 0 && (
-                  <EvidenceReceiptList locators={item.locators} basis="primary" />
-                )}
-              </li>
-            ))}
-          </ul>
+      <ListCard
+        title="Records merged into another"
+        items={redirects}
+        initial={ROWS_AT_FIRST}
+        noun={['record', 'records']}
+        emptyText="No records were merged between these two versions."
+        renderItem={(item) => (
+          <li key={`${item.superseded_id}-${item.current_id}`} className={LIST_ROW_CLASS}>
+            <p className="text-xs text-ink-secondary">
+              <span className="font-mono civic-id-wrap">{item.superseded_id}</span> is now part of
+            </p>
+            <EntityLink
+              entityId={item.current_id}
+              name={item.canonical_name || item.current_id}
+              className="inline-flex min-h-11 items-center text-sm font-semibold sm:min-h-6"
+            />
+            <MetaLine parts={[item.reason && `Reason: ${formatMergeReason(item.reason)}`]} />
+            {item.locators && item.locators.length > 0 && <EvidenceReceiptList locators={item.locators} />}
+          </li>
         )}
-      </section>
-
-      <section className="space-y-3">
-        <h3 className="font-editorial text-lg text-ink">Records split into several ({splits.length})</h3>
-        {splits.length === 0 ? (
-          <p className="text-sm text-ink-secondary">No records were split between these two versions.</p>
-        ) : (
-          <ul className="space-y-2.5">
-            {splits.map((item) => (
-              <li key={item.entity_id} className="rounded-md border border-line bg-card p-3.5 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <StatusBadge tone="warn">Split</StatusBadge>
-                  <code className="font-mono text-xs text-ink civic-id-wrap">{item.entity_id}</code>
-                  {item.entity_kind && (
-                    <span className="text-xs text-ink-muted">({formatEntityRelLabel(item.entity_kind).toLowerCase()})</span>
-                  )}
-                  <ArrowRight className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
-                  <div className="flex flex-wrap gap-1.5">
-                    {item.split_successors.map((succ) => (
-                      <a
-                        key={succ}
-                        href={entitiesRouteHref({ entityId: succ })}
-                        className="rounded-sm border border-line bg-subtle px-2 py-0.5 font-mono text-xs text-link hover:border-accent-line hover:underline underline-offset-2 civic-id-wrap"
-                        onClick={(e) => {
-                          if (!isPlainLeftClick(e)) return;
-                          e.preventDefault();
-                          onNavigateEntity(succ);
-                        }}
-                      >
-                        {succ}
-                      </a>
-                    ))}
-                  </div>
-                </div>
-                {item.reason && <p className="text-xs text-ink-secondary">Reason: {formatMergeReason(item.reason)}</p>}
-                {item.locators && item.locators.length > 0 && (
-                  <EvidenceReceiptList locators={item.locators} basis="primary" />
-                )}
-              </li>
-            ))}
-          </ul>
+      />
+      <ListCard
+        title="Records split into several"
+        items={splits}
+        initial={ROWS_AT_FIRST}
+        noun={['record', 'records']}
+        emptyText="No records were split between these two versions."
+        renderItem={(item) => (
+          <li key={item.entity_id} className={LIST_ROW_CLASS}>
+            <p className="text-xs text-ink-secondary">
+              {item.canonical_name ? (
+                formatEntityName(item.canonical_name)
+              ) : (
+                <span className="font-mono civic-id-wrap">{item.entity_id}</span>
+              )}{' '}
+              is now
+            </p>
+            <div className="flex flex-wrap gap-x-4">
+              {item.split_successors.map((id) => (
+                <EntityLinkById
+                  key={id}
+                  entityId={id}
+                  className="inline-flex min-h-11 items-center text-sm font-semibold sm:min-h-6"
+                />
+              ))}
+            </div>
+            <MetaLine parts={[item.reason && `Reason: ${formatMergeReason(item.reason)}`]} />
+            {item.locators && item.locators.length > 0 && <EvidenceReceiptList locators={item.locators} />}
+          </li>
         )}
-      </section>
+      />
     </div>
   );
 }
 
-function PowerDiffSummaryAndToolbar({
-  diff,
-  activeTab,
-  tabCounts,
-  filterQuery,
-  onSelectTab,
-  onFilterChange,
-}: {
-  diff: PowerDiffV1;
-  activeTab: DiffTabId;
-  tabCounts: Record<DiffTabId, number>;
-  filterQuery: string;
-  onSelectTab: (tab: DiffTabId) => void;
-  onFilterChange: (next: string) => void;
-}) {
+/** The figures of a comparison. A kind of change that didn't happen has none. */
+function ChangeFigures({ summary }: { summary: PowerDiffV1['summary'] }) {
+  const figures: ReadonlyArray<readonly [label: string, value: number]> = [
+    ['Connections added', summary.edges_added],
+    ['Connections ended', summary.edges_ended],
+    ['Active again', summary.edges_reopened],
+    ['Sources now disagree', summary.edges_newly_conflicted],
+    ['Names added', summary.entities_added],
+    ['Records merged', summary.entities_redirected],
+    ['Records split', summary.entities_split],
+  ];
   return (
-    <>
-      <Card padding="compact" className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="space-y-1 min-w-0">
-          <span className="text-xs font-semibold text-ink-muted">Versions compared</span>
-          <p className="flex flex-wrap items-center gap-1.5 text-xs text-ink civic-id-wrap">
-            <span title={diff.prev_release.release_id}>{formatReleaseName(diff.prev_release.release_id)}</span>
-            <ArrowRight className="h-3.5 w-3.5 text-ink-muted shrink-0" aria-hidden="true" />
-            <span title={diff.curr_release.release_id}>{formatReleaseName(diff.curr_release.release_id)}</span>
-          </p>
-        </div>
-        <div className="space-y-1">
-          <span className="text-xs font-semibold text-ink-muted">Connections</span>
-          <p className="text-xs text-ink-secondary tabular-nums">
-            {count(diff.summary.edges_added)} new in the data · {count(diff.summary.edges_ended)} ended ·{' '}
-            {count(diff.summary.edges_reopened)} active again · {count(diff.summary.edges_newly_conflicted)} that
-            sources now disagree on
-          </p>
-        </div>
-        <div className="space-y-1">
-          <span className="text-xs font-semibold text-ink-muted">Organizations and people</span>
-          <p className="text-xs text-ink-secondary tabular-nums">
-            {count(diff.summary.entities_added)} new in the data · {count(diff.summary.entities_redirected)} merged ·{' '}
-            {count(diff.summary.entities_split)} split
-          </p>
-        </div>
-      </Card>
-
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Kinds of change">
-          {DIFF_TABS.map((tab) => (
-            <FilterChip
-              key={tab.id}
-              role="tab"
-              label={tab.label}
-              count={tabCounts[tab.id]}
-              selected={activeTab === tab.id}
-              onClick={() => onSelectTab(tab.id)}
-            />
-          ))}
-        </div>
-
-        <div className="flex items-center gap-2 rounded-md border border-line-strong bg-card px-3 h-10 lg:w-72 shrink-0">
-          <Search className="h-4 w-4 text-ink-muted shrink-0" aria-hidden="true" />
-          <label htmlFor="se-diff-filter-input" className="sr-only">
-            Filter changes by name or ID
-          </label>
-          <input
-            id="se-diff-filter-input"
-            type="search"
-            value={filterQuery}
-            onChange={(e) => onFilterChange(e.target.value)}
-            placeholder="Filter by name or ID…"
-            className="w-full bg-card text-sm text-ink focus:outline-none"
-          />
-        </div>
-      </div>
-    </>
+    <StatGrid>
+      {figures
+        .filter(([, value]) => value > 0)
+        .map(([label, value]) => (
+          <StatTile key={label} label={label} value={value.toLocaleString('en-US')} />
+        ))}
+    </StatGrid>
   );
 }
 
-export function PowerDiffView({ manifest, onNavigateEntity }: PowerDiffViewProps) {
+const releaseLabel = (release: PowerDiffV1['curr_release']): string =>
+  release.published_at
+    ? `${formatReleaseName(release.release_id).toLowerCase()} (${formatRecordDate(release.published_at.slice(0, 10), 'exact_day')})`
+    : formatReleaseName(release.release_id).toLowerCase();
+
+export function PowerDiffView({ manifest }: PowerDiffViewProps) {
   const [entries, setEntries] = useState<PowerDiffIndexEntry[]>([]);
   const [selectedUrl, setSelectedUrl] = useState('');
   const [diff, setDiff] = useState<PowerDiffV1 | null>(null);
@@ -416,6 +300,9 @@ export function PowerDiffView({ manifest, onNavigateEntity }: PowerDiffViewProps
     };
   }, [diff]);
 
+  /** A kind without changes has nothing to open. */
+  const kinds = DIFF_TABS.filter(({ id }) => tabCounts[id] > 0);
+
   const normalizedFilter = filterQuery.trim().toLowerCase();
 
   const filteredBucketRows = useMemo(() => {
@@ -425,10 +312,8 @@ export function PowerDiffView({ manifest, onNavigateEntity }: PowerDiffViewProps
     return list.filter(
       (item) =>
         item.subject.canonical_name.toLowerCase().includes(normalizedFilter) ||
-        item.subject.entity_id.toLowerCase().includes(normalizedFilter) ||
         item.object.canonical_name.toLowerCase().includes(normalizedFilter) ||
-        item.object.entity_id.toLowerCase().includes(normalizedFilter) ||
-        item.relationship_type.toLowerCase().includes(normalizedFilter)
+        formatEntityRelLabel(item.relationship_type).toLowerCase().includes(normalizedFilter)
     );
   }, [diff, activeTab, normalizedFilter]);
 
@@ -455,94 +340,109 @@ export function PowerDiffView({ manifest, onNavigateEntity }: PowerDiffViewProps
     );
   }, [diff, normalizedFilter]);
 
+  const activeKind = DIFF_TABS.find(({ id }) => id === activeTab) ?? DIFF_TABS[0];
+  const listed = diff && activeTab !== 'redirects_splits' ? (diff.buckets[activeTab] ?? []).length : 0;
+
   return (
     <div className="space-y-6">
-      <Card as="section" className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div className="space-y-1.5 min-w-0">
-          <p className="text-xs font-semibold text-ink-muted">Power-Diff</p>
-          <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
-            What changed since the last version
-          </h2>
-          <p className="max-w-2xl text-sm text-ink-secondary leading-relaxed">
-            Owners, lobbying, sanctions and board members that differ between two versions of our data.
-            “New in the data” can mean that something just happened, or that we just added its source.
-          </p>
-        </div>
-
-        {entries.length > 0 && (
-          <label className="min-w-0 max-w-full space-y-1 text-xs font-semibold text-ink-secondary">
-            <span className="block">Compare versions</span>
+      <SectionHeader
+        title="What changed since the last version"
+        subtitle={`${
+          diff
+            ? `The data went from ${releaseLabel(diff.prev_release)} to ${releaseLabel(diff.curr_release)}. `
+            : ''
+        }“Added” can mean that something just happened, or that we just added its source.`}
+        action={
+          entries.length > 1 && (
             <SelectField
-              className="w-full max-w-full min-w-0"
+              aria-label="Versions to compare"
+              className="max-w-full"
               value={selectedUrl}
               onChange={(e) => setSelectedUrl(e.target.value)}
             >
               {entries.map((entry) => (
                 <option key={entry.url} value={entry.url}>
-                  {formatReleaseName(entry.prevReleaseId)} → {formatReleaseName(entry.currReleaseId)}
+                  {formatReleaseName(entry.prevReleaseId)} to {formatReleaseName(entry.currReleaseId).toLowerCase()}
                 </option>
               ))}
             </SelectField>
-          </label>
-        )}
-      </Card>
+          )
+        }
+      />
 
-      {loading && (
-        <AsyncState
-          kind="loading"
-          subject="the list of changes"
-          variant="cards"
-          rows={3}
-        />
-      )}
+      {loading && <AsyncState kind="loading" subject="the list of changes" variant="cards" rows={3} />}
 
       {errorMsg && !loading && (
         <Notice tone="warn" title="The list of changes did not load">
-          <p className="text-sm">{errorMsg}</p>
+          <p>{errorMsg}</p>
         </Notice>
       )}
 
       {diff && !loading && (
-        <div className="space-y-5">
-          <PowerDiffSummaryAndToolbar
-            diff={diff}
-            activeTab={activeTab}
-            tabCounts={tabCounts}
-            filterQuery={filterQuery}
-            onSelectTab={setActiveTab}
-            onFilterChange={setFilterQuery}
-          />
+        <>
+          <ChangeFigures summary={diff.summary} />
 
-          <section role="tabpanel" className="space-y-4">
-            {activeTab !== 'redirects_splits' ? (
-              filteredBucketRows.length === 0 ? (
-                <Card>
-                  <p className="text-sm text-ink-secondary">
-                    No changes of this kind match.
-                  </p>
-                </Card>
-              ) : (
-                <ul className="space-y-2.5">
-                  {filteredBucketRows.map((change) => (
-                    <EdgeChangeRow
-                      key={`${change.change_kind}-${change.relationship_key}`}
-                      change={change}
-                      destructiveTone={activeTab === 'sanctions_exclusions'}
-                      onNavigateEntity={onNavigateEntity}
-                    />
-                  ))}
-                </ul>
-              )
-            ) : (
-              <PowerDiffRedirectsPanel
-                redirects={filteredRedirects}
-                splits={filteredSplits}
-                onNavigateEntity={onNavigateEntity}
-              />
-            )}
-          </section>
-        </div>
+          <div className="space-y-3">
+            <ChipRow label="Kinds of change">
+              {kinds.map((kind) => (
+                <FilterChip
+                  key={kind.id}
+                  label={kind.label}
+                  count={tabCounts[kind.id]}
+                  selected={activeTab === kind.id}
+                  onClick={() => setActiveTab(kind.id)}
+                />
+              ))}
+            </ChipRow>
+            <TextInput
+              type="search"
+              aria-label="Filter this list by name"
+              placeholder="Filter this list by name"
+              value={filterQuery}
+              onChange={(e) => setFilterQuery(e.target.value)}
+              className="w-full sm:max-w-sm"
+            />
+          </div>
+
+          {activeTab === 'redirects_splits' ? (
+            <RecordChanges redirects={filteredRedirects} splits={filteredSplits} />
+          ) : (
+            <ListCard
+              key={`${selectedUrl}-${activeTab}-${normalizedFilter}`}
+              title={activeKind.label}
+              source="the filing beside each connection"
+              note={describeChanges({
+                total: tabCounts[activeTab],
+                listed,
+                matching: normalizedFilter ? filteredBucketRows.length : null,
+              })}
+              items={filteredBucketRows}
+              initial={ROWS_AT_FIRST}
+              noun={['change', 'changes']}
+              emptyText="No changes of this kind match."
+              renderItem={(change) => (
+                <EdgeChangeRow key={`${change.change_kind}-${change.relationship_key}`} change={change} />
+              )}
+            />
+          )}
+        </>
       )}
     </div>
   );
+}
+
+/** How much of the changes the list holds. The data has only the first of each kind. */
+function describeChanges({
+  total,
+  listed,
+  matching,
+}: {
+  total: number;
+  listed: number;
+  /** Null without a filter. */
+  matching: number | null;
+}): string {
+  const all = countOf(total, 'change');
+  const held = listed < total ? `${all}. This list holds the first ${listed.toLocaleString('en-US')}.` : `${all}.`;
+  return matching === null ? held : `${held} ${matching.toLocaleString('en-US')} of them match your filter.`;
 }
