@@ -17,6 +17,7 @@ import { AskAiPrompt } from './ai/AskAiPrompt';
 import { CustomAnalysisNote } from './CustomAnalysisNote';
 import { PageToolbar, type PageSearchProps } from './PageToolbar';
 import { ShareButton } from './ShareButton';
+import { SisterSitesList } from './SisterSites';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { Card } from './ui/Card';
 import { CopyButton } from './ui/CopyButton';
@@ -30,6 +31,7 @@ const ON_THIS_PAGE = [
   { id: 'who-for', label: 'Who it’s for' },
   { id: 'how-to-use', label: 'How to use it' },
   { id: 'use-ai', label: 'How to use AI with it' },
+  { id: 'sister-projects', label: 'Sister projects' },
   { id: 'contact', label: 'Data questions' },
 ] as const;
 
@@ -235,6 +237,11 @@ export function AboutView({
         </AboutSection>
 
         <UseAiSection />
+
+        <AboutSection id="sister-projects" title="Sister projects">
+          <p>These free sites go further into subjects that {SITE_NAME} only touches on.</p>
+          <SisterSitesList />
+        </AboutSection>
 
         <AboutSection id="contact" title="Data questions and custom analysis">
           <CustomAnalysisNote />

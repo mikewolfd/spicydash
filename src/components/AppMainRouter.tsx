@@ -1,6 +1,8 @@
 import { lazy, Suspense } from 'react';
+import { getCanonicalDashboardSlug } from '../data/dashboardCatalog';
 import { getDashboardGroupForEntry, getStableDashboardTitle, isKnownDashboardId } from '../data/dashboardDirectory';
 import { getCapitalizedRecordTypeLabel, getRecordTypeLabel } from '../data/recordTypeLabels';
+import { sisterLinkOfDashboard } from '../utils/sisterLinks';
 import { getSourceGuide } from '../data/sourceRegistry';
 import type { CivicAppData } from '../hooks/useCivicAppBootstrap';
 import type { AppViewState, useCivicRouter } from '../hooks/useCivicRouter';
@@ -11,6 +13,7 @@ import { recordTypeHref } from '../utils/destinationModel';
 import { PageLoadingShell, PageToolbar, type PageSearchProps } from './PageToolbar';
 import { SearchHomeView } from './SearchHomeView';
 import { SearchResultsView } from './SearchResultsView';
+import { SisterSiteNote } from './SisterSites';
 import { AsyncState } from './ui/AsyncState';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { RecordHeading } from './ui/RecordHeading';
@@ -466,6 +469,7 @@ function DashboardRoute({
         </div>
 
         <NextQuestions questions={getDashboardNextQuestions(insightId)} className="mt-10" />
+        <SisterSiteNote link={sisterLinkOfDashboard(getCanonicalDashboardSlug(insightId))} className="mt-6" />
       </main>
     </div>
   );

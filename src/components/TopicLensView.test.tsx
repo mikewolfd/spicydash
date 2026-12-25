@@ -290,6 +290,12 @@ describe('TopicLensView states', () => {
     assert.doesNotMatch(document.body.textContent ?? '', /How agencies use this term/);
   });
 
+  it('sends a reader of an election topic to the site about how elections were run', async () => {
+    const screen = await renderBriefing({ ...SAMPLE_BRIEFING, name: 'Elections, voting, political campaign regulation' });
+    const link = await screen.findByRole('link', { name: /on Data and Democracy/ });
+    assert.equal(link.getAttribute('href'), 'https://vote.civictechdc.org/');
+  });
+
   it('suggests topics when the topic does not exist', async () => {
     const { render, screen } = await import('@testing-library/react');
     const { TopicLensView } = await import('./TopicLensView');
