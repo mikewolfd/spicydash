@@ -10,7 +10,7 @@ export interface IaRoute {
   id: string;
   label: string;
   hash: string;
-  expectedNav: 'home' | 'Dashboards' | 'Topics' | 'Activity' | 'Search' | 'none';
+  expectedNav: 'home' | 'Dashboards' | 'Topics' | 'Recent activity' | 'Search' | 'none';
   /** The not-found page has no figures, search results or next questions to check. */
   isNotFoundPage?: boolean;
   /** Pages whose title comes from one catalog entry: title, heading and breadcrumb must agree. */
@@ -158,7 +158,7 @@ export function iaPageSource(): string {
 
 function navigationProblems(route: IaRoute, width: number, facts: IaPageFacts): GateFailure[] {
   const out: GateFailure[] = [];
-  for (const label of ['Dashboards', 'Topics', 'Activity', 'Search']) {
+  for (const label of ['Dashboards', 'Topics', 'Recent activity', 'Search']) {
     const item = facts.navItems.find((b) => b.text === label);
     if (!item) out.push({ check: 'IA-06', detail: `Missing header item "${label}"` });
     else if (width <= 390 && item.height < 44) out.push({ check: 'IA-06', detail: `Header item "${label}" is ${item.height}px tall on a phone (44px needed)` });
@@ -167,7 +167,7 @@ function navigationProblems(route: IaRoute, width: number, facts: IaPageFacts): 
   const expected = route.expectedNav === 'home' || route.expectedNav === 'none' ? [] : [route.expectedNav];
   if (current.join() !== expected.join()) out.push({ check: 'IA-07', detail: `Header marks [${current.join(', ')}] as current; expected [${expected.join(', ')}]` });
   if (route.expectedNav === 'home' && !facts.isBrandCurrent) out.push({ check: 'IA-07', detail: 'The site name is not marked as the current page on Home' });
-  for (const label of ['Home', 'Dashboards', 'Topics', 'Activity', 'Search', 'Sources']) {
+  for (const label of ['Home', 'Dashboards', 'Topics', 'Recent activity', 'Search', 'Sources']) {
     if (!facts.footerLinks.includes(label)) out.push({ check: 'IA-09', detail: `Footer has no link "${label}"` });
   }
   if (route.id !== 'home' && !(facts.hasBreadcrumb && facts.isBreadcrumbAboveHeading && facts.breadcrumbLast)) {

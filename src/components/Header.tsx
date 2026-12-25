@@ -29,7 +29,7 @@ const PRIMARY_NAV_ITEMS: {
   { section: 'dashboards', label: 'Dashboards', href: '#/dashboards' },
   { section: 'entities', label: 'Entities', href: '#/entities' },
   { section: 'topics', label: 'Topics', href: '#/topics' },
-  { section: 'activity', label: 'Activity', href: '#/activity' },
+  { section: 'activity', label: 'Recent activity', href: '#/activity' },
   { section: 'search', label: 'Search', href: '#/search' },
 ];
 
@@ -39,7 +39,7 @@ export function Header({
   onGoToSection,
 }: HeaderProps) {
   const navLinkClass = (isActive: boolean) =>
-    `inline-flex min-h-11 sm:min-h-9 items-center whitespace-nowrap text-xs sm:text-sm transition-colors rounded-sm px-1 sm:px-1.5 ${
+    `inline-flex min-h-11 sm:min-h-9 items-center whitespace-nowrap text-xs sm:text-sm transition-colors rounded-sm px-0.5 min-[380px]:px-1 sm:px-1.5 ${
       isActive
         ? 'font-semibold text-link underline underline-offset-4'
         : 'font-medium text-ink-secondary hover:text-link hover:underline underline-offset-4'
@@ -48,7 +48,7 @@ export function Header({
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-paper">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="hidden sm:flex h-14 items-center justify-between gap-4 md:gap-6">
+        <div className="hidden md:flex h-14 items-center justify-between gap-4 lg:gap-6">
           <a
             href="#/"
             onClick={(e) => {
@@ -71,7 +71,7 @@ export function Header({
 
           <nav
             aria-label="Primary navigation"
-            className="flex shrink-0 items-center gap-3 md:gap-5"
+            className="flex shrink-0 items-center gap-3 lg:gap-5"
           >
             {PRIMARY_NAV_ITEMS.map((item) => (
               <a
@@ -93,7 +93,7 @@ export function Header({
           <div
             role="group"
             aria-label="Help and data"
-            className="flex shrink-0 items-center gap-3 md:gap-4"
+            className="flex shrink-0 items-center gap-3 lg:gap-4"
           >
             <a
               href="#/about"
@@ -115,7 +115,7 @@ export function Header({
           </div>
         </div>
 
-        <div className="sm:hidden py-1">
+        <div className="md:hidden py-1">
           <div className="flex items-center justify-between gap-2">
             <a
               href="#/"
@@ -146,7 +146,7 @@ export function Header({
           </div>
           <nav
             aria-label="Primary navigation"
-            className="flex flex-nowrap items-center justify-between gap-x-1 border-t border-line-subtle"
+            className="flex flex-wrap items-center justify-between gap-x-1 border-t border-line-subtle"
           >
             {PRIMARY_NAV_ITEMS.map((item) => (
               <a

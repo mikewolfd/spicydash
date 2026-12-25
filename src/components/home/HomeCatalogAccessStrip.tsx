@@ -1,8 +1,9 @@
 import { Database, MessageCircleQuestion } from 'lucide-react';
 import type { LiveDdkIndex } from '../../types/catalog';
 import { DDK_CATALOG_WEB_URL, DDK_POINTER_URL } from '../../utils/ddkBridge';
-import { formatRowCount } from '../../utils/formatters';
+import { formatCatalogSize } from '../../utils/formatters';
 import { AskAiButton } from '../ai/AskAiButton';
+import { CustomAnalysisNote } from '../CustomAnalysisNote';
 import { Card } from '../ui/Card';
 import { ControlRow } from '../ui/ControlRow';
 import { ExternalLink } from '../ui/ExternalLink';
@@ -19,6 +20,7 @@ export function HomeCatalogAccessStrip({
 }: HomeCatalogAccessStripProps) {
   return (
     <section
+      id="ask-your-own"
       aria-labelledby="data-access-heading"
       className="mt-12 sm:mt-14 border-t border-line pt-8 sm:pt-10"
     >
@@ -29,11 +31,38 @@ export function HomeCatalogAccessStrip({
         Ask your own questions
       </h2>
       <p className="mt-1 mb-5 text-sm text-ink-secondary">
-        This site is built from public data tables. You can use them too.
+        The dashboards are examples. The same public records can answer many more questions.
       </p>
       <Card>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 divide-y lg:divide-y-0 lg:divide-x divide-line-subtle">
-          <div className="min-w-0">
+          <div className="min-w-0 pb-6 lg:pb-0">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-subtle text-ink-secondary">
+                <MessageCircleQuestion className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="font-editorial font-normal text-xl text-ink">
+                  Ask with your AI app
+                </h3>
+                <p className="text-xs text-ink-muted">Nothing to install</p>
+              </div>
+            </div>
+            <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">
+              Type a question, copy the prompt we write for you, and paste it into an AI app that can
+              open data files. It answers from these records.
+            </p>
+            <ControlRow className="mt-4">
+              <AskAiButton label="Write my prompt" className={`${SECONDARY_LINK_CLASS} cursor-pointer`} />
+              <a
+                href="#/about"
+                className="inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center px-2 text-sm font-semibold text-link underline-offset-2 hover:underline"
+              >
+                New to AI? Start here
+              </a>
+            </ControlRow>
+          </div>
+
+          <div className="lg:pl-8 min-w-0">
             <div className="flex items-center gap-2.5">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-subtle text-ink-secondary">
                 <Database className="h-4 w-4" aria-hidden="true" />
@@ -44,7 +73,7 @@ export function HomeCatalogAccessStrip({
                 </h3>
                 <p className="text-xs text-ink-muted tabular-nums">
                   {liveDdkIndex
-                    ? `${liveDdkIndex.tableCount} public tables · ${formatRowCount(liveDdkIndex.totalRows)} rows`
+                    ? formatCatalogSize(liveDdkIndex)
                     : 'Public federal data tables'}
                 </p>
               </div>
@@ -71,35 +100,9 @@ export function HomeCatalogAccessStrip({
               </ExternalLink>
             </ControlRow>
           </div>
-
-          <div className="pt-6 lg:pt-0 lg:pl-8 min-w-0">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-subtle text-ink-secondary">
-                <MessageCircleQuestion className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <h3 className="font-editorial font-normal text-xl text-ink">
-                  Ask with your AI app
-                </h3>
-                <p className="text-xs text-ink-muted">Nothing to install</p>
-              </div>
-            </div>
-            <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">
-              Type a question, copy the prompt we write for you, and paste it into an AI app that can
-              open data files. It answers from these records.
-            </p>
-            <ControlRow className="mt-4">
-              <AskAiButton label="Write my prompt" className={`${SECONDARY_LINK_CLASS} cursor-pointer`} />
-              <a
-                href="#/about"
-                className="inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center px-2 text-sm font-semibold text-link underline-offset-2 hover:underline"
-              >
-                New to AI? Start here
-              </a>
-            </ControlRow>
-          </div>
         </div>
       </Card>
+      <CustomAnalysisNote className="mt-4 text-sm text-ink-secondary" />
     </section>
   );
 }

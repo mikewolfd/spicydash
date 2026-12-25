@@ -1,19 +1,19 @@
-import { ALL_ARCHETYPES } from '../../data/archetypeRegistry';
-import { getStableDashboardTitle } from '../../data/dashboardDirectory';
-import type { CivicDestination } from '../../types/navigation';
-import type { InsightDashboard, LiveActivityItem } from '../../types/entities';
+import { ALL_ARCHETYPES } from '../data/archetypeRegistry';
+import { getStableDashboardTitle } from '../data/dashboardDirectory';
+import type { CivicDestination } from '../types/navigation';
+import type { InsightDashboard, LiveActivityItem } from '../types/entities';
 import {
   isMostlyUppercase,
   normalizeCaseName,
   normalizeHearingTitle,
-} from '../../utils/displayNormalization';
+} from '../utils/displayNormalization';
 import {
   formatActivityRowType,
   formatReadableDate,
-} from '../../utils/homepageFormatting';
-import { ActionDestination } from '../ActionDestination';
-import { GlossaryText } from '../ui/TermDef';
-import { TitleText } from '../ui/TitleText';
+} from '../utils/homepageFormatting';
+import { ActionDestination } from './ActionDestination';
+import { GlossaryText } from './ui/TermDef';
+import { TitleText } from './ui/TitleText';
 
 /** Sources often send titles in capitals; case names use the same format as case profiles. */
 function formatActivityTitle(item: LiveActivityItem): string {
@@ -45,12 +45,12 @@ function resolveActivityDestination(item: LiveActivityItem, title: string): Civi
   return page;
 }
 
-interface HomeActivityRowProps {
+interface ActivityRowProps {
   item: LiveActivityItem;
   insightsById: Map<string, InsightDashboard>;
 }
 
-export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
+export function ActivityRow({ item, insightsById }: ActivityRowProps) {
   const rowType = formatActivityRowType(item.ddkTable, item.stream);
   const readableDate = formatReadableDate(item.date);
   const title = formatActivityTitle(item);

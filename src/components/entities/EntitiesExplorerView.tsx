@@ -158,8 +158,13 @@ export function EntitiesExplorerView({
             <>
               <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">Entities</h1>
               <p className="mt-2 max-w-3xl text-sm sm:text-base text-ink-secondary leading-relaxed">
-                Who owns, runs and lobbies for whom
+                An entity is an organization or a person. Look up a company, agency, nonprofit, lawmaker,
+                judge or lobbyist to see who owns, runs and lobbies for whom
                 {counts.length > 0 ? `: ${joinNames(counts)}` : ''}, from public records.
+              </p>
+              <p className="mt-2 max-w-3xl text-sm text-ink-secondary leading-relaxed">
+                People are here because public records name them in a public or business role, such as
+                running a company or testifying to Congress. Private individuals are left out.
               </p>
               <ExplorerTabs current={tab} />
             </>

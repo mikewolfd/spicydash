@@ -155,7 +155,7 @@ test('table share, search results without a reason and hidden links are read fro
 
 const ROUTE: IaRoute = { id: 'federal-budget', label: 'Budget', hash: '#/dashboard/federal-budget', expectedNav: 'Dashboards', checkTitle: true };
 const GOOD_FACTS: IaPageFacts = {
-  navItems: ['Dashboards', 'Topics', 'Activity', 'Search'].map((text) => ({ text, isCurrent: text === 'Dashboards', height: 48 })),
+  navItems: ['Dashboards', 'Topics', 'Recent activity', 'Search'].map((text) => ({ text, isCurrent: text === 'Dashboards', height: 48 })),
   isBrandCurrent: false,
   overflow: [],
   hasBreadcrumb: true,
@@ -164,7 +164,7 @@ const GOOD_FACTS: IaPageFacts = {
   deadCrumbs: [],
   heading: 'Federal budget',
   docTitle: 'Federal budget · SpicyGov',
-  footerLinks: ['Home', 'Dashboards', 'Topics', 'Activity', 'Search', 'Sources'],
+  footerLinks: ['Home', 'Dashboards', 'Topics', 'Recent activity', 'Search', 'Sources'],
   hasSearchInput: true,
   nextQuestionLinks: ['#/a', '#/b'],
   visibleLinks: [],

@@ -167,6 +167,15 @@ describe('App', () => {
     });
   });
 
+  it('leads the home page with search, dashboards and own questions, and leaves recent activity to its page', async () => {
+    const screen = await openApp('#/');
+    await screen.findByText('Health');
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
+    assert.deepEqual(headings.slice(0, 3), ['Example dashboards', 'Ask your own questions', 'Most active policy areas']);
+    assert.ok(!headings.includes('Recent activity'));
+    assert.ok(screen.getAllByRole('link', { name: 'Recent activity' }).length > 0);
+  });
+
   it('asks home page questions that current figures answer', async () => {
     const { within } = await import('@testing-library/react');
     const screen = await openApp('#/');

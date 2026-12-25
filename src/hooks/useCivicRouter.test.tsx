@@ -181,8 +181,8 @@ function RouterTestHarness() {
       <button type="button" onClick={() => router.handleOpenArchetype('corporate-family', 'org:pfizer', 'Pfizer Inc.')}>
         Open Pfizer Org
       </button>
-      <button type="button" onClick={() => router.setHomeStream('courts')}>
-        Filter Home Courts
+      <button type="button" onClick={() => router.setHomeShowAllInsights(true)}>
+        Show All Dashboards
       </button>
       <button
         type="button"
@@ -255,13 +255,13 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     uninstallTestDom();
   });
 
-  it('B1: syncs search type filter and home activity filter into hash and restores them on popstate Back', async () => {
+  it('B1: syncs search type filter and all home dashboards into hash and restores them on popstate Back', async () => {
     const { render, fireEvent, screen, act, waitFor } = await import('@testing-library/react');
     window.location.hash = '#/';
     render(<RouterTestHarness />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Filter Home Courts' }));
-    assert.match(window.location.hash, /^#\/\?stream=courts$/);
+    fireEvent.click(screen.getByRole('button', { name: 'Show All Dashboards' }));
+    assert.match(window.location.hash, /^#\/\?allDashboards=1$/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Go Pfizer Search' }));
     assert.equal(window.location.hash, '#/search?q=pfizer');

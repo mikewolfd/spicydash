@@ -1,13 +1,11 @@
-import type { EntityArchetypeId, FeedStream } from '../types/navigation';
+import type { EntityArchetypeId } from '../types/navigation';
 import type { LiveDdkIndex } from '../types/catalog';
 import type {
   CrsTopicsIndexPayload,
   InsightDashboard,
-  LiveActivityFeedPayload,
   TopicLens,
 } from '../types/entities';
 import { buildHomeNextQuestions } from '../utils/pageNextQuestions';
-import { HomeActivityFeedSection } from './home/HomeActivityFeedSection';
 import { HomeCatalogAccessStrip } from './home/HomeCatalogAccessStrip';
 import { HomeDashboardsSection } from './home/HomeDashboardsSection';
 import { HomeHeroSection } from './home/HomeHeroSection';
@@ -33,18 +31,8 @@ interface SearchHomeViewProps {
   insightsRetryable?: boolean;
   failedInsightCount?: number;
   onRetryInsights: () => void;
-  activityFeed: LiveActivityFeedPayload | null;
-  activityLoading: boolean;
-  activitySlow?: boolean;
-  activityError: string | null;
-  activityRetryable?: boolean;
-  onRetryActivity: () => void;
   showAllInsights: boolean;
   onChangeShowAllInsights: (show: boolean) => void;
-  activeStream: FeedStream;
-  onChangeStream: (stream: FeedStream) => void;
-  showAllFeed: boolean;
-  onChangeShowAllFeed: (show: boolean) => void;
   topicsIndex?: CrsTopicsIndexPayload | null;
   topicsLoading?: boolean;
   topicsError?: string | null;
@@ -67,18 +55,8 @@ export function SearchHomeView({
   insightsRetryable = true,
   failedInsightCount = 0,
   onRetryInsights,
-  activityFeed,
-  activityLoading,
-  activitySlow = false,
-  activityError,
-  activityRetryable = true,
-  onRetryActivity,
   showAllInsights,
   onChangeShowAllInsights,
-  activeStream,
-  onChangeStream,
-  showAllFeed,
-  onChangeShowAllFeed,
   topicsIndex = null,
   topicsLoading = false,
   topicsError = null,
@@ -98,13 +76,6 @@ export function SearchHomeView({
         topics={topics}
       />
 
-      <HomeTopicsSection
-        topicsIndex={topicsIndex}
-        loading={topicsLoading}
-        error={topicsError}
-        onRetry={onRetryTopics}
-      />
-
       <HomeDashboardsSection
         insights={insights}
         insightsLoading={insightsLoading}
@@ -118,23 +89,16 @@ export function SearchHomeView({
         onOpenInsight={onOpenInsight}
       />
 
-      <HomeActivityFeedSection
-        insights={insights}
-        activityFeed={activityFeed}
-        activityLoading={activityLoading}
-        activitySlow={activitySlow}
-        activityError={activityError}
-        activityRetryable={activityRetryable}
-        onRetryActivity={onRetryActivity}
-        activeStream={activeStream}
-        onChangeStream={onChangeStream}
-        showAllFeed={showAllFeed}
-        onChangeShowAllFeed={onChangeShowAllFeed}
+      <HomeCatalogAccessStrip liveDdkIndex={liveDdkIndex} />
+
+      <HomeTopicsSection
+        topicsIndex={topicsIndex}
+        loading={topicsLoading}
+        error={topicsError}
+        onRetry={onRetryTopics}
       />
 
       <NextQuestions questions={buildHomeNextQuestions(insights, topicsIndex)} className="mt-12" />
-
-      <HomeCatalogAccessStrip liveDdkIndex={liveDdkIndex} />
     </main>
   );
 }

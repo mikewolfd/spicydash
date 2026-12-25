@@ -35,7 +35,7 @@ export { resolveBackLabel, resolveDocumentTitle };
 
 export type AppViewState = ParsedAppRoute;
 
-type HomeSection = 'dashboards' | 'activity';
+type HomeSection = NonNullable<HomeRouteState['section']>;
 type HomeView = Extract<AppViewState, { kind: 'home' }>;
 
 const MAX_TRAIL_LENGTH = 13;
@@ -204,15 +204,11 @@ function createRouteUpdaters(args: {
     const merged = { ...current, ...patch };
     const next: HomeView = { kind: 'home' };
     if (merged.section) next.section = merged.section;
-    if (merged.stream && merged.stream !== 'all') next.stream = merged.stream;
     if (merged.allDashboards) next.allDashboards = true;
-    if (merged.allFeed) next.allFeed = true;
     applyInPlace(next);
   };
   return {
-    setHomeStream: (stream: FeedStream) => updateHome({ stream }),
     setHomeShowAllInsights: (allDashboards: boolean) => updateHome({ allDashboards }),
-    setHomeShowAllFeed: (allFeed: boolean) => updateHome({ allFeed }),
     setActivityStream: (stream: FeedStream) => {
       if (getView().kind !== 'activity') return;
       applyInPlace(stream === 'all' ? { kind: 'activity' } : { kind: 'activity', stream });
@@ -441,10 +437,6 @@ export function useCivicRouter({
     document.title = resolveDocumentTitle(view, insightsById, topicsById, { pageTitle });
   }, [view, insightsById, topicsById, pageTitle]);
 
-  const scrollToHomeSection = useCallback((section: HomeSection) => {
-    jumpToSectionById(section === 'dashboards' ? 'explore-dashboards' : 'recent-activity');
-  }, []);
-
   const applyInPlace = useCallback(
     (next: AppViewState) => {
       showView(next);
@@ -506,10 +498,9 @@ export function useCivicRouter({
 
   useEffect(() => {
     if (view.kind !== 'home' || !pendingScrollTargetRef.current) return;
-    const section = pendingScrollTargetRef.current;
     pendingScrollTargetRef.current = null;
-    window.requestAnimationFrame(() => scrollToHomeSection(section));
-  }, [view, scrollToHomeSection]);
+    window.requestAnimationFrame(() => jumpToSectionById('explore-dashboards'));
+  }, [view]);
 
   const handleGoHome = useCallback(() => {
     scroll.leaveEntry();
@@ -645,8 +636,6 @@ export function useCivicRouter({
     queryInput,
     setQueryInput,
     homeShowAllInsights: Boolean(home.allDashboards),
-    homeStream: home.stream ?? 'all',
-    homeShowAllFeed: Boolean(home.allFeed),
     mainRef,
     backLabel,
     navActions,

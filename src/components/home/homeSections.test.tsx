@@ -6,11 +6,9 @@ import type {
   CrsTopicsIndexPayload,
   CrsTopicSummary,
   InsightDashboard,
-  LiveActivityFeedPayload,
-  LiveActivityItem,
 } from '../../types/entities';
+import { CONSULTING_NAME } from '../../data/siteName';
 import { installTestDom, uninstallTestDom } from '../../test/domSetup';
-import { HomeActivityFeedSection } from './HomeActivityFeedSection';
 import { HomeCatalogAccessStrip } from './HomeCatalogAccessStrip';
 import { HomeDashboardsSection } from './HomeDashboardsSection';
 import { HomeHeroSection } from './HomeHeroSection';
@@ -47,39 +45,6 @@ const BUDGET_INSIGHT: InsightDashboard = {
   dataSource: 'live',
 };
 
-function buildItem(patch: Partial<LiveActivityItem>): LiveActivityItem {
-  return {
-    id: 'scdb-2025-028',
-    date: '2026-06-30',
-    branch: 'judicial',
-    stream: 'courts',
-    title: 'NATIONAL REPUBLICAN SENATORIAL COMMITTEE v. FEDERAL ELECTION COMMISSION',
-    entityName: 'U.S. Supreme Court',
-    entitySubtitle: 'OT 2025',
-    outcome: '6-3 vote',
-    tone: 'neutral',
-    plainDetail: 'U.S. Supreme Court · OT 2025 · 6-3 vote',
-    stafferCitation: '',
-    ddkTable: 'scdb_cases',
-    ...patch,
-  };
-}
-
-function buildFeed(items: LiveActivityItem[]): LiveActivityFeedPayload {
-  return {
-    releaseId: 'release',
-    releaseShortId: 'release',
-    computedAt: '2026-12-22T00:00:00Z',
-    source: 'live',
-    windowStart: '2026-06-25',
-    windowEnd: '2026-12-22',
-    windowDays: 180,
-    excludedOlderCount: 0,
-    sampledScopeNote: 'Sampled filings.',
-    items,
-  };
-}
-
 function buildTopic(name: string, bills: number): CrsTopicSummary {
   return {
     slug: name.toLowerCase(),
@@ -103,26 +68,6 @@ async function renderDashboards(insights: InsightDashboard[]) {
       showAllInsights
       onChangeShowAllInsights={noop}
       onOpenInsight={noop}
-    />
-  );
-}
-
-async function renderFeed(
-  items: LiveActivityItem[],
-  activeStream: 'all' | 'money' = 'all'
-) {
-  const { render } = await import('@testing-library/react');
-  return render(
-    <HomeActivityFeedSection
-      insights={[]}
-      activityFeed={buildFeed(items)}
-      activityLoading={false}
-      activityError={null}
-      onRetryActivity={noop}
-      activeStream={activeStream}
-      onChangeStream={noop}
-      showAllFeed={false}
-      onChangeShowAllFeed={noop}
     />
   );
 }
@@ -186,90 +131,6 @@ describe('Home sections', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
     assert.doesNotMatch(window.location.hash, /tb_home_group=/);
-  });
-
-  it('offers only activity categories that have items', async () => {
-    const { container } = await renderFeed([
-      buildItem({}),
-      buildItem({ id: 'gao-1', stream: 'oversight', title: 'Navy Submarine Programs' }),
-    ]);
-    const options = [...container.querySelectorAll('option')].map((o) => o.textContent);
-    assert.deepEqual(options, ['All', 'Courts', 'Oversight']);
-  });
-
-  it('keeps an empty category visible while it is the active filter', async () => {
-    const { container } = await renderFeed([buildItem({})], 'money');
-    const options = [...container.querySelectorAll('option')].map((o) => o.textContent);
-    assert.deepEqual(options, ['All', 'Courts', 'Money']);
-  });
-
-  it('writes case names in normal capitals and links them to the case profile', async () => {
-    const { screen } = await import('@testing-library/react');
-    await renderFeed([
-      buildItem({ targetArchetype: 'court-case', targetKey: '2025-028' }),
-      buildItem({
-        id: 'oira-2137-ZA13',
-        stream: 'rulemaking',
-        ddkTable: 'oira_reviews',
-        title: 'STATEMENT OF ENFORCEMENT POLICY ON PIPELINE SAFETY MANAGEMENT SYSTEMS',
-      }),
-    ]);
-    const link = screen.getByRole('link', {
-      name: 'National Republican Senatorial Committee v. Federal Election Commission',
-    });
-    assert.equal(link.getAttribute('href'), '#/entity/court-case/2025-028');
-    assert.ok(
-      screen.getByText('Statement of Enforcement Policy on Pipeline Safety Management Systems')
-    );
-  });
-
-  it('opens the table of the related dashboard that holds the record', async () => {
-    const { render, screen } = await import('@testing-library/react');
-    const { HomeActivityRow } = await import('./HomeActivityRow');
-    const report: LiveActivityItem = {
-      id: 'crpt-119hrpt412',
-      date: '2026-12-10',
-      branch: 'legislative',
-      stream: 'legislation',
-      title: 'Activities of the Committee on Agriculture',
-      entityName: 'Committee on Agriculture',
-      entitySubtitle: '',
-      outcome: '',
-      tone: 'neutral',
-      plainDetail: 'Committee activity report',
-      stafferCitation: '',
-      ddkTable: 'house_activity_reports',
-      targetInsightId: BUDGET_INSIGHT.id,
-      targetExplorer: { tab: 'reports' },
-    };
-    render(<HomeActivityRow item={report} insightsById={new Map([[BUDGET_INSIGHT.id, BUDGET_INSIGHT]])} />);
-    const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
-    assert.ok(hrefs.includes(`#/dashboard/${BUDGET_INSIGHT.id}?tab=reports`), hrefs.join(' '));
-  });
-
-  it('opens the bill that a White House statement is about, with the statement beside it', async () => {
-    const { render, screen } = await import('@testing-library/react');
-    const { HomeActivityRow } = await import('./HomeActivityRow');
-    const statement: LiveActivityItem = {
-      id: 'sap-1',
-      date: '2026-12-10',
-      branch: 'executive',
-      stream: 'legislation',
-      title: 'Statement on H.R. 1',
-      entityName: 'Trump administration',
-      entitySubtitle: 'White House statement on a bill',
-      outcome: '',
-      tone: 'neutral',
-      plainDetail: '119th Congress',
-      stafferCitation: '',
-      ddkTable: 'administration_policy_statements',
-      relatedRecord: { archetype: 'bill-diff', key: '119-hr-1', label: 'H.R. 1 (119th Congress)' },
-      externalUrl: 'https://www.whitehouse.gov/statement.pdf',
-      externalLabel: 'Source PDF',
-    };
-    render(<HomeActivityRow item={statement} insightsById={new Map()} />);
-    const links = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
-    assert.deepEqual(links, ['#/entity/bill-diff/119-hr-1', 'https://www.whitehouse.gov/statement.pdf']);
   });
 
   it('says so when policy areas fail to load and offers a retry', async () => {
@@ -339,6 +200,16 @@ describe('Home sections', () => {
     const { screen } = await import('@testing-library/react');
     await renderHero(390);
     assert.ok(screen.getByText('Try an example:').closest('.sr-only') === null);
+  });
+
+  it('offers the AI prompt before the data tables, and custom analysis after both', async () => {
+    const { render } = await import('@testing-library/react');
+    const { container } = render(<HomeCatalogAccessStrip liveDdkIndex={null} />);
+    const text = container.textContent ?? '';
+    const [ai, tables, custom] = ['Ask with your AI app', 'Get the full data tables', CONSULTING_NAME].map(
+      (part) => text.indexOf(part)
+    );
+    assert.ok(ai >= 0 && ai < tables && tables < custom, text);
   });
 
   it('explains data access without catalog jargon or release hashes', async () => {
