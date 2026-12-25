@@ -168,14 +168,14 @@ export const RELATIONSHIP_FAMILIES: readonly RelationshipFamilyMeta[] = [
   },
   {
     id: 'grants_payments',
-    label: 'Grants & Payments',
-    shortLabel: 'Grants & Payments',
+    label: 'Grants and payments',
+    shortLabel: 'Grants',
     description:
       'Nonprofit grants, campaign and election vendor payments, Medicare Open Payments to hospitals, and covered drug manufacturers.',
   },
   {
     id: 'sanctions_exclusions',
-    label: 'Sanctions & Enforcement',
+    label: 'Sanctions and enforcement',
     shortLabel: 'Sanctions',
     description:
       'Parties on the Treasury sanctions list, barred from federal contracts, subject to agency enforcement actions, named in FEC enforcement, or involved in GAO contract protests.',
@@ -339,8 +339,8 @@ export const EGO_FAMILY_LABELS: Readonly<Record<RelationshipFamily | 'other', st
   lobbying_fara: 'Lobbying and foreign agents',
   boards_leadership: 'Boards and officers',
   ownership_control: 'Ownership',
-  grants_payments: 'Grants & Payments',
-  sanctions_exclusions: 'Sanctions & Enforcement',
+  grants_payments: 'Grants and payments',
+  sanctions_exclusions: 'Sanctions and enforcement',
   revolving_door_hearings: 'Government jobs and hearings',
   other: 'Other connections',
 };

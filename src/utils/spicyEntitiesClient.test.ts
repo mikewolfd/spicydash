@@ -2406,7 +2406,7 @@ test('readPublishableTableRows and live-Parquet fallback enforce fail-closed re-
         clusters: [
           {
             family: 'grants_payments',
-            label: 'Grants & Payments',
+            label: 'Grants and payments',
             totalCount: 1,
             neighbors: [
               {
