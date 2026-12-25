@@ -153,9 +153,7 @@ test('Dashboard searches survive Back and reload including empty queries and voc
 test('B1 and B4: home, search, and profile URL states round-trip and unknown paths become not-found', () => {
   const homeRoute = {
     kind: 'home' as const,
-    stream: 'legislation' as const,
     allDashboards: true,
-    allFeed: true,
   };
   assert.deepEqual(parseAppHashRoute(buildAppRouteHash(homeRoute)), homeRoute);
 

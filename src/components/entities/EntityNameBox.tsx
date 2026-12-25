@@ -54,7 +54,7 @@ export function EntityNameBox({
       hideLabel={hideLabel}
       inputSize={inputSize}
       value={value}
-      placeholder="Company, agency or official"
+      placeholder="Company, agency or person"
       open={open && !isChosen}
       onOpenChange={setOpen}
       message={describeSearch(status, items.length, value)}

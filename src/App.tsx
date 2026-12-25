@@ -249,7 +249,7 @@ const FOOTER_NAV_ITEMS: Array<{
   { label: 'Dashboards', href: '#/dashboards', section: 'dashboards' },
   { label: 'Entities', href: '#/entities', section: 'entities' },
   { label: 'Topics', href: '#/topics', section: 'topics' },
-  { label: 'Activity', href: '#/activity', section: 'activity' },
+  { label: 'Recent activity', href: '#/activity', section: 'activity' },
   { label: 'Search', href: '#/search', section: 'search' },
   { label: 'Sources', href: '#/sources' },
   { label: 'Glossary', href: '#/glossary' },

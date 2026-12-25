@@ -10,7 +10,6 @@ import {
 import { useUrlWidgetParam } from '../../hooks/useUrlWidgetParams';
 import type { InsightDashboard } from '../../types/entities';
 import { buildProposeDashboardGithubUrl } from '../../utils/aiPromptBuilder';
-import { AskAiButton } from '../ai/AskAiButton';
 import { AsyncState } from '../ui/AsyncState';
 import { Button } from '../ui/Button';
 import { ControlRow, SelectField } from '../ui/ControlRow';
@@ -229,7 +228,7 @@ export function HomeDashboardsSection({
     <section
       id="explore-dashboards"
       aria-labelledby="dashboards-heading"
-      className="scroll-mt-24 mt-12 sm:mt-14 border-t border-line pt-8 sm:pt-10"
+      className="scroll-mt-24 mt-6 sm:mt-8 border-t border-line pt-6 sm:pt-7"
     >
       <div className="mb-5 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="max-w-xl">
@@ -237,19 +236,15 @@ export function HomeDashboardsSection({
             id="dashboards-heading"
             className="font-editorial font-normal text-2xl sm:text-3xl text-ink"
           >
-            Explore dashboards
+            Example dashboards
           </h2>
           <p className="mt-1 text-sm text-ink-secondary">
             {activeGroupDef
               ? activeGroupDef.summary
-              : `Browse ${DASHBOARD_CATALOG_26.length} dashboards organized into ${DASHBOARD_GROUPS.length} subject groups.`}
+              : `${DASHBOARD_CATALOG_26.length} dashboards, free for anyone to use, show what the records can tell you.`}
           </p>
         </div>
         <ControlRow className="w-full sm:w-auto shrink-0">
-          <AskAiButton
-            label="Ask your AI"
-            className="inline-flex w-full sm:w-auto min-h-11 sm:min-h-0 sm:h-9 items-center justify-center gap-1.5 rounded-md border border-line-strong bg-card px-3.5 text-sm font-semibold text-ink transition-colors hover:border-accent-line hover:bg-subtle whitespace-nowrap cursor-pointer"
-          />
           <ExternalLink
             href={PROPOSE_DASHBOARD_URL}
             variant="plain"

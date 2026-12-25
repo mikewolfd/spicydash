@@ -49,6 +49,11 @@ export function formatRowCount(rows: number): string {
   return rows.toLocaleString('en-US');
 }
 
+/** How much data the catalog holds, such as “389 tables with 646.9M rows”. */
+export function formatCatalogSize({ tableCount, totalRows }: { tableCount: number; totalRows: number }): string {
+  return `${tableCount.toLocaleString('en-US')} tables with ${formatRowCount(totalRows)} rows`;
+}
+
 export function formatBytesCompact(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return 'Size not reported';
   if (bytes >= 999_950_000) {

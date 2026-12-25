@@ -300,10 +300,10 @@ async function checkSpecialPages(page: Page, baseUrl: string, failures: GateFail
   }
   if (await readPage(page, baseUrl, '#/', failures)) {
     const tops = await page.evaluate(() =>
-      ['home-policy-topics', 'explore-dashboards'].map((id) => document.getElementById(id)?.getBoundingClientRect().top ?? null)
+      ['explore-dashboards', 'ask-your-own', 'home-policy-topics'].map((id) => document.getElementById(id)?.getBoundingClientRect().top ?? null)
     );
-    if (tops[0] === null || tops[1] === null || tops[0] >= tops[1]) {
-      failures.push({ check: 'Home order', detail: `Policy topics (${tops[0]}px) must come above dashboards (${tops[1]}px)` });
+    if (tops.some((top, i) => top === null || (i > 0 && top <= (tops[i - 1] ?? Infinity)))) {
+      failures.push({ check: 'Home order', detail: `Dashboards, own questions and policy topics must come in that order; they start at ${tops.join(', ')}px` });
     }
   }
 }

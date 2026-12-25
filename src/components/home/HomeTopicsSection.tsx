@@ -24,7 +24,7 @@ export function HomeTopicsSection({
     <section
       id="home-policy-topics"
       aria-labelledby="home-topics-heading"
-      className="mt-6 sm:mt-8 border-t border-line pt-6 sm:pt-7 min-h-48"
+      className="mt-12 sm:mt-14 border-t border-line pt-8 sm:pt-10 min-h-48"
     >
       <div className="mb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div className="max-w-2xl">
