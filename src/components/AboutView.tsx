@@ -1,11 +1,20 @@
 import type { ReactNode } from 'react';
-import { REPORT_MISTAKE_URL, SITE_CODE_URL, SITE_INDEPENDENCE_NOTE, SITE_PURPOSE } from '../data/siteName';
+import {
+  REPORT_MISTAKE_URL,
+  SITE_CODE_URL,
+  SITE_INDEPENDENCE_NOTE,
+  SITE_NAME,
+  SITE_PURPOSE,
+} from '../data/siteName';
+import type { LiveDdkIndex } from '../types/catalog';
 import type { NextQuestionLink } from '../types/entities';
 import { DDK_CATALOG_WEB_URL } from '../utils/ddkBridge';
 import { EXPLAIN_PAGE_PROMPT } from '../utils/aiPromptBuilder';
+import { formatCatalogSize } from '../utils/formatters';
 import { withGeneralQuestions } from '../utils/pageNextQuestions';
 import { AiAppList, ConnectAiSteps } from './ai/AiAppGuide';
 import { AskAiPrompt } from './ai/AskAiPrompt';
+import { CustomAnalysisNote } from './CustomAnalysisNote';
 import { PageToolbar, type PageSearchProps } from './PageToolbar';
 import { ShareButton } from './ShareButton';
 import { Breadcrumb } from './ui/Breadcrumb';
@@ -13,11 +22,15 @@ import { Card } from './ui/Card';
 import { CopyButton } from './ui/CopyButton';
 import { ExternalLink } from './ui/ExternalLink';
 import { NextQuestions } from './ui/NextQuestions';
+import { GlossaryText } from './ui/TermDef';
 
 const ON_THIS_PAGE = [
+  { id: 'why', label: 'Why it exists' },
+  { id: 'data', label: 'What the data covers' },
   { id: 'who-for', label: 'Who it’s for' },
   { id: 'how-to-use', label: 'How to use it' },
   { id: 'use-ai', label: 'How to use AI with it' },
+  { id: 'contact', label: 'Data questions' },
 ] as const;
 
 const NEXT_QUESTIONS: NextQuestionLink[] = [
@@ -35,32 +48,14 @@ const NEXT_QUESTIONS: NextQuestionLink[] = [
 
 const LINK_CLASS = 'font-semibold text-link hover:underline underline-offset-2';
 
-/** Reasons people come here, each with one place to begin. */
-const VISITORS: readonly { who: string; need: string; href: string; start: string }[] = [
-  {
-    who: 'You vote',
-    need: 'See how your senators and representative voted, and which bills they put forward.',
-    href: '#/search?q=Ohio%20senators',
-    start: 'Try “Ohio senators”',
-  },
-  {
-    who: 'You heard a claim',
-    need: 'Check it against the record before you believe it or share it.',
-    href: '#/dashboard/federal-budget',
-    start: 'See what the government spends',
-  },
-  {
-    who: 'A rule or program affects you',
-    need: 'Follow the agencies and policy areas that touch your job, health or business.',
-    href: '#/topics',
-    start: 'Pick a topic',
-  },
-  {
-    who: 'You report, teach or research',
-    need: 'Find the record behind a story, with its source and its gaps.',
-    href: '#/sources',
-    start: 'See the sources',
-  },
+/** What the records cover, by the part of government or public life they come from. */
+const COVERAGE: readonly { subject: string; records: string }[] = [
+  { subject: 'Congress', records: 'members, votes, bills, hearings and nominations' },
+  { subject: 'Federal agencies', records: 'rules and public comments, contracts and grants, and watchdog reports' },
+  { subject: 'The White House', records: 'executive orders and reviews of agency rules' },
+  { subject: 'Courts', records: 'Supreme Court decisions, federal judges and lawsuits against agencies' },
+  { subject: 'Money and influence', records: 'lobbying, election spending, foreign agents and officials’ financial disclosures' },
+  { subject: 'Companies and nonprofits', records: 'who owns them and who runs them' },
 ];
 
 function AboutSection({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
@@ -74,27 +69,6 @@ function AboutSection({ id, title, children }: { id?: string; title: string; chi
 
 function Steps({ children }: { children: ReactNode }) {
   return <ol className="list-decimal space-y-2 pl-5 marker:font-semibold marker:text-ink">{children}</ol>;
-}
-
-function VisitorCards() {
-  return (
-    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      {VISITORS.map((visitor) => (
-        <li key={visitor.who}>
-          <Card as="div" padding="compact" className="h-full">
-            <h3 className="text-base font-semibold text-ink">{visitor.who}</h3>
-            <p className="mt-1 text-sm">{visitor.need}</p>
-            <a
-              href={visitor.href}
-              className={`mt-1 inline-flex min-h-11 sm:min-h-8 items-center text-sm ${LINK_CLASS}`}
-            >
-              {visitor.start}
-            </a>
-          </Card>
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 function UseAiSection() {
@@ -147,8 +121,12 @@ function UseAiSection() {
   );
 }
 
-/** Who the site is for, how to use it with or without AI, and where its records come from. */
-export function AboutView({ onGoHome, ...search }: PageSearchProps & { onGoHome: () => void }) {
+/** What the site is, what its data covers, who it is for and how to use it with or without AI. */
+export function AboutView({
+  onGoHome,
+  liveDdkIndex,
+  ...search
+}: PageSearchProps & { onGoHome: () => void; liveDdkIndex: LiveDdkIndex | null }) {
   return (
     <div className="pb-16">
       <PageToolbar search={search} relatedLink={{ label: 'All sources', href: '#/sources' }} />
@@ -163,8 +141,13 @@ export function AboutView({ onGoHome, ...search }: PageSearchProps & { onGoHome:
             About
           </h1>
           <p data-lead-insight="true" className="mt-2 max-w-3xl text-base sm:text-lg text-ink leading-relaxed">
-            {SITE_PURPOSE} {SITE_INDEPENDENCE_NOTE}
+            {SITE_PURPOSE}
           </p>
+          <p className="mt-2 max-w-3xl text-sm sm:text-base text-ink-secondary leading-relaxed">
+            {SITE_NAME} shows where the information comes from, so you can check a claim, learn more
+            about an issue, or read the original records for yourself.
+          </p>
+          <p className="mt-2 max-w-3xl text-sm text-ink-muted leading-relaxed">{SITE_INDEPENDENCE_NOTE}</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <ShareButton page={{ kind: 'about' }} title="How to use SpicyGov" />
           </div>
@@ -182,12 +165,46 @@ export function AboutView({ onGoHome, ...search }: PageSearchProps & { onGoHome:
           </nav>
         </div>
 
+        <AboutSection id="why" title="Why it exists">
+          <p>
+            Federal records are public, but they are spread across many websites. Votes are in one
+            place and spending is in another. Lobbying reports, agency rules and court cases each have
+            their own. Every site has its own search and its own terms.
+          </p>
+          <p>
+            {SITE_NAME} brings records from Congress, federal agencies and the courts together in one
+            place and explains them in plain words.
+          </p>
+        </AboutSection>
+
+        <AboutSection id="data" title="What the data covers">
+          <p>
+            {liveDdkIndex
+              ? `The data has ${formatCatalogSize(liveDdkIndex)}. It covers what Congress and federal agencies do, and more:`
+              : 'The data covers what Congress and federal agencies do, and more:'}
+          </p>
+          <ul className="list-disc space-y-1 pl-5">
+            {COVERAGE.map(({ subject, records }) => (
+              <li key={subject}>
+                <strong className="font-semibold text-ink">{subject}:</strong>{' '}
+                <GlossaryText text={records} />
+              </li>
+            ))}
+          </ul>
+          <p>
+            Some sources add records most working days. Others publish once a year. The{' '}
+            <a href="#/sources" className={LINK_CLASS}>Sources page</a> shows how far back the main ones
+            go, how recent they are and what is missing.
+          </p>
+          <p>Anyone can also use the data directly, from a public catalog.</p>
+          <ExternalLink href={DDK_CATALOG_WEB_URL}>Data catalog</ExternalLink>
+        </AboutSection>
+
         <AboutSection id="who-for" title="Who it’s for">
           <p>
-            Anyone who wants to know what the government is doing. You don’t need to follow politics or
-            know anything about data. It is free, and there is no account.
+            {SITE_NAME} is for everyone. It is free, and you don’t need an account. You don’t need to
+            follow politics or know anything about data.
           </p>
-          <VisitorCards />
         </AboutSection>
 
         <AboutSection id="how-to-use" title="How to use it">
@@ -202,7 +219,8 @@ export function AboutView({ onGoHome, ...search }: PageSearchProps & { onGoHome:
               <a href="#/topics" className={LINK_CLASS}>Topics</a> cover subjects such as health.{' '}
               <a href="#/dashboards" className={LINK_CLASS}>Dashboards</a> answer big questions, such as
               what the government spends.{' '}
-              <a href="#/activity" className={LINK_CLASS}>Activity</a> shows what just happened.
+              <a href="#/activity" className={LINK_CLASS}>Recent activity</a> shows
+              what just happened.
             </li>
             <li>
               <strong className="font-semibold text-ink">Stuck on a word? Tap it.</strong> A dotted line
@@ -218,21 +236,8 @@ export function AboutView({ onGoHome, ...search }: PageSearchProps & { onGoHome:
 
         <UseAiSection />
 
-        <AboutSection title="Where the data comes from">
-          <p>
-            Most records come from Congress, federal agencies and the courts. A few come from others,
-            such as the advocacy groups that rate members of Congress.
-          </p>
-          <p>
-            The{' '}
-            <a href="#/sources" className="font-semibold text-link hover:underline underline-offset-2">
-              Sources page
-            </a>{' '}
-            lists the main ones. It shows how far back the records go, how recent they are and what
-            is missing.
-          </p>
-          <p>The site reads them from a public data catalog, which you can use too.</p>
-          <ExternalLink href={DDK_CATALOG_WEB_URL}>Data catalog</ExternalLink>
+        <AboutSection id="contact" title="Data questions and custom analysis">
+          <CustomAnalysisNote />
         </AboutSection>
 
         <AboutSection title="Report a mistake">

@@ -2,7 +2,7 @@
  * CL-IA-1 Information Architecture Gate (`npm run check:ia`).
  *
  * Starts this checkout's production build and visits, at 390x844 and 1280x800: Home, the
- * index pages, every dashboard, every policy topic, Activity, a search, one real record
+ * index pages, every dashboard, every policy topic, Recent activity, a search, one real record
  * of every record type, and the not-found page. On each it checks:
  *   - IA-06/07/08/09: header, current page, breadcrumb and footer
  *   - IA-18: window title, heading and last breadcrumb agree
@@ -86,7 +86,7 @@ export function buildIaRoutes(topicSlugs: readonly string[]): IaRoute[] {
     { id: 'home', label: 'Home', hash: '#/', expectedNav: 'home' },
     { id: 'dashboards', label: 'Dashboards index', hash: '#/dashboards', expectedNav: 'Dashboards', checkTitle: true },
     { id: 'topics', label: 'Topics index', hash: '#/topics', expectedNav: 'Topics', checkTitle: true },
-    { id: 'activity', label: 'Activity page', hash: '#/activity', expectedNav: 'Activity', checkTitle: true },
+    { id: 'activity', label: 'Recent activity page', hash: '#/activity', expectedNav: 'Recent activity', checkTitle: true },
     { id: 'search', label: 'Search results (EPA)', hash: '#/search?q=EPA', expectedNav: 'Search' },
     ...DASHBOARD_CATALOG_26.map((d): IaRoute => ({ id: d.slug, label: `Dashboard ${d.slug}`, hash: `#/dashboard/${d.slug}`, expectedNav: 'Dashboards', checkTitle: true })),
     ...topicSlugs.map((slug): IaRoute => ({ id: `topic-${slug}`, label: `Topic ${slug}`, hash: `#/topic/${slug}`, expectedNav: 'Topics', checkTitle: true })),

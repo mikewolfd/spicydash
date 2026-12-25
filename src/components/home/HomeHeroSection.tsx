@@ -15,6 +15,7 @@ import {
   isPlainLeftClick,
 } from '../../utils/destinationModel';
 import { ActionDestination } from '../ActionDestination';
+import { AskAiButton } from '../ai/AskAiButton';
 import { SearchBar } from '../SearchBar';
 import { GlossaryText } from '../ui/TermDef';
 
@@ -180,6 +181,16 @@ export function HomeHeroSection({
             );
           })}
         </div>
+
+        <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-secondary">
+          Search finds a particular record. For a question that takes many records to answer, such as
+          who spent the most on lobbying,{' '}
+          <AskAiButton
+            label="ask with your AI app"
+            className="font-medium text-link underline-offset-2 hover:underline cursor-pointer"
+          />
+          .
+        </p>
       </div>
 
       <div className="hidden lg:flex lg:col-span-5 items-center justify-end">

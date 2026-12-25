@@ -3,7 +3,7 @@
  *
  * Audits rendered pages in headless Chromium, each at desktop, tablet and phone width:
  *   - Home, Search (results), Search (empty)
- *   - every dashboard, and the Dashboards, Topics and Activity pages
+ *   - every dashboard, and the Dashboards, Topics and Recent activity pages
  *   - two policy topics
  *   - one real record of every record type that has any (scripts/sampleRecords.ts)
  *   - the page a wrong address gives
@@ -81,7 +81,7 @@ export function buildRouteMatrix(): RouteAuditTarget[] {
     ...DASHBOARD_CATALOG_26.map((d) => ({ label: `Dashboard: ${d.slug}`, hash: `#/dashboard/${d.slug}` })),
     { label: 'Dashboards index', hash: '#/dashboards' },
     { label: 'Topics index', hash: '#/topics' },
-    { label: 'Activity page', hash: '#/activity' },
+    { label: 'Recent activity page', hash: '#/activity' },
     { label: 'About page', hash: '#/about' },
     { label: 'Glossary page', hash: '#/glossary' },
     { label: 'Sources index', hash: '#/sources' },

@@ -77,8 +77,9 @@ export function getPageDataNeeds(view: ParsedAppRoute, queryInput: string): Page
       view.kind === 'results' ||
       view.kind === 'not-found' ||
       queryInput.trim().length > 0,
-    activity: isHome || view.kind === 'activity',
-    catalogIndex: isHome || view.kind === 'insight',
+    activity: view.kind === 'activity',
+    catalogIndex:
+      isHome || view.kind === 'insight' || view.kind === 'dashboards' || view.kind === 'about',
     dashboardId: view.kind === 'insight' && isKnownDashboardId(view.insightId) ? view.insightId : null,
   };
 }

@@ -4,7 +4,7 @@ import type { FeedStream } from '../types/navigation';
 import type { LiveActivityFeedPayload, LiveActivityItem } from '../types/entities';
 import { formatReadableDate } from '../utils/homepageFormatting';
 import { buildActivityNextQuestions } from '../utils/pageNextQuestions';
-import { HomeActivityRow } from './home/HomeActivityRow';
+import { ActivityRow } from './ActivityRow';
 import { PageToolbar, type PageSearchProps } from './PageToolbar';
 import { AsyncState } from './ui/AsyncState';
 import { Breadcrumb } from './ui/Breadcrumb';
@@ -188,7 +188,7 @@ function ActivityList({
       className="divide-y divide-line border-t border-b border-line bg-card rounded-lg overflow-hidden"
     >
       {items.map((item) => (
-        <HomeActivityRow key={item.id} item={item} insightsById={insightsById} />
+        <ActivityRow key={item.id} item={item} insightsById={insightsById} />
       ))}
     </ol>
   );

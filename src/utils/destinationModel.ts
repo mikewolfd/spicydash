@@ -10,10 +10,8 @@ import type { EntitiesTab } from '../types/spicyEntities.ts';
 export type { CivicDestination, ExplorerRequest };
 
 export interface HomeRouteState {
-  section?: 'dashboards' | 'activity';
-  stream?: FeedStream;
+  section?: 'dashboards';
   allDashboards?: boolean;
-  allFeed?: boolean;
 }
 
 export interface ArchetypeRelState {
@@ -144,9 +142,7 @@ export function buildAppRouteHash(route: ParsedAppRoute): string {
   switch (route.kind) {
     case 'home': {
       const params = new URLSearchParams();
-      if (route.stream && route.stream !== 'all') params.set('stream', route.stream);
       if (route.allDashboards) params.set('allDashboards', '1');
-      if (route.allFeed) params.set('allFeed', '1');
       const qs = params.toString();
       if (qs) {
         if (route.section) params.set('section', route.section);
@@ -261,14 +257,11 @@ function definedOnly<T extends object>(parts: T): Partial<T> {
 }
 
 function parseHomeRoute(params: URLSearchParams): ParsedAppRoute {
-  const section = params.get('section');
   return {
     kind: 'home',
     ...definedOnly({
-      stream: readStreamParam(params),
       allDashboards: params.get('allDashboards') === '1' || undefined,
-      allFeed: params.get('allFeed') === '1' || undefined,
-      section: section === 'dashboards' || section === 'activity' ? section : undefined,
+      section: params.get('section') === 'dashboards' ? 'dashboards' : undefined,
     }),
   };
 }

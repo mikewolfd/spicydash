@@ -106,6 +106,7 @@ export function AppMainRouter(props: AppMainRouterProps) {
             onGoHome={router.handleGoHome}
             selectedGroupId={view.groupId}
             onSelectGroup={router.setDashboardGroup}
+            liveDdkIndex={data.liveDdkIndex}
           />
         </Suspense>
       );
@@ -223,7 +224,7 @@ export function AppMainRouter(props: AppMainRouterProps) {
             <PageLoadingShell title="About" subject="this page" onGoHome={router.handleGoHome} />
           }
         >
-          <AboutView {...search} onGoHome={router.handleGoHome} />
+          <AboutView {...search} onGoHome={router.handleGoHome} liveDdkIndex={data.liveDdkIndex} />
         </Suspense>
       );
     case 'glossary':
@@ -294,18 +295,8 @@ function HomeRoute({ router, data }: RouteProps<'home'>) {
       insightsRetryable={data.dashboards.retryable}
       failedInsightCount={data.failedInsightCount}
       onRetryInsights={data.dashboards.retry}
-      activityFeed={data.activity.data}
-      activityLoading={data.activity.loading}
-      activitySlow={data.activity.slow}
-      activityError={data.activity.error}
-      activityRetryable={data.activity.retryable}
-      onRetryActivity={data.activity.retry}
       showAllInsights={router.homeShowAllInsights}
       onChangeShowAllInsights={router.setHomeShowAllInsights}
-      activeStream={router.homeStream}
-      onChangeStream={router.setHomeStream}
-      showAllFeed={router.homeShowAllFeed}
-      onChangeShowAllFeed={router.setHomeShowAllFeed}
       topicsIndex={data.topics.data}
       topicsLoading={data.topics.loading}
       topicsError={data.topics.error}

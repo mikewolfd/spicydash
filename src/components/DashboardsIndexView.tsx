@@ -5,9 +5,13 @@ import {
   getDashboardsInGroup,
 } from '../data/dashboardCatalog';
 import { dashboardGroupSectionId } from '../hooks/useCivicRouter';
+import type { LiveDdkIndex } from '../types/catalog';
 import { isPlainLeftClick, jumpToSectionById } from '../utils/destinationModel';
+import { formatCatalogSize } from '../utils/formatters';
 import { withGeneralQuestions } from '../utils/pageNextQuestions';
+import { AskAiButton } from './ai/AskAiButton';
 import { CardChart } from './blocks/charts/CardChart';
+import { CustomAnalysisNote } from './CustomAnalysisNote';
 import { PageToolbar, type PageSearchProps } from './PageToolbar';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { NextQuestions } from './ui/NextQuestions';
@@ -15,6 +19,7 @@ import { GlossaryText } from './ui/TermDef';
 
 interface DashboardsIndexViewProps extends PageSearchProps {
   onGoHome: () => void;
+  liveDdkIndex: LiveDdkIndex | null;
   /** Subject group named in the address; the router scrolls to it. */
   selectedGroupId?: string;
   onSelectGroup: (groupId: string) => void;
@@ -22,6 +27,7 @@ interface DashboardsIndexViewProps extends PageSearchProps {
 
 export function DashboardsIndexView({
   onGoHome,
+  liveDdkIndex,
   selectedGroupId,
   onSelectGroup,
   ...search
@@ -49,9 +55,20 @@ export function DashboardsIndexView({
             Dashboards
           </h1>
           <p className="mt-2 max-w-3xl text-sm sm:text-base text-ink-secondary leading-relaxed">
-            {DASHBOARD_CATALOG_26.length} dashboards on how the federal government spends, makes
-            rules, and is influenced. Open one for its findings, charts and the records behind them.
+            These {DASHBOARD_CATALOG_26.length} dashboards are examples of what public records show
+            about how the federal government spends, makes rules, and is influenced. They are free for
+            anyone to use. Open one for its findings, charts and the records behind them.
           </p>
+          <p className="mt-2 max-w-3xl text-sm sm:text-base text-ink-secondary leading-relaxed">
+            The data behind them can answer many more questions
+            {liveDdkIndex ? `: it has ${formatCatalogSize(liveDdkIndex)}` : ''}.{' '}
+            <AskAiButton
+              label="Ask your own with your AI app"
+              className="font-semibold text-link hover:underline underline-offset-2 cursor-pointer"
+            />
+            .
+          </p>
+          <CustomAnalysisNote className="mt-2 max-w-3xl text-sm sm:text-base text-ink-secondary leading-relaxed" />
 
           <nav
             aria-label="Dashboard groups"

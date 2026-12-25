@@ -85,7 +85,7 @@ This table is history: it records the site as it was before this standard, so it
 
 | Page type | Route pattern | Purpose | Parent | Required outgoing links |
 |---|---|---|---|---|
-| **Home** | `#/` | Search-first entry with featured dashboards, the **6 policy areas with the most bills in the current Congress** plus **`All 32 topics`** (Decision E), and recent federal activity. | *(root)* | Topics index (`#/topics`) + top 6 current-Congress policy-area links, all 7 dashboard group links, featured dashboards (≤ 6), Recent activity (`#/activity`), Search (`#/search`), Footer sitemap links. |
+| **Home** | `#/` | Search-first entry, then example dashboards, `Ask your own questions` (AI prompt, data tables, custom analysis), and the **6 policy areas with the most bills in the current Congress** plus **`All 32 topics`** (Decision E). Recent activity is on its own page, not on Home. | *(root)* | Topics index (`#/topics`) + top 6 current-Congress policy-area links, all 7 dashboard group links, featured dashboards (≤ 6), Recent activity (`#/activity`), Search (`#/search`), Footer sitemap links. |
 | **Dashboards index** | `#/dashboards` | Complete directory of all **26 merged dashboards** organized into the **7 Option B groups** (max 6 per group) with group jump links. | Home | All 26 dashboards (each in exactly 1 primary group), Topics index (`#/topics`). |
 | **Topics index** | `#/topics` | Generated directory of **only the 32 official CRS policy areas** (replacing hand-kept `TOPIC_LENSES`), sorted by bill count or A–Z. `Commemorations` and `Private Legislation` remain searchable with **no topic page** (Decision A). | Home | Every generated policy-area topic page (`#/topic/<slug>`), Policy topic vocabularies dashboard (`#/dashboard/policy-topic-vocabularies`). |
 | **Topic page** | `#/topic/<slug>` | One page for each policy area and each narrower subject: rules, bills, GAO reports, and the people and groups involved, as set out under Section 0. | Home → Topics (`#/topics`), search, or a subject link on a bill | Link back to All topics (`#/topics`); **2–3 next-question links** (`0.3`); links to narrower or related topics, committees, sponsors, agencies, and bills. |
@@ -93,7 +93,7 @@ This table is history: it records the site as it was before this standard, so it
 | **Dashboard** | `#/dashboard/<slug>` | Analytical overview + tabbed live explorer for one merged dataset family (all rows preserved). | Dashboards index → Group | Breadcrumb to Home / Dashboards / Group; ≥ 1 related dashboard; ≥ 1 related Topic page (when applicable); profile links on every row naming an indexed record (Section E). |
 | **Record type** | `#/records/<class>` | Every record of one type: the newest 200, or the best connected for people and organizations, with a box that finds one by name or opens it by official number. The build makes each list from the type's own definition. Topics use the Topics index. Table browsing stays in the data catalog. | Home | Every record on the list, and the search for the rest. |
 | **Record profile** | `#/entity/<class>/<key>` | Unified public record dossier across **23** archetypes (including new `court`). | Search results or originating Dashboard/Topic | Breadcrumb to Home / Record class / Name; links to every verified connected profile (Section E); ≥ 1 link to the relevant Dashboard for that record class. |
-| **About** | `#/about` | What the site is, where its records come from, and how to report a mistake. Reached from the footer. It links to the Sources index and does not repeat it. | Home | Sources index, the data catalog, the public code and its Issues page. |
+| **About** | `#/about` | What the site is, why it exists, what its data covers, who it is for, how to use it with or without AI, where to take a custom data question, and how to report a mistake. Reached from the header and the footer. It links to the Sources index and does not repeat it. | Home | Sources index, the data catalog, the public code and its Issues page. |
 | **Sources index** | `#/sources` | How far back each main public source goes, how recent it is, and which years are thin or missing, drawn as one map. The list is hand-kept in `src/data/sourceRegistry.ts`; every figure is counted from the records. | Home | Every source page (`#/source/<id>`). |
 | **Source page** | `#/source/<id>` | One source: records held, newest record, counts per year, and known limits in plain words. Table names and the catalog's technical notes sit behind **`Show the data`**. Reached from the Sources index and from **Source datasets** on dashboards. | Home → Sources (`#/sources`) | The dashboards built on it, the Sources index, the official site. |
 | **Search results** | `#/search?q=<term>` | Ranked federated results across records, CRS policy-area topics, and dashboards with type filters + inline connection tracer toggle. | Home | Matching Topics, matching Dashboards, matching Record profiles, inline **"Check how two names connect"** button. |
@@ -157,14 +157,14 @@ The slugs and titles come from `src/data/dashboardCatalog.ts`; the tabs, in the 
 ## (D) Global Navigation, Footer & Breadcrumbs
 
 **IA-06 (`SCRIPT`):** Top header (`src/components/Header.tsx`) MUST contain at most **5 primary internal destinations** plus external catalog utility links, fitting on **1 row at `1280px`** and **2 compact rows (no horizontal overflow, 44px touch targets) at `390px`**:
-- **Desktop (`1280px`):** `SpicyGov` (home link) | `Dashboards` (`#/dashboards`), `Topics` (`#/topics`), `Activity` (`#/activity`), `Search` (`#/search`) | `About` (`#/about`), `Ask your AI` (opens the prompt window), `Data catalog` (ext).
-- **Phone (`390px`):** Row 1: `SpicyGov` + `Catalog` (ext). Row 2: `Dashboards`, `Topics`, `Activity`, `Search` (4 short single-word links, `min-h-11`, `whitespace-nowrap`, `gap-x-2`).
+- **Desktop (`1280px`):** `SpicyGov` (home link) | `Dashboards` (`#/dashboards`), `Topics` (`#/topics`), `Recent activity` (`#/activity`), `Search` (`#/search`) | `About` (`#/about`), `Ask your AI` (opens the prompt window), `Data catalog` (ext).
+- **Phone (`390px`):** Row 1: `SpicyGov` + `Catalog` (ext). Row 2: `Dashboards`, `Topics`, `Recent activity`, `Search` (short links, `min-h-11`, `whitespace-nowrap`, `gap-x-2`).
 
 **IA-07 (`SCRIPT`):** `aria-current="page"` MUST be set on the exact active top-nav link for **every** page type:
 - `#/` → brand link (`SpicyGov home`) carries `aria-current="page"`.
 - `#/dashboards`, `#/dashboard/*` → `Dashboards` carries `aria-current="page"`.
 - `#/topics`, `#/topic/*` → `Topics` carries `aria-current="page"`.
-- `#/activity` → `Activity` carries `aria-current="page"`.
+- `#/activity` → `Recent activity` carries `aria-current="page"`.
 - `#/search*` → `Search` carries `aria-current="page"`.
 - `#/entity/*`, `#/records/*`, `#/about`, `#/sources`, `#/source/*` and Not Found → no primary nav tab carries `aria-current="page"`; breadcrumb shows final item with `aria-current="page"`.  
 Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts/check-ia.ts`.
