@@ -11,8 +11,11 @@ import { PowerDiffView } from '../components/entities/PowerDiffView.tsx';
 import { SixDegreesView } from '../components/entities/SixDegreesView.tsx';
 import {
   CROSSWALK_SYSTEM_META,
+  GRANTS_AND_PAYMENTS_PREDICATES,
+  ORG_CROSSWALK_COLUMN_SYSTEMS,
   OWNERSHIP_CHILD_TO_PARENT,
   OWNERSHIP_PARENT_TO_CHILD,
+  PERSON_CROSSWALK_COLUMN_SYSTEMS,
 } from '../data/spicyEntitiesMeta.ts';
 import type { EntityDossier } from '../types/spicyEntities.ts';
 import {
@@ -20,8 +23,14 @@ import {
   loadEntityDossier,
   searchEntityShards,
 } from './entities/dossier.ts';
-import { formatEntitiesErrorForReader } from './entities/format.ts';
+import { readPublishableTableRows } from './entities/dossierHelpers.ts';
 import {
+  formatEntitiesErrorForReader,
+  formatEntitiesReleaseCounts,
+  formatEntityRelLabel,
+} from './entities/format.ts';
+import {
+  hasBrowserLoadableCsrShard,
   parseDerivedUltimateControllerRow,
   parsePublicationV2,
 } from './entities/manifest.ts';
@@ -872,7 +881,7 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
   assert.match(diffHtml, /Weekly Power-Diff/);
 });
 
-test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (11) match canonical spicyentities edge directions', async () => {
+test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (12) match canonical seed-v72 edge directions', async () => {
   const expectedParentToChild5 = [
     'parent_of',
     'cms_direct_owner_of',
@@ -880,13 +889,14 @@ test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (11) match can
     'sec_adv_direct_owner_of',
     'sec_adv_indirect_owner_of',
   ];
-  const expectedChildToParent11 = [
+  const expectedChildToParent12 = [
     'ultimate_parent',
     'subsidiary_of',
     'owned_by',
     'majority_owned_by',
     'gleif_direct_parent',
     'gleif_ultimate_parent',
+    'gleif_subfund_of',
     'ror_parent_of',
     'pudl_ex21_subsidiary_of',
     'controlled_by_exempt_org',
@@ -897,9 +907,21 @@ test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (11) match can
   for (const pred of expectedParentToChild5) {
     assert.equal(OWNERSHIP_PARENT_TO_CHILD.has(pred), true, `Missing parent->child predicate ${pred}`);
   }
-  assert.equal(OWNERSHIP_CHILD_TO_PARENT.size, 11);
-  for (const pred of expectedChildToParent11) {
+  assert.equal(OWNERSHIP_CHILD_TO_PARENT.size, 12);
+  for (const pred of expectedChildToParent12) {
     assert.equal(OWNERSHIP_CHILD_TO_PARENT.has(pred), true, `Missing child->parent predicate ${pred}`);
+  }
+  for (const excluded of [
+    'granted_to',
+    'paid_vendor',
+    'election_vendor_paid_by',
+    'pharma_payment_to_hospital',
+    'manufactures_covered_drug',
+    'gleif_fund_managed_by',
+    'state_charter_merged_into',
+  ]) {
+    assert.equal(OWNERSHIP_CHILD_TO_PARENT.has(excluded), false, `${excluded} must stay out of child->parent tree`);
+    assert.equal(OWNERSHIP_PARENT_TO_CHILD.has(excluded), false, `${excluded} must stay out of parent->child tree`);
   }
 
   const { tables, urlMap } = makeTableManifestFromGroup(ownershipFixtures);
@@ -954,8 +976,8 @@ test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (11) match can
   assert.equal(cmsInd.receipts[0].observedAt, '2026-12-15');
 });
 
-test('CROSSWALK_SYSTEM_META covers all 77 canonical seed-v71 identifier schemes and URL hardening', () => {
-  const canonical77 = [
+test('CROSSWALK_SYSTEM_META covers all 90 live seed-v72 identifier schemes, crosswalk columns, and URL hardening', () => {
+  const canonical90 = [
     'bioguide', 'fjc', 'fec_candidate', 'nppes', 'sam', 'sec', 'ein', 'fec_committee',
     'lda_registrant', 'lda_client', 'regulations_gov_agency', 'federal_agencies',
     'federal_register_agency', 'bioguide_previous', 'ballotpedia', 'bonica_rid', 'cspan',
@@ -971,17 +993,84 @@ test('CROSSWALK_SYSTEM_META covers all 77 canonical seed-v71 identifier schemes 
     'pudl_ex21_sub', 'sec_crd', 'sec_adv_file', 'dotgov_domain', 'ocd_person',
     'ocd_organization', 'fcc_frn', 'epa_frs', 'epa_tri_facility', 'cisa_dotgov_org',
     'epa_tri_org', 'opm_plum_appointee', 'state_charter',
+    // 15 seed-v72 schemes (covering all 90 live source_systems plus legacy schemes)
+    'irs990_grant_org', 'state_lobbying_client', 'sec_adv_owner', 'state_lobbying_firm',
+    'state_lobbyist', 'irs_eo_bmf', 'gem_entity_id', 'cms_open_payments_entity',
+    'cms_open_payments_hospital', 'courtlistener_school', 'cms_ma_plan',
+    'scorecard_publisher', 'election_jurisdiction', 'election_vendor_org', 'irs527_org',
   ];
-  assert.equal(canonical77.length, 77);
-  for (const scheme of canonical77) {
+  assert.equal(canonical90.length, 92);
+  for (const scheme of canonical90) {
     const meta = CROSSWALK_SYSTEM_META[scheme];
     assert.ok(meta && meta.label.length > 0, `Missing CROSSWALK_SYSTEM_META entry for ${scheme}`);
+  }
+  const orgColsV72: Record<string, string> = {
+    agency_id: 'federal_agencies',
+    agency_code: 'regulations_gov_agency',
+    uei: 'sam',
+    ein: 'ein',
+    sec_cik: 'sec',
+    fec_committee_id: 'fec_committee',
+    lda_registrant_id: 'lda_registrant',
+    lda_client_id: 'lda_client',
+    regulations_gov_agency_codes: 'regulations_gov_agency',
+    state_charter_id: 'state_charter',
+    fcc_frn: 'fcc_frn',
+    lei: 'lei',
+    cms_pac_id: 'cms_pac_id',
+    gleif_ra_entity: 'gleif_ra_entity',
+    cms_ccn: 'cms_ccn',
+    sec_crd: 'sec_crd',
+    sec_adv_file: 'sec_adv_file',
+    org_npi: 'npi',
+    npi: 'npi',
+    bic: 'bic',
+    dotgov_domain: 'dotgov_domain',
+    ofac_uid: 'ofac_uid',
+    ipeds_unitid: 'ipeds_unitid',
+    opeid: 'opeid',
+    fara_reg: 'fara_reg',
+    ror_id: 'ror',
+    ror: 'ror',
+    fdic_cert: 'fdic_cert',
+    ocd_organization_id: 'ocd_organization',
+    epa_tri_facility_id: 'epa_tri_facility',
+    epa_frs_id: 'epa_frs',
+    mic: 'mic',
+    sam_exclusion_id: 'sam_exclusion_id',
+  };
+  for (const [col, sys] of Object.entries(orgColsV72)) {
+    assert.equal(ORG_CROSSWALK_COLUMN_SYSTEMS[col], sys, `ORG_CROSSWALK_COLUMN_SYSTEMS.${col}`);
+    assert.ok(CROSSWALK_SYSTEM_META[sys], `Missing CROSSWALK_SYSTEM_META for org col ${col} -> ${sys}`);
+  }
+  const personColsV72: Record<string, string> = {
+    bioguide_id: 'bioguide',
+    fjc_nid: 'fjc',
+    courtlistener_person_id: 'courtlistener_person',
+    scdb_justice_id: 'scdb_justice',
+    fec_candidate_id: 'fec_candidate',
+    fec_candidate_ids: 'fec_candidate',
+    npi: 'nppes',
+    icpsr_id: 'icpsr',
+    icpsr_ids: 'icpsr',
+    ct_witness_appearance_key: 'ct_witness_appearance',
+    lda_lobbyist_id: 'lda_lobbyist',
+    sec_person_cik: 'sec_person',
+    ocd_person_id: 'ocd_person',
+    wikidata_id: 'wikidata',
+    senate_nomination_id: 'senate_nomination',
+    opm_plum_appointee_id: 'opm_plum_appointee',
+  };
+  for (const [col, sys] of Object.entries(personColsV72)) {
+    assert.equal(PERSON_CROSSWALK_COLUMN_SYSTEMS[col], sys, `PERSON_CROSSWALK_COLUMN_SYSTEMS.${col}`);
+    assert.ok(CROSSWALK_SYSTEM_META[sys], `Missing CROSSWALK_SYSTEM_META for person col ${col} -> ${sys}`);
   }
   assert.equal(CROSSWALK_SYSTEM_META.fara_reg.label, 'FARA Reg');
   assert.equal(CROSSWALK_SYSTEM_META.ofac_uid.label, 'OFAC SDN UID');
   assert.equal(CROSSWALK_SYSTEM_META.pudl_ex21_sub.label, 'SEC Ex. 21 Sub');
   assert.equal(CROSSWALK_SYSTEM_META.fcc_frn.label, 'FCC FRN');
   assert.equal(CROSSWALK_SYSTEM_META.opm_plum_appointee.label, 'OPM Plum Appointee');
+  assert.equal(CROSSWALK_SYSTEM_META.irs_eo_bmf.url?.('362778655'), 'https://apps.irs.gov/app/eos/allSearch?ein1=362778655');
   assert.equal(CROSSWALK_SYSTEM_META.ror.url?.('https://ror.org/03vek6s52'), 'https://ror.org/03vek6s52');
   assert.equal(CROSSWALK_SYSTEM_META.ror.url?.('03vek6s52'), 'https://ror.org/03vek6s52');
   assert.equal(CROSSWALK_SYSTEM_META.dotgov_domain.url?.('NASA.gov'), 'https://nasa.gov');
@@ -1301,6 +1390,7 @@ test('sharded v2 searchEntities gracefully loads via bounded HTTP Byte-Range rea
 test('formatEntitiesErrorForReader preserves every branch through sanitizeUserErrorText and EntityDossierView renders loading while manifest loads', () => {
   const cases: Array<[string, Error, string]> = [
     ['browser limit', new Error('Shard exceeds browser limit (20 MiB)'), 'shortest paths'],
+    ['shared nodes limit', new Error('graph_nodes(all): shard (104.3 MiB) exceeds browser limit (20.0 MiB)'), 'shortest paths'],
     ['missing CSR graph', new Error('Release does not include CSR graph shards'), 'shortest paths'],
     ['invalid ID', new Error('Invalid SpicyEntities ID: bad_token'), 'this entity profile'],
     ['privacy refusal', new Error('Refused due to privacy failure'), 'the public entity release'],
@@ -1319,6 +1409,13 @@ test('formatEntitiesErrorForReader preserves every branch through sanitizeUserEr
       `Expected sanitizeUserErrorText to preserve "${label}" message: ${formatted}`
     );
   }
+  assert.match(
+    formatEntitiesErrorForReader(
+      new Error('graph_nodes(all): shard (104.3 MiB) exceeds browser limit (20.0 MiB)'),
+      'shortest paths'
+    ),
+    /shared network index is larger than the 20 MB in-browser limit/
+  );
 
   const deepLinkLoadingHtml = renderToStaticMarkup(
     React.createElement(EntityDossierView, {
@@ -1352,4 +1449,271 @@ test('formatEntitiesErrorForReader preserves every branch through sanitizeUserEr
     })
   );
   assert.doesNotMatch(comboboxHtml, /aria-controls=/);
+});
+
+test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipts, oversized CSR notice, and bounded Range table lookup', async () => {
+  // 1. Directional phrasing never inverts incoming relationships
+  assert.equal(formatEntityRelLabel('granted_to', 'outgoing'), 'Awarded grant to');
+  assert.equal(formatEntityRelLabel('granted_to', 'incoming'), 'Received grant from');
+  assert.equal(formatEntityRelLabel('paid_vendor', 'outgoing'), 'Paid campaign vendor');
+  assert.equal(formatEntityRelLabel('paid_vendor', 'incoming'), 'Paid as campaign vendor by');
+  assert.equal(formatEntityRelLabel('election_vendor_paid_by', 'outgoing'), 'Election vendor paid by');
+  assert.equal(formatEntityRelLabel('election_vendor_paid_by', 'incoming'), 'Paid election vendor');
+  assert.equal(formatEntityRelLabel('lobbied_agency', 'outgoing'), 'Lobbied federal agency');
+  assert.equal(formatEntityRelLabel('lobbied_agency', 'incoming'), 'Lobbied by');
+  assert.equal(formatEntityRelLabel('commented_on_agency', 'outgoing'), 'Submitted public comment to');
+  assert.equal(formatEntityRelLabel('commented_on_agency', 'incoming'), 'Received public comment from');
+  assert.equal(formatEntityRelLabel('panel_colleague_of', 'outgoing'), 'Served on judicial panel with');
+  assert.equal(formatEntityRelLabel('panel_colleague_of', 'incoming'), 'Served on judicial panel with');
+  assert.equal(formatEntityRelLabel('educated_at', 'outgoing'), 'Educated at');
+  assert.equal(formatEntityRelLabel('educated_at', 'incoming'), 'Alumnus');
+  assert.equal(formatEntityRelLabel('supports_candidate', 'outgoing'), 'Spent supporting candidate');
+  assert.equal(formatEntityRelLabel('supports_candidate', 'incoming'), 'Supported by independent spending from');
+  assert.equal(formatEntityRelLabel('opposes_candidate', 'outgoing'), 'Spent opposing candidate');
+  assert.equal(formatEntityRelLabel('opposes_candidate', 'incoming'), 'Opposed by independent spending from');
+  assert.equal(formatEntityRelLabel('pudl_ex21_subsidiary_of', 'outgoing'), 'SEC Ex. 21 subsidiary of');
+  assert.equal(formatEntityRelLabel('gleif_subfund_of', 'outgoing'), 'GLEIF sub-fund of');
+  assert.equal(formatEntityRelLabel('state_charter_merged_into', 'outgoing'), 'State charter merged into');
+  assert.equal(formatEntityRelLabel('state_charter_merged_into', 'incoming'), 'Absorbed in state charter merger');
+  assert.equal(GRANTS_AND_PAYMENTS_PREDICATES.size, 5);
+
+  // 2. Grants, Vendors & Funding section renders incoming granted_to as "Received grant from"
+  const grantDossier: EntityDossier = {
+    found: true,
+    requestedEntityId: 'org:recipient_school',
+    resolvedEntityId: 'org:recipient_school',
+    entityKind: 'organization',
+    isTier2Ref: false,
+    canonicalName: 'Triangle School of Theology',
+    status: 'active',
+    roleOrKind: 'irs990_grant_recipient',
+    asOf: '2026-12-24',
+    resolution: { status: 'canonical', redirectedFrom: [], redirectReason: null, splitSuccessors: [] },
+    crosswalk: [],
+    judgements: [],
+    lifecycleEvents: [],
+    labels: [],
+    ownershipTree: { parents: [], subsidiaries: [] },
+    derivedUltimateController: null,
+    grantsAndPayments: [
+      {
+        direction: 'incoming',
+        relationshipKey: 'rk_grant_1',
+        relationshipType: 'granted_to',
+        family: 'ownership_control',
+        counterpartyId: 'org:ford_foundation',
+        counterpartyName: 'Ford Foundation',
+        counterpartyKind: 'organization',
+        roleDetail: '$500,000 general support',
+        validFrom: '2024-01-01',
+        validThrough: null,
+        isCurrent: true,
+        assumedOpen: false,
+        conflict: false,
+        assertedBy: 'irs990:schedule-i-grants',
+        episodeCount: 1,
+        datePrecision: 'year',
+        dateBasis: null,
+        endKind: null,
+        observedAt: null,
+        receipts: [parseEvidenceLocator('spicy-regs:irs_form990_grants@sha256:' + 'a'.repeat(64))],
+      },
+    ],
+    leadershipAndRoles: [],
+    lobbyingAndFara: [],
+    sanctionsAndExclusions: [],
+    otherRelationships: [
+      {
+        direction: 'outgoing',
+        relationshipKey: 'rk_merger_1',
+        relationshipType: 'state_charter_merged_into',
+        family: 'ownership_control',
+        counterpartyId: 'org:sunoco',
+        counterpartyName: 'Sunoco LLC',
+        counterpartyKind: 'organization',
+        roleDetail: null,
+        validFrom: '2023-06-01',
+        validThrough: null,
+        isCurrent: true,
+        assumedOpen: false,
+        conflict: false,
+        assertedBy: 'state-charter:mergers',
+        episodeCount: 1,
+        datePrecision: 'day',
+        dateBasis: null,
+        endKind: null,
+        observedAt: null,
+        receipts: [],
+      },
+    ],
+    allReceipts: [],
+    warnings: [],
+    provenance: {
+      releaseId: 'urn:spicyentities:release:seed-v72:a90058ffe9e0',
+      lockSha256: 'a'.repeat(64),
+      publishedAt: '2026-12-24T18:00:00Z',
+      statutoryNotice: 'Publishable only.',
+    },
+  };
+  const grantHtml = renderToStaticMarkup(
+    React.createElement(EntityDossierView, {
+      manifest: null,
+      manifestError: null,
+      entityId: 'org:recipient_school',
+      directory: [],
+      initialDossier: grantDossier,
+      onNavigateEntity: () => undefined,
+      onOpenSixDegrees: () => undefined,
+    })
+  );
+  assert.match(grantHtml, /Grants, Vendors &amp; Funding/);
+  assert.match(grantHtml, /Received grant from/);
+  assert.doesNotMatch(grantHtml, /Awarded grant to/);
+  assert.match(grantHtml, /Ford Foundation/);
+  assert.match(grantHtml, /Leadership, Boards, Elections &amp; Revolving Door/);
+  assert.match(grantHtml, /Lobbying, Rulemaking &amp; Foreign Agents \(FARA\)/);
+  assert.match(grantHtml, /Sanctions, Exclusions &amp; Enforcement/);
+  assert.match(grantHtml, /Corporate Events &amp; Institutional Ties/);
+
+  // 3. spicy-regs:<dataset>@... and new PREFIX_RECEIPT_RULES parsing
+  const receiptCases: Array<[string, string]> = [
+    ['spicy-regs:irs_form990_grants@sha256:' + 'a'.repeat(64), 'IRS 990 Grants'],
+    ['spicy-regs:irs990_grants@sha256:' + 'a'.repeat(64), 'IRS 990 Grants'],
+    ['spicy-regs:state_lobbying@sha256:' + 'a'.repeat(64), 'State Lobbying'],
+    ['spicy-regs:fec_disbursements@sha256:' + 'a'.repeat(64), 'FEC'],
+    ['spicy-regs:courtlistener_panels@sha256:' + 'a'.repeat(64), 'CourtListener'],
+    ['spicy-regs:court_opinion_cluster_panels@sha256:' + 'a'.repeat(64), 'CourtListener'],
+    ['spicy-regs:regulations_comments@sha256:' + 'a'.repeat(64), 'Regulations.gov'],
+    ['spicy-regs:comments@sha256:' + 'a'.repeat(64), 'Regulations.gov'],
+    ['spicy-regs:epa_tri_facilities@sha256:' + 'a'.repeat(64), 'EPA TRI'],
+    ['spicy-regs:cms_provider_chows@sha256:' + 'a'.repeat(64), 'CMS'],
+    ['spicy-regs:lda_filings@sha256:' + 'a'.repeat(64), 'Senate LDA'],
+    ['spicy-regs:lobbying_activities@sha256:' + 'a'.repeat(64), 'Senate LDA'],
+    ['spicy-regs:fcc_filings@sha256:' + 'a'.repeat(64), 'FCC'],
+    ['spicy-regs:gao_bid_protests@sha256:' + 'a'.repeat(64), 'GAO'],
+    ['spicy-regs:sec_dera_13f_managers@sha256:' + 'a'.repeat(64), 'SEC EDGAR'],
+    ['spicy-regs:gleif_relationships@sha256:' + 'a'.repeat(64), 'GLEIF'],
+    ['spicy-regs:opm_plum_positions@sha256:' + 'a'.repeat(64), 'OPM Plum'],
+    ['spicy-regs:state_charter_mergers@sha256:' + 'a'.repeat(64), 'State Charter'],
+    ['spicy-regs:usac_erate@sha256:' + 'a'.repeat(64), 'USAC'],
+    ['spicy-regs:openstates_roles@sha256:' + 'a'.repeat(64), 'OpenStates'],
+    ['spicy-regs:cisa_dotgov@sha256:' + 'a'.repeat(64), 'CISA .gov'],
+    ['courtlistener:opinion-123', 'CourtListener'],
+    ['regulations:EPA-HQ-2025-0001', 'Regulations.gov'],
+    ['openstates:ocd-person/123', 'OpenStates'],
+    ['usac:ben-999', 'USAC'],
+    ['gao:B-420001', 'GAO'],
+    ['cisa:nasa.gov', 'CISA .gov'],
+    ['fdic:3510', 'FDIC'],
+    ['ror:03vek6s52', 'ROR'],
+    ['state_lobbying:ca:12345', 'State Lobbying'],
+    ['sec-dera:insider_transactions_form345@sha256:' + 'a'.repeat(64), 'SEC EDGAR'],
+  ];
+  for (const [loc, expectedTag] of receiptCases) {
+    assert.equal(parseEvidenceLocator(loc).sourceTag, expectedTag, loc);
+  }
+
+  // 4. Oversized graph_nodes (104.3 MiB) gracefully disables browser CSR loop and shows calm notice
+  const bigCsrRaw = {
+    ...buildValidManifest(),
+    graphArtifacts: {
+      audience: 'publishable',
+      nodes: {
+        path: 'releases/seed-v72/graph_nodes.parquet',
+        url: `${ORIGIN}/spicyentities/releases/seed-v72/graph_nodes.parquet`,
+        sha256: 'b'.repeat(64),
+        bytes: 109_402_869,
+        rows: 3_479_518,
+      },
+      topology: {
+        path: 'releases/seed-v72/graph_topology.parquet',
+        url: `${ORIGIN}/spicyentities/releases/seed-v72/graph_topology.parquet`,
+        sha256: 'c'.repeat(64),
+        bytes: 30_608_764,
+        rows: 5_934_524,
+      },
+      familyShards: {
+        sanctions_exclusions: {
+          path: 'releases/seed-v72/graph/graph_topology_sanctions_exclusions.parquet',
+          url: `${ORIGIN}/spicyentities/releases/seed-v72/graph/graph_topology_sanctions_exclusions.parquet`,
+          sha256: 'd'.repeat(64),
+          bytes: 187_020,
+          rows: 34_961,
+        },
+      },
+    },
+  };
+  const bigCsrManifest = parsePublicationV2(bigCsrRaw, MANIFEST_URL);
+  assert.equal(hasBrowserLoadableCsrShard(bigCsrManifest), false);
+  const egoNoticeHtml = renderToStaticMarkup(
+    React.createElement(EgoNetworkPanel, {
+      manifest: bigCsrManifest,
+      entityId: 'org:acme_corp',
+      includeAssumedOpen: false,
+      onNavigateEntity: () => undefined,
+    })
+  );
+  assert.match(egoNoticeHtml, /In-browser neighborhood preview unavailable for this release/);
+  const sixNoticeHtml = renderToStaticMarkup(
+    React.createElement(SixDegreesView, {
+      manifest: bigCsrManifest,
+      manifestError: null,
+      srcEntityId: '',
+      dstEntityId: '',
+      directory: [],
+      onUpdateQuery: () => undefined,
+      onNavigateEntity: () => undefined,
+    })
+  );
+  assert.match(sixNoticeHtml, /Browser path search requires a server proxy for this release/);
+
+  // 5. readPublishableTableRows uses bounded row-group Range lookup when part.bytes > maxParquetBytes (<= 64 MiB)
+  const orgBuf = fixtures.organizations.buf;
+  const manifest = parsePublicationV2(buildValidManifest(), MANIFEST_URL);
+  let rangeCount = 0;
+  const rangeFetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+    assert.equal(String(url), manifest.tables.organizations.parts[0].url);
+    const hdrs = init?.headers as Record<string, string> | undefined;
+    const rh = hdrs?.Range ?? hdrs?.range;
+    assert.ok(rh, 'Expected HTTP Range request on oversized table shard');
+    rangeCount++;
+    const m = /^bytes=(\d+)-(\d+)$/.exec(rh);
+    const start = Number(m![1]);
+    const end = Math.min(orgBuf.byteLength - 1, Number(m![2]));
+    const slice = orgBuf.subarray(start, end + 1);
+    return new Response(new Uint8Array(slice), {
+      status: 206,
+      headers: {
+        'Content-Length': String(slice.byteLength),
+        'Content-Range': `bytes ${start}-${end}/${orgBuf.byteLength}`,
+      },
+    });
+  }) as typeof fetch;
+  const warnings: string[] = [];
+  const matched = await readPublishableTableRows(manifest, 'organizations', {
+    fetchImpl: rangeFetch,
+    maxParquetBytes: 512, // force Range path on fixture > 512 B
+    keyLookup: { columns: ['org_id'], values: new Set(['org:acme_corp']) },
+    warnings,
+  });
+  assert.ok(rangeCount > 0);
+  assert.equal(warnings.length, 0);
+  assert.equal(matched.length, 1);
+  assert.equal(matched[0].org_id, 'org:acme_corp');
+
+  // 6. Dynamic release summary bar counts (Point, don't count)
+  const v72CountsManifest = {
+    ...manifest,
+    tables: {
+      ...manifest.tables,
+      organizations: { ...manifest.tables.organizations, rows: 21_185_389 },
+      people: { ...manifest.tables.people, rows: 309_834 },
+      projected_relationships: { ...manifest.tables.projected_relationships, rows: 5_934_524 },
+    },
+  };
+  assert.deepEqual(formatEntitiesReleaseCounts(v72CountsManifest), [
+    '21.2M organizations',
+    '309.8K public people',
+    '5.9M relationships',
+  ]);
 });

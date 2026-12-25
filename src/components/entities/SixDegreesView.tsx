@@ -26,6 +26,7 @@ import {
 } from '../../utils/entities/format.ts';
 import { buildEntitiesGraphWorkerUrl } from '../../utils/entities/graphCore.ts';
 import { findShortestPaths } from '../../utils/entities/graphPaths.ts';
+import { hasBrowserLoadableCsrShard } from '../../utils/entities/manifest.ts';
 import { isValidEntityId } from '../../utils/entities/transport.ts';
 import { createEntitiesWorkerClient, type EntitiesWorkerClient } from '../../utils/entities/workerBridge.ts';
 import { AsyncState } from '../ui/AsyncState.tsx';
@@ -235,12 +236,10 @@ function HopCard({
           onClick={() => void toggleReceipts()}
           title="Click to inspect primary-source filing receipts for this hop"
         >
-          <span>{formatEntityRelLabel(hop.relationshipType)}</span>
-          {hop.direction === 1 ? (
-            <ArrowRight className="h-3.5 w-3.5 text-link" aria-hidden="true" />
-          ) : (
-            <ArrowLeftRight className="h-3.5 w-3.5 text-link" aria-hidden="true" />
-          )}
+          <span>
+            {formatEntityRelLabel(hop.relationshipType, hop.direction === -1 ? 'incoming' : 'outgoing')}
+          </span>
+          <ArrowRight className="h-3.5 w-3.5 text-link" aria-hidden="true" />
           <StatusBadge tone={hop.assumedOpen ? 'warn' : 'ok'}>
             {hop.assumedOpen ? 'Assumed open' : 'Strict link'}
           </StatusBadge>
@@ -684,6 +683,8 @@ export function SixDegreesView({
     if (!validPair || !manifest || !propsWillChange) void runSearch(s, d);
   }
 
+  const canLoadInBrowser = hasBrowserLoadableCsrShard(manifest);
+
   return (
     <div className="space-y-6">
       <SixDegreesSearchForm
@@ -706,6 +707,18 @@ export function SixDegreesView({
         onMaxHopsChange={setMaxHops}
         onSubmit={handleSubmit}
       />
+
+      {manifest?.graphArtifacts && !canLoadInBrowser && !errorMsg && !result && (
+        <Notice tone="info" title="Browser path search requires a server proxy for this release">
+          <p className="text-sm">
+            This release’s shared network index is larger than the 20 MB in-browser limit, so live
+            multi-hop path search cannot load directly in the browser.
+            {remoteWorkerUrl
+              ? ' A remote graph range proxy is configured for server-backed queries.'
+              : ' Entity profiles, ownership trees, and primary filing receipts remain available.'}
+          </p>
+        </Notice>
+      )}
 
       {manifestError && (
         <AsyncState

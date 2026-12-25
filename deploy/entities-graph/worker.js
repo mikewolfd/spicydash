@@ -43,7 +43,12 @@ const ALLOWLISTED_PUBLISHABLE_TABLES = new Set([
 ]);
 
 const SAFE_RELEASE_RE = /^[A-Za-z0-9._-]{1,64}$/;
-const SAFE_SEGMENT_RE = /^[A-Za-z0-9._=-]{1,128}$/;
+const SAFE_SEGMENT_RE = /^[A-Za-z0-9._=-]{1,192}$/;
+const POWER_DIFF_FILE_RE = /^([A-Za-z0-9._-]{1,88})__to__([A-Za-z0-9._-]{1,88})\.v1\.json$/;
+
+function isAllowlistedPowerDiffFile(file) {
+  return file === "index.json" || POWER_DIFF_FILE_RE.test(file);
+}
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -89,12 +94,7 @@ export function resolveAllowlistedKey(rawPath) {
 
   // 2. Power-Diff index & versioned JSON snapshots
   if (segments[0] === "power_diff" && segments.length === 2) {
-    const file = segments[1];
-    if (file === "index.json") {
-      return { key, contentType: "application/json; charset=utf-8" };
-    }
-    const diffMatch = /^([A-Za-z0-9._-]{1,64})__to__([A-Za-z0-9._-]{1,64})\.v1\.json$/.exec(file);
-    if (diffMatch) {
+    if (isAllowlistedPowerDiffFile(segments[1])) {
       return { key, contentType: "application/json; charset=utf-8" };
     }
     return null;
@@ -132,6 +132,14 @@ export function resolveAllowlistedKey(rawPath) {
       const famMatch = /^graph_topology_([a-z_]+)\.parquet$/.exec(segments[3]);
       if (famMatch && ALLOWLISTED_FAMILIES.has(famMatch[1])) {
         return { key, contentType: "application/vnd.apache.parquet" };
+      }
+      return null;
+    }
+
+    // Release-scoped Power-Diff index & snapshots: releases/<release>/power_diff/(index.json|<prev>__to__<curr>.v1.json)
+    if (segments.length === 4 && segments[2] === "power_diff") {
+      if (isAllowlistedPowerDiffFile(segments[3])) {
+        return { key, contentType: "application/json; charset=utf-8" };
       }
       return null;
     }

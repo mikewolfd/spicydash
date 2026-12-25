@@ -203,48 +203,58 @@ function EntityProfileArticle({
 
       <EntityOwnershipSection dossier={dossier} onNavigateEntity={onNavigateEntity} />
 
+      {dossier.grantsAndPayments.length > 0 && (
+        <RelationshipSection
+          title="Grants, Vendors & Funding"
+          eyebrow="IRS 990 Grants · Campaign & Election Vendors · Open Payments"
+          items={dossier.grantsAndPayments}
+          emptyText=""
+          onNavigateEntity={onNavigateEntity}
+        />
+      )}
+
       {dossier.sanctionsAndExclusions.length > 0 && (
         <RelationshipSection
-          title="Sanctions & Exclusions"
-          eyebrow="OFAC SDN · SAM Exclusions"
+          title="Sanctions, Exclusions & Enforcement"
+          eyebrow="OFAC SDN · SAM Exclusions · FEC Enforcement · GAO Protests"
           items={dossier.sanctionsAndExclusions}
           tone="destructive"
-          emptyText="No active sanctions or federal exclusions recorded."
+          emptyText="No active sanctions, federal exclusions, or enforcement actions recorded."
           onNavigateEntity={onNavigateEntity}
         />
       )}
 
       <RelationshipSection
-        title="Leadership, Boards & Revolving Door"
-        eyebrow="Appointments · Committees · Officers & Directors"
+        title="Leadership, Boards, Elections & Revolving Door"
+        eyebrow="Appointments · Judges · Committees · Political Committees · Officers & Directors"
         items={dossier.leadershipAndRoles}
-        emptyText="No leadership, board, or public-official roles in this view."
+        emptyText="No leadership, board, election, or public-official roles in this view."
         onNavigateEntity={onNavigateEntity}
       />
 
       <RelationshipSection
-        title="Lobbying & Foreign Agents (FARA)"
-        eyebrow="Senate LDA · DOJ FARA"
+        title="Lobbying, Rulemaking & Foreign Agents (FARA)"
+        eyebrow="Senate LDA · State Lobbying · Regulations.gov · DOJ FARA"
         items={dossier.lobbyingAndFara}
-        emptyText="No LDA lobbying or DOJ FARA registrations in this view."
+        emptyText="No federal or state lobbying, rulemaking comment, or DOJ FARA registrations in this view."
         onNavigateEntity={onNavigateEntity}
       />
 
       {dossier.sanctionsAndExclusions.length === 0 && (
         <RelationshipSection
-          title="Sanctions & Exclusions"
-          eyebrow="OFAC SDN · SAM Exclusions"
+          title="Sanctions, Exclusions & Enforcement"
+          eyebrow="OFAC SDN · SAM Exclusions · FEC Enforcement · GAO Protests"
           items={dossier.sanctionsAndExclusions}
           tone="destructive"
-          emptyText="No active OFAC sanctions or SAM federal exclusions recorded in this publishable release."
+          emptyText="No active OFAC sanctions, SAM exclusions, or enforcement actions recorded in this publishable release."
           onNavigateEntity={onNavigateEntity}
         />
       )}
 
       {dossier.otherRelationships.length > 0 && (
         <RelationshipSection
-          title="Other Institutional Relationships"
-          eyebrow="Additional verified filings"
+          title="Corporate Events & Institutional Ties"
+          eyebrow="Mergers · Fund Structures · Affiliated Orgs"
           items={dossier.otherRelationships}
           emptyText=""
           onNavigateEntity={onNavigateEntity}

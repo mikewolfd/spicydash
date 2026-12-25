@@ -1,5 +1,27 @@
-import type { EntitiesTab } from '../../types/spicyEntities.ts';
+import type { EntitiesTab, PublicationV2Manifest } from '../../types/spicyEntities.ts';
 import { classifyFetchError } from '../userSafeError.ts';
+
+const COMPACT_COUNT_FORMAT = new Intl.NumberFormat('en-US', {
+  notation: 'compact',
+  maximumFractionDigits: 1,
+});
+
+export function formatEntitiesReleaseCounts(manifest: PublicationV2Manifest): string[] {
+  const parts: string[] = [];
+  const orgRows = manifest.tables.organizations?.rows;
+  if (typeof orgRows === 'number' && orgRows > 0) {
+    parts.push(`${COMPACT_COUNT_FORMAT.format(orgRows)} organizations`);
+  }
+  const peopleRows = manifest.tables.people?.rows;
+  if (typeof peopleRows === 'number' && peopleRows > 0) {
+    parts.push(`${COMPACT_COUNT_FORMAT.format(peopleRows)} public people`);
+  }
+  const relRows = manifest.tables.projected_relationships?.rows;
+  if (typeof relRows === 'number' && relRows > 0) {
+    parts.push(`${COMPACT_COUNT_FORMAT.format(relRows)} relationships`);
+  }
+  return parts;
+}
 
 export function isSafeHttpsHref(href: string | undefined): href is string {
   if (typeof href !== 'string' || !href.trim()) return false;
@@ -12,7 +34,140 @@ export function isSafeHttpsHref(href: string | undefined): href is string {
   }
 }
 
-export function formatEntityRelLabel(relType: string): string {
+const OUTGOING_REL_LABELS: Readonly<Record<string, string>> = {
+  granted_to: 'Awarded grant to',
+  lobbied_agency: 'Lobbied federal agency',
+  commented_on_agency: 'Submitted public comment to',
+  panel_colleague_of: 'Served on judicial panel with',
+  educated_at: 'Educated at',
+  supports_candidate: 'Spent supporting candidate',
+  opposes_candidate: 'Spent opposing candidate',
+  electioneering_about_candidate: 'Electioneering communication about',
+  pudl_ex21_subsidiary_of: 'SEC Ex. 21 subsidiary of',
+  gleif_fund_managed_by: 'GLEIF fund managed by',
+  gleif_subfund_of: 'GLEIF sub-fund of',
+  state_charter_merged_into: 'State charter merged into',
+  state_lobbies_for: 'State-level lobbying for',
+  state_lobbyist_at: 'State lobbyist at',
+  state_lobbied_bill: 'Lobbied state bill',
+  paid_vendor: 'Paid campaign vendor',
+  election_vendor_paid_by: 'Election vendor paid by',
+  cms_chow_successor_of: 'CMS CHOW successor of',
+  cms_ma_parent_of: 'CMS Medicare Advantage parent of',
+  epa_tri_parent_of: 'EPA TRI parent of',
+  sec_ncen_adviser_of: 'SEC N-CEN adviser of',
+  sec_13f_manager_of: 'SEC 13F manager of',
+  lobbyist_conviction_recorded: 'Lobbyist conviction recorded',
+  represented_commenter: 'Represented rulemaking commenter',
+  state_official_dual_employment: 'State official dual employment',
+  lobbied_bill_sponsored_by: 'Lobbied bill sponsored by',
+  sponsored_official_travel: 'Sponsored official travel',
+  fec_enforcement_respondent: 'FEC enforcement respondent',
+  protested_procurement_at: 'Protested procurement at',
+  pharma_payment_to_hospital: 'Open Payments transfer to',
+  manufactures_covered_drug: 'Manufactures covered drug',
+  filed_at_fcc: 'Filed with FCC',
+  represented_before_fcc: 'Represented before FCC',
+  litigated_in_court: 'Litigated in court',
+  law_firm_appeared_in_court: 'Law firm appeared in court',
+  lobbyist_connected_pac: 'Lobbyist-connected PAC',
+  ror_parent_of: 'ROR parent of',
+  ror_successor_of: 'ROR successor of',
+  fara_agent_at: 'FARA agent at',
+  fara_represents_principal: 'FARA agent representing',
+  ofac_related_to: 'OFAC-linked to',
+  excluded_by_agency: 'Excluded by agency',
+  leadership_pac_sponsor: 'Sponsors leadership PAC',
+  principal_campaign_committee: 'Principal campaign committee',
+  authorized_committee: 'Authorized committee',
+  joint_fundraising_participant: 'Joint fundraising participant',
+  linked_candidate_committee: 'Linked candidate committee',
+  connected_organization: 'Connected organization',
+};
+
+const INCOMING_REL_LABELS: Readonly<Record<string, string>> = {
+  granted_to: 'Received grant from',
+  paid_vendor: 'Paid as campaign vendor by',
+  election_vendor_paid_by: 'Paid election vendor',
+  pharma_payment_to_hospital: 'Received Open Payments transfer from',
+  manufactures_covered_drug: 'Covered drug manufactured by',
+  lobbied_agency: 'Lobbied by',
+  lobbies_for: 'Lobbied for by',
+  lobbied_for: 'Lobbied for by',
+  lobbyist_at: 'Employs lobbyist',
+  state_lobbies_for: 'State-level lobbying by',
+  state_lobbyist_at: 'Employs state lobbyist',
+  state_lobbied_bill: 'State bill lobbied by',
+  lobbied_bill_sponsored_by: 'Sponsored bill lobbied by',
+  commented_on_agency: 'Received public comment from',
+  represented_commenter: 'Rulemaking comment represented by',
+  filed_at_fcc: 'FCC filing submitted by',
+  represented_before_fcc: 'Represented before FCC by',
+  lobbyist_connected_pac: 'Connected lobbyist',
+  lobbyist_conviction_recorded: 'Lobbyist conviction disclosed for',
+  sponsored_official_travel: 'Official travel sponsored by',
+  fara_agent_at: 'FARA agent',
+  fara_represents_principal: 'Represented under FARA by',
+  supports_candidate: 'Supported by independent spending from',
+  opposes_candidate: 'Opposed by independent spending from',
+  electioneering_about_candidate: 'Named in electioneering communication by',
+  director_of: 'Director',
+  officer_of: 'Officer',
+  nonprofit_officer_or_director_of: 'Nonprofit officer or director',
+  political_org_director_of: 'Political organization director',
+  state_corporate_manager_of: 'State corporate manager',
+  cms_managing_control_of: 'Under CMS managing control of',
+  sec_ncen_adviser_of: 'SEC N-CEN advised fund',
+  sec_13f_manager_of: 'SEC 13F managed by',
+  fiduciary_of: 'Fiduciary',
+  employed_by: 'Employer of',
+  executive_of: 'Executive',
+  board_member_of: 'Board member',
+  trustee_of: 'Trustee',
+  chair_of: 'Chair',
+  member_of: 'Member',
+  principal_campaign_committee: 'Principal campaign committee for',
+  authorized_committee: 'Authorized committee for',
+  joint_fundraising_participant: 'Joint fundraising participant',
+  leadership_pac_sponsor: 'Leadership PAC sponsored by',
+  linked_candidate_committee: 'Linked to candidate',
+  connected_organization: 'Connected PAC',
+  affiliated_committee: 'Affiliated committee',
+  gleif_fund_managed_by: 'Manages GLEIF fund',
+  gleif_subfund_of: 'GLEIF umbrella fund for',
+  pudl_ex21_subsidiary_of: 'SEC Ex. 21 subsidiary',
+  state_charter_merged_into: 'Absorbed in state charter merger',
+  cms_chow_successor_of: 'Succeeded in CMS CHOW by',
+  cms_ma_parent_of: 'CMS Medicare Advantage plan',
+  epa_tri_parent_of: 'EPA TRI facility',
+  ror_successor_of: 'Succeeded (ROR) by',
+  ten_percent_owner_of: '10%+ owner',
+  beneficial_owner_of: 'Beneficial owner',
+  affiliated_exempt_org: 'Affiliated exempt org',
+  related_taxable_org: 'Related taxable org',
+  fiscally_sponsored_by: 'Fiscal sponsor of',
+  educated_at: 'Alumnus',
+  panel_colleague_of: 'Served on judicial panel with',
+  litigated_in_court: 'Case litigated by',
+  law_firm_appeared_in_court: 'Law firm appearance by',
+  state_official_dual_employment: 'Dual-employed state official',
+  former_official_of: 'Former official',
+  appointed_to: 'Appointee',
+  appointed_by: 'Appointed',
+  judge_of: 'Judge',
+  committee_member: 'Committee member',
+  testified_representing: 'Represented at hearing by',
+  listed_affiliation_at_hearing: 'Affiliated hearing witness',
+  state_legislator_in: 'State legislator',
+  state_chamber_of: 'Includes state body',
+  leases_facility_from: 'Facility leased by',
+  excluded_by_agency: 'Excluded entity',
+  ofac_related_to: 'OFAC-linked to',
+  fec_enforcement_respondent: 'FEC enforcement against',
+  protested_procurement_at: 'Procurement protested by',
+};
+
+function formatFallbackRelLabel(relType: string): string {
   return relType
     .replace(/_/g, ' ')
     .replace(/\bfara\b/gi, 'FARA')
@@ -22,7 +177,30 @@ export function formatEntityRelLabel(relType: string): string {
     .replace(/\bofac\b/gi, 'OFAC')
     .replace(/\bsam\b/gi, 'SAM')
     .replace(/\bepa\b/gi, 'EPA')
+    .replace(/\bfcc\b/gi, 'FCC')
+    .replace(/\bgao\b/gi, 'GAO')
+    .replace(/\bfec\b/gi, 'FEC')
+    .replace(/\birs\b/gi, 'IRS')
+    .replace(/\bpac\b/gi, 'PAC')
+    .replace(/\bror\b/gi, 'ROR')
+    .replace(/\bchow\b/gi, 'CHOW')
+    .replace(/\blda\b/gi, 'LDA')
+    .replace(/\btri\b/gi, 'TRI')
     .replace(/^./, (c) => c.toUpperCase());
+}
+
+export function formatEntityRelLabel(
+  relType: string,
+  direction: 'outgoing' | 'incoming' = 'outgoing'
+): string {
+  const norm = relType.trim().toLowerCase();
+  if (direction === 'incoming') {
+    const inverse = INCOMING_REL_LABELS[norm];
+    if (inverse) return inverse;
+    const base = OUTGOING_REL_LABELS[norm] ?? formatFallbackRelLabel(relType);
+    return `${base} (incoming)`;
+  }
+  return OUTGOING_REL_LABELS[norm] ?? formatFallbackRelLabel(relType);
 }
 
 export function formatEntityDateSpan(
@@ -94,6 +272,9 @@ export function entitiesRouteHref(options: {
  */
 export function formatEntitiesErrorForReader(err: unknown, subject: string): string {
   const raw = err instanceof Error ? err.message : '';
+  if (/graph_nodes.*exceeds browser limit/i.test(raw)) {
+    return 'This release’s shared network index is larger than the 20 MB in-browser limit, so live connection search requires a server proxy.';
+  }
   if (/exceeds browser limit/i.test(raw)) {
     return 'This full-network shard is larger than the 20 MB browser limit. Select a single relationship family to run the search locally in your browser.';
   }

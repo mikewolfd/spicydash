@@ -1,13 +1,17 @@
-import { parquetMetadataAsync, parquetReadObjects, type AsyncBuffer, type FileMetaData } from 'hyparquet';
+import {
+  parquetMetadataAsync,
+  parquetReadObjects,
+  type AsyncBuffer,
+  type FileMetaData,
+  type RowGroup,
+} from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
-import { SPICYGOV_RAW_ARCHIVE_BASE } from '../../config/catalogUrls.ts';
 import { ENTITY_ID_RE } from '../../data/spicyEntitiesMeta.ts';
 import type {
   BoundedRangeReadOptions,
   ClientRequestOptions,
   DecodedBoundedParquetResult,
   DecodedParquetResult,
-  EvidenceReceipt,
   FetchStrictOptions,
   PublicationArtifactPin,
   SpicyEntityKind,
@@ -16,12 +20,14 @@ import { strictBrowserFetch } from '../api.ts';
 import { discardBody } from '../ddkFetch.ts';
 import { exactParsers } from './exactParquet.ts';
 
-export const MAX_PARQUET_BYTES = 20 * 1024 * 1024; // 20 MiB hard browser shard limit
+export { ARCHIVE_KEY_RE, parseEvidenceLocator } from './receipts.ts';
+
+export const MAX_PARQUET_BYTES = 20 * 1024 * 1024; // 20 MiB hard full-shard browser limit
+export const MAX_TABLE_PARQUET_BYTES = 64 * 1024 * 1024; // 64 MiB v2 table shard cap for bounded row-group Range reads
 export const MAX_MANIFEST_BYTES = 8 * 1024 * 1024; // 8 MiB hard JSON manifest/diff limit
 
 export const HEX64_RE = /^[0-9a-f]{64}$/;
-export const SAFE_SEGMENT_RE = /^[A-Za-z0-9._=-]{1,128}$/;
-export const ARCHIVE_KEY_RE = /^(?:objects|acquisitions|raw)\/[A-Za-z0-9._/-]+$/;
+export const SAFE_SEGMENT_RE = /^[A-Za-z0-9._=-]{1,192}$/;
 
 export class SpicyEntitiesClientError extends Error {
   constructor(message: string) {
@@ -551,6 +557,153 @@ export async function readBoundedParquetRows(
   return { metadata, keyValueMetadata, rows, bytesRead: asyncBuf.bytesRead };
 }
 
+export interface KeyLookupSpec {
+  columns: readonly string[];
+  values: ReadonlySet<string>;
+}
+
+export interface BoundedMatchingParquetResult {
+  status: 'ok' | 'unprunable' | 'too_large';
+  rows: Record<string, unknown>[];
+  bytesRead: number;
+}
+
+function statToString(raw: unknown): string | null {
+  if (typeof raw === 'string') return raw;
+  if (raw instanceof Uint8Array) return new TextDecoder().decode(raw);
+  return null;
+}
+
+function classifyRowGroupForKeys(
+  rg: RowGroup,
+  keyCols: ReadonlySet<string>,
+  targetValues: readonly string[]
+): 'match' | 'skip' | 'unprunable' {
+  let sawStringBounds = false;
+  let sawKeyCol = false;
+  let allKeyColsNull = true;
+
+  for (const col of rg.columns) {
+    const path = col.meta_data?.path_in_schema;
+    if (!path || path.length !== 1 || !keyCols.has(path[0])) continue;
+    sawKeyCol = true;
+    const stats = col.meta_data?.statistics;
+    if (stats?.null_count === rg.num_rows) continue;
+    allKeyColsNull = false;
+    const minVal = statToString(stats?.min_value ?? stats?.min);
+    const maxVal = statToString(stats?.max_value ?? stats?.max);
+    if (minVal === null || maxVal === null) continue;
+    sawStringBounds = true;
+    if (targetValues.some((v) => v >= minVal && v <= maxVal)) return 'match';
+  }
+  if (sawStringBounds) return 'skip';
+  if (sawKeyCol && allKeyColsNull) return 'skip';
+  return 'unprunable';
+}
+
+function estimateRowGroupCompressedBytes(rg: RowGroup, resolvedColumns?: readonly string[]): number {
+  const colSet = resolvedColumns ? new Set(resolvedColumns) : null;
+  let sum = 0;
+  for (const col of rg.columns) {
+    const name = col.meta_data?.path_in_schema?.[0];
+    if (colSet && (!name || !colSet.has(name))) continue;
+    sum += Number(col.meta_data?.total_compressed_size ?? 0);
+  }
+  return sum;
+}
+
+/**
+ * Bounded row-group-pruned HTTP Byte-Range lookup for sorted v2 table shards (20-64 MiB).
+ * Reads only the Parquet footer and the small subset of row groups whose string min/max
+ * statistics overlap `keyLookup.values`, staying strictly within `maxRangeBudgetBytes`.
+ */
+export async function readBoundedMatchingParquetRows(
+  artifact: PublicationArtifactPin,
+  expectedOrigin: string,
+  options: BoundedRangeReadOptions & {
+    keyLookup: KeyLookupSpec;
+    maxMatchingRowGroups?: number;
+  }
+): Promise<BoundedMatchingParquetResult> {
+  if (options.keyLookup.values.size === 0) {
+    return { status: 'ok', rows: [], bytesRead: 0 };
+  }
+  const maxBudget = Math.max(
+    512 * 1024,
+    Math.min(options.maxRangeBudgetBytes ?? 4 * 1024 * 1024, MAX_PARQUET_BYTES)
+  );
+  const maxGroups = Math.max(1, Math.min(12, Math.trunc(options.maxMatchingRowGroups ?? 4)));
+  const asyncBuf = createBoundedRangeAsyncBuffer(artifact, expectedOrigin, {
+    fetchImpl: options.fetchImpl,
+    signal: options.signal,
+    allowLocalHttp: options.allowLocalHttp,
+    maxRangeBudgetBytes: maxBudget,
+    label: options.label,
+  });
+  const metadata = await parquetMetadataAsync(asyncBuf, { geoparquet: false });
+  const numRows = Number(metadata.num_rows);
+  if (!Number.isSafeInteger(numRows) || numRows < 0) {
+    throw new SpicyEntitiesClientError('Invalid Parquet num_rows in file metadata');
+  }
+  if (numRows !== artifact.rows) {
+    throw new SpicyEntitiesClientError(
+      `Parquet row count mismatch (expected ${artifact.rows}, footer reported ${numRows})`
+    );
+  }
+  if (numRows === 0) {
+    return { status: 'ok', rows: [], bytesRead: asyncBuf.bytesRead };
+  }
+
+  const keyCols = new Set(options.keyLookup.columns);
+  const targetValues = Array.from(options.keyLookup.values);
+  const resolvedColumns = intersectSchemaColumns(metadata, options.columns);
+  const matchedRanges: Array<{ rowStart: number; rowEnd: number }> = [];
+  let rowOffset = 0;
+  let estBytes = 0;
+
+  for (const rg of metadata.row_groups) {
+    const rgRows = Number(rg.num_rows);
+    const verdict = classifyRowGroupForKeys(rg, keyCols, targetValues);
+    if (verdict === 'unprunable') {
+      return { status: 'unprunable', rows: [], bytesRead: asyncBuf.bytesRead };
+    }
+    if (verdict === 'match') {
+      matchedRanges.push({ rowStart: rowOffset, rowEnd: rowOffset + rgRows });
+      estBytes += estimateRowGroupCompressedBytes(rg, resolvedColumns);
+      if (matchedRanges.length > maxGroups || asyncBuf.bytesRead + estBytes > maxBudget) {
+        return { status: 'too_large', rows: [], bytesRead: asyncBuf.bytesRead };
+      }
+    }
+    rowOffset += rgRows;
+  }
+
+  if (matchedRanges.length === 0) {
+    return { status: 'ok', rows: [], bytesRead: asyncBuf.bytesRead };
+  }
+
+  const rows: Record<string, unknown>[] = [];
+  for (const range of matchedRanges) {
+    const batch = (await parquetReadObjects({
+      file: asyncBuf,
+      metadata,
+      compressors,
+      parsers: exactParsers,
+      columns: resolvedColumns,
+      rowStart: range.rowStart,
+      rowEnd: range.rowEnd,
+      geoparquet: false,
+    })) as Record<string, unknown>[];
+    for (const row of batch) {
+      const hit = options.keyLookup.columns.some((col) => {
+        const val = row[col];
+        return val != null && options.keyLookup.values.has(String(val).trim());
+      });
+      if (hit) rows.push(row);
+    }
+  }
+  return { status: 'ok', rows, bytesRead: asyncBuf.bytesRead };
+}
+
 export function parseRelTypeVocab(keyValueMetadata: Record<string, string>): string[] {
   const raw = keyValueMetadata['spicyentities.rel_type_vocab'];
   if (!raw) {
@@ -569,126 +722,4 @@ export function parseRelTypeVocab(keyValueMetadata: Record<string, string>): str
     throw new SpicyEntitiesClientError('spicyentities.rel_type_vocab must be an array of strings');
   }
   return parsed;
-}
-
-type PrefixReceiptRule = {
-  sourceTag: string;
-  resolveHref?: (rest: string) => string | undefined;
-};
-
-const PREFIX_RECEIPT_RULES: Readonly<Record<string, PrefixReceiptRule>> = {
-  sec: {
-    sourceTag: 'SEC EDGAR',
-    resolveHref: (rest) => {
-      const accession = /\b(\d{10}-\d{2}-\d{6})\b/.exec(rest)?.[1];
-      return accession
-        ? `https://www.sec.gov/edgar/search/#/q=${encodeURIComponent(accession)}`
-        : 'https://www.sec.gov/edgar/searchedgar/companysearch';
-    },
-  },
-  edgar: {
-    sourceTag: 'SEC EDGAR',
-    resolveHref: (rest) => {
-      const accession = /\b(\d{10}-\d{2}-\d{6})\b/.exec(rest)?.[1];
-      return accession
-        ? `https://www.sec.gov/edgar/search/#/q=${encodeURIComponent(accession)}`
-        : 'https://www.sec.gov/edgar/searchedgar/companysearch';
-    },
-  },
-  lda: {
-    sourceTag: 'Senate LDA',
-    resolveHref: (rest) => {
-      const uuid = /\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/i.exec(rest)?.[1];
-      return uuid
-        ? `https://lda.senate.gov/filings/public/filing/${uuid}/print/`
-        : 'https://lda.senate.gov/system/public/';
-    },
-  },
-  fara: { sourceTag: 'DOJ FARA', resolveHref: () => 'https://efile.fara.gov/ords/fara/f?p=1381:1' },
-  gleif: {
-    sourceTag: 'GLEIF',
-    resolveHref: (rest) => {
-      const lei = /\b([A-Z0-9]{20})\b/.exec(rest)?.[1];
-      return lei ? `https://search.gleif.org/#/record/${lei}` : 'https://search.gleif.org/';
-    },
-  },
-  lei: {
-    sourceTag: 'GLEIF',
-    resolveHref: (rest) => {
-      const lei = /\b([A-Z0-9]{20})\b/.exec(rest)?.[1];
-      return lei ? `https://search.gleif.org/#/record/${lei}` : 'https://search.gleif.org/';
-    },
-  },
-  cms: { sourceTag: 'CMS', resolveHref: () => 'https://data.cms.gov/' },
-  pecos: { sourceTag: 'CMS', resolveHref: () => 'https://data.cms.gov/' },
-  ofac: { sourceTag: 'OFAC SDN', resolveHref: () => 'https://sanctionssearch.ofac.treas.gov/' },
-  sdn: { sourceTag: 'OFAC SDN', resolveHref: () => 'https://sanctionssearch.ofac.treas.gov/' },
-  sam: { sourceTag: 'SAM.gov', resolveHref: () => 'https://sam.gov/content/exclusions' },
-  state_charter: { sourceTag: 'State Charter' },
-  charter: { sourceTag: 'State Charter' },
-  epa: { sourceTag: 'EPA TRI', resolveHref: () => 'https://enviro.epa.gov/triexplorer/tri_release.chemical' },
-  epa_tri: { sourceTag: 'EPA TRI', resolveHref: () => 'https://enviro.epa.gov/triexplorer/tri_release.chemical' },
-  tri: { sourceTag: 'EPA TRI', resolveHref: () => 'https://enviro.epa.gov/triexplorer/tri_release.chemical' },
-  fcc: { sourceTag: 'FCC', resolveHref: () => 'https://apps.fcc.gov/cores/publicHome.do' },
-  opm: { sourceTag: 'OPM Plum', resolveHref: () => 'https://www.opm.gov/about-us/open-government/plum-reporting/' },
-  plum: { sourceTag: 'OPM Plum', resolveHref: () => 'https://www.opm.gov/about-us/open-government/plum-reporting/' },
-  irs: { sourceTag: 'IRS 990', resolveHref: () => 'https://apps.irs.gov/app/eos/' },
-  irs990: { sourceTag: 'IRS 990', resolveHref: () => 'https://apps.irs.gov/app/eos/' },
-  fec: { sourceTag: 'FEC', resolveHref: () => 'https://www.fec.gov/data/' },
-  pudl: { sourceTag: 'SEC Ex. 21', resolveHref: () => 'https://www.sec.gov/edgar/searchedgar/companysearch' },
-};
-
-/**
- * Parse a verbatim `relationship_episodes.evidence_locator` string into a structured
- * primary-source receipt with a safe HTTPS link. Never emits unsafe URL schemes.
- */
-export function parseEvidenceLocator(
-  rawLocator: string,
-  archiveBase = SPICYGOV_RAW_ARCHIVE_BASE
-): EvidenceReceipt {
-  const trimmed = rawLocator.trim();
-  if (!trimmed) {
-    return { rawLocator: '', sourceTag: 'Filing', label: 'Empty locator' };
-  }
-  if (/^https:\/\//i.test(trimmed)) {
-    try {
-      const u = new URL(trimmed);
-      if (u.protocol === 'https:' && !u.username && !u.password) {
-        const host = u.hostname.replace(/^www\./, '');
-        return {
-          rawLocator: trimmed,
-          sourceTag: host.toUpperCase().split('.')[0] || 'HTTPS',
-          label: `${host}${u.pathname}${u.search ? '…' : ''}`,
-          href: u.href,
-        };
-      }
-    } catch {
-      // Expected: malformed https locator falls through to a plain non-link receipt.
-    }
-  }
-  if (ARCHIVE_KEY_RE.test(trimmed) && !trimmed.includes('..')) {
-    const cleanBase = archiveBase.endsWith('/') ? archiveBase : `${archiveBase}/`;
-    return {
-      rawLocator: trimmed,
-      sourceTag: 'Archive',
-      label: trimmed,
-      href: `${cleanBase}${trimmed.replace(/^raw\//, '')}`,
-    };
-  }
-  const prefixMatch = /^([a-z0-9_-]{2,24})[:/|](.+)$/i.exec(trimmed);
-  if (prefixMatch) {
-    const prefix = prefixMatch[1].toLowerCase();
-    const rest = prefixMatch[2].trim();
-    const rule = PREFIX_RECEIPT_RULES[prefix];
-    if (rule) {
-      return {
-        rawLocator: trimmed,
-        sourceTag: rule.sourceTag,
-        label: rest,
-        href: rule.resolveHref ? rule.resolveHref(rest) : undefined,
-      };
-    }
-    return { rawLocator: trimmed, sourceTag: prefix.toUpperCase(), label: rest };
-  }
-  return { rawLocator: trimmed, sourceTag: 'Filing', label: trimmed };
 }

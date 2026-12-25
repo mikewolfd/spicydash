@@ -15,6 +15,7 @@ import {
   formatEntityRelLabel,
 } from '../../utils/entities/format.ts';
 import { extractEgoNetwork } from '../../utils/entities/graphEgo.ts';
+import { hasBrowserLoadableCsrShard } from '../../utils/entities/manifest.ts';
 import { MAX_PARQUET_BYTES } from '../../utils/entities/transport.ts';
 import { createEntitiesWorkerClient, type EntitiesWorkerClient } from '../../utils/entities/workerBridge.ts';
 import { AsyncState } from '../ui/AsyncState.tsx';
@@ -102,7 +103,13 @@ function EgoClustersCard({
                       {nb.assumedOpenOnly && <StatusBadge tone="warn">Assumed open</StatusBadge>}
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-secondary">
-                      <span>{nb.relationshipTypes.map(formatEntityRelLabel).join(', ')}</span>
+                      <span>
+                        {nb.relationshipTypes
+                          .map((rt) =>
+                            formatEntityRelLabel(rt, nb.direction === 'incoming' ? 'incoming' : 'outgoing')
+                          )
+                          .join(', ')}
+                      </span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono tabular-nums">deg {nb.degree}</span>
                     </div>
@@ -240,8 +247,15 @@ export function EgoNetworkPanel({
     };
   }, []);
 
+  const canLoadInBrowser = hasBrowserLoadableCsrShard(manifest);
+
   useEffect(() => {
     if (!manifest?.graphArtifacts || !entityId) return;
+    if (!canLoadInBrowser) {
+      setLoading(false);
+      setErrorMsg(null);
+      return;
+    }
     const seq = ++querySeqRef.current;
     const shardFamily: RelationshipFamily | 'all' =
       selectedFamily !== 'all' && manifest.graphArtifacts.familyShards[selectedFamily]
@@ -312,7 +326,7 @@ export function EgoNetworkPanel({
     };
 
     void run();
-  }, [manifest, entityId, selectedFamily, includeAssumedOpen]);
+  }, [manifest, entityId, selectedFamily, includeAssumedOpen, canLoadInBrowser]);
 
   if (!manifest?.graphArtifacts && !ego) return null;
 
@@ -336,7 +350,7 @@ export function EgoNetworkPanel({
         )}
       </header>
 
-      {manifest?.graphArtifacts && (
+      {manifest?.graphArtifacts && canLoadInBrowser && (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter ego network by relationship family">
           <FilterChip
             label="All families"
@@ -352,6 +366,16 @@ export function EgoNetworkPanel({
             />
           ))}
         </div>
+      )}
+
+      {manifest?.graphArtifacts && !canLoadInBrowser && !ego && (
+        <Notice tone="info" title="In-browser neighborhood preview unavailable for this release">
+          <p className="text-sm">
+            This release’s shared network index is larger than the 20 MB in-browser limit. Direct
+            relationships, ownership trees, grants, and primary filing receipts remain available in
+            the sections above.
+          </p>
+        </Notice>
       )}
 
       {loading && (

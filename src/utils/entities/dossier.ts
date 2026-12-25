@@ -5,7 +5,6 @@ import type {
   DerivedUltimateController,
   DirectoryEntityItem,
   DossierOwnershipEdge,
-  DossierRelationship,
   EntityDossier,
   EvidenceReceipt,
   GraphNodeRow,
@@ -23,15 +22,18 @@ import {
   collectCrosswalkChips,
   collectEntityJudgements,
   collectEntityLabels,
-  collectEntityRelationships,
   collectLifecycleEvents,
   indexCoreEntities,
-  loadDerivedUltimateControllerCore,
-  loadEpisodeReceiptsByKey,
   readPublishableTableRows,
   resolveEntityRedirectsAndSplits,
-  type EpisodeSummary,
 } from './dossierHelpers.ts';
+import {
+  bucketDossierRelationships,
+  collectEntityRelationships,
+  loadDerivedUltimateControllerCore,
+  loadEpisodeReceiptsByKey,
+  mergeEpisodeMeta,
+} from './dossierRelationships.ts';
 import { buildCsrGraph } from './graphCore.ts';
 import {
   entityKindFromId,
@@ -45,32 +47,6 @@ import {
   readVerifiedParquet,
   SpicyEntitiesClientError,
 } from './transport.ts';
-
-function mergeEpisodeMeta<
-  T extends {
-    relationshipKey: string;
-    episodeCount: number | null;
-    datePrecision: string | null;
-    dateBasis: string | null;
-    endKind: string | null;
-    observedAt: string | null;
-  },
->(
-  item: T,
-  episodeSummaryByRkey: Map<string, EpisodeSummary>,
-  receiptsByRkey: Map<string, EvidenceReceipt[]>
-) {
-  const ep = episodeSummaryByRkey.get(item.relationshipKey);
-  return {
-    ...item,
-    episodeCount: item.episodeCount ?? ep?.count ?? null,
-    datePrecision: item.datePrecision ?? ep?.datePrecision ?? null,
-    dateBasis: item.dateBasis ?? ep?.dateBasis ?? null,
-    endKind: item.endKind ?? ep?.endKind ?? null,
-    observedAt: item.observedAt ?? ep?.observedAt ?? null,
-    receipts: receiptsByRkey.get(item.relationshipKey) ?? [],
-  };
-}
 
 /**
  * Load an entity profile directly from verified `publication.v2.json` Parquet parts.
@@ -108,7 +84,7 @@ export async function loadEntityDossier(
         ? 'gov_unit_id'
         : 'org_id';
 
-  const { entityNameMap, entityRow } = await indexCoreEntities(
+  const { entityNameMap, entityRow, hasOversizedOrgParts } = await indexCoreEntities(
     manifest,
     coreTableName,
     resolvedId,
@@ -146,6 +122,7 @@ export async function loadEntityDossier(
       labels: [],
       ownershipTree: { parents: [], subsidiaries: [] },
       derivedUltimateController: null,
+      grantsAndPayments: [],
       leadershipAndRoles: [],
       lobbyingAndFara: [],
       sanctionsAndExclusions: [],
@@ -162,6 +139,11 @@ export async function loadEntityDossier(
       : (part: PublicationPartPin) =>
           !part.partitionValues.entity_kind || part.partitionValues.entity_kind === entityKind;
 
+  const entityOrgKind =
+    entityRow.org_kind == null || !String(entityRow.org_kind).trim()
+      ? null
+      : String(entityRow.org_kind).trim();
+
   const { crosswalk, chipByKey, entityIdentifierKeys } = await collectCrosswalkChips(
     manifest,
     resolvedId,
@@ -169,7 +151,8 @@ export async function loadEntityDossier(
     coreIdCol,
     kindFilter,
     options,
-    warnings
+    warnings,
+    entityOrgKind
   );
   const judgements = await collectEntityJudgements(
     manifest,
@@ -192,16 +175,24 @@ export async function loadEntityDossier(
   );
   const labels = await collectEntityLabels(manifest, resolvedId, coreIdCol, kindFilter, options, warnings);
 
-  const { parentsRaw, subsidiariesRaw, otherRelRaw, touchedRelationshipKeys, publishableRelKeys } =
-    await collectEntityRelationships(
-      manifest,
-      resolvedId,
-      entityNameMap,
-      includeAssumedOpen,
-      includeHistorical,
-      options,
-      warnings
-    );
+  const {
+    parentsRaw,
+    subsidiariesRaw,
+    otherRelRaw,
+    touchedRelationshipKeys,
+    touchedRelationshipTypes,
+    publishableRelKeys,
+    publishableRelTypeByKey,
+  } = await collectEntityRelationships(
+    manifest,
+    resolvedId,
+    entityNameMap,
+    includeAssumedOpen,
+    includeHistorical,
+    options,
+    warnings,
+    hasOversizedOrgParts
+  );
 
   const derivedCore = await loadDerivedUltimateControllerCore(
     manifest,
@@ -211,12 +202,19 @@ export async function loadEntityDossier(
     touchedRelationshipKeys,
     options
   );
+  if (derivedCore) {
+    for (const rk of derivedCore.supportingRelationshipKeys) {
+      const rtype = publishableRelTypeByKey.get(rk);
+      if (rtype) touchedRelationshipTypes.add(rtype);
+    }
+  }
 
   const { receiptsByRkey, episodeSummaryByRkey, allReceipts } = await loadEpisodeReceiptsByKey(
     manifest,
     touchedRelationshipKeys,
     options,
-    warnings
+    warnings,
+    touchedRelationshipTypes
   );
 
   const parents: DossierOwnershipEdge[] = parentsRaw
@@ -226,23 +224,13 @@ export async function loadEntityDossier(
     .slice(0, maxPerBucket)
     .map((item) => mergeEpisodeMeta(item, episodeSummaryByRkey, receiptsByRkey));
 
-  const leadershipAndRoles: DossierRelationship[] = [];
-  const lobbyingAndFara: DossierRelationship[] = [];
-  const sanctionsAndExclusions: DossierRelationship[] = [];
-  const otherRelationships: DossierRelationship[] = [];
-
-  for (const rel of otherRelRaw) {
-    const hydrated: DossierRelationship = mergeEpisodeMeta(rel, episodeSummaryByRkey, receiptsByRkey);
-    if (rel.family === 'sanctions_exclusions') {
-      if (sanctionsAndExclusions.length < maxPerBucket) sanctionsAndExclusions.push(hydrated);
-    } else if (rel.family === 'lobbying_fara') {
-      if (lobbyingAndFara.length < maxPerBucket) lobbyingAndFara.push(hydrated);
-    } else if (rel.family === 'boards_leadership' || rel.family === 'revolving_door_hearings') {
-      if (leadershipAndRoles.length < maxPerBucket) leadershipAndRoles.push(hydrated);
-    } else if (otherRelationships.length < maxPerBucket) {
-      otherRelationships.push(hydrated);
-    }
-  }
+  const {
+    grantsAndPayments,
+    leadershipAndRoles,
+    lobbyingAndFara,
+    sanctionsAndExclusions,
+    otherRelationships,
+  } = bucketDossierRelationships(otherRelRaw, episodeSummaryByRkey, receiptsByRkey, maxPerBucket);
 
   let derivedUltimateController: DerivedUltimateController | null = null;
   if (derivedCore) {
@@ -292,6 +280,7 @@ export async function loadEntityDossier(
     labels,
     ownershipTree: { parents, subsidiaries },
     derivedUltimateController,
+    grantsAndPayments,
     leadershipAndRoles,
     lobbyingAndFara,
     sanctionsAndExclusions,
@@ -367,6 +356,7 @@ export async function loadEdgeReceipts(
   const relRows = await readPublishableTableRows(manifest, 'projected_relationships', {
     ...options,
     partFilter: relFilter,
+    keyLookup: { columns: ['subject_entity_id'], values: new Set([entityA, entityB]) },
   });
 
   const matchedKeys = new Set<string>();
@@ -385,6 +375,7 @@ export async function loadEdgeReceipts(
   const epRows = await readPublishableTableRows(manifest, 'relationship_episodes', {
     ...options,
     partFilter: relFilter,
+    keyLookup: { columns: ['relationship_key'], values: matchedKeys },
   });
   const receipts = new Map<string, EvidenceReceipt>();
   for (const r of epRows) {

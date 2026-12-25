@@ -428,7 +428,7 @@ export function RelationshipSection({
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5 text-sm">
                     <span className="font-medium text-ink-secondary">
-                      {formatEntityRelLabel(rel.relationshipType)}
+                      {formatEntityRelLabel(rel.relationshipType, rel.direction)}
                     </span>
                     <ArrowRight className="h-3.5 w-3.5 text-ink-muted shrink-0" aria-hidden="true" />
                     <a

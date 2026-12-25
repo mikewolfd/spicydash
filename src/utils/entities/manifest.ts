@@ -2,6 +2,7 @@ import { SPICYENTITIES_PUBLICATION_URL } from '../../config/catalogUrls.ts';
 import {
   FORBIDDEN_INTERNAL_TABLES,
   FORBIDDEN_TABLE_PREFIXES,
+  RELATIONSHIP_FAMILIES,
   RELATIONSHIP_FAMILY_IDS,
   VALID_CONTROL_STATUSES,
 } from '../../data/spicyEntitiesMeta.ts';
@@ -31,6 +32,7 @@ import {
   isPosSafeInt,
   isValidEntityId,
   MAX_MANIFEST_BYTES,
+  MAX_PARQUET_BYTES,
   SpicyEntitiesClientError,
   validateRelativePath,
 } from './transport.ts';
@@ -544,4 +546,19 @@ export function parseDerivedUltimateControllerRow(
     asOf: row.as_of == null ? null : String(row.as_of),
     audience: 'publishable',
   };
+}
+
+/** True when at least one CSR shard (full or family) fits within the 20 MiB browser limit. */
+export function hasBrowserLoadableCsrShard(manifest: PublicationV2Manifest | null): boolean {
+  const ga = manifest?.graphArtifacts;
+  if (!ga) return false;
+  if (ga.topology.bytes <= MAX_PARQUET_BYTES && ga.nodes.bytes <= MAX_PARQUET_BYTES) {
+    return true;
+  }
+  return RELATIONSHIP_FAMILIES.some((fam) => {
+    const shard = ga.familyShards[fam.id];
+    if (!shard) return false;
+    const nodesBytes = (shard.nodes ?? ga.nodes).bytes;
+    return shard.topology.bytes <= MAX_PARQUET_BYTES && nodesBytes <= MAX_PARQUET_BYTES;
+  });
 }

@@ -259,12 +259,12 @@ function PowerDiffSummaryAndToolbar({
   return (
     <>
       <Card padding="compact" className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="space-y-1">
+        <div className="space-y-1 min-w-0">
           <span className="text-xs font-semibold text-ink-muted">Window</span>
           <p className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-ink">
-            <code>{diff.prev_release.release_id}</code>
-            <ArrowRight className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
-            <code>{diff.curr_release.release_id}</code>
+            <code className="civic-id-wrap">{diff.prev_release.release_id}</code>
+            <ArrowRight className="h-3.5 w-3.5 text-ink-muted shrink-0" aria-hidden="true" />
+            <code className="civic-id-wrap">{diff.curr_release.release_id}</code>
           </p>
         </div>
         <div className="space-y-1">
@@ -465,9 +465,13 @@ export function PowerDiffView({ manifest, onNavigateEntity }: PowerDiffViewProps
         </div>
 
         {entries.length > 0 && (
-          <label className="space-y-1 text-xs font-semibold text-ink-secondary shrink-0">
+          <label className="space-y-1 text-xs font-semibold text-ink-secondary min-w-0 max-w-full md:max-w-sm">
             <span className="block">Compare releases</span>
-            <SelectField value={selectedUrl} onChange={(e) => setSelectedUrl(e.target.value)}>
+            <SelectField
+              className="w-full max-w-full"
+              value={selectedUrl}
+              onChange={(e) => setSelectedUrl(e.target.value)}
+            >
               {entries.map((entry) => (
                 <option key={entry.url} value={entry.url}>
                   {entry.prevReleaseId} → {entry.currReleaseId}

@@ -4,37 +4,30 @@ import {
   EVIDENCE_GRADE_ORDER,
   MENTION_SOURCE_SYSTEMS,
   ORG_CROSSWALK_COLUMN_SYSTEMS,
-  OWNERSHIP_CHILD_TO_PARENT,
-  OWNERSHIP_PARENT_TO_CHILD,
   PERSON_CROSSWALK_COLUMN_SYSTEMS,
 } from '../../data/spicyEntitiesMeta.ts';
 import type {
   ClientRequestOptions,
   CrosswalkChip,
-  DerivedUltimateController,
   DossierJudgement,
   DossierLabel,
   DossierLifecycleEvent,
-  DossierOwnershipEdge,
-  DossierRelationship,
   EvidenceGrade,
-  EvidenceReceipt,
   PublicationPartPin,
   PublicationV2Manifest,
   SpicyEntityKind,
 } from '../../types/spicyEntities.ts';
-import { classifyRelationshipFamily } from './graphCore.ts';
-import { parseDerivedUltimateControllerRow } from './manifest.ts';
 import {
   ARCHIVE_KEY_RE,
   entityKindFromId,
   isNonNegSafeInt,
-  isPosSafeInt,
   isValidEntityId,
   MAX_PARQUET_BYTES,
+  MAX_TABLE_PARQUET_BYTES,
   parseEvidenceLocator,
+  readBoundedMatchingParquetRows,
   readVerifiedParquet,
-  SpicyEntitiesClientError,
+  type KeyLookupSpec,
 } from './transport.ts';
 
 export type CoreEntityMap = Map<string, { name: string; kind: SpicyEntityKind }>;
@@ -47,12 +40,30 @@ export interface EpisodeSummary {
   observedAt: string | null;
 }
 
+function appendPublishableRows(
+  decodedRows: readonly Record<string, unknown>[],
+  requireAudienceCol: boolean,
+  out: Record<string, unknown>[]
+): void {
+  for (const row of decodedRows) {
+    if (requireAudienceCol) {
+      if (row.audience !== 'publishable') continue;
+    } else if (Object.hasOwn(row, 'audience') && row.audience !== 'publishable') {
+      continue;
+    }
+    out.push(row);
+  }
+}
+
 export async function readPublishableTableRows(
   manifest: PublicationV2Manifest,
   tableName: string,
   options: ClientRequestOptions & {
     columns?: string[];
     partFilter?: (part: PublicationPartPin) => boolean;
+    keyLookup?: KeyLookupSpec;
+    maxRangeBudgetBytes?: number;
+    maxMatchingRowGroups?: number;
     warnings?: string[];
   } = {}
 ): Promise<Record<string, unknown>[]> {
@@ -64,25 +75,40 @@ export async function readPublishableTableRows(
   const rows: Record<string, unknown>[] = [];
 
   for (const part of selectedParts) {
-    if (part.bytes > maxBytes) {
-      options.warnings?.push(
-        `Skipped ${tableName}/${part.partId} (${(part.bytes / (1024 * 1024)).toFixed(1)} MiB exceeds browser shard cap).`
-      );
+    if (part.bytes <= maxBytes) {
+      const decoded = await readVerifiedParquet(part, manifest.origin, {
+        ...options,
+        columns: options.columns,
+        label: `${tableName}/${part.partId}`,
+      });
+      appendPublishableRows(decoded.rows, requireAudienceCol, rows);
       continue;
     }
-    const decoded = await readVerifiedParquet(part, manifest.origin, {
-      ...options,
-      columns: options.columns,
-      label: `${tableName}/${part.partId}`,
-    });
-    for (const row of decoded.rows) {
-      if (requireAudienceCol) {
-        if (row.audience !== 'publishable') continue;
-      } else if (Object.hasOwn(row, 'audience') && row.audience !== 'publishable') {
-        continue;
+    if (
+      part.bytes <= MAX_TABLE_PARQUET_BYTES &&
+      options.keyLookup &&
+      options.keyLookup.values.size > 0
+    ) {
+      try {
+        const res = await readBoundedMatchingParquetRows(part, manifest.origin, {
+          ...options,
+          columns: options.columns,
+          keyLookup: options.keyLookup,
+          maxRangeBudgetBytes: options.maxRangeBudgetBytes,
+          maxMatchingRowGroups: options.maxMatchingRowGroups,
+          label: `${tableName}/${part.partId}(range)`,
+        });
+        if (res.status === 'ok') {
+          appendPublishableRows(res.rows, requireAudienceCol, rows);
+          continue;
+        }
+      } catch {
+        // Expected: fall back to skipping an oversized shard if Range reads are unsupported.
       }
-      rows.push(row);
     }
+    options.warnings?.push(
+      `Skipped ${tableName}/${part.partId} (${(part.bytes / (1024 * 1024)).toFixed(1)} MiB exceeds browser shard cap).`
+    );
   }
   return rows;
 }
@@ -130,7 +156,18 @@ export async function resolveEntityRedirectsAndSplits(
   }
 
   if (manifest.tables.entity_resolution) {
-    const resRows = await readPublishableTableRows(manifest, 'entity_resolution', { ...options, warnings });
+    const targetKinds = new Set<string>([entityKindFromId(trimmedId), entityKindFromId(resolvedId)]);
+    const resFilter = (part: PublicationPartPin) => {
+      const pk = part.partitionValues.entity_kind;
+      if (!pk) return true;
+      return targetKinds.has(pk) || (pk === 'gov_unit' && targetKinds.has('government_unit'));
+    };
+    const resRows = await readPublishableTableRows(manifest, 'entity_resolution', {
+      ...options,
+      partFilter: resFilter,
+      keyLookup: { columns: ['entity_id'], values: new Set([trimmedId, resolvedId]) },
+      warnings,
+    });
     const match = resRows.find(
       (r) => String(r.entity_id ?? '').trim() === trimmedId || String(r.entity_id ?? '').trim() === resolvedId
     );
@@ -166,9 +203,16 @@ export async function indexCoreEntities(
   resolvedId: string,
   options: ClientRequestOptions,
   warnings: string[]
-): Promise<{ entityNameMap: CoreEntityMap; entityRow: Record<string, unknown> | undefined }> {
+): Promise<{
+  entityNameMap: CoreEntityMap;
+  entityRow: Record<string, unknown> | undefined;
+  hasOversizedOrgParts: boolean;
+}> {
   const entityNameMap: CoreEntityMap = new Map();
   let entityRow: Record<string, unknown> | undefined;
+  const maxBytes = Math.min(options.maxParquetBytes ?? MAX_PARQUET_BYTES, MAX_PARQUET_BYTES);
+  const hasOversizedOrgParts =
+    manifest.tables.organizations?.parts.some((p) => p.bytes > maxBytes) ?? false;
   const specs: Array<['organizations' | 'people' | 'government_units', string, SpicyEntityKind]> = [
     ['organizations', 'org_id', 'organization'],
     ['people', 'person_id', 'person'],
@@ -177,7 +221,11 @@ export async function indexCoreEntities(
 
   for (const [tname, idCol, kind] of specs) {
     if (!manifest.tables[tname]) continue;
-    const rows = await readPublishableTableRows(manifest, tname, { ...options, warnings });
+    const rows = await readPublishableTableRows(manifest, tname, {
+      ...options,
+      partFilter: tname === 'organizations' && hasOversizedOrgParts ? (p) => p.bytes <= maxBytes : undefined,
+      warnings,
+    });
     for (const r of rows) {
       const id = String(r[idCol] ?? r.entity_id ?? '').trim();
       if (!isValidEntityId(id)) continue;
@@ -185,7 +233,22 @@ export async function indexCoreEntities(
       if (tname === coreTableName && id === resolvedId) entityRow = r;
     }
   }
-  return { entityNameMap, entityRow };
+
+  if (coreTableName === 'organizations' && !entityRow && hasOversizedOrgParts) {
+    const extraRows = await readPublishableTableRows(manifest, 'organizations', {
+      ...options,
+      partFilter: (p) => p.bytes > maxBytes,
+      keyLookup: { columns: ['org_id'], values: new Set([resolvedId]) },
+      warnings,
+    });
+    for (const r of extraRows) {
+      const id = String(r.org_id ?? r.entity_id ?? '').trim();
+      if (!isValidEntityId(id)) continue;
+      entityNameMap.set(id, { name: String(r.canonical_name ?? '').trim() || id, kind: 'organization' });
+      if (id === resolvedId) entityRow = r;
+    }
+  }
+  return { entityNameMap, entityRow, hasOversizedOrgParts };
 }
 
 function parseEvidenceGrade(raw: unknown): EvidenceGrade | null {
@@ -204,7 +267,8 @@ export async function collectCrosswalkChips(
   coreIdCol: string,
   kindFilter: ((part: PublicationPartPin) => boolean) | undefined,
   options: ClientRequestOptions,
-  warnings: string[]
+  warnings: string[],
+  entityOrgKind?: string | null
 ): Promise<{
   crosswalk: CrosswalkChip[];
   chipByKey: Map<string, CrosswalkChip>;
@@ -249,6 +313,7 @@ export async function collectCrosswalkChips(
     const idRows = await readPublishableTableRows(manifest, 'entity_identifiers', {
       ...options,
       partFilter: kindFilter,
+      keyLookup: { columns: [coreIdCol, 'entity_id'], values: new Set([resolvedId]) },
       warnings,
     });
     for (const r of idRows) {
@@ -272,7 +337,20 @@ export async function collectCrosswalkChips(
         ? 'government_unit_codes'
         : 'organization_crosswalk';
   if (manifest.tables[cwTable]) {
-    const cwRows = await readPublishableTableRows(manifest, cwTable, { ...options, warnings });
+    const cwPartFilter =
+      cwTable === 'organization_crosswalk' && entityOrgKind
+        ? (part: PublicationPartPin) =>
+            !part.partitionValues.org_kind || part.partitionValues.org_kind === entityOrgKind
+        : undefined;
+    const cwRows = await readPublishableTableRows(manifest, cwTable, {
+      ...options,
+      partFilter: cwPartFilter,
+      keyLookup:
+        cwTable === 'government_unit_codes'
+          ? undefined
+          : { columns: [coreIdCol, 'entity_id'], values: new Set([resolvedId]) },
+      warnings,
+    });
     const colSystemMap =
       cwTable === 'person_crosswalk' ? PERSON_CROSSWALK_COLUMN_SYSTEMS : ORG_CROSSWALK_COLUMN_SYSTEMS;
     for (const r of cwRows) {
@@ -476,6 +554,7 @@ export async function collectEntityLabels(
   const labelRows = await readPublishableTableRows(manifest, 'entity_labels', {
     ...options,
     partFilter: kindFilter,
+    keyLookup: { columns: ['entity_id', coreIdCol], values: new Set([resolvedId]) },
     warnings,
   });
   const labels: DossierLabel[] = [];
@@ -507,232 +586,4 @@ export async function collectEntityLabels(
       a.label.localeCompare(b.label)
   );
   return labels;
-}
-
-export async function collectEntityRelationships(
-  manifest: PublicationV2Manifest,
-  resolvedId: string,
-  entityNameMap: CoreEntityMap,
-  includeAssumedOpen: boolean,
-  includeHistorical: boolean,
-  options: ClientRequestOptions,
-  warnings: string[]
-): Promise<{
-  parentsRaw: Omit<DossierOwnershipEdge, 'receipts'>[];
-  subsidiariesRaw: Omit<DossierOwnershipEdge, 'receipts'>[];
-  otherRelRaw: Omit<DossierRelationship, 'receipts'>[];
-  touchedRelationshipKeys: Set<string>;
-  publishableRelKeys: Set<string>;
-}> {
-  const parentsRaw: Omit<DossierOwnershipEdge, 'receipts'>[] = [];
-  const subsidiariesRaw: Omit<DossierOwnershipEdge, 'receipts'>[] = [];
-  const otherRelRaw: Omit<DossierRelationship, 'receipts'>[] = [];
-  const touchedRelationshipKeys = new Set<string>();
-  const publishableRelKeys = new Set<string>();
-
-  if (!manifest.tables.projected_relationships) {
-    return { parentsRaw, subsidiariesRaw, otherRelRaw, touchedRelationshipKeys, publishableRelKeys };
-  }
-
-  const relRows = await readPublishableTableRows(manifest, 'projected_relationships', { ...options, warnings });
-  for (const r of relRows) {
-    const allRowKey = String(r.relationship_key ?? '').trim();
-    if (allRowKey) publishableRelKeys.add(allRowKey);
-
-    const subjId = String(r.subject_entity_id ?? '').trim();
-    const objId = String(r.object_entity_id ?? '').trim();
-    if (subjId !== resolvedId && objId !== resolvedId) continue;
-
-    const assumedOpen = Boolean(r.assumed_open);
-    const isCurrent = Boolean(r.is_current);
-    if (!includeAssumedOpen && assumedOpen) continue;
-    if (!includeHistorical && !isCurrent) continue;
-
-    const direction: 'outgoing' | 'incoming' = subjId === resolvedId ? 'outgoing' : 'incoming';
-    const counterpartyId = direction === 'outgoing' ? objId : subjId;
-    if (!isValidEntityId(counterpartyId)) continue;
-    const cpMeta = entityNameMap.get(counterpartyId);
-    if (entityNameMap.size > 0 && !cpMeta) continue;
-
-    const rkey = allRowKey;
-    const rtype = String(r.relationship_type ?? '').trim();
-    const epCntRaw = typeof r.episode_count === 'bigint' ? Number(r.episode_count) : r.episode_count;
-    const episodeCount = isPosSafeInt(epCntRaw) ? epCntRaw : null;
-    const datePrecision =
-      r.date_precision == null || !String(r.date_precision).trim() ? null : String(r.date_precision).trim();
-    const validFrom = r.valid_from == null ? null : String(r.valid_from);
-    const validThrough = r.valid_through == null ? null : String(r.valid_through);
-    const conflict = Boolean(r.conflict);
-
-    if (rkey) touchedRelationshipKeys.add(rkey);
-
-    if (OWNERSHIP_CHILD_TO_PARENT.has(rtype) || OWNERSHIP_PARENT_TO_CHILD.has(rtype)) {
-      const edge: Omit<DossierOwnershipEdge, 'receipts'> = {
-        entityId: counterpartyId,
-        canonicalName: cpMeta?.name ?? counterpartyId,
-        relationshipKey: rkey,
-        relationshipType: rtype,
-        validFrom,
-        validThrough,
-        isCurrent,
-        assumedOpen,
-        conflict,
-        episodeCount,
-        datePrecision,
-        dateBasis: null,
-        endKind: null,
-        observedAt: null,
-      };
-      const isParent =
-        (OWNERSHIP_CHILD_TO_PARENT.has(rtype) && direction === 'outgoing') ||
-        (OWNERSHIP_PARENT_TO_CHILD.has(rtype) && direction === 'incoming');
-      if (isParent) parentsRaw.push(edge);
-      else subsidiariesRaw.push(edge);
-      continue;
-    }
-
-    otherRelRaw.push({
-      direction,
-      relationshipKey: rkey,
-      relationshipType: rtype,
-      family: classifyRelationshipFamily(rtype),
-      counterpartyId,
-      counterpartyName: cpMeta?.name ?? counterpartyId,
-      counterpartyKind: cpMeta?.kind ?? entityKindFromId(counterpartyId),
-      roleDetail: r.role_detail == null ? null : String(r.role_detail),
-      validFrom,
-      validThrough,
-      isCurrent,
-      assumedOpen,
-      conflict,
-      assertedBy: r.asserted_by == null ? null : String(r.asserted_by),
-      episodeCount,
-      datePrecision,
-      dateBasis: null,
-      endKind: null,
-      observedAt: null,
-    });
-  }
-
-  return { parentsRaw, subsidiariesRaw, otherRelRaw, touchedRelationshipKeys, publishableRelKeys };
-}
-
-export async function loadDerivedUltimateControllerCore(
-  manifest: PublicationV2Manifest,
-  resolvedId: string,
-  entityNameMap: CoreEntityMap,
-  publishableRelKeys: Set<string>,
-  touchedRelationshipKeys: Set<string>,
-  options: ClientRequestOptions
-): Promise<Omit<DerivedUltimateController, 'ultimateControllerName' | 'conduitNames' | 'supportingReceipts'> | null> {
-  const ucPin = manifest.derivedTables?.ultimate_controllers;
-  if (!ucPin) return null;
-
-  const decodedUc = await readVerifiedParquet(ucPin, manifest.origin, {
-    ...options,
-    label: 'derivedTables.ultimate_controllers',
-  });
-  const matchRow = decodedUc.rows.find((r) => String(r.subject_entity_id ?? '').trim() === resolvedId);
-  if (!matchRow) return null;
-
-  const derivedCore = parseDerivedUltimateControllerRow(matchRow, resolvedId);
-  if (derivedCore.ultimateControllerEntityId !== null && !entityNameMap.has(derivedCore.ultimateControllerEntityId)) {
-    throw new SpicyEntitiesClientError(
-      `Fail-closed privacy refusal: derived ultimate_controller_entity_id "${derivedCore.ultimateControllerEntityId}" is absent from publishable entities`
-    );
-  }
-  for (const cid of derivedCore.conduitEntityIds) {
-    if (!entityNameMap.has(cid)) {
-      throw new SpicyEntitiesClientError(
-        `Fail-closed privacy refusal: derived conduit_entity_id "${cid}" is absent from publishable entities`
-      );
-    }
-  }
-  if (derivedCore.supportingRelationshipKeys.length > 0 && !manifest.tables.projected_relationships) {
-    throw new SpicyEntitiesClientError(
-      'Fail-closed integrity refusal: derived_ultimate_controllers references supporting_relationship_keys without projected_relationships'
-    );
-  }
-  for (const rk of derivedCore.supportingRelationshipKeys) {
-    if (!publishableRelKeys.has(rk)) {
-      throw new SpicyEntitiesClientError(
-        `Fail-closed integrity refusal: derived supporting_relationship_key "${rk}" is absent from publishable projected_relationships`
-      );
-    }
-    touchedRelationshipKeys.add(rk);
-  }
-  return derivedCore;
-}
-
-export async function loadEpisodeReceiptsByKey(
-  manifest: PublicationV2Manifest,
-  touchedRelationshipKeys: Set<string>,
-  options: ClientRequestOptions,
-  warnings: string[]
-): Promise<{
-  receiptsByRkey: Map<string, EvidenceReceipt[]>;
-  episodeSummaryByRkey: Map<string, EpisodeSummary>;
-  allReceipts: EvidenceReceipt[];
-}> {
-  const receiptsByRkey = new Map<string, EvidenceReceipt[]>();
-  const episodeSummaryByRkey = new Map<string, EpisodeSummary>();
-  const allReceiptMap = new Map<string, EvidenceReceipt>();
-
-  if (touchedRelationshipKeys.size === 0 || !manifest.tables.relationship_episodes) {
-    return { receiptsByRkey, episodeSummaryByRkey, allReceipts: [] };
-  }
-
-  const epRows = await readPublishableTableRows(manifest, 'relationship_episodes', { ...options, warnings });
-  for (const r of epRows) {
-    const rk = String(r.relationship_key ?? '').trim();
-    if (!touchedRelationshipKeys.has(rk)) continue;
-    const assertedBy = r.asserted_by == null || !String(r.asserted_by).trim() ? null : String(r.asserted_by).trim();
-    const ordRaw = typeof r.episode_ordinal === 'bigint' ? Number(r.episode_ordinal) : r.episode_ordinal;
-    const episodeOrdinal = isPosSafeInt(ordRaw) ? ordRaw : null;
-    const validFrom = r.valid_from == null || !String(r.valid_from).trim() ? null : String(r.valid_from).trim();
-    const validThrough =
-      r.valid_through == null || !String(r.valid_through).trim() ? null : String(r.valid_through).trim();
-    const endKind = r.end_kind == null || !String(r.end_kind).trim() ? null : String(r.end_kind).trim();
-    const datePrecision =
-      r.date_precision == null || !String(r.date_precision).trim() ? null : String(r.date_precision).trim();
-    const dateBasis = r.date_basis == null || !String(r.date_basis).trim() ? null : String(r.date_basis).trim();
-    const observedAt = r.observed_at == null || !String(r.observed_at).trim() ? null : String(r.observed_at).trim();
-
-    let summary = episodeSummaryByRkey.get(rk);
-    if (!summary) {
-      summary = { count: 0, datePrecision, dateBasis, endKind, observedAt };
-      episodeSummaryByRkey.set(rk, summary);
-    }
-    summary.count += 1;
-    if (!summary.datePrecision && datePrecision) summary.datePrecision = datePrecision;
-    if (!summary.dateBasis && dateBasis) summary.dateBasis = dateBasis;
-    if (!summary.endKind && endKind) summary.endKind = endKind;
-    if (observedAt && (!summary.observedAt || observedAt > summary.observedAt)) summary.observedAt = observedAt;
-
-    const loc = String(r.evidence_locator ?? '').trim();
-    if (!loc) continue;
-    const receipt: EvidenceReceipt = {
-      ...parseEvidenceLocator(loc),
-      assertedBy,
-      episodeOrdinal,
-      validFrom,
-      validThrough,
-      endKind,
-      datePrecision,
-      dateBasis,
-      observedAt,
-    };
-    let list = receiptsByRkey.get(rk);
-    if (!list) {
-      list = [];
-      receiptsByRkey.set(rk, list);
-    }
-    if (!list.some((x) => x.rawLocator === receipt.rawLocator)) list.push(receipt);
-    if (!allReceiptMap.has(receipt.rawLocator)) allReceiptMap.set(receipt.rawLocator, receipt);
-  }
-
-  const allReceipts = Array.from(allReceiptMap.values()).sort((a, b) =>
-    a.rawLocator.localeCompare(b.rawLocator)
-  );
-  return { receiptsByRkey, episodeSummaryByRkey, allReceipts };
 }

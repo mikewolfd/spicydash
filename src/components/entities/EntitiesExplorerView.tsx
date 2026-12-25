@@ -8,7 +8,11 @@ import type {
 } from '../../types/spicyEntities.ts';
 import { isPlainLeftClick } from '../../utils/destinationModel.ts';
 import { loadEntityDirectory } from '../../utils/entities/dossier.ts';
-import { entitiesRouteHref, formatEntitiesErrorForReader } from '../../utils/entities/format.ts';
+import {
+  entitiesRouteHref,
+  formatEntitiesErrorForReader,
+  formatEntitiesReleaseCounts,
+} from '../../utils/entities/format.ts';
 import { fetchPublicationV2 } from '../../utils/entities/manifest.ts';
 import { withGeneralQuestions } from '../../utils/pageNextQuestions.ts';
 import { PageToolbar, type PageSearchProps } from '../PageToolbar.tsx';
@@ -171,10 +175,16 @@ export function EntitiesExplorerView({
           {manifest && (
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-y border-line-subtle py-2.5 text-xs text-ink-secondary">
               <span>
-                Release <code className="font-mono text-ink">{manifest.releaseId}</code>
+                Release <code className="font-mono text-ink civic-id-wrap">{manifest.releaseId}</code>
               </span>
               <span aria-hidden="true">·</span>
               <span>Published {manifest.publishedAt.slice(0, 10)}</span>
+              {formatEntitiesReleaseCounts(manifest).map((metric) => (
+                <span key={metric} className="inline-flex items-center gap-2.5 tabular-nums">
+                  <span aria-hidden="true">·</span>
+                  <span>{metric}</span>
+                </span>
+              ))}
               <span aria-hidden="true">·</span>
               <StatusBadge tone="ok">Privacy audit passed · publishable only</StatusBadge>
             </div>

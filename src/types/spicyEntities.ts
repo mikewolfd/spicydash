@@ -276,6 +276,7 @@ export interface EntityDossier {
     subsidiaries: DossierOwnershipEdge[];
   };
   derivedUltimateController: DerivedUltimateController | null;
+  grantsAndPayments: DossierRelationship[];
   leadershipAndRoles: DossierRelationship[];
   lobbyingAndFara: DossierRelationship[];
   sanctionsAndExclusions: DossierRelationship[];
