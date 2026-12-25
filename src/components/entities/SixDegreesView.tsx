@@ -7,7 +7,7 @@ import {
   Network,
   ShieldCheck,
 } from 'lucide-react';
-import { RELATIONSHIP_FAMILIES } from '../../data/spicyEntitiesMeta.ts';
+import { CONDUIT_HUB_CLASS_LABELS, RELATIONSHIP_FAMILIES } from '../../data/spicyEntitiesMeta.ts';
 import type {
   DirectoryEntityItem,
   EvidenceReceipt,
@@ -26,6 +26,7 @@ import {
 import { buildEntitiesGraphWorkerUrl } from '../../utils/entities/graphCore.ts';
 import {
   chooseBrowserLoadableFamily,
+  fitsInBrowser,
   hasBrowserLoadableGraphShard,
   openGraphSession,
   type GraphSession,
@@ -181,7 +182,14 @@ function HopCard({
           <strong className="text-sm font-semibold text-link hover:underline underline-offset-2">
             {hop.fromName}
           </strong>
-          <code className="font-mono text-xs text-ink-muted">{hop.fromEntityId}</code>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <code className="font-mono text-xs text-ink-muted">{hop.fromEntityId}</code>
+            {hop.fromHubClass && (
+              <StatusBadge tone="warn" inControl>
+                {CONDUIT_HUB_CLASS_LABELS[hop.fromHubClass]}
+              </StatusBadge>
+            )}
+          </div>
         </a>
 
         <button
@@ -214,7 +222,14 @@ function HopCard({
           <strong className="text-sm font-semibold text-link hover:underline underline-offset-2">
             {hop.toName}
           </strong>
-          <code className="font-mono text-xs text-ink-muted">{hop.toEntityId}</code>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <code className="font-mono text-xs text-ink-muted">{hop.toEntityId}</code>
+            {hop.toHubClass && (
+              <StatusBadge tone="warn" inControl>
+                {CONDUIT_HUB_CLASS_LABELS[hop.toHubClass]}
+              </StatusBadge>
+            )}
+          </div>
         </a>
       </div>
 
@@ -293,6 +308,11 @@ function SixDegreesResultsPanel({
                     >
                       Score {path.pathWeight.toFixed(2)} (lower is better)
                     </span>
+                    {(path.conduitHopCount ?? 0) > 0 && (
+                      <StatusBadge tone="warn">
+                        Passes through {countOf(path.conduitHopCount ?? 0, 'shared intermediary')}
+                      </StatusBadge>
+                    )}
                   </div>
                   <span className="text-ink-muted">
                     Choose a connection to see its filings
@@ -534,7 +554,7 @@ export function SixDegreesView({
   const [userSelectedFamilies, setUserSelectedFamilies] = useState<RelationshipFamily[] | null>(null);
   const defaultFamily = manifest ? chooseBrowserLoadableFamily(manifest, 'lobbying_fara') : 'lobbying_fara';
   const selectedFamilies: RelationshipFamily[] =
-    userSelectedFamilies ?? (defaultFamily === 'all' ? ['lobbying_fara'] : [defaultFamily]);
+    userSelectedFamilies ?? (defaultFamily === 'all' ? [] : [defaultFamily]);
   const [includeAssumedOpen, setIncludeAssumedOpen] = useState(false);
   const [maxHops, setMaxHops] = useState(6);
   const [loading, setLoading] = useState(false);
@@ -601,8 +621,12 @@ export function SixDegreesView({
       setProxyEndpoint(null);
       setStatusNote(null);
 
+      const useActiveAll = Boolean(manifest.graphArtifacts.active) && fitsInBrowser(manifest, 'all');
       const shardFamily: RelationshipFamily | 'all' =
-        selectedFamilies.length === 1 && manifest.graphArtifacts.familyShards[selectedFamilies[0]]
+        !useActiveAll &&
+        selectedFamilies.length === 1 &&
+        manifest.graphArtifacts.familyShards[selectedFamilies[0]] &&
+        fitsInBrowser(manifest, selectedFamilies[0])
           ? selectedFamilies[0]
           : 'all';
       const shardKey = `${manifest.releaseId}:${shardFamily}`;

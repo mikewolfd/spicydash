@@ -1,6 +1,7 @@
 /**
- * Opens one kind of connection for searching. The file of names is larger than a browser should
- * download, so when it is over the limit only the names a result shows are read from it.
+ * Opens one kind of connection for searching. When loading all names into JS RAM would exceed the
+ * browser memory budget (or the file exceeds the single-download cap), only the names a result
+ * shows are read by byte range from the pinned node table.
  */
 import { RELATIONSHIP_FAMILIES } from '../../data/spicyEntitiesMeta.ts';
 import type {
@@ -16,7 +17,14 @@ import type {
   SixDegreesOptions,
   SixDegreesSearchResult,
 } from '../../types/spicyEntities.ts';
-import { buildCsrGraph, connectGraphNodes, graphArrayBytes, MAX_GRAPH_RAM_BYTES } from './graphCore.ts';
+import {
+  buildNodeTable,
+  connectGraphNodes,
+  encodeConduitHubClass,
+  estimatedNodeStringBytes,
+  graphArrayBytes,
+  MAX_GRAPH_RAM_BYTES,
+} from './graphCore.ts';
 import { extractEgoNetwork } from './graphEgo.ts';
 import { findShortestPaths } from './graphPaths.ts';
 import { classifyRowGroupForKeys } from './tableReads.ts';
@@ -37,32 +45,78 @@ export interface GraphSession {
   egoNetwork: (options: EgoNetworkOptions) => Promise<EgoNetworkResult>;
 }
 
+export interface OpenGraphSessionOptions extends ClientRequestOptions {
+  /** Optional tighter RAM budget ceiling (clamped to <= MAX_GRAPH_RAM_BYTES). */
+  maxGraphRamBytes?: number;
+}
+
 type ShardFamily = RelationshipFamily | 'all';
+
+interface GraphArtifactPair {
+  topology: PublicationArtifactPin;
+  nodes: PublicationArtifactPin;
+}
 
 /** Room for degree columns or label pages in large name files (within the 20 MiB single-request ceiling). */
 const LABEL_BUDGET_BYTES = 16 * 1024 * 1024;
 const LABEL_READS_AT_ONCE = 8;
 const ENTITY_ID_COL_SET: ReadonlySet<string> = new Set(['entity_id']);
 
+function pinsFitInBrowser(pins: GraphArtifactPair, maxRamBytes = MAX_GRAPH_RAM_BYTES): boolean {
+  return (
+    pins.topology.bytes <= MAX_PARQUET_BYTES &&
+    graphArrayBytes(pins.nodes.rows, pins.topology.rows) <= maxRamBytes
+  );
+}
+
+/**
+ * Whether both the Parquet download size and full JS string footprint fit cleanly in browser RAM.
+ * When false, `openGraphSession` keeps only typed arrays in RAM and reads result names lazily via Range.
+ */
+export function shouldLoadNamesEagerly(
+  pins: GraphArtifactPair,
+  maxParquetBytes = MAX_PARQUET_BYTES,
+  maxRamBytes = MAX_GRAPH_RAM_BYTES
+): boolean {
+  return (
+    pins.nodes.bytes <= maxParquetBytes &&
+    graphArrayBytes(pins.nodes.rows, pins.topology.rows) + estimatedNodeStringBytes(pins.nodes.rows) <= maxRamBytes
+  );
+}
+
 function shardPins(
   manifest: PublicationV2Manifest,
-  family: ShardFamily
-): { topology: PublicationArtifactPin; nodes: PublicationArtifactPin } {
+  family: ShardFamily,
+  maxRamBytes = MAX_GRAPH_RAM_BYTES
+): GraphArtifactPair {
   const ga = manifest.graphArtifacts;
   if (!ga) {
     throw new SpicyEntitiesClientError('This publication does not include CSR graphArtifacts.');
   }
-  const shard = family === 'all' ? undefined : ga.familyShards[family];
-  return { topology: shard?.topology ?? ga.topology, nodes: shard?.nodes ?? ga.nodes };
+  const fullPair: GraphArtifactPair = { topology: ga.topology, nodes: ga.nodes };
+  if (family === 'all') {
+    if (ga.active && (pinsFitInBrowser(ga.active, maxRamBytes) || !pinsFitInBrowser(fullPair, maxRamBytes))) {
+      return ga.active;
+    }
+    return fullPair;
+  }
+  const shard = ga.familyShards[family];
+  if (shard) {
+    return { topology: shard.topology, nodes: shard.nodes ?? ga.nodes };
+  }
+  if (ga.active && pinsFitInBrowser(ga.active, maxRamBytes)) {
+    return ga.active;
+  }
+  return fullPair;
 }
 
 /** Whether a browser can hold this kind of connection. */
-export function fitsInBrowser(manifest: PublicationV2Manifest, family: ShardFamily): boolean {
-  const { topology, nodes } = shardPins(manifest, family);
-  return (
-    topology.bytes <= MAX_PARQUET_BYTES &&
-    graphArrayBytes(nodes.rows, topology.rows) <= MAX_GRAPH_RAM_BYTES
-  );
+export function fitsInBrowser(
+  manifest: PublicationV2Manifest,
+  family: ShardFamily,
+  maxRamBytes = MAX_GRAPH_RAM_BYTES
+): boolean {
+  return pinsFitInBrowser(shardPins(manifest, family, maxRamBytes), maxRamBytes);
 }
 
 /** Whether at least one connection file (all kinds or a single family) fits in the browser memory budget. */
@@ -75,15 +129,16 @@ export function hasBrowserLoadableGraphShard(manifest: PublicationV2Manifest | n
   );
 }
 
-/** Picks a default kind of connection that fits in the browser, preferring `preferred` when it fits. */
+/** Picks a default kind of connection that fits in the browser, preferring `active` cross-family or `preferred` when it fits. */
 export function chooseBrowserLoadableFamily(
   manifest: PublicationV2Manifest,
   preferred?: RelationshipFamily
 ): RelationshipFamily | 'all' {
   const ga = manifest.graphArtifacts;
   if (!ga) return preferred ?? 'all';
+  if (ga.active && fitsInBrowser(manifest, 'all')) return 'all';
   if (preferred && ga.familyShards[preferred] && fitsInBrowser(manifest, preferred)) return preferred;
-  if (!preferred && fitsInBrowser(manifest, 'all')) return 'all';
+  if (fitsInBrowser(manifest, 'all')) return 'all';
   const firstFitting = RELATIONSHIP_FAMILIES.find(
     (fam) => Boolean(ga.familyShards[fam.id]) && fitsInBrowser(manifest, fam.id)
   );
@@ -102,10 +157,12 @@ export function sessionFromGraph(graph: CsrGraphIndex): GraphSession {
 export async function openGraphSession(
   manifest: PublicationV2Manifest,
   family: ShardFamily,
-  options: ClientRequestOptions = {}
+  options: OpenGraphSessionOptions = {}
 ): Promise<GraphSession> {
-  const pins = shardPins(manifest, family);
-  if (!fitsInBrowser(manifest, family)) {
+  const maxRamBytes = Math.min(options.maxGraphRamBytes ?? MAX_GRAPH_RAM_BYTES, MAX_GRAPH_RAM_BYTES);
+  const maxParquetBytes = Math.min(options.maxParquetBytes ?? MAX_PARQUET_BYTES, MAX_PARQUET_BYTES);
+  const pins = shardPins(manifest, family, maxRamBytes);
+  if (!pinsFitInBrowser(pins, maxRamBytes)) {
     throw new SpicyEntitiesClientError(`graph(${family}): exceeds browser limit`);
   }
   const readTopology = async () => {
@@ -120,21 +177,36 @@ export async function openGraphSession(
     };
   };
 
-  if (pins.nodes.bytes <= (options.maxParquetBytes ?? MAX_PARQUET_BYTES)) {
+  if (shouldLoadNamesEagerly(pins, maxParquetBytes, maxRamBytes)) {
     const [nodes, { edges, vocab }] = await Promise.all([
       readVerifiedParquet(pins.nodes, manifest.origin, {
         ...options,
-        columns: ['node_idx', 'entity_id', 'entity_kind', 'canonical_name', 'strict_degree', 'link_degree'],
+        columns: ['node_idx', 'entity_id', 'entity_kind', 'canonical_name', 'strict_degree', 'link_degree', 'hub_class'],
         label: `graph_nodes(${family})`,
       }),
       readTopology(),
     ]);
-    return sessionFromGraph(buildCsrGraph(nodes.rows as unknown as GraphNodeRow[], edges, vocab));
+    const nodeTable = buildNodeTable(nodes.rows as unknown as GraphNodeRow[]);
+    if (graphArrayBytes(nodeTable.numNodes, edges.length) + nodeTable.stringBytes <= maxRamBytes) {
+      return sessionFromGraph(connectGraphNodes(nodeTable, edges, vocab, { maxRamBytes }));
+    }
+    const names = await openNameFile(pins.nodes, manifest.origin, options);
+    return sessionWithoutNames(
+      names,
+      {
+        strictDegree: nodeTable.strictDegree,
+        linkDegree: nodeTable.linkDegree,
+        hubClasses: nodeTable.hubClasses ?? new Uint8Array(nodeTable.numNodes),
+      },
+      edges,
+      vocab,
+      maxRamBytes
+    );
   }
 
   const names = await openNameFile(pins.nodes, manifest.origin, options);
   const [degrees, { edges, vocab }] = await Promise.all([names.readDegrees(), readTopology()]);
-  return sessionWithoutNames(names, degrees, edges, vocab);
+  return sessionWithoutNames(names, degrees, edges, vocab, maxRamBytes);
 }
 
 interface NodeLabel {
@@ -142,9 +214,15 @@ interface NodeLabel {
   canonicalName: string;
 }
 
+interface LazyNodeArrays {
+  strictDegree: Int32Array;
+  linkDegree: Int32Array;
+  hubClasses: Uint8Array;
+}
+
 interface NameFile {
   numNodes: number;
-  readDegrees: () => Promise<{ strictDegree: Int32Array; linkDegree: Int32Array }>;
+  readDegrees: () => Promise<LazyNodeArrays>;
   /** Where these IDs stand in the graph. An ID that is not in it is left out. */
   locate: (entityIds: readonly string[]) => Promise<Map<string, number>>;
   readLabels: (indices: Iterable<number>) => Promise<Map<number, NodeLabel>>;
@@ -161,6 +239,8 @@ async function openNameFile(
     label: 'graph_nodes(range)',
   });
   const { metadata } = first;
+  const schemaCols = new Set(metadata.schema.map((s) => s.name));
+  const hasHubClass = schemaCols.has('hub_class');
   const open = (maxRangeBudgetBytes?: number): Promise<RangeParquetFile> =>
     openRangeParquet(pin, origin, { ...options, metadata, maxRangeBudgetBytes, label: 'graph_nodes(range)' });
 
@@ -178,11 +258,19 @@ async function openNameFile(
     async readDegrees() {
       const strictDegree = new Int32Array(pin.rows);
       const linkDegree = new Int32Array(pin.rows);
-      await first.readRuns(['strict_degree', 'link_degree'], { rowStart: 0, rowEnd: pin.rows }, (column, values, rowStart) => {
+      const hubClasses = new Uint8Array(pin.rows);
+      const cols = hasHubClass
+        ? ['strict_degree', 'link_degree', 'hub_class']
+        : ['strict_degree', 'link_degree'];
+      await first.readRuns(cols, { rowStart: 0, rowEnd: pin.rows }, (column, values, rowStart) => {
+        if (column === 'hub_class') {
+          for (let i = 0; i < values.length; i++) hubClasses[rowStart + i] = encodeConduitHubClass(values[i]);
+          return;
+        }
         const target = column === 'strict_degree' ? strictDegree : linkDegree;
         for (let i = 0; i < values.length; i++) target[rowStart + i] = Number(values[i]);
       });
-      return { strictDegree, linkDegree };
+      return { strictDegree, linkDegree, hubClasses };
     },
     async locate(entityIds) {
       const found = new Map<string, number>();
@@ -241,9 +329,10 @@ function lazyList(length: number, valueAt: (idx: number) => string): readonly st
 
 function sessionWithoutNames(
   names: NameFile,
-  degrees: { strictDegree: Int32Array; linkDegree: Int32Array },
+  degrees: LazyNodeArrays,
   edges: readonly GraphTopologyRow[],
-  vocab: readonly string[]
+  vocab: readonly string[],
+  maxRamBytes: number
 ): GraphSession {
   const { numNodes } = names;
   const graph = connectGraphNodes(
@@ -258,7 +347,8 @@ function sessionWithoutNames(
       stringBytes: 0,
     },
     edges,
-    vocab
+    vocab,
+    { maxRamBytes }
   );
 
   const located = new Map<string, number>();

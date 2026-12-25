@@ -90,6 +90,10 @@ const ENTITY_DIRECTIONAL_LABELS: Readonly<
     fromObject: 'Official travel sponsored by',
   },
   fara_agent_at: { fromSubject: 'FARA agent at', fromObject: 'Registered foreign agent' },
+  union_persuader_for: {
+    fromSubject: 'Employer client (labor consultant)',
+    fromObject: 'Hired labor consultant',
+  },
   // Elections, boards, and funds
   supports_candidate: {
     fromSubject: 'Spent supporting candidate',
@@ -119,7 +123,28 @@ const ENTITY_DIRECTIONAL_LABELS: Readonly<
   sec_ncen_adviser_of: { fromSubject: 'SEC N-CEN advised by', fromObject: 'SEC N-CEN adviser to' },
   sec_13f_manager_of: { fromSubject: 'SEC 13F co-manager', fromObject: 'SEC 13F filing manager' },
   affiliated_committee: { fromSubject: 'Affiliated committee', fromObject: 'Affiliated committee' },
+  utility_interlock_director_of: {
+    fromSubject: 'Interlocking utility board seat',
+    fromObject: 'Interlocking utility director',
+  },
+  fed_reserve_director_of: {
+    fromSubject: 'Federal Reserve board seat',
+    fromObject: 'Federal Reserve director',
+  },
+  university_president_of: {
+    fromSubject: 'University led as president',
+    fromObject: 'University president',
+  },
+  audited_by: { fromSubject: 'Audited by', fromObject: 'Audit client' },
+  plan_service_provider_for: {
+    fromSubject: 'Benefit plan served',
+    fromObject: 'Benefit plan service provider',
+  },
   // Ownership, funds, and mergers
+  bank_holding_parent_of: { fromSubject: 'Bank holding company', fromObject: 'Subsidiary bank' },
+  telecom_holding_parent_of: { fromSubject: 'Telecom parent company', fromObject: 'Telecom subsidiary' },
+  broadcast_licensee_of: { fromSubject: 'Broadcast station licensed', fromObject: 'Broadcast licensee' },
+  nuclear_licensee_of: { fromSubject: 'Nuclear plant licensed', fromObject: 'Nuclear plant licensee' },
   epa_tri_parent_of: { fromSubject: 'EPA TRI facility of parent', fromObject: 'EPA TRI facility' },
   cms_ma_parent_of: {
     fromSubject: 'CMS Medicare Advantage plan of',
@@ -166,6 +191,10 @@ const ENTITY_DIRECTIONAL_LABELS: Readonly<
     fromSubject: 'Protested federal contract at',
     fromObject: 'Federal contract protested by',
   },
+  enforcement_action_against: {
+    fromSubject: 'Enforcement action against',
+    fromObject: 'Subject of enforcement action by',
+  },
   // Courts, education, and government roles
   educated_at: { fromSubject: 'Educated at', fromObject: 'Graduate' },
   panel_colleague_of: {
@@ -185,6 +214,10 @@ const ENTITY_DIRECTIONAL_LABELS: Readonly<
   state_legislator_in: { fromSubject: 'State legislature served in', fromObject: 'State legislator' },
   state_chamber_of: { fromSubject: 'State legislature', fromObject: 'Legislative chamber' },
   leases_facility_from: { fromSubject: 'Facility leased from', fromObject: 'Facility leased by' },
+  faca_committee_member_of: {
+    fromSubject: 'Federal advisory committee served on',
+    fromObject: 'Federal advisory committee member',
+  },
 };
 
 /** Types whose name in the source does not read as "[first name] ... [second name]". */
@@ -239,13 +272,26 @@ const RELATION_PHRASES: Readonly<Record<string, string>> = {
   litigated_in_court: 'Litigated in',
   law_firm_appeared_in_court: 'Law firm appeared in',
   state_official_dual_employment: 'Dual employment with',
+  bank_holding_parent_of: 'Owned by bank holding company',
+  telecom_holding_parent_of: 'Owned by telecom parent',
+  broadcast_licensee_of: 'Broadcast licensee of',
+  nuclear_licensee_of: 'Nuclear licensee of',
+  utility_interlock_director_of: 'Interlocking utility director of',
+  fed_reserve_director_of: 'Federal Reserve director of',
+  university_president_of: 'University president of',
+  audited_by: 'Audited by',
+  plan_service_provider_for: 'Benefit plan service provider for',
+  union_persuader_for: 'Labor consultant for',
+  faca_committee_member_of: 'Federal advisory committee member of',
+  enforcement_action_against: 'Enforcement action against',
 };
 
 const spellOut = (code: string): string =>
   code
     .replace(/_/g, ' ')
-    .replace(/\b(?:fara|sec|cms|gleif|ofac|sam|epa|oira|fcc|gao|fec|irs|pac|ror|chow|lda|tri)\b/gi, (acronym) =>
-      acronym.toUpperCase()
+    .replace(
+      /\b(?:fara|sec|cms|gleif|ofac|sam|epa|oira|fcc|gao|fec|irs|pac|ror|chow|lda|tri|ferc|pcaob|faca|olms|nrc|ipeds|dol|ftc|cftc|cfpb|msha)\b/gi,
+      (acronym) => acronym.toUpperCase()
     )
     .replace(/^./, (c) => c.toUpperCase());
 

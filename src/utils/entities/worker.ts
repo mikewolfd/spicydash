@@ -48,7 +48,7 @@ export async function handleWorkerRequest(
       case 'load-buffers': {
         const [nodesDecoded, topoDecoded] = await Promise.all([
           decodeParquetBuffer(request.nodesBuffer, {
-            columns: ['node_idx', 'entity_id', 'entity_kind', 'canonical_name', 'strict_degree', 'link_degree'],
+            columns: ['node_idx', 'entity_id', 'entity_kind', 'canonical_name', 'strict_degree', 'link_degree', 'hub_class'],
           }),
           decodeParquetBuffer(request.topologyBuffer, {
             columns: ['edge_idx', 'src_idx', 'dst_idx', 'rel_type_id', 'flags'],

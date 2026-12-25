@@ -15,6 +15,7 @@ import {
 } from '../../utils/entities/format.ts';
 import {
   chooseBrowserLoadableFamily,
+  fitsInBrowser,
   hasBrowserLoadableGraphShard,
   openGraphSession,
   type GraphSession,
@@ -244,8 +245,12 @@ export function EgoNetworkPanel({
   useEffect(() => {
     if (!isAsked || !manifest?.graphArtifacts || !entityId || !browserCanLoad) return;
     const seq = ++querySeqRef.current;
+    const useActiveAll = Boolean(manifest.graphArtifacts.active) && fitsInBrowser(manifest, 'all');
     const shardFamily: RelationshipFamily | 'all' =
-      selectedFamily !== 'all' && manifest.graphArtifacts.familyShards[selectedFamily]
+      !useActiveAll &&
+      selectedFamily !== 'all' &&
+      manifest.graphArtifacts.familyShards[selectedFamily] &&
+      fitsInBrowser(manifest, selectedFamily)
         ? selectedFamily
         : 'all';
     const shardKey = `ego:${manifest.releaseId}:${shardFamily}`;

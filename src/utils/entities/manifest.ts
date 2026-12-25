@@ -6,6 +6,7 @@ import {
   VALID_CONTROL_STATUSES,
 } from '../../data/spicyEntitiesMeta.ts';
 import type {
+  ActiveCsrArtifactsPin,
   ClientRequestOptions,
   ControlStatus,
   DerivedUltimateController,
@@ -198,6 +199,34 @@ function parseGraphArtifactsSection(
   }
   const topology = parseArtifactPin(rawGa.topology, 'graphArtifacts.topology', baseUrl, origin, allowLocalHttp);
   const nodes = parseArtifactPin(rawGa.nodes, 'graphArtifacts.nodes', baseUrl, origin, allowLocalHttp);
+  let active: ActiveCsrArtifactsPin | undefined;
+  if (rawGa.active !== undefined) {
+    if (!isPlainRecord(rawGa.active)) {
+      throw new SpicyEntitiesClientError('graphArtifacts.active must be an object');
+    }
+    if (rawGa.active.audience !== undefined && rawGa.active.audience !== 'publishable') {
+      throw new SpicyEntitiesClientError(
+        `Fail-closed privacy refusal: graphArtifacts.active.audience=${String(rawGa.active.audience)}`,
+        'security'
+      );
+    }
+    active = {
+      topology: parseArtifactPin(
+        rawGa.active.topology,
+        'graphArtifacts.active.topology',
+        baseUrl,
+        origin,
+        allowLocalHttp
+      ),
+      nodes: parseArtifactPin(
+        rawGa.active.nodes,
+        'graphArtifacts.active.nodes',
+        baseUrl,
+        origin,
+        allowLocalHttp
+      ),
+    };
+  }
   const familyShards: Partial<Record<RelationshipFamily, FamilyCsrShardPin>> = {};
 
   if (rawGa.familyShards !== undefined) {
@@ -228,7 +257,7 @@ function parseGraphArtifactsSection(
       familyShards[fam] = { family: fam, topology: topoPin, nodes: nodesPin };
     }
   }
-  return { audience: 'publishable', topology, nodes, familyShards };
+  return { audience: 'publishable', topology, nodes, ...(active ? { active } : {}), familyShards };
 }
 
 function parseDerivedTablesSection(

@@ -1,4 +1,6 @@
 import {
+  CONDUIT_HUB_CLASS_CODES,
+  CONDUIT_HUB_CLASS_FROM_CODE,
   FLAG_ASSUMED_OPEN,
   FLAG_CONFLICT,
   FLAG_CYCLE_QUARANTINED,
@@ -13,6 +15,7 @@ import {
 } from '../../data/spicyEntitiesMeta.ts';
 import type {
   BuildCsrOptions,
+  ConduitHubClass,
   CsrGraphIndex,
   GraphNodeRow,
   GraphTopologyRow,
@@ -23,10 +26,27 @@ import type {
 
 /** Holds the largest single kind of connection (about 36 MiB in seed-v71), but not all kinds together. */
 export const MAX_GRAPH_RAM_BYTES = 48 * 1024 * 1024;
+/** Conservative per-node JS string + Map entry estimate matching `buildNodeTable`'s `(eid + cname) * 2 + 64`. */
+export const ESTIMATED_BYTES_PER_NODE_STRING = 160;
 export const DEFAULT_TIER1_HUB_CAP = 250;
 export const DEFAULT_TIER2_HUB_CAP = 5000;
 export const DEFAULT_MAX_HOPS = 6;
 export const DEFAULT_MAX_PATHS = 5;
+
+export function encodeConduitHubClass(raw: unknown): number {
+  if (raw == null) return 0;
+  const norm = String(raw).trim().toLowerCase();
+  if (!norm) return 0;
+  return CONDUIT_HUB_CLASS_CODES[norm as ConduitHubClass] ?? 0;
+}
+
+export function decodeConduitHubClass(code: number): ConduitHubClass | null {
+  return CONDUIT_HUB_CLASS_FROM_CODE[code] ?? null;
+}
+
+export function isConduitHubClass(code: number): boolean {
+  return code > 0 && code < CONDUIT_HUB_CLASS_FROM_CODE.length;
+}
 
 export class GraphValidationError extends Error {
   constructor(message: string) {
@@ -46,7 +66,8 @@ export function classifyRelationshipFamily(relType: string): RelationshipFamily 
     norm.includes('exclusion') ||
     norm.includes('excluded') ||
     norm.includes('debar') ||
-    norm.includes('ofac')
+    norm.includes('ofac') ||
+    norm.includes('enforcement')
   ) {
     return 'sanctions_exclusions';
   }
@@ -195,12 +216,17 @@ function sortNodeAdjacencySlice(
 /** What a graph knows about its names, apart from how they connect. */
 export type GraphNodeTable = Pick<
   CsrGraphIndex,
-  'numNodes' | 'strictDegree' | 'linkDegree' | 'entityKinds' | 'entityIds' | 'canonicalNames' | 'entityToIdx'
+  'numNodes' | 'strictDegree' | 'linkDegree' | 'entityKinds' | 'hubClasses' | 'entityIds' | 'canonicalNames' | 'entityToIdx'
 > & { stringBytes: number };
 
-/** Memory a graph's number arrays need: 13 bytes a node, and 12 for each end of an edge. */
+/** Memory a graph's number arrays need: 14 bytes a node (including hub class), and 12 for each end of an edge. */
 export function graphArrayBytes(numNodes: number, numEdges: number): number {
-  return (numNodes + 1) * 4 + numNodes * 9 + numEdges * 2 * 12;
+  return (numNodes + 1) * 4 + numNodes * 10 + numEdges * 2 * 12;
+}
+
+/** Estimated JS heap bytes needed to keep all node IDs and canonical names eagerly in RAM. */
+export function estimatedNodeStringBytes(numNodes: number): number {
+  return numNodes * ESTIMATED_BYTES_PER_NODE_STRING;
 }
 
 /**
@@ -215,7 +241,7 @@ export function buildCsrGraph(
   return connectGraphNodes(buildNodeTable(nodes), edges, relTypeVocab, options);
 }
 
-function buildNodeTable(nodes: readonly GraphNodeRow[]): GraphNodeTable {
+export function buildNodeTable(nodes: readonly GraphNodeRow[]): GraphNodeTable {
   const numNodes = nodes.length;
 
   const entityIds = new Array<string>(numNodes);
@@ -223,6 +249,7 @@ function buildNodeTable(nodes: readonly GraphNodeRow[]): GraphNodeTable {
   const entityKinds = new Int8Array(numNodes);
   const strictDegree = new Int32Array(numNodes);
   const linkDegree = new Int32Array(numNodes);
+  const hubClasses = new Uint8Array(numNodes);
   const entityToIdx = new Map<string, number>();
 
   let stringBytes = 0;
@@ -245,10 +272,21 @@ function buildNodeTable(nodes: readonly GraphNodeRow[]): GraphNodeTable {
     entityKinds[i] = Number(row.entity_kind ?? 1);
     strictDegree[i] = asNonNegInt(row.strict_degree, `nodes[${i}].strict_degree`);
     linkDegree[i] = asNonNegInt(row.link_degree, `nodes[${i}].link_degree`);
+    hubClasses[i] = encodeConduitHubClass(row.hub_class);
     entityToIdx.set(eid, i);
     stringBytes += (eid.length + cname.length) * 2 + 64;
   }
-  return { numNodes, strictDegree, linkDegree, entityKinds, entityIds, canonicalNames, entityToIdx, stringBytes };
+  return {
+    numNodes,
+    strictDegree,
+    linkDegree,
+    entityKinds,
+    hubClasses,
+    entityIds,
+    canonicalNames,
+    entityToIdx,
+    stringBytes,
+  };
 }
 
 /** Add the connections to a table of names. */

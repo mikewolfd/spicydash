@@ -2,8 +2,22 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import type { PublicationV2Manifest } from '../../types/spicyEntities.ts';
-import { fitsInBrowser, openGraphSession } from './graphSession.ts';
+import { FLAG_IS_CURRENT, FLAG_IS_LINK, FLAG_IS_STRICT_LINK } from '../../data/spicyEntitiesMeta.ts';
+import type { GraphTopologyRow, PublicationV2Manifest } from '../../types/spicyEntities.ts';
+import {
+  connectGraphNodes,
+  estimatedNodeStringBytes,
+  graphArrayBytes,
+  GraphValidationError,
+  MAX_GRAPH_RAM_BYTES,
+} from './graphCore.ts';
+import {
+  chooseBrowserLoadableFamily,
+  fitsInBrowser,
+  hasBrowserLoadableGraphShard,
+  openGraphSession,
+  shouldLoadNamesEagerly,
+} from './graphSession.ts';
 
 const ORIGIN = 'https://data.spicygov.ai';
 const fixtures = JSON.parse(
@@ -75,4 +89,101 @@ test('one kind of connection fits in a browser at the size of the v71 release, a
     }) as unknown as PublicationV2Manifest;
   assert.equal(fitsInBrowser(sized(825_608), 'all'), true);
   assert.equal(fitsInBrowser(sized(1_903_414), 'all'), false);
+});
+
+test('P0-1: RAM-gated lazy name loading handles seed-v72 active CSR (504K nodes / 674K edges, 11.06 MiB nodes) cleanly under 48 MiB', async () => {
+  const activeNodesRows = 504_373;
+  const activeTopoRows = 674_125;
+  const activeNodesBytes = Math.round(11.06 * 1024 * 1024); // 11.06 MiB (<= 20 MiB download cap!)
+  const activeTopoBytes = Math.round(3.19 * 1024 * 1024); // 3.19 MiB
+
+  const v72ActiveManifest = {
+    origin: ORIGIN,
+    graphArtifacts: {
+      audience: 'publishable',
+      nodes: { ...pin('nodes', 3_479_518), bytes: 109_402_869 },
+      topology: { ...pin('topo', 5_934_524), bytes: 30_608_764 },
+      active: {
+        nodes: { ...pin('nodes', activeNodesRows), bytes: activeNodesBytes },
+        topology: { ...pin('topo', activeTopoRows), bytes: activeTopoBytes },
+      },
+      familyShards: {},
+    },
+  } as unknown as PublicationV2Manifest;
+
+  // Fits in browser typed-array RAM (~22.2 MiB << 48 MiB) via graphArtifacts.active
+  assert.equal(fitsInBrowser(v72ActiveManifest, 'all'), true);
+  assert.equal(hasBrowserLoadableGraphShard(v72ActiveManifest), true);
+  assert.equal(chooseBrowserLoadableFamily(v72ActiveManifest, 'lobbying_fara'), 'all');
+
+  // Even though nodes.bytes (11.06 MiB) <= 20 MiB, eager JS strings (~77 MiB) would blow past 48 MiB
+  const activePins = v72ActiveManifest.graphArtifacts!.active!;
+  const arrayRam = graphArrayBytes(activeNodesRows, activeTopoRows);
+  const eagerRam = arrayRam + estimatedNodeStringBytes(activeNodesRows);
+  assert.ok(arrayRam < 25 * 1024 * 1024, `expected typed arrays < 25 MiB, got ${arrayRam}`);
+  assert.ok(eagerRam > MAX_GRAPH_RAM_BYTES, `expected eager RAM > 48 MiB, got ${eagerRam}`);
+  assert.equal(shouldLoadNamesEagerly(activePins), false);
+
+  // Build actual 504,373-node / 674,125-edge CSR in lazy mode (stringBytes = 0) without throwing GraphValidationError
+  const STRICT = FLAG_IS_CURRENT | FLAG_IS_LINK | FLAG_IS_STRICT_LINK;
+  const syntheticEdges = new Array<GraphTopologyRow>(activeTopoRows);
+  for (let i = 0; i < activeTopoRows; i++) {
+    const src = i % activeNodesRows;
+    const dst = (i + 1 + Math.floor(i / activeNodesRows)) % activeNodesRows;
+    syntheticEdges[i] = { edge_idx: i, src_idx: src, dst_idx: dst, rel_type_id: 0, flags: STRICT };
+  }
+  const lazyTable = {
+    numNodes: activeNodesRows,
+    strictDegree: new Int32Array(activeNodesRows).fill(2),
+    linkDegree: new Int32Array(activeNodesRows).fill(2),
+    entityKinds: new Int8Array(activeNodesRows).fill(1),
+    hubClasses: new Uint8Array(activeNodesRows),
+    entityIds: [] as string[],
+    canonicalNames: [] as string[],
+    entityToIdx: new Map<string, number>(),
+    stringBytes: 0,
+  };
+  const csr = connectGraphNodes(lazyTable, syntheticEdges, ['lobbies_for']);
+  assert.equal(csr.numNodes, activeNodesRows);
+  assert.equal(csr.numDirectedEdges, activeTopoRows);
+  assert.ok(csr.estimatedBytes <= MAX_GRAPH_RAM_BYTES);
+  assert.ok(csr.estimatedBytes < 25 * 1024 * 1024);
+
+  // Confirm eager stringBytes at this scale WOULD exceed 48 MiB and throw GraphValidationError
+  assert.throws(
+    () => connectGraphNodes({ ...lazyTable, stringBytes: estimatedNodeStringBytes(activeNodesRows) }, syntheticEdges, ['lobbies_for']),
+    GraphValidationError
+  );
+
+  // Verify openGraphSession takes the lazy Range path when nodes.bytes <= 20 MiB but eager RAM > maxGraphRamBytes,
+  // and prefers manifest.graphArtifacts.active over oversized full topology/nodes
+  const activeUrlManifest = {
+    origin: ORIGIN,
+    graphArtifacts: {
+      audience: 'publishable',
+      nodes: { path: 'full_nodes', url: `${ORIGIN}/full_nodes`, rows: 4_500_000, bytes: 140_000_000, sha256: 'a'.repeat(64) },
+      topology: { path: 'full_topo', url: `${ORIGIN}/full_topo`, rows: 8_000_000, bytes: 40_000_000, sha256: 'b'.repeat(64) },
+      active: {
+        nodes: pin('nodes', 3),
+        topology: pin('topo', 2),
+      },
+      familyShards: {},
+    },
+  } as unknown as PublicationV2Manifest;
+
+  assert.equal(fitsInBrowser(activeUrlManifest, 'all'), true);
+  // Budget tight enough that arrayBytes (94 B) fits, while arrayBytes + estimatedNodeStringBytes (574 B) exceeds it
+  const tightRamBudget = graphArrayBytes(3, 2) + 64;
+  assert.equal(shouldLoadNamesEagerly(activeUrlManifest.graphArtifacts!.active!, 20 * 1024 * 1024, tightRamBudget), false);
+  wholeFileReads.length = 0;
+  const session = await openGraphSession(activeUrlManifest, 'all', {
+    fetchImpl,
+    maxGraphRamBytes: tightRamBudget,
+  });
+  // Only topology was read whole; nodes used lazy Range reads (never downloaded whole into JS strings)
+  assert.deepEqual(wholeFileReads, [`${ORIGIN}/topo`]);
+  assert.ok(session.graph.estimatedBytes <= tightRamBudget);
+  const pathRes = await session.findPaths({ srcEntityId: 'org:alpha', dstEntityId: 'org:omega' });
+  assert.equal(pathRes.found, true);
+  assert.deepEqual(pathRes.paths[0].entityIds, ['org:alpha', 'person:bridge', 'org:omega']);
 });

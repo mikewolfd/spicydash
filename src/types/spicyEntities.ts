@@ -8,8 +8,15 @@ export type RelationshipFamily =
   | 'lobbying_fara'
   | 'boards_leadership'
   | 'ownership_control'
+  | 'grants_payments'
   | 'sanctions_exclusions'
   | 'revolving_door_hearings';
+
+export type ConduitHubClass =
+  | 'daf_conduit'
+  | 'gov_chamber'
+  | 'registered_agent'
+  | 'fund_custodian';
 
 export interface RelationshipFamilyMeta {
   id: RelationshipFamily;
@@ -71,10 +78,16 @@ export interface FamilyCsrShardPin {
   nodes?: PublicationArtifactPin;
 }
 
+export interface ActiveCsrArtifactsPin {
+  topology: PublicationArtifactPin;
+  nodes: PublicationArtifactPin;
+}
+
 export interface PublicationGraphArtifacts {
   audience: 'publishable';
   topology: PublicationArtifactPin;
   nodes: PublicationArtifactPin;
+  active?: ActiveCsrArtifactsPin;
   familyShards: Partial<Record<RelationshipFamily, FamilyCsrShardPin>>;
 }
 
@@ -416,6 +429,7 @@ export interface GraphNodeRow {
   canonical_name: string;
   strict_degree: number;
   link_degree: number;
+  hub_class?: string | null;
   out_offset?: number;
   out_degree?: number;
   in_degree?: number;
@@ -444,6 +458,7 @@ export interface CsrGraphIndex {
   readonly strictDegree: Int32Array;
   readonly linkDegree: Int32Array;
   readonly entityKinds: Int8Array;
+  readonly hubClasses?: Uint8Array;
   readonly entityIds: readonly string[];
   readonly canonicalNames: readonly string[];
   readonly entityToIdx: ReadonlyMap<string, number>;
@@ -479,6 +494,9 @@ export interface PathHop {
   direction: 1 | -1;
   flags: number;
   assumedOpen: boolean;
+  hubClass?: ConduitHubClass | null;
+  fromHubClass?: ConduitHubClass | null;
+  toHubClass?: ConduitHubClass | null;
 }
 
 export interface ShortestPathMatch {
@@ -490,6 +508,8 @@ export interface ShortestPathMatch {
   edgeDirs: (1 | -1)[];
   entityIds: string[];
   hopsDetail: PathHop[];
+  conduitHopCount?: number;
+  conduitClasses?: ConduitHubClass[];
 }
 
 export interface SixDegreesSearchResult {
@@ -501,6 +521,7 @@ export interface SixDegreesSearchResult {
   tier1HubCap: number;
   tier2HubCap: number;
   hubNodesSkipped: number;
+  conduitNodesSkipped?: number;
   hubCapExplanation: string;
   mode: 'strict_links' | 'links_with_assumed_open';
   relationshipFamilies: RelationshipFamily[];

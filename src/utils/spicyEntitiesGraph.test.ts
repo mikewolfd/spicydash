@@ -25,7 +25,7 @@ import {
   validateEdgeFlags,
 } from './entities/graphCore.ts';
 import { extractEgoNetwork } from './entities/graphEgo.ts';
-import { findShortestPaths } from './entities/graphPaths.ts';
+import { findShortestPaths, shouldExpandForward } from './entities/graphPaths.ts';
 import { handleWorkerRequest } from './entities/worker.ts';
 
 const rawFixtures = JSON.parse(
@@ -44,7 +44,8 @@ function makeNode(
   name: string,
   strictDeg: number,
   linkDeg = strictDeg,
-  kind = 1
+  kind = 1,
+  hubClass?: string | null
 ): GraphNodeRow {
   return {
     node_idx: idx,
@@ -53,6 +54,7 @@ function makeNode(
     canonical_name: name,
     strict_degree: strictDeg,
     link_degree: linkDeg,
+    ...(hubClass !== undefined ? { hub_class: hubClass } : {}),
   };
 }
 
@@ -328,6 +330,30 @@ test('deploy/entities-graph worker enforces strict path allowlist, bounded Range
     'releases/seed-v71/graph/graph_topology_ownership_control.parquet'
   );
   assert.equal(
+    resolveAllowlistedKey('/entities-graph/releases/seed-v73/graph_topology_grants_payments.parquet')?.key,
+    'releases/seed-v73/graph_topology_grants_payments.parquet'
+  );
+  assert.equal(
+    resolveAllowlistedKey('/entities-graph/releases/seed-v73/graph/graph_topology_grants_payments.parquet')?.key,
+    'releases/seed-v73/graph/graph_topology_grants_payments.parquet'
+  );
+  assert.equal(
+    resolveAllowlistedKey('/entities-graph/releases/seed-v73/graph_nodes_active.parquet')?.key,
+    'releases/seed-v73/graph_nodes_active.parquet'
+  );
+  assert.equal(
+    resolveAllowlistedKey('/entities-graph/releases/seed-v73/graph_topology_active.parquet')?.key,
+    'releases/seed-v73/graph_topology_active.parquet'
+  );
+  assert.equal(
+    resolveAllowlistedKey('/entities-graph/releases/seed-v73/graph/graph_nodes_active.parquet')?.key,
+    'releases/seed-v73/graph/graph_nodes_active.parquet'
+  );
+  assert.equal(
+    resolveAllowlistedKey('/entities-graph/releases/seed-v73/graph/graph_topology_active.parquet')?.key,
+    'releases/seed-v73/graph/graph_topology_active.parquet'
+  );
+  assert.equal(
     resolveAllowlistedKey('/entities-graph/releases/seed-v71/entity_judgements.parquet')?.key,
     'releases/seed-v71/entity_judgements.parquet'
   );
@@ -504,9 +530,9 @@ test('deploy/entities-graph worker enforces strict path allowlist, bounded Range
   );
 });
 
-test('classifyRelationshipFamily pins all 112 canonical seed-v72 predicates with 0 other fallthroughs', () => {
+test('classifyRelationshipFamily pins all 124 canonical seed-v73 predicates across 6 families with 0 other fallthroughs', () => {
   const expectedAll: Record<string, keyof typeof RELATIONSHIP_FAMILY_PREDICATES> = {
-    // lobbying_fara (24)
+    // lobbying_fara (25)
     affiliated_organization: 'lobbying_fara',
     commented_on_agency: 'lobbying_fara',
     fara_agent_at: 'lobbying_fara',
@@ -531,8 +557,10 @@ test('classifyRelationshipFamily pins all 112 canonical seed-v72 predicates with
     state_lobbied_bill: 'lobbying_fara',
     state_lobbies_for: 'lobbying_fara',
     state_lobbyist_at: 'lobbying_fara',
-    // boards_leadership (27)
+    union_persuader_for: 'lobbying_fara',
+    // boards_leadership (32)
     affiliated_committee: 'boards_leadership',
+    audited_by: 'boards_leadership',
     authorized_committee: 'boards_leadership',
     board_member_of: 'boards_leadership',
     chair_of: 'boards_leadership',
@@ -542,6 +570,7 @@ test('classifyRelationshipFamily pins all 112 canonical seed-v72 predicates with
     electioneering_about_candidate: 'boards_leadership',
     employed_by: 'boards_leadership',
     executive_of: 'boards_leadership',
+    fed_reserve_director_of: 'boards_leadership',
     fiduciary_of: 'boards_leadership',
     former_insider_role_of: 'boards_leadership',
     insider_other_role_of: 'boards_leadership',
@@ -552,6 +581,7 @@ test('classifyRelationshipFamily pins all 112 canonical seed-v72 predicates with
     nonprofit_officer_or_director_of: 'boards_leadership',
     officer_of: 'boards_leadership',
     opposes_candidate: 'boards_leadership',
+    plan_service_provider_for: 'boards_leadership',
     political_org_director_of: 'boards_leadership',
     principal_campaign_committee: 'boards_leadership',
     sec_13f_manager_of: 'boards_leadership',
@@ -559,28 +589,28 @@ test('classifyRelationshipFamily pins all 112 canonical seed-v72 predicates with
     state_corporate_manager_of: 'boards_leadership',
     supports_candidate: 'boards_leadership',
     trustee_of: 'boards_leadership',
-    // ownership_control (31)
+    university_president_of: 'boards_leadership',
+    utility_interlock_director_of: 'boards_leadership',
+    // ownership_control (30)
     affiliated_exempt_org: 'ownership_control',
+    bank_holding_parent_of: 'ownership_control',
     beneficial_owner_of: 'ownership_control',
+    broadcast_licensee_of: 'ownership_control',
     cms_chow_successor_of: 'ownership_control',
     cms_direct_owner_of: 'ownership_control',
     cms_indirect_owner_of: 'ownership_control',
     cms_ma_parent_of: 'ownership_control',
     controlled_by_exempt_org: 'ownership_control',
-    election_vendor_paid_by: 'ownership_control',
     epa_tri_parent_of: 'ownership_control',
     fiscally_sponsored_by: 'ownership_control',
     gleif_direct_parent: 'ownership_control',
     gleif_fund_managed_by: 'ownership_control',
     gleif_subfund_of: 'ownership_control',
     gleif_ultimate_parent: 'ownership_control',
-    granted_to: 'ownership_control',
     majority_owned_by: 'ownership_control',
-    manufactures_covered_drug: 'ownership_control',
+    nuclear_licensee_of: 'ownership_control',
     owned_by: 'ownership_control',
-    paid_vendor: 'ownership_control',
     parent_of: 'ownership_control',
-    pharma_payment_to_hospital: 'ownership_control',
     pudl_ex21_subsidiary_of: 'ownership_control',
     related_taxable_org: 'ownership_control',
     ror_parent_of: 'ownership_control',
@@ -589,12 +619,20 @@ test('classifyRelationshipFamily pins all 112 canonical seed-v72 predicates with
     sec_adv_indirect_owner_of: 'ownership_control',
     state_charter_merged_into: 'ownership_control',
     subsidiary_of: 'ownership_control',
+    telecom_holding_parent_of: 'ownership_control',
     ten_percent_owner_of: 'ownership_control',
     ultimate_parent: 'ownership_control',
-    // sanctions_exclusions (11)
+    // grants_payments (5)
+    election_vendor_paid_by: 'grants_payments',
+    granted_to: 'grants_payments',
+    manufactures_covered_drug: 'grants_payments',
+    paid_vendor: 'grants_payments',
+    pharma_payment_to_hospital: 'grants_payments',
+    // sanctions_exclusions (12)
     blocked_by: 'sanctions_exclusions',
     debarred_by: 'sanctions_exclusions',
     designated_by: 'sanctions_exclusions',
+    enforcement_action_against: 'sanctions_exclusions',
     excluded_by: 'sanctions_exclusions',
     excluded_by_agency: 'sanctions_exclusions',
     fec_enforcement_respondent: 'sanctions_exclusions',
@@ -603,12 +641,13 @@ test('classifyRelationshipFamily pins all 112 canonical seed-v72 predicates with
     protested_procurement_at: 'sanctions_exclusions',
     sam_exclusion: 'sanctions_exclusions',
     sanctioned_by: 'sanctions_exclusions',
-    // revolving_door_hearings (19)
+    // revolving_door_hearings (20)
     appointed_by: 'revolving_door_hearings',
     appointed_to: 'revolving_door_hearings',
     committee_member: 'revolving_door_hearings',
     educated_at: 'revolving_door_hearings',
     employed_by_government_unit: 'revolving_door_hearings',
+    faca_committee_member_of: 'revolving_door_hearings',
     former_official_of: 'revolving_door_hearings',
     judge_of: 'revolving_door_hearings',
     law_firm_appeared_in_court: 'revolving_door_hearings',
@@ -626,7 +665,8 @@ test('classifyRelationshipFamily pins all 112 canonical seed-v72 predicates with
   };
 
   const predicates = Object.keys(expectedAll);
-  assert.equal(predicates.length, 112);
+  assert.equal(predicates.length, 124);
+  assert.equal(Object.keys(RELATIONSHIP_FAMILY_PREDICATES).length, 6);
   for (const [predicate, expectedFamily] of Object.entries(expectedAll)) {
     const actual = classifyRelationshipFamily(predicate);
     assert.notEqual(actual, 'other');
@@ -644,6 +684,100 @@ test('classifyRelationshipFamily pins all 112 canonical seed-v72 predicates with
   }
   assert.equal(seen.size, predicates.length);
   assert.equal(classifyRelationshipFamily('unrecognized_custom_edge'), 'other');
+});
+
+test('Edge-Balanced Two-Tier BiBFS excludes hub_class conduits in Tier 1, allows them in Tier 2 with badges, and balances cumulative edge work', () => {
+  // Cumulative edge-degree balance (Cerf et al. 2410.22186v1): never expand a 10K hub before balanced backward layers
+  assert.equal(shouldExpandForward(0, 10_000, 0, 3), false);
+  assert.equal(shouldExpandForward(0, 10_000, 3, 20), false);
+  assert.equal(shouldExpandForward(0, 10_000, 23, 400), false);
+  assert.equal(shouldExpandForward(0, 10_000, 423, 12_000), true);
+  assert.equal(shouldExpandForward(100, 50, 120, 30), false); // tied cumulative 150 vs 150 -> smaller step (bStep 30 < fStep 50)
+  assert.equal(shouldExpandForward(100, 30, 120, 30), true); // smaller cumulative (130 < 150)
+
+  const vocab = ['granted_to', 'director_of', 'gleif_fund_managed_by'];
+  const nodes = [
+    makeNode(0, 'org:donor', 'Donor Corp', 4),
+    makeNode(1, 'org:daf', 'Mega DAF Trust', 10, 10, 1, 'daf_conduit'),
+    makeNode(2, 'org:bridge_a', 'Board Bridge A', 3),
+    makeNode(3, 'org:bridge_b', 'Board Bridge B', 3),
+    makeNode(4, 'org:recipient', 'Recipient Org', 4),
+    makeNode(5, 'org:custodian', 'Custody Bank', 12, 12, 1, 'fund_custodian'),
+    makeNode(6, 'org:custodian_only', 'Custodian-Only Fund', 2),
+    makeNode(7, 'org:reg_agent', 'Charter Agent LLC', 6, 6, 1, 'registered_agent'),
+    makeNode(8, 'org:chamber', 'State Assembly', 8, 8, 2, 'gov_chamber'),
+    makeNode(9, 'org:chamber_only', 'Chamber-Only Target', 2),
+  ];
+  const edges = [
+    { edge_idx: 0, src_idx: 0, dst_idx: 1, rel_type_id: 0, flags: STRICT }, // donor -> DAF
+    { edge_idx: 1, src_idx: 1, dst_idx: 4, rel_type_id: 0, flags: STRICT }, // DAF -> recipient
+    { edge_idx: 2, src_idx: 0, dst_idx: 2, rel_type_id: 1, flags: STRICT }, // donor -> bridge_a
+    { edge_idx: 3, src_idx: 2, dst_idx: 3, rel_type_id: 1, flags: STRICT }, // bridge_a -> bridge_b
+    { edge_idx: 4, src_idx: 3, dst_idx: 4, rel_type_id: 1, flags: STRICT }, // bridge_b -> recipient
+    { edge_idx: 5, src_idx: 0, dst_idx: 5, rel_type_id: 2, flags: STRICT }, // donor -> custodian
+    { edge_idx: 6, src_idx: 5, dst_idx: 6, rel_type_id: 2, flags: STRICT }, // custodian -> custodian_only
+    { edge_idx: 7, src_idx: 0, dst_idx: 7, rel_type_id: 1, flags: STRICT }, // donor -> reg_agent
+    { edge_idx: 8, src_idx: 7, dst_idx: 8, rel_type_id: 1, flags: STRICT }, // reg_agent -> chamber
+    { edge_idx: 9, src_idx: 8, dst_idx: 9, rel_type_id: 1, flags: STRICT }, // chamber -> chamber_only
+  ];
+
+  const csr = buildCsrGraph(nodes, edges, vocab);
+
+  // Tier 1 skips the low-degree DAF conduit (deg=10 <= 250) and finds the 3-hop clean path
+  const cleanRes = findShortestPaths(csr, { srcEntityId: 'org:donor', dstEntityId: 'org:recipient' });
+  assert.equal(cleanRes.found, true);
+  assert.equal(cleanRes.tierUsed, 1);
+  assert.ok((cleanRes.conduitNodesSkipped ?? 0) >= 1);
+  assert.deepEqual(cleanRes.paths[0].entityIds, ['org:donor', 'org:bridge_a', 'org:bridge_b', 'org:recipient']);
+  assert.equal(cleanRes.paths[0].conduitHopCount, 0);
+  assert.deepEqual(cleanRes.paths[0].conduitClasses, []);
+
+  // Tier 2 fallback allows transiting through fund_custodian and attaches explicit conduit metadata
+  const tier2Res = findShortestPaths(csr, { srcEntityId: 'org:donor', dstEntityId: 'org:custodian_only' });
+  assert.equal(tier2Res.found, true);
+  assert.equal(tier2Res.tierUsed, 2);
+  assert.deepEqual(tier2Res.paths[0].entityIds, ['org:donor', 'org:custodian', 'org:custodian_only']);
+  assert.equal(tier2Res.paths[0].conduitHopCount, 1);
+  assert.deepEqual(tier2Res.paths[0].conduitClasses, ['fund_custodian']);
+  assert.equal(tier2Res.paths[0].hopsDetail[0].toHubClass, 'fund_custodian');
+  assert.equal(tier2Res.paths[0].hopsDetail[0].hubClass, 'fund_custodian');
+  assert.equal(tier2Res.paths[0].hopsDetail[1].fromHubClass, 'fund_custodian');
+  assert.equal(tier2Res.paths[0].hopsDetail[1].hubClass, 'fund_custodian');
+
+  // Multi-conduit Tier 2 path (registered_agent + gov_chamber)
+  const multiConduitRes = findShortestPaths(csr, { srcEntityId: 'org:donor', dstEntityId: 'org:chamber_only' });
+  assert.equal(multiConduitRes.found, true);
+  assert.equal(multiConduitRes.tierUsed, 2);
+  assert.equal(multiConduitRes.paths[0].conduitHopCount, 2);
+  assert.deepEqual(multiConduitRes.paths[0].conduitClasses, ['gov_chamber', 'registered_agent']);
+
+  // Direct arrival at / departure from a conduit endpoint is still allowed in Tier 1 (0 intermediate conduits)
+  const directConduitRes = findShortestPaths(csr, { srcEntityId: 'org:daf', dstEntityId: 'org:recipient' });
+  assert.equal(directConduitRes.found, true);
+  assert.equal(directConduitRes.tierUsed, 1);
+  assert.equal(directConduitRes.paths[0].hops, 1);
+  assert.equal(directConduitRes.paths[0].conduitHopCount, 0);
+  assert.equal(directConduitRes.paths[0].hopsDetail[0].fromHubClass, 'daf_conduit');
+  assert.equal(directConduitRes.paths[0].hopsDetail[0].hubClass, null);
+
+  // Asymmetric mega-hub source vs tiny-degree target: edge-balanced expansion reaches target via backward hops
+  const asymNodes: GraphNodeRow[] = [makeNode(0, 'org:hub_src', 'Mega Source', 80), makeNode(1, 'org:mid', 'Clean Mid', 2), makeNode(2, 'org:tiny_dst', 'Tiny Target', 1)];
+  const asymEdges = [
+    { edge_idx: 0, src_idx: 0, dst_idx: 1, rel_type_id: 1, flags: STRICT },
+    { edge_idx: 1, src_idx: 1, dst_idx: 2, rel_type_id: 1, flags: STRICT },
+  ];
+  for (let i = 0; i < 40; i++) {
+    const idx = i + 3;
+    asymNodes.push(makeNode(idx, `org:spoke_${i}`, `Spoke ${i}`, 1));
+    asymEdges.push({ edge_idx: idx, src_idx: 0, dst_idx: idx, rel_type_id: 1, flags: STRICT });
+  }
+  const asymCsr = buildCsrGraph(asymNodes, asymEdges, vocab);
+  const asymRes = findShortestPaths(asymCsr, { srcEntityId: 'org:hub_src', dstEntityId: 'org:tiny_dst' });
+  assert.equal(asymRes.found, true);
+  assert.equal(asymRes.tierUsed, 1);
+  assert.deepEqual(asymRes.paths[0].entityIds, ['org:hub_src', 'org:mid', 'org:tiny_dst']);
+  assert.deepEqual(asymRes.paths[0].edgeIndices, [0, 1]);
+  assert.deepEqual(asymRes.paths[0].edgeDirs, [1, 1]);
 });
 
 test('extractEgoNetwork builds 1-hop family clusters, ranks 2-hop shared neighbors with hub/visit capping, and never traverses conflicts/cycles', () => {
