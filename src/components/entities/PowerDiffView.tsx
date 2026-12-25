@@ -3,6 +3,7 @@ import {
   DEFAULT_SPICYENTITIES_ORIGIN,
   SPICYENTITIES_POWER_DIFF_INDEX_URL,
 } from '../../config/catalogUrls.ts';
+import { RELATIONSHIP_GROUPS, RELATIONSHIP_LISTS, relationshipGroupOf } from '../../data/connectionGroups.ts';
 import type {
   PowerDiffEdgeChange,
   PowerDiffIndexEntry,
@@ -52,7 +53,7 @@ const DIFF_TABS: readonly { id: DiffTabId; label: string }[] = [
   { id: 'ownership', label: 'Ownership' },
   { id: 'lobbying', label: 'Lobbying and foreign agents' },
   { id: 'sanctions_exclusions', label: 'Sanctions and enforcement' },
-  { id: 'leadership', label: 'Boards and officers' },
+  { id: 'leadership', label: 'Jobs, boards and campaigns' },
   { id: 'redirects_splits', label: 'Merged or split records' },
 ];
 
@@ -112,6 +113,44 @@ function EdgeChangeRow({ change }: { change: PowerDiffEdgeChange }) {
         />
       </EvidenceReceiptList>
     </li>
+  );
+}
+
+/** One list for each group of connections, so that new board seats are not mixed with new campaign committees. */
+function EdgeChanges({
+  title,
+  note,
+  changes,
+}: {
+  title: string;
+  note: string;
+  changes: readonly PowerDiffEdgeChange[];
+}) {
+  const lists = RELATIONSHIP_LISTS.map((id) => ({
+    id,
+    title: RELATIONSHIP_GROUPS.find((group) => group.id === id)?.title ?? 'Other connections',
+    items: changes.filter((change) => (relationshipGroupOf(change.relationship_type)?.id ?? 'other') === id),
+  })).filter(({ items }) => items.length > 0);
+  const shown = lists.length > 1 ? lists : [{ id: 'all', title, items: changes }];
+  return (
+    <div className="space-y-4">
+      {lists.length > 1 && <p className="text-sm text-ink-secondary">{note}</p>}
+      {shown.map((list) => (
+        <ListCard
+          key={list.id}
+          title={list.title}
+          source="the filing beside each connection"
+          note={lists.length > 1 ? `${countOf(list.items.length, 'change')} listed` : note}
+          items={list.items}
+          initial={ROWS_AT_FIRST}
+          noun={['change', 'changes']}
+          emptyText="No changes of this kind match."
+          renderItem={(change) => (
+            <EdgeChangeRow key={`${change.change_kind}-${change.relationship_key}`} change={change} />
+          )}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -407,22 +446,15 @@ export function PowerDiffView({ manifest }: PowerDiffViewProps) {
           {activeTab === 'redirects_splits' ? (
             <RecordChanges redirects={filteredRedirects} splits={filteredSplits} />
           ) : (
-            <ListCard
+            <EdgeChanges
               key={`${selectedUrl}-${activeTab}-${normalizedFilter}`}
               title={activeKind.label}
-              source="the filing beside each connection"
               note={describeChanges({
                 total: tabCounts[activeTab],
                 listed,
                 matching: normalizedFilter ? filteredBucketRows.length : null,
               })}
-              items={filteredBucketRows}
-              initial={ROWS_AT_FIRST}
-              noun={['change', 'changes']}
-              emptyText="No changes of this kind match."
-              renderItem={(change) => (
-                <EdgeChangeRow key={`${change.change_kind}-${change.relationship_key}`} change={change} />
-              )}
+              changes={filteredBucketRows}
             />
           )}
         </>

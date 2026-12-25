@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { RELATIONSHIP_GROUPS, relationshipGroupOf } from '../../data/connectionGroups.ts';
 import type {
   DossierLabel,
   DossierLifecycleEvent,
@@ -6,6 +7,8 @@ import type {
   EgoNetworkResult,
   EntityDossier,
   PublicationV2Manifest,
+  RelationshipGroupMeta,
+  RelationshipList,
 } from '../../types/spicyEntities.ts';
 import { isPlainLeftClick, jumpToSectionById } from '../../utils/destinationModel.ts';
 import { loadEdgeReceipts, loadOtherNames, loadReceiptsByKeys } from '../../utils/entities/dossier.ts';
@@ -19,7 +22,6 @@ import {
   formatMergeReason,
   formatReleaseName,
 } from '../../utils/entities/format.ts';
-import { classifyRelationshipFamily } from '../../utils/entities/graphCore.ts';
 import { formatLifecycleEventKind } from '../../utils/formatters.ts';
 import { countOf, joinNames } from '../../utils/joinNames.ts';
 import { formatRecordDate } from '../../utils/recordDates.ts';
@@ -81,13 +83,20 @@ interface ConnectionListSpec {
   itemsOf: (dossier: EntityDossier) => ListedConnection[];
 }
 
-type Relationships = EntityDossier['leadershipAndRoles'];
-type OwnershipEdges = EntityDossier['ownershipTree']['parents'];
-
-const fromRelationships = (items: Relationships): ListedConnection[] =>
-  items.map((item) => ({ ...item, otherId: item.counterpartyId, otherName: item.counterpartyName }));
-const fromOwnership = (items: OwnershipEdges): ListedConnection[] =>
+const fromOwnership = (items: EntityDossier['ownershipTree']['parents']): ListedConnection[] =>
   items.map((item) => ({ ...item, otherId: item.entityId, otherName: item.canonicalName }));
+
+const listFromGroup = (
+  list: RelationshipList,
+  { title, label, source }: Pick<RelationshipGroupMeta, 'title' | 'label' | 'source'>
+): ConnectionListSpec => ({
+  list,
+  title,
+  short: label,
+  source,
+  itemsOf: ({ relationships }) =>
+    (relationships[list] ?? []).map((item) => ({ ...item, otherId: item.counterpartyId, otherName: item.counterpartyName })),
+});
 
 /** The lists of a page, in the order a reader asks for them. */
 const CONNECTION_LISTS: readonly ConnectionListSpec[] = [
@@ -105,49 +114,34 @@ const CONNECTION_LISTS: readonly ConnectionListSpec[] = [
     source: 'ownership filings and fund structures',
     itemsOf: (dossier) => fromOwnership(dossier.ownershipTree.subsidiaries),
   },
-  {
-    list: 'leadership',
-    title: 'Boards, officers, elections and government jobs',
-    short: 'Boards and jobs',
-    source: 'SEC filings, court records, appointments, outside spending and committee lists',
-    itemsOf: (dossier) => fromRelationships(dossier.leadershipAndRoles),
-  },
-  {
-    list: 'lobbying',
-    title: 'Lobbying, rulemaking and foreign agents',
-    short: 'Lobbying',
-    source: 'federal and state lobbying reports, public comments, FCC filings and foreign agent registrations',
-    itemsOf: (dossier) => fromRelationships(dossier.lobbyingAndFara),
-  },
-  {
-    list: 'grants',
-    title: 'Grants, vendors and funding',
-    short: 'Grants and payments',
-    source: 'nonprofit tax returns, campaign and election vendor reports, and Medicare Open Payments',
-    itemsOf: (dossier) => fromRelationships(dossier.grantsAndPayments),
-  },
-  {
-    list: 'sanctions',
-    title: 'Sanctions, contract bans and enforcement',
-    short: 'Sanctions and enforcement',
-    source: 'Treasury sanctions list, SAM.gov, FEC enforcement cases and GAO contract protests',
-    itemsOf: (dossier) => fromRelationships(dossier.sanctionsAndExclusions),
-  },
-  {
-    list: 'other',
+  ...RELATIONSHIP_GROUPS.map((group) =>
+    // Owners and companies owned have lists of their own.
+    listFromGroup(group.id, group.id === 'ownership' ? { ...group, label: group.title } : group)
+  ),
+  listFromGroup('other', {
     title: 'Other connections',
-    short: 'Other connections',
-    source: 'mergers, fund structures and other official records',
-    itemsOf: (dossier) => fromRelationships(dossier.otherRelationships),
-  },
+    label: 'Other connections',
+    source: 'other official records',
+  }),
 ];
 
-/** The kinds of connection that this name has now. */
-function currentFamiliesOf(dossier: EntityDossier): ReadonlySet<string> {
+/** The lists that a page names when they are empty. Naming all of them would bury the ones that matter. */
+const NAMED_WHEN_EMPTY: ReadonlySet<DossierList> = new Set([
+  'parents',
+  'subsidiaries',
+  'staff',
+  'boards',
+  'lobbying',
+  'grants',
+  'sanctions',
+]);
+
+/** The groups of connections that this name has now. */
+function currentGroupsOf(dossier: EntityDossier): ReadonlySet<string> {
   return new Set(
     CONNECTION_LISTS.flatMap(({ itemsOf }) => itemsOf(dossier))
       .filter(({ isCurrent, assumedOpen, conflict }) => isCurrent && !assumedOpen && !conflict)
-      .map(({ relationshipType }) => classifyRelationshipFamily(relationshipType))
+      .flatMap(({ relationshipType }) => relationshipGroupOf(relationshipType)?.id ?? [])
   );
 }
 
@@ -174,14 +168,14 @@ export function EntityProfile({
 
   const counted = CONNECTION_LISTS.map((spec) => {
     const items = spec.itemsOf(dossier);
-    const total = dossier.totals[spec.list];
-    const hidden = dossier.hidden[spec.list];
+    const total = dossier.totals[spec.list] ?? 0;
+    const hidden = dossier.hidden[spec.list] ?? 0;
     // With nothing current, a list shows what ended.
     const isPast = total === 0 && items.length > 0;
     return { ...spec, items, total, hidden, isPast, shownTotal: isPast ? hidden : total };
   });
   const listed = counted.filter(({ total, hidden }) => total + hidden > 0);
-  const absent = counted.filter(({ list, total, hidden }) => total + hidden === 0 && list !== 'other');
+  const absent = counted.filter(({ list, total, hidden }) => total + hidden === 0 && NAMED_WHEN_EMPTY.has(list));
   const tiles = listed.filter(({ shownTotal }) => shownTotal > 0);
   const includesEnded = includeAssumedOpen || includeHistorical;
   const hasEnded = includesEnded || listed.some(({ hidden, isPast }) => hidden > 0 && !isPast);
@@ -319,7 +313,7 @@ export function EntityProfile({
           manifest={manifest}
           entityId={id}
           includeAssumedOpen={includeAssumedOpen}
-          knownFamilies={currentFamiliesOf(dossier)}
+          knownGroups={currentGroupsOf(dossier)}
           initialEgoNetwork={initialEgoNetwork}
           onOpenSixDegreesPair={onOpenSixDegreesPair}
         />

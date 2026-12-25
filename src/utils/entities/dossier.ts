@@ -1,15 +1,7 @@
 /** One name's page, put together from the build's file of connections and a few rows of the entities tables. */
-import {
-  GRANTS_AND_PAYMENTS_PREDICATES,
-  OWNERSHIP_CHILD_TO_PARENT,
-  OWNERSHIP_PARENT_TO_CHILD,
-} from '../../data/spicyEntitiesMeta.ts';
 import type {
   ClientRequestOptions,
   DossierLabel,
-  DossierList,
-  DossierOwnershipEdge,
-  DossierRelationship,
   EntityDossier,
   EvidenceReceipt,
   LoadDossierOptions,
@@ -17,6 +9,13 @@ import type {
   PublicationV2Manifest,
 } from '../../types/spicyEntities.ts';
 import { ASSUMED_OPEN, CONFLICT, CURRENT, loadFiledEntity, loadFiledName, type FiledEntity } from './connectionFiles.ts';
+import {
+  addConnection,
+  countConnections,
+  emptyConnectionLists,
+  listOfConnection,
+  type ConnectionLists,
+} from './connectionLists.ts';
 import {
   followMerge,
   lookUpMissingEntity,
@@ -26,7 +25,6 @@ import {
   trimmedText,
 } from './dossierHelpers.ts';
 import { loadLiveParquetConnections, type LiveParquetConnectionsResult } from './dossierRelationships.ts';
-import { classifyRelationshipFamily } from './graphCore.ts';
 import { openPart, readRowsOfEntity, type TableRow } from './tableReads.ts';
 import {
   entityKindFromId,
@@ -38,113 +36,37 @@ import {
   SpicyEntitiesClientError,
 } from './transport.ts';
 
-type Connections = Pick<
-  EntityDossier,
-  | 'ownershipTree'
-  | 'grantsAndPayments'
-  | 'leadershipAndRoles'
-  | 'lobbyingAndFara'
-  | 'sanctionsAndExclusions'
-  | 'otherRelationships'
-  | 'totals'
-  | 'hidden'
->;
-
-const LIST_OF_FAMILY: Partial<Record<DossierRelationship['family'], DossierList>> = {
-  grants_payments: 'grants',
-  sanctions_exclusions: 'sanctions',
-  lobbying_fara: 'lobbying',
-  boards_leadership: 'leadership',
-  revolving_door_hearings: 'leadership',
-};
-
 /** Sorts the filed connections into the lists of the page. */
 function listConnections(
   entity: FiledEntity | undefined,
   { includeAssumedOpen, includeHistorical }: Pick<LoadDossierOptions, 'includeAssumedOpen' | 'includeHistorical'>
-): Connections {
+): ConnectionLists {
   const isShown = (state: number): boolean =>
     (includeAssumedOpen || !(state & ASSUMED_OPEN)) && (includeHistorical || Boolean(state & CURRENT));
-  const noneYet: Record<DossierList, number> = {
-    parents: 0,
-    subsidiaries: 0,
-    grants: 0,
-    leadership: 0,
-    lobbying: 0,
-    sanctions: 0,
-    other: 0,
-  };
-  const totals: Connections['totals'] = { ...noneYet };
-  const hidden: Connections['hidden'] = { ...noneYet };
-  const owners: Record<'parents' | 'subsidiaries', DossierOwnershipEdge[]> = { parents: [], subsidiaries: [] };
-  const others: Record<Exclude<DossierList, 'parents' | 'subsidiaries'>, DossierRelationship[]> = {
-    grants: [],
-    leadership: [],
-    lobbying: [],
-    sanctions: [],
-    other: [],
-  };
-  const groups = (entity?.groups ?? []).map((group) => {
-    const { type, direction } = group;
-    const low = type.toLowerCase();
-    const family = classifyRelationshipFamily(type);
-    const isOwnership = OWNERSHIP_CHILD_TO_PARENT.has(low) || OWNERSHIP_PARENT_TO_CHILD.has(low);
-    const isParent = direction === (OWNERSHIP_CHILD_TO_PARENT.has(low) ? 'outgoing' : 'incoming');
-    const list: DossierList = isOwnership
-      ? isParent
-        ? 'parents'
-        : 'subsidiaries'
-      : GRANTS_AND_PAYMENTS_PREDICATES.has(low)
-        ? 'grants'
-        : LIST_OF_FAMILY[family] ?? 'other';
-    return { ...group, family, list };
-  });
+  const lists = emptyConnectionLists();
+  const groups = (entity?.groups ?? []).map((group) => ({ ...group, list: listOfConnection(group.type, group.direction) }));
   for (const { list, counts } of groups) {
-    counts.forEach((count, state) => {
-      (isShown(state) ? totals : hidden)[list] += count;
-    });
+    counts.forEach((count, state) => countConnections(isShown(state) ? lists.totals : lists.hidden, list, count));
   }
-  for (const { type, direction, family, list, rows } of groups) {
+  for (const { type, direction, list, rows } of groups) {
     // Grants of past years and old subsidiaries are all that many names have. An empty list would hide them.
-    const hasOnlyPast = totals[list] === 0;
-    for (const { otherId, otherName, state, validFrom, validThrough, episodeCount, datePrecision, detail, assertedBy } of rows) {
+    const hasOnlyPast = !lists.totals[list];
+    for (const { otherId, otherName, state, detail, ...said } of rows) {
       if (!hasOnlyPast && !isShown(state)) continue;
-      const shared = {
+      addConnection(lists, list, {
+        ...said,
         relationshipType: type,
         direction,
-        validFrom,
-        validThrough,
+        counterpartyId: otherId,
+        counterpartyName: otherName,
         isCurrent: Boolean(state & CURRENT),
         assumedOpen: Boolean(state & ASSUMED_OPEN),
         conflict: Boolean(state & CONFLICT),
-        episodeCount,
-        datePrecision,
         roleDetail: detail,
-      };
-      if (list === 'parents' || list === 'subsidiaries') {
-        owners[list].push({ ...shared, entityId: otherId, canonicalName: otherName });
-      } else {
-        others[list].push({
-          ...shared,
-          family,
-          counterpartyId: otherId,
-          counterpartyName: otherName,
-          counterpartyKind: entityKindFromId(otherId),
-          assertedBy,
-        });
-      }
+      });
     }
   }
-  return {
-    ownershipTree: owners,
-    grantsAndPayments: others.grants,
-    leadershipAndRoles: others.leadership,
-    lobbyingAndFara: others.lobbying,
-    sanctionsAndExclusions: others.sanctions,
-    otherRelationships: others.other,
-    totals,
-    hidden,
-  };
+  return lists;
 }
 
 /** The name in the table of names, for an entity without connections. */
@@ -247,18 +169,7 @@ export async function loadEntityDossier(
       ])
     : [[], []];
   const controller = filed?.entity?.controller;
-  const connections: Connections = live
-    ? {
-        ownershipTree: live.ownershipTree,
-        grantsAndPayments: live.grantsAndPayments,
-        leadershipAndRoles: live.leadershipAndRoles,
-        lobbyingAndFara: live.lobbyingAndFara,
-        sanctionsAndExclusions: live.sanctionsAndExclusions,
-        otherRelationships: live.otherRelationships,
-        totals: live.totals,
-        hidden: live.hidden,
-      }
-    : listConnections(filed?.entity, options);
+  const { ownershipTree, relationships, totals, hidden } = live ?? listConnections(filed?.entity, options);
 
   return {
     found,
@@ -280,7 +191,10 @@ export async function loadEntityDossier(
       : controller
         ? { subjectEntityId: id, ...controller }
         : null,
-    ...connections,
+    ownershipTree,
+    relationships,
+    totals,
+    hidden,
     connectionsReleaseId: filed && filed.releaseId !== manifest.releaseId ? filed.releaseId : null,
     warnings,
     provenance: {

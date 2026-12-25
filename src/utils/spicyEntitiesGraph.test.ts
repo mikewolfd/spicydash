@@ -6,6 +6,7 @@ import {
   resolveAllowlistedKey,
   serveEntitiesGraph,
 } from '../../deploy/entities-graph/worker.js';
+import { RELATIONSHIP_GROUPS, relationshipGroupOf } from '../data/connectionGroups.ts';
 import {
   FLAG_ASSUMED_OPEN,
   FLAG_CONFLICT,
@@ -18,7 +19,9 @@ import {
   RELATIONSHIP_FAMILY_PREDICATES,
 } from '../data/spicyEntitiesMeta.ts';
 import type { EntitiesWorkerRequest, GraphNodeRow } from '../types/spicyEntities.ts';
+import { listOfConnection } from './entities/connectionLists.ts';
 import {
+  buildAllowedRelTypeBitset,
   buildCsrGraph,
   classifyRelationshipFamily,
   decodeConduitHubClass,
@@ -295,7 +298,7 @@ test('Web Worker handler decodes real ZSTD CSR Parquet shards and serves BiBFS, 
   if (egoRes.type === 'ego-network-result') {
     assert.equal(egoRes.result.found, true);
     assert.equal(egoRes.result.totalDirectNeighbors, 1);
-    assert.equal(egoRes.result.clusters[0].family, 'boards_leadership');
+    assert.equal(egoRes.result.clusters[0].group, 'boards');
     assert.equal(egoRes.result.sharedPeers.length, 1);
     assert.equal(egoRes.result.sharedPeers[0].entityId, 'org:omega');
     assert.equal(egoRes.result.sharedPeers[0].sharedCount, 1);
@@ -763,6 +766,28 @@ test('classifyRelationshipFamily pins all 124 canonical seed-v73 predicates acro
   }
   assert.equal(seen.size, predicates.length);
   assert.equal(classifyRelationshipFamily('unrecognized_custom_edge'), 'other');
+});
+
+test('every type is in exactly one group, and an unknown type in none', () => {
+  const types = RELATIONSHIP_GROUPS.flatMap((group) => group.types);
+  assert.equal(new Set(types).size, types.length);
+  assert.equal(relationshipGroupOf(' Officer_Of ')?.id, 'staff');
+  assert.equal(relationshipGroupOf('director_of')?.id, 'boards');
+  assert.equal(relationshipGroupOf('appointed_to')?.id, 'appointments');
+  assert.equal(relationshipGroupOf('audited_by')?.id, 'services');
+  assert.equal(relationshipGroupOf('new_director_of'), undefined);
+  assert.equal(listOfConnection('new_director_of', 'outgoing'), 'other');
+  assert.equal(listOfConnection('subsidiary_of', 'outgoing'), 'parents');
+  assert.equal(listOfConnection('cms_direct_owner_of', 'outgoing'), 'subsidiaries');
+  assert.equal(listOfConnection('ten_percent_owner_of', 'outgoing'), 'ownership');
+});
+
+test('a search narrowed to a group leaves out the other groups of its family', () => {
+  const vocab = ['director_of', 'officer_of', 'lobbies_for'];
+  assert.equal(buildAllowedRelTypeBitset(vocab), null);
+  assert.deepEqual([...buildAllowedRelTypeBitset(vocab, ['boards_leadership'])!], [1, 1, 0]);
+  assert.deepEqual([...buildAllowedRelTypeBitset(vocab, [], ['boards'])!], [1, 0, 0]);
+  assert.deepEqual([...buildAllowedRelTypeBitset(vocab, [], ['staff', 'lobbying'])!], [0, 1, 1]);
 });
 
 test('Edge-Balanced Two-Tier BiBFS excludes hub_class conduits in Tier 1, allows them in Tier 2 with badges, and balances cumulative edge work', () => {

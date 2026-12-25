@@ -24,6 +24,14 @@ const FUND_ROLES: Readonly<Record<string, string>> = {
   transfer_agent: 'Transfer agent',
 };
 
+/** How a federal post is filled, from the codes of the OPM list of appointees. */
+const APPOINTMENTS: Readonly<Record<string, string>> = {
+  PAS: 'a post that needs Senate confirmation',
+  PA: 'a presidential appointment that needs no Senate vote',
+  NA: 'a political appointment to a senior staff job',
+  SC: 'a political appointment to a policy or support job',
+};
+
 /** Notes that only say how the record was made. */
 const EMPTY_NOTES = new Set([
   'n',
@@ -126,6 +134,8 @@ export function connectionDetail(raw: unknown): string | null {
     // Shares that changed over time say nothing certain about today.
     return words.size === 1 ? [...words][0] : null;
   }
+  const [, post, appointment] = /^([^;[]+) \[(PAS|PA|NA|SC)\]$/.exec(text) ?? [];
+  if (post) return joined([cleanRoleDetail(post), APPOINTMENTS[appointment]]);
   const plain = text
     .replace(/^title (?:\(inferred\) )?/i, '')
     .replace(/(?:^|;)\s*rank \d+$/i, '')

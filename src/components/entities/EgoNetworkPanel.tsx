@@ -5,6 +5,7 @@ import type {
   EgoNetworkResult,
   PublicationV2Manifest,
   RelationshipFamily,
+  RelationshipGroup,
 } from '../../types/spicyEntities.ts';
 import {
   formatEntitiesErrorForReader,
@@ -14,7 +15,7 @@ import {
 import {
   fitsInBrowser,
   hasBrowserLoadableGraphShard,
-  loadableFamilies,
+  loadableGroups,
   openGraphSession,
   type GraphSession,
 } from '../../utils/entities/graphSession.ts';
@@ -34,7 +35,7 @@ export interface EgoNetworkPanelProps {
   entityId: string;
   includeAssumedOpen: boolean;
   /** Kinds of connection this name is known to have, to open with one that has something to show. */
-  knownFamilies?: ReadonlySet<string>;
+  knownGroups?: ReadonlySet<string>;
   initialEgoNetwork?: EgoNetworkResult | null;
   onOpenSixDegreesPair?: (srcEntityId: string, dstEntityId: string) => void;
 }
@@ -50,11 +51,11 @@ function formatNeighborRelTypes(nb: EgoNeighborItem): string {
     .join(', ');
 }
 
-type DirectRow = EgoNeighborItem & { family: string };
+type DirectRow = EgoNeighborItem & { group: string };
 
 function DirectNamesCard({ ego, emptyText }: { ego: EgoNetworkResult; emptyText: string }) {
-  const rows: DirectRow[] = ego.clusters.flatMap(({ family, neighbors }) =>
-    neighbors.map((neighbor) => ({ ...neighbor, family }))
+  const rows: DirectRow[] = ego.clusters.flatMap(({ group, neighbors }) =>
+    neighbors.map((neighbor) => ({ ...neighbor, group }))
   );
   return (
     <ListCard
@@ -70,7 +71,7 @@ function DirectNamesCard({ ego, emptyText }: { ego: EgoNetworkResult; emptyText:
       noun={['name', 'names']}
       emptyText={emptyText}
       renderItem={(row) => (
-        <li key={`${row.family}-${row.entityId}`} className={LIST_ROW_CLASS}>
+        <li key={`${row.group}-${row.entityId}`} className={LIST_ROW_CLASS}>
           <ConnectionRow
             entityId={row.entityId}
             name={row.canonicalName}
@@ -140,18 +141,18 @@ export function EgoNetworkPanel({
   manifest,
   entityId,
   includeAssumedOpen,
-  knownFamilies,
+  knownGroups,
   initialEgoNetwork = null,
   onOpenSixDegreesPair,
 }: EgoNetworkPanelProps) {
-  const [userSelectedFamily, setUserSelectedFamily] = useState<RelationshipFamily | 'all' | null>(null);
-  const families = loadableFamilies(manifest);
+  const [userSelectedGroup, setUserSelectedGroup] = useState<RelationshipGroup | 'all' | null>(null);
+  const groups = loadableGroups(manifest);
   const canLoadAll = !manifest?.graphArtifacts || fitsInBrowser(manifest, 'all');
-  const defaultFamily = canLoadAll
+  const defaultGroup = canLoadAll
     ? 'all'
-    : ((families.find(({ id }) => knownFamilies?.has(id)) ?? families[0])?.id ?? 'all');
-  const selectedFamily: RelationshipFamily | 'all' = userSelectedFamily ?? defaultFamily;
-  const kindLabel = families.find(({ id }) => id === selectedFamily)?.label;
+    : ((groups.find(({ id }) => knownGroups?.has(id)) ?? groups[0])?.id ?? 'all');
+  const selectedGroup: RelationshipGroup | 'all' = userSelectedGroup ?? defaultGroup;
+  const { family: groupFamily, label: kindLabel } = groups.find(({ id }) => id === selectedGroup) ?? {};
   const [ego, setEgo] = useState<EgoNetworkResult | null>(initialEgoNetwork);
   /** This reads several times more data than the rest of the page, so it waits until the reader asks. */
   const [isAsked, setIsAsked] = useState(false);
@@ -165,7 +166,7 @@ export function EgoNetworkPanel({
   const querySeqRef = useRef(0);
 
   useEffect(() => {
-    setUserSelectedFamily(null);
+    setUserSelectedGroup(null);
   }, [manifest?.releaseId]);
 
   useEffect(() => {
@@ -185,16 +186,16 @@ export function EgoNetworkPanel({
     const useActiveAll = Boolean(manifest.graphArtifacts.active) && fitsInBrowser(manifest, 'all');
     const shardFamily: RelationshipFamily | 'all' =
       !useActiveAll &&
-      selectedFamily !== 'all' &&
-      manifest.graphArtifacts.familyShards[selectedFamily] &&
-      fitsInBrowser(manifest, selectedFamily)
-        ? selectedFamily
+      groupFamily &&
+      manifest.graphArtifacts.familyShards[groupFamily] &&
+      fitsInBrowser(manifest, groupFamily)
+        ? groupFamily
         : 'all';
     const shardKey = `ego:${manifest.releaseId}:${shardFamily}`;
     const egoOptions = {
       entityId,
       includeAssumedOpen,
-      relationshipFamilies: selectedFamily === 'all' ? undefined : [selectedFamily],
+      relationshipGroups: selectedGroup === 'all' ? undefined : [selectedGroup],
       maxNeighborsPerCluster: 10,
       maxSharedPeers: 10,
     };
@@ -257,7 +258,7 @@ export function EgoNetworkPanel({
     };
 
     void run();
-  }, [isAsked, manifest, entityId, selectedFamily, includeAssumedOpen, browserCanLoad]);
+  }, [isAsked, manifest, entityId, selectedGroup, groupFamily, includeAssumedOpen, browserCanLoad]);
 
   if (!manifest?.graphArtifacts && !ego) return null;
 
@@ -292,16 +293,17 @@ export function EgoNetworkPanel({
           {canLoadAll && (
             <FilterChip
               label="All kinds"
-              selected={selectedFamily === 'all'}
-              onClick={() => { setIsAsked(true); setUserSelectedFamily('all'); }}
+              selected={selectedGroup === 'all'}
+              onClick={() => { setIsAsked(true); setUserSelectedGroup('all'); }}
             />
           )}
-          {families.map((fam) => (
+          {groups.map((group) => (
             <FilterChip
-              key={fam.id}
-              label={fam.shortLabel}
-              selected={selectedFamily === fam.id}
-              onClick={() => { setIsAsked(true); setUserSelectedFamily(fam.id); }}
+              key={group.id}
+              label={group.label}
+              title={group.description}
+              selected={selectedGroup === group.id}
+              onClick={() => { setIsAsked(true); setUserSelectedGroup(group.id); }}
             />
           ))}
         </ChipRow>

@@ -5,7 +5,13 @@
  */
 import { connectionDetail } from './connectionDetail.ts';
 import {
-  GRANTS_AND_PAYMENTS_PREDICATES,
+  addConnection,
+  countConnections,
+  emptyConnectionLists,
+  listOfConnection,
+  type ConnectionLists,
+} from './connectionLists.ts';
+import {
   OWNERSHIP_CHILD_TO_PARENT,
   OWNERSHIP_PARENT_TO_CHILD,
 } from '../../data/spicyEntitiesMeta.ts';
@@ -13,8 +19,6 @@ import type {
   ClientRequestOptions,
   DerivedUltimateController,
   DossierList,
-  DossierOwnershipEdge,
-  DossierRelationship,
   EntityDossier,
   LoadDossierOptions,
   PublicationPartPin,
@@ -22,7 +26,6 @@ import type {
   SpicyEntityKind,
 } from '../../types/spicyEntities.ts';
 import { appendPublishableRows, readPublishableTableRows } from './dossierHelpers.ts';
-import { classifyRelationshipFamily } from './graphCore.ts';
 import { parseDerivedUltimateControllerRow } from './manifest.ts';
 import { readBoundedMatchingParquetRows } from './tableReads.ts';
 import {
@@ -38,28 +41,10 @@ import {
 
 type CoreEntityMap = Map<string, { name: string; kind: SpicyEntityKind }>;
 
-export type LiveParquetConnectionsResult = Pick<
-  EntityDossier,
-  | 'ownershipTree'
-  | 'grantsAndPayments'
-  | 'leadershipAndRoles'
-  | 'lobbyingAndFara'
-  | 'sanctionsAndExclusions'
-  | 'otherRelationships'
-  | 'totals'
-  | 'hidden'
-  | 'derivedUltimateController'
-> & {
-  entityName?: string;
-};
-
-const LIST_OF_FAMILY: Partial<Record<DossierRelationship['family'], DossierList>> = {
-  grants_payments: 'grants',
-  sanctions_exclusions: 'sanctions',
-  lobbying_fara: 'lobbying',
-  boards_leadership: 'leadership',
-  revolving_door_hearings: 'leadership',
-};
+export type LiveParquetConnectionsResult = ConnectionLists &
+  Pick<EntityDossier, 'derivedUltimateController'> & {
+    entityName?: string;
+  };
 
 const MAX_PER_LIST = 60;
 
@@ -229,16 +214,6 @@ async function readOversizedProjectedPart(
       `Skipped projected_relationships/${part.partId} (${(part.bytes / (1024 * 1024)).toFixed(1)} MiB exceeds browser shard cap).`
     );
   }
-}
-
-function classifyList(type: string, direction: 'outgoing' | 'incoming'): DossierList {
-  const low = type.toLowerCase();
-  if (OWNERSHIP_CHILD_TO_PARENT.has(low) || OWNERSHIP_PARENT_TO_CHILD.has(low)) {
-    const isParent = direction === (OWNERSHIP_CHILD_TO_PARENT.has(low) ? 'outgoing' : 'incoming');
-    return isParent ? 'parents' : 'subsidiaries';
-  }
-  if (GRANTS_AND_PAYMENTS_PREDICATES.has(low)) return 'grants';
-  return LIST_OF_FAMILY[classifyRelationshipFamily(type)] ?? 'other';
 }
 
 async function verifyDerivedEntities(
@@ -437,25 +412,8 @@ export async function loadLiveParquetConnections(
 ): Promise<LiveParquetConnectionsResult> {
   const includeAssumedOpen = Boolean(options.includeAssumedOpen);
   const includeHistorical = Boolean(options.includeHistorical);
-  const noneYet: Record<DossierList, number> = {
-    parents: 0,
-    subsidiaries: 0,
-    grants: 0,
-    leadership: 0,
-    lobbying: 0,
-    sanctions: 0,
-    other: 0,
-  };
-  const totals = { ...noneYet };
-  const hidden = { ...noneYet };
-  const owners: Record<'parents' | 'subsidiaries', DossierOwnershipEdge[]> = { parents: [], subsidiaries: [] };
-  const others: Record<Exclude<DossierList, 'parents' | 'subsidiaries'>, DossierRelationship[]> = {
-    grants: [],
-    leadership: [],
-    lobbying: [],
-    sanctions: [],
-    other: [],
-  };
+  const lists = emptyConnectionLists();
+  const listedIn: Partial<Record<DossierList, number>> = {};
 
   const { entityNameMap, hasOversizedOrgParts } = await indexCoreEntities(manifest, resolvedId, options);
   const relTable = manifest.tables.projected_relationships;
@@ -522,16 +480,17 @@ export async function loadLiveParquetConnections(
   for (const { r, direction, counterpartyId, rtype, shown } of candidateRows) {
     const cpMeta = entityNameMap.get(counterpartyId);
     if (entityNameMap.size > 0 && !cpMeta) continue;
-    const list = classifyList(rtype, direction);
-    if (!shown) {
-      hidden[list] += 1;
-      continue;
-    }
-    totals[list] += 1;
+    const list = listOfConnection(rtype, direction);
+    countConnections(shown ? lists.totals : lists.hidden, list, 1);
+    if (!shown || (listedIn[list] ?? 0) >= MAX_PER_LIST) continue;
+    countConnections(listedIn, list, 1);
     const epCntRaw = typeof r.episode_count === 'bigint' ? Number(r.episode_count) : r.episode_count;
-    const shared = {
+    addConnection(lists, list, {
       relationshipType: rtype,
       direction,
+      counterpartyId,
+      counterpartyName: cpMeta?.name ?? counterpartyId,
+      counterpartyKind: cpMeta?.kind,
       validFrom: r.valid_from == null ? null : String(r.valid_from),
       validThrough: r.valid_through == null ? null : String(r.valid_through),
       isCurrent: Boolean(r.is_current),
@@ -541,21 +500,8 @@ export async function loadLiveParquetConnections(
       datePrecision:
         r.date_precision == null || !String(r.date_precision).trim() ? null : String(r.date_precision).trim(),
       roleDetail: connectionDetail(r.role_detail),
-    };
-    if (list === 'parents' || list === 'subsidiaries') {
-      if (owners[list].length < MAX_PER_LIST) {
-        owners[list].push({ ...shared, entityId: counterpartyId, canonicalName: cpMeta?.name ?? counterpartyId });
-      }
-    } else if (others[list].length < MAX_PER_LIST) {
-      others[list].push({
-        ...shared,
-        family: classifyRelationshipFamily(rtype),
-        counterpartyId,
-        counterpartyName: cpMeta?.name ?? counterpartyId,
-        counterpartyKind: cpMeta?.kind ?? entityKindFromId(counterpartyId),
-        assertedBy: r.asserted_by == null ? null : String(r.asserted_by),
-      });
-    }
+      assertedBy: r.asserted_by == null ? null : String(r.asserted_by),
+    });
   }
 
   const derivedUltimateController = await loadDerivedControllerLive(
@@ -570,14 +516,7 @@ export async function loadLiveParquetConnections(
 
   return {
     entityName: entityNameMap.get(resolvedId)?.name,
-    ownershipTree: owners,
-    grantsAndPayments: others.grants,
-    leadershipAndRoles: others.leadership,
-    lobbyingAndFara: others.lobbying,
-    sanctionsAndExclusions: others.sanctions,
-    otherRelationships: others.other,
-    totals,
-    hidden,
+    ...lists,
     derivedUltimateController,
   };
 }

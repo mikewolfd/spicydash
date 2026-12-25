@@ -543,7 +543,7 @@ export function findShortestPaths(
     };
   }
 
-  const allowedRelTypes = buildAllowedRelTypeBitset(graph.relTypeVocab, families);
+  const allowedRelTypes = buildAllowedRelTypeBitset(graph.relTypeVocab, families, options.relationshipGroups);
   const nodeDeg = includeAssumedOpen ? graph.linkDegree : graph.strictDegree;
   const tier1 = searchSingleTier(
     graph, sIdx, tIdx, tier1HubCap, true, maxHops, includeAssumedOpen, allowedRelTypes, nodeDeg, maxPaths
