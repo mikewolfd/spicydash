@@ -24,6 +24,13 @@ test('a shared page names itself in its preview and opens the real page', () => 
   assert.deepEqual(parseAppHashRoute(target), { kind: 'insight', insightId: 'federal-budget' });
 });
 
+test('the About page has a page to share, one folder down', () => {
+  const html = sharePageHtml({ kind: 'about' }, 'How to use it', 'A guide.');
+  assert.ok(html.includes(`og:url" content="${SITE_ADDRESS}about/"`));
+  assert.ok(html.includes("location.replace('../#/about')"));
+  assert.ok(html.includes('href="../favicon.svg"'));
+});
+
 test('the home page previews with the same picture', () => {
   const shell = readFileSync('index.html', 'utf8');
   assert.ok(shell.includes(`og:image" content="${SITE_ADDRESS}${SHARE_IMAGE}"`));

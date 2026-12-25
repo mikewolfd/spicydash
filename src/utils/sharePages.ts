@@ -1,14 +1,15 @@
 /**
  * Pages in the site go by a part of the address after "#", which a site that previews links never
- * sees: every link would look like the home page. So each dashboard and topic also has a small
- * page of its own (written by scripts/build-share-pages.ts) that names it and then opens it.
+ * sees: every link would look like the home page. So each dashboard, each topic and the About page also
+ * has a small page of its own (written by scripts/build-share-pages.ts) that names it and then opens it.
  */
 import { SHARE_IMAGE, SITE_ADDRESS, SITE_NAME } from '../data/siteName.ts';
 
-export type SharedPage = { kind: 'dashboard'; id: string } | { kind: 'topic'; id: string };
+export type SharedPage = { kind: 'dashboard'; id: string } | { kind: 'topic'; id: string } | { kind: 'about' };
 
 /** Folder of the page to share, from the top of the site: "dashboard/federal-budget/". */
-export const sharePathOf = ({ kind, id }: SharedPage): string => `${kind}/${encodeURIComponent(id)}/`;
+export const sharePathOf = (page: SharedPage): string =>
+  page.kind === 'about' ? 'about/' : `${page.kind}/${encodeURIComponent(page.id)}/`;
 
 /** The address to share, on the copy of the site that is open. */
 export const shareAddressOf = (page: SharedPage, openPage: string): string =>
@@ -27,9 +28,11 @@ const escapeHtml = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export function sharePageHtml(page: SharedPage, title: string, finding: string): string {
-  const address = `${SITE_ADDRESS}${sharePathOf(page)}`;
-  // Two folders down, so the page works at any address the site is published at.
-  const target = `../../#/${sharePathOf(page).slice(0, -1)}`;
+  const path = sharePathOf(page);
+  const address = `${SITE_ADDRESS}${path}`;
+  // Climbs back to the top of the site, so the page works at any address it is published at.
+  const top = path.replace(/[^/]+\//g, '../');
+  const target = `${top}#/${path.slice(0, -1)}`;
   const name = escapeHtml(title);
   const description = escapeHtml(clipDescription(finding));
   return `<!doctype html>
@@ -49,7 +52,7 @@ export function sharePageHtml(page: SharedPage, title: string, finding: string):
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="627" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="../../favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="${top}favicon.svg" type="image/svg+xml" />
     <script>window.location.replace('${target}');</script>
   </head>
   <body>

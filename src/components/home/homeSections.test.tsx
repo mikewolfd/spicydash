@@ -103,8 +103,6 @@ async function renderDashboards(insights: InsightDashboard[]) {
       showAllInsights
       onChangeShowAllInsights={noop}
       onOpenInsight={noop}
-      onOpenAiDialog={noop}
-      aiTriggerRef={{ current: null }}
     />
   );
 }
@@ -347,7 +345,7 @@ describe('Home sections', () => {
     const { render } = await import('@testing-library/react');
     const { container } = render(<HomeCatalogAccessStrip liveDdkIndex={null} />);
     const text = container.textContent ?? '';
-    assert.match(text, /For developers and researchers/);
+    assert.match(text, /Ask your own questions/);
     assert.doesNotMatch(text, /pointer|Iceberg|\bMCP\b|Catalog JSON/);
   });
 });

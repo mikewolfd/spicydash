@@ -1,7 +1,7 @@
 import { SITE_NAME } from '../data/siteName';
 import { DDK_CATALOG_WEB_URL } from '../utils/ddkBridge';
 import { isPlainLeftClick } from '../utils/destinationModel';
-import { ConnectAiButton } from './ConnectAiButton';
+import { AskAiButton } from './ai/AskAiButton';
 import { ExternalLink } from './ui/ExternalLink';
 
 export type HeaderSection =
@@ -92,11 +92,17 @@ export function Header({
 
           <div
             role="group"
-            aria-label="External data links"
+            aria-label="Help and data"
             className="flex shrink-0 items-center gap-3 md:gap-4"
           >
-            <ConnectAiButton
-              label="Connect to AI"
+            <a
+              href="#/about"
+              className="hidden min-h-9 items-center whitespace-nowrap text-sm font-medium text-ink-secondary lg:inline-flex transition-colors hover:text-link hover:underline underline-offset-4 rounded-sm px-1.5"
+            >
+              About
+            </a>
+            <AskAiButton
+              label="Ask your AI"
               className="hidden min-h-9 items-center gap-1 whitespace-nowrap text-sm font-medium text-ink-secondary lg:inline-flex transition-colors hover:text-link hover:underline underline-offset-4 rounded-sm px-1.5 cursor-pointer"
             />
             <ExternalLink

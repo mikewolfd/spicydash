@@ -8,6 +8,9 @@ export const SITE_NAME = 'SpicyGov';
 export const SITE_INDEPENDENCE_NOTE =
   'An independent site built from public federal records. It is not run by the U.S. government.';
 
+/** What the site is for, in one sentence. The About page and its link preview both open with it. */
+export const SITE_PURPOSE = `${SITE_NAME} lets you look up what the federal government does: who voted for what, where the money goes, and who is trying to influence it.`;
+
 export const SITE_CODE_URL = 'https://github.com/mikewolfd/spicydash';
 
 /** Anyone can read what is posted here. */

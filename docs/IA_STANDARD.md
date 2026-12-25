@@ -157,7 +157,7 @@ The slugs and titles come from `src/data/dashboardCatalog.ts`; the tabs, in the 
 ## (D) Global Navigation, Footer & Breadcrumbs
 
 **IA-06 (`SCRIPT`):** Top header (`src/components/Header.tsx`) MUST contain at most **5 primary internal destinations** plus external catalog utility links, fitting on **1 row at `1280px`** and **2 compact rows (no horizontal overflow, 44px touch targets) at `390px`**:
-- **Desktop (`1280px`):** `SpicyGov` (home link) | `Dashboards` (`#/dashboards`), `Topics` (`#/topics`), `Activity` (`#/activity`), `Search` (`#/search`) | `Connect to AI` (ext), `Data catalog` (ext).
+- **Desktop (`1280px`):** `SpicyGov` (home link) | `Dashboards` (`#/dashboards`), `Topics` (`#/topics`), `Activity` (`#/activity`), `Search` (`#/search`) | `About` (`#/about`), `Ask your AI` (opens the prompt window), `Data catalog` (ext).
 - **Phone (`390px`):** Row 1: `SpicyGov` + `Catalog` (ext). Row 2: `Dashboards`, `Topics`, `Activity`, `Search` (4 short single-word links, `min-h-11`, `whitespace-nowrap`, `gap-x-2`).
 
 **IA-07 (`SCRIPT`):** `aria-current="page"` MUST be set on the exact active top-nav link for **every** page type:
