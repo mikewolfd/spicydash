@@ -61,7 +61,7 @@ const STARTER_CHIPS: LiveStarterChip[] = [
     label: 'Senate Commerce',
     query: 'Senate Committee on Commerce, Science, and Transportation',
     archetype: 'congressional-committee',
-    entityKey: 'Senate Committee on Commerce, Science, and Transportation',
+    entityKey: 'SSCM00',
   },
 ];
 

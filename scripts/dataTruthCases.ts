@@ -588,7 +588,12 @@ const DASHBOARD_CASES: TruthCase[] = [
       const vintage = latest(rows.map((r) => asText(r.vintage)));
       const inVintage = rows.filter((r) => asText(r.vintage) === vintage);
       const year = latest(inVintage.map((r) => asText(r.date)));
-      return Number(inVintage.find((r) => asText(r.date) === year)?.value) * 1e9;
+      // Treasury's statement for September totals a fiscal year months before CBO adds it.
+      const final = (await source.rows('treasury_statement_periods', ['report_date', 'economic_fiscal_year', 'period_kind', 'budget_outlays_usd'])).filter(
+        (r) => r.period_kind === 'fiscal_year_to_date' && day(r.report_date) === `${r.economic_fiscal_year}-09-30` && `FY${r.economic_fiscal_year}` > year
+      );
+      const newest = final.sort((a, b) => Number(b.economic_fiscal_year) - Number(a.economic_fiscal_year))[0];
+      return newest ? Number(newest.budget_outlays_usd) : Number(inVintage.find((r) => asText(r.date) === year)?.value) * 1e9;
     },
   },
   {

@@ -58,6 +58,16 @@ export interface TreasuryDebtRow {
   public_debt_usd?: number | string | null;
 }
 
+/** Totals of a month, or of a fiscal year so far, from the Monthly Treasury Statement. */
+export interface TreasuryStatementRow {
+  report_date?: string | Date | null;
+  economic_fiscal_year?: number | string | null;
+  period_kind?: string | null;
+  period_end?: string | Date | null;
+  budget_receipts_usd?: number | string | null;
+  budget_outlays_usd?: number | string | null;
+}
+
 export interface CboCostEstimateRow {
   bill_id?: string | null;
   congress?: string | number | null;

@@ -264,20 +264,17 @@ test('a rule review is called major only when the source says "Yes"', () => {
 });
 
 test('court dockets link to the case on CourtListener, not its home page', () => {
-  const [item] = transformCourtDocketActivityRows(
+  const row = { cl_docket_id: '75546846', court: 'paed', docket_number: '2:26-cv-09574', date_filed: '2026-12-18', nature_of_suit: '899' };
+  const items = transformCourtDocketActivityRows(
     [
-      {
-        cl_docket_id: '75546846',
-        case_name: 'Torres v. Mullin',
-        court: 'paed',
-        docket_number: '2:26-cv-09574',
-        date_filed: '2026-12-18',
-        nature_of_suit: '899',
-      },
+      { ...row, case_name: 'Sierra Club Foundation v. Zeldin' },
+      ...['Roe v. Mullin', 'v. Oz', 'United States v. Roe'].map((case_name, i) => ({ ...row, cl_docket_id: String(i), case_name })),
     ],
     CAP
   );
-  assert.equal(item.externalUrl, 'https://www.courtlistener.com/docket/75546846/torres-v-mullin/');
+  assert.equal(items.length, 1, 'only a case that an organization brought');
+  const [item] = items;
+  assert.equal(item.externalUrl, 'https://www.courtlistener.com/docket/75546846/sierra-club-foundation-v-zeldin/');
   assert.equal(item.sourceBrowse, undefined);
 });
 

@@ -164,7 +164,7 @@ function moneyHeadline({ lobby, tracked, national }: MoneyFigures, fallback: str
   const period = lobbyingPeriod(lobby);
   if (lobby.totalInHouseExpensesUsd > 0) {
     // Firm income counts some of the same money, so it is not joined to this figure.
-    return `Organizations reported spending ${expenses} on lobbying in ${period}`;
+    return `Companies and groups reported ${expenses} in costs for their own lobbying in ${period}`;
   }
   if (lobby.totalFirmIncomeUsd > 0) {
     return `Lobbying firms reported ${income} in client income in ${period}`;

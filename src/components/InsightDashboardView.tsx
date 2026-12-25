@@ -23,6 +23,7 @@ import { TakeawaysBlock } from './blocks/TakeawaysBlock';
 import { HowWeCountedBlock } from './blocks/HowWeCountedBlock';
 import { UnifiedLiveExplorerBlock } from './blocks/UnifiedLiveExplorerBlock';
 import { CopyCitation } from './CopyCitation';
+import { ShareButton } from './ShareButton';
 import { Button } from './ui/Button';
 import { CollapsedTableCard } from './ui/CollapsedTableCard';
 import { Notice } from './ui/Notice';
@@ -252,6 +253,7 @@ export function InsightDashboardView({
         onExportCsv={insight.stats.length > 0 ? handleExportCsv : undefined}
         csvSaved={csvSaved}
         csvStatus={csvStatus}
+        shareAction={<ShareButton page={{ kind: 'dashboard', id: getCanonicalDashboardSlug(insight.id) }} title={stableTitle} />}
         extraActions={
           <CopyCitation
             source={citedSourceOfTable(insight.comparisonChart.sourceTable ?? primarySourceTable)}

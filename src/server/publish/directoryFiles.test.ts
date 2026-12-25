@@ -40,7 +40,9 @@ function fullDirectory(): MultiCatalogDataCache {
     agencies: [],
     agencyOrg: new Map([['urn:ref:federal-register-agency:1', COMPANY]]),
     popularActs: [],
-    congressionalCommittees: [],
+    congressionalCommittees: [
+      { system_code: 'ssfi00', name: 'Committee on Finance', chamber: 'Senate', committee_type: 'standing', website: '', is_current: true, parentCode: '', names: [] },
+    ],
     committeeOrgIdByCode: new Map([['ssfi00', COMPANY]]),
     edges,
     csrIndex: buildCsrGraphIndex(edges),
@@ -76,8 +78,8 @@ after(() => {
   fs.rmSync(folder, { recursive: true });
 });
 
-test('a record is found by its ID, its official number, its committee code and its agency address', async () => {
-  for (const key of [COMPANY, '0000059478', 'ssfi00', 'urn:ref:federal-register-agency:1']) {
+test('a record is found by its ID, its official number, its committee code or name and its agency address', async () => {
+  for (const key of [COMPANY, '0000059478', 'ssfi00', 'Senate Committee on Finance', 'urn:ref:federal-register-agency:1']) {
     const directory = await loadDirectory({ about: [key] });
     assert.equal(directory.orgMetaById.get(COMPANY)?.canonicalName, 'Eli Lilly', key);
     assert.equal(directory.externalEntityIdMap.get('sec:0000059478'), COMPANY);

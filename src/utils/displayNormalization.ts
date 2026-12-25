@@ -445,6 +445,8 @@ export function normalizeCaseName(raw: string | null | undefined): string {
     String(raw ?? '').replace(/\s+/g, ' ').trim()
   );
   if (!prepped) return '';
+  // Some records leave out who brought the case: "v. Oz"
+  if (/^vs?\.?\s/.test(prepped)) return `Unnamed party v. ${normalizeCaseName(prepped.replace(/^vs?\.?\s+/, ''))}`;
   // Title-case each party side independently so ALL-CAPS parties normalize
   // cleanly even when the other side is already mixed-case.
   const sides = prepped.split(/\s+(?:v\.?|vs\.?|V\.?|VS\.?)\s+/);
