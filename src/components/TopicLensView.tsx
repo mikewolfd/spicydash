@@ -1,10 +1,12 @@
 import { useEffect } from 'react';
+import { sisterLinkOfTopic } from '../utils/sisterLinks';
 import { useTopicBriefing } from '../hooks/useTopicBriefing';
 import type { TopicBriefingPayload, TopicLens } from '../types/entities';
 import { DataTableBlock } from './blocks/DataTableBlock';
 import { NotFoundView } from './NotFoundView';
 import { ShareButton } from './ShareButton';
 import { PageToolbar, type PageSearchProps } from './PageToolbar';
+import { SisterSiteNote } from './SisterSites';
 import {
   TopicBills,
   TopicPeople,
@@ -77,6 +79,7 @@ function TopicBriefingBody({ briefing }: { briefing: TopicBriefingPayload }) {
       <TopicPeople briefing={briefing} />
       <TopicRelated briefing={briefing} />
       <NextQuestions questions={briefing.nextQuestions} />
+      <SisterSiteNote link={sisterLinkOfTopic(briefing.name)} />
       {briefing.tables.length > 0 && (
         <ShowTheData
           label="Show the data"
