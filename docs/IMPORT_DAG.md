@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **837** (636 app/script, 201 tests) |
-| Total lines of code | **159,586** |
+| Total lines of code | **159,597** |
 | Total internal edges | **4694** (3677 runtime/side-effect/dynamic, 1017 type-only, 76 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
@@ -19,15 +19,15 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 
 ```mermaid
 flowchart TD
-  L0_config["L0 config\n1 files · 74 lines"]
+  L0_config["L0 config\n1 files · 76 lines"]
   L1_types["L1 types\n10 files · 2,306 lines"]
   L2_data["L2 data\n30 files · 5,002 lines"]
-  L3_utils["L3 utils\n173 files · 40,702 lines"]
+  L3_utils["L3 utils\n173 files · 40,703 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,549 lines"]
   L4_server_core["L4 server-core\n11 files · 1,965 lines"]
   L5_server_domain["L5 server-domain\n345 files · 62,736 lines"]
-  L5_ui_components["L5 ui-components\n190 files · 30,415 lines"]
+  L5_ui_components["L5 ui-components\n190 files · 30,423 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 381 lines"]
   L7_root_config["L7 root-config\n1 files · 26 lines"]
@@ -441,7 +441,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/ActivityPageView.tsx`, `src/components/ActivityRow.test.tsx` *(dyn)*
 
 ### `src/components/ai/AiAppGuide.tsx`
-- **Layer:** L5 ui-components · **Lines:** 118 · **Fan-out:** 3 · **Fan-in:** 2
+- **Layer:** L5 ui-components · **Lines:** 126 · **Fan-out:** 3 · **Fan-in:** 2
 - **Imports (internal):** `src/components/ui/CopyButton.tsx`, `src/components/ui/ExternalLink.tsx`, `src/config/catalogUrls.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/components/AboutView.tsx`, `src/components/ai/AskAiDialog.tsx`
@@ -1512,7 +1512,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/ActionDestination.tsx`, `src/components/ActivityRow.tsx`, `src/components/archetype/DossierRelationshipGroupRow.tsx`, `src/components/blocks/visualizers/DumbbellVisual.tsx`, `src/components/blocks/visualizers/RankedBarVisual.tsx`, `src/components/blocks/visualizers/StackedSplitVisual.tsx`, `src/components/DdkEtlDrawer.tsx`, `src/components/records/RecordTypeView.tsx`, `src/components/search/SearchDirectoryMatchesSection.tsx`, `src/components/ui/ExternalLink.tsx`
 
 ### `src/config/catalogUrls.ts`
-- **Layer:** L0 config · **Lines:** 74 · **Fan-out:** 0 · **Fan-in:** 36
+- **Layer:** L0 config · **Lines:** 76 · **Fan-out:** 0 · **Fan-in:** 36
 - **Imports (internal):** *(none)*
 - **Imported by:** `scripts/check-page-weight.ts`, `scripts/check-schemas.ts`, `scripts/check-ux.ts`, `scripts/liveGates.test.ts`, `scripts/sourceTables.ts`, `src/components/ai/AiAppGuide.tsx`, `src/components/ai/AskAiButton.test.tsx`, `src/components/entities/EntitiesExplorerView.tsx`, `src/components/entities/PowerDiffView.tsx`, `src/server/core/sourceBlocks.test.ts`, `src/server/crsTopicData.ts`, `src/server/dossiers/dossierHelpers.test.ts`, `src/server/dossiers/searchByWord.test.ts`, `src/server/dossiers/unreadableSources.test.ts`, `src/server/explorers/datasets/relationshipSourceRows.ts`, `src/server/graph/agencyActivitySlices.ts`, `src/server/graph/agencyDescriptions.ts`, `src/server/graph/committeeTitles.ts`, `src/server/graph/congressRoster.ts`, `src/server/graph/eoArchive.ts`, `src/server/graph/graphStore.ts`, `src/server/manifestService.test.ts`, `src/server/manifestService.ts`, `src/server/publish/aidDetails.ts`, `src/server/publish/billPageFiles.test.ts`, `src/server/recordOpenings.test.ts`, `src/server/sources/catalogPublication.ts`, `src/utils/aiPromptBuilder.test.ts`, `src/utils/aiPromptBuilder.ts`, `src/utils/ddkBridge.ts`, `src/utils/ddkFetch.ts`, `src/utils/entities/evidenceSources.ts`, `src/utils/entities/manifest.ts`, `src/utils/entities/powerDiff.ts`, `src/utils/federationGraph.ts`, `src/utils/precomputedTrails.ts`
 
@@ -3772,7 +3772,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/utils/aiPromptBuilder.ts`
-- **Layer:** L3 utils · **Lines:** 110 · **Fan-out:** 1 · **Fan-in:** 6
+- **Layer:** L3 utils · **Lines:** 111 · **Fan-out:** 1 · **Fan-in:** 6
 - **Imports (internal):** `src/config/catalogUrls.ts`
 - **Imported by:** `src/components/AboutView.tsx`, `src/components/ai/AskAiButton.test.tsx`, `src/components/ai/AskAiPrompt.tsx`, `src/components/home/HomeDashboardsSection.tsx`, `src/utils/aiPromptBuilder.test.ts`, `src/utils/commentQuestions.test.ts`
 

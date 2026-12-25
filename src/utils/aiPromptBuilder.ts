@@ -1,4 +1,4 @@
-import { AI_CATALOG_URL, DDK_DATA_ORIGIN } from '../config/catalogUrls.ts';
+import { AI_CATALOG_URL, AI_SKILL_URL, DDK_DATA_ORIGIN } from '../config/catalogUrls.ts';
 
 const PROPOSE_DASHBOARD_GITHUB_BASE =
   'https://github.com/mikewolfd/spicygov/issues/new';
@@ -61,6 +61,7 @@ These rules hold for the whole chat, not only for your first answer:
 - Take facts and figures from SpicyGov's files. For each new question, go back to the list of tables and query the files again. Don't switch to web search, other websites or your memory.
 - You can link to official records, such as a bill or a rule, so that I can check them. The answer itself still comes from the files.
 - If the files can't answer a question, say so and say what is missing. Then ask me before you look anywhere else, and mark whatever comes from there.
+- Before each new question, open ${AI_SKILL_URL} again. It is a skill, a short file on how to read these tables. If you can't open it, keep to the rules here.
 - End each answer with a line that starts "From SpicyGov:" and names the tables you used.
 
 The list of tables is a JSON file of about 2 MB. Download it and read it with code:
