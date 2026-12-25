@@ -6,9 +6,9 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 
 | Metric | Value |
 | --- | --- |
-| Total source files scanned | **841** (639 app/script, 202 tests) |
-| Total lines of code | **159,792** |
-| Total internal edges | **4711** (3692 runtime/side-effect/dynamic, 1019 type-only, 76 dynamic) |
+| Total source files scanned | **842** (639 app/script, 203 tests) |
+| Total lines of code | **159,818** |
+| Total internal edges | **4712** (3693 runtime/side-effect/dynamic, 1019 type-only, 76 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -22,12 +22,12 @@ flowchart TD
   L0_config["L0 config\n1 files · 76 lines"]
   L1_types["L1 types\n10 files · 2,306 lines"]
   L2_data["L2 data\n31 files · 5,032 lines"]
-  L3_utils["L3 utils\n175 files · 40,813 lines"]
+  L3_utils["L3 utils\n176 files · 40,835 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,549 lines"]
   L4_server_core["L4 server-core\n11 files · 1,965 lines"]
   L5_server_domain["L5 server-domain\n345 files · 62,736 lines"]
-  L5_ui_components["L5 ui-components\n191 files · 30,478 lines"]
+  L5_ui_components["L5 ui-components\n191 files · 30,482 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 381 lines"]
   L7_root_config["L7 root-config\n1 files · 26 lines"]
@@ -1038,7 +1038,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/entities/EntityProfileHeader.tsx`, `src/components/entities/EvidenceReceiptList.tsx`
 
 ### `src/components/ErrorBoundary.tsx`
-- **Layer:** L5 ui-components · **Lines:** 73 · **Fan-out:** 2 · **Fan-in:** 2
+- **Layer:** L5 ui-components · **Lines:** 77 · **Fan-out:** 2 · **Fan-in:** 2
 - **Imports (internal):** `src/components/ui/AsyncState.tsx`, `src/utils/moduleLoadError.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/App.tsx`, `src/components/pageParts.test.tsx`
@@ -4356,10 +4356,16 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imports (internal):** `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/siteData.ts`
 - **Imported by:** `src/hooks/useCivicAppBootstrap.ts`
 
+### `src/utils/moduleLoadError.test.ts`
+- **Layer:** L3 utils · **Lines:** 11 · **Fan-out:** 1 · **Fan-in:** 0
+- **Imports (internal):** `src/utils/moduleLoadError.ts`
+- **Imports (external):** `node:assert/strict`, `node:test`
+- **Imported by:** *(none)*
+
 ### `src/utils/moduleLoadError.ts`
-- **Layer:** L3 utils · **Lines:** 13 · **Fan-out:** 0 · **Fan-in:** 2
+- **Layer:** L3 utils · **Lines:** 24 · **Fan-out:** 0 · **Fan-in:** 3
 - **Imports (internal):** *(none)*
-- **Imported by:** `src/components/ErrorBoundary.tsx`, `src/utils/pageNextQuestions.test.ts`
+- **Imported by:** `src/components/ErrorBoundary.tsx`, `src/utils/moduleLoadError.test.ts`, `src/utils/pageNextQuestions.test.ts`
 
 ### `src/utils/multiCatalogClient.ts`
 - **Layer:** L3 utils · **Lines:** 265 · **Fan-out:** 16 · **Fan-in:** 17
