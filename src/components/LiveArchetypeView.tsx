@@ -507,7 +507,7 @@ export function LiveArchetypeView({
               return true;
             }}
           />
-          <SisterSiteNote link={sisterLinkOfRecord(dossier.archetype, dossier.key)} />
+          <SisterSiteNote link={sisterLinkOfRecord(dossier)} />
           <DossierSources dossier={dossier} onOpenCatalogDrawer={onOpenCatalogDrawer} />
         </>
       )}
