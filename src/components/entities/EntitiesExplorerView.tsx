@@ -8,7 +8,12 @@ import type {
 } from '../../types/spicyEntities.ts';
 import { isPlainLeftClick } from '../../utils/destinationModel.ts';
 import { loadExampleNames } from '../../utils/entities/connectionFiles.ts';
-import { entitiesRouteHref, formatEntitiesErrorForReader, formatReleaseName } from '../../utils/entities/format.ts';
+import {
+  entitiesRouteHref,
+  formatEntitiesErrorForReader,
+  formatEntitiesReleaseCounts,
+  formatReleaseName,
+} from '../../utils/entities/format.ts';
 import { fetchPublicationV2 } from '../../utils/entities/manifest.ts';
 import { withGeneralQuestions } from '../../utils/pageNextQuestions.ts';
 import { formatRecordDate } from '../../utils/recordDates.ts';
@@ -109,6 +114,8 @@ export function EntitiesExplorerView({
     [onNavigateEntities]
   );
 
+  const releaseCounts = manifest ? formatEntitiesReleaseCounts(manifest) : [];
+
   return (
     <div className="pb-16">
       <PageToolbar search={search} relatedLink={{ label: 'All dashboards', href: '#/dashboards' }} />
@@ -172,9 +179,15 @@ export function EntitiesExplorerView({
 
           {manifest && (
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-y border-line-subtle py-2.5 text-xs text-ink-secondary">
-              <span>
+              <span className="civic-id-wrap">
                 <span title={manifest.releaseId}>{formatReleaseName(manifest.releaseId)}</span> of the data
               </span>
+              {releaseCounts.length > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums">{releaseCounts.join(' · ')}</span>
+                </>
+              )}
               <span aria-hidden="true">·</span>
               <span>Published {formatRecordDate(manifest.publishedAt.slice(0, 10), 'exact_day')}</span>
               <span aria-hidden="true">·</span>

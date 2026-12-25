@@ -1,5 +1,9 @@
 /** One name's page, put together from the build's file of connections and a few rows of the entities tables. */
-import { OWNERSHIP_CHILD_TO_PARENT, OWNERSHIP_PARENT_TO_CHILD } from '../../data/spicyEntitiesMeta.ts';
+import {
+  GRANTS_AND_PAYMENTS_PREDICATES,
+  OWNERSHIP_CHILD_TO_PARENT,
+  OWNERSHIP_PARENT_TO_CHILD,
+} from '../../data/spicyEntitiesMeta.ts';
 import type {
   ClientRequestOptions,
   DossierLabel,
@@ -21,10 +25,12 @@ import {
   readLifecycleEvents,
   trimmedText,
 } from './dossierHelpers.ts';
+import { loadLiveParquetConnections, type LiveParquetConnectionsResult } from './dossierRelationships.ts';
 import { classifyRelationshipFamily } from './graphCore.ts';
 import { openPart, readRowsOfEntity, type TableRow } from './tableReads.ts';
 import {
   entityKindFromId,
+  isFailClosedClientError,
   isPosSafeInt,
   isTier2ReferenceId,
   isValidEntityId,
@@ -34,7 +40,14 @@ import {
 
 type Connections = Pick<
   EntityDossier,
-  'ownershipTree' | 'leadershipAndRoles' | 'lobbyingAndFara' | 'sanctionsAndExclusions' | 'otherRelationships' | 'totals' | 'hidden'
+  | 'ownershipTree'
+  | 'grantsAndPayments'
+  | 'leadershipAndRoles'
+  | 'lobbyingAndFara'
+  | 'sanctionsAndExclusions'
+  | 'otherRelationships'
+  | 'totals'
+  | 'hidden'
 >;
 
 const LIST_OF_FAMILY: Partial<Record<DossierRelationship['family'], DossierList>> = {
@@ -51,21 +64,37 @@ function listConnections(
 ): Connections {
   const isShown = (state: number): boolean =>
     (includeAssumedOpen || !(state & ASSUMED_OPEN)) && (includeHistorical || Boolean(state & CURRENT));
-  const noneYet = { parents: 0, subsidiaries: 0, leadership: 0, lobbying: 0, sanctions: 0, other: 0 };
+  const noneYet: Record<DossierList, number> = {
+    parents: 0,
+    subsidiaries: 0,
+    grants: 0,
+    leadership: 0,
+    lobbying: 0,
+    sanctions: 0,
+    other: 0,
+  };
   const totals: Connections['totals'] = { ...noneYet };
   const hidden: Connections['hidden'] = { ...noneYet };
   const owners: Record<'parents' | 'subsidiaries', DossierOwnershipEdge[]> = { parents: [], subsidiaries: [] };
   const others: Record<Exclude<DossierList, 'parents' | 'subsidiaries'>, DossierRelationship[]> = {
+    grants: [],
     leadership: [],
     lobbying: [],
     sanctions: [],
     other: [],
   };
   for (const { type, direction, counts, rows } of entity?.groups ?? []) {
+    const low = type.toLowerCase();
     const family = classifyRelationshipFamily(type);
-    const isOwnership = OWNERSHIP_CHILD_TO_PARENT.has(type) || OWNERSHIP_PARENT_TO_CHILD.has(type);
-    const isParent = direction === (OWNERSHIP_CHILD_TO_PARENT.has(type) ? 'outgoing' : 'incoming');
-    const list: DossierList = isOwnership ? (isParent ? 'parents' : 'subsidiaries') : LIST_OF_FAMILY[family] ?? 'other';
+    const isOwnership = OWNERSHIP_CHILD_TO_PARENT.has(low) || OWNERSHIP_PARENT_TO_CHILD.has(low);
+    const isParent = direction === (OWNERSHIP_CHILD_TO_PARENT.has(low) ? 'outgoing' : 'incoming');
+    const list: DossierList = isOwnership
+      ? isParent
+        ? 'parents'
+        : 'subsidiaries'
+      : GRANTS_AND_PAYMENTS_PREDICATES.has(low)
+        ? 'grants'
+        : LIST_OF_FAMILY[family] ?? 'other';
     counts.forEach((count, state) => {
       (isShown(state) ? totals : hidden)[list] += count;
     });
@@ -99,6 +128,7 @@ function listConnections(
   }
   return {
     ownershipTree: owners,
+    grantsAndPayments: others.grants,
     leadershipAndRoles: others.leadership,
     lobbyingAndFara: others.lobbying,
     sanctionsAndExclusions: others.sanctions,
@@ -147,22 +177,41 @@ export async function loadEntityDossier(
     );
   }
   const warnings: string[] = [];
-  /** A part of the page that did not load is named on it, and the rest still shows. */
+  /** A part of the page that did not load is named on it, while security/integrity errors fail closed. */
   const orWarn = async <T,>(what: string, read: Promise<T>, otherwise: T): Promise<T> => {
     try {
       return await read;
-    } catch {
+    } catch (err) {
+      if (isFailClosedClientError(err, options.signal)) throw err;
       // Expected: a source can be out of reach for a moment.
-      options.signal?.throwIfAborted();
       if (!warnings.includes(what)) warnings.push(what);
       return otherwise;
     }
   };
   const readParts = async (id: string) => {
     const kind = entityKindFromId(id);
-    const filed = await orWarn('connections', loadFiledEntity(id, options.signal), undefined);
-    const name = filed?.entity?.name ?? (await orWarn('its name', readOfficialName(manifest, id, options), undefined));
-    return { id, kind, filed, name };
+    let filed: Awaited<ReturnType<typeof loadFiledEntity>> | undefined;
+    let live: LiveParquetConnectionsResult | undefined;
+    try {
+      filed = await loadFiledEntity(id, options.signal);
+    } catch (err) {
+      if (isFailClosedClientError(err, options.signal)) throw err;
+      // Expected: prebuilt entity-connections files may be absent; fall back to bounded live Parquet reads.
+      if (manifest.tables.projected_relationships) {
+        live = await orWarn(
+          'connections',
+          loadLiveParquetConnections(manifest, id, options, warnings),
+          undefined
+        );
+      } else if (!warnings.includes('connections')) {
+        warnings.push('connections');
+      }
+    }
+    const name =
+      filed?.entity?.name ??
+      live?.entityName ??
+      (await orWarn('its name', readOfficialName(manifest, id, options), undefined));
+    return { id, kind, filed, live, name };
   };
 
   let resolution = await followMerge(manifest, requestedId, options);
@@ -171,9 +220,17 @@ export async function loadEntityDossier(
     resolution = await lookUpMissingEntity(manifest, resolution, options);
     if (resolution.resolutionStatus === 'redirected') parts = await readParts(resolution.resolvedId);
   }
-  const { id, kind, filed, name } = parts;
+  const { id, kind, filed, live, name } = parts;
   const found = name !== undefined;
-  const nameOf = (relatedId: string) => loadFiledName(relatedId, options.signal);
+  const nameOf = async (relatedId: string): Promise<string | undefined> => {
+    try {
+      return await loadFiledName(relatedId, options.signal);
+    } catch (err) {
+      if (isFailClosedClientError(err, options.signal)) throw err;
+      // Expected: fall back to official name lookup when static connection files are unavailable.
+      return readOfficialName(manifest, relatedId, options);
+    }
+  };
   const [crosswalk, lifecycleEvents] = found
     ? await Promise.all([
         orWarn('ID numbers', readCrosswalk(manifest, id, kind, options), []),
@@ -181,6 +238,18 @@ export async function loadEntityDossier(
       ])
     : [[], []];
   const controller = filed?.entity?.controller;
+  const connections: Connections = live
+    ? {
+        ownershipTree: live.ownershipTree,
+        grantsAndPayments: live.grantsAndPayments,
+        leadershipAndRoles: live.leadershipAndRoles,
+        lobbyingAndFara: live.lobbyingAndFara,
+        sanctionsAndExclusions: live.sanctionsAndExclusions,
+        otherRelationships: live.otherRelationships,
+        totals: live.totals,
+        hidden: live.hidden,
+      }
+    : listConnections(filed?.entity, options);
 
   return {
     found,
@@ -197,8 +266,12 @@ export async function loadEntityDossier(
     },
     crosswalk,
     lifecycleEvents,
-    derivedUltimateController: controller ? { subjectEntityId: id, ...controller } : null,
-    ...listConnections(filed?.entity, options),
+    derivedUltimateController: live
+      ? live.derivedUltimateController
+      : controller
+        ? { subjectEntityId: id, ...controller }
+        : null,
+    ...connections,
     connectionsReleaseId: filed && filed.releaseId !== manifest.releaseId ? filed.releaseId : null,
     warnings,
     provenance: {
@@ -239,7 +312,12 @@ async function readReceipts(
   if (keys.length === 0) return [];
   const parts = (manifest.tables.relationship_episodes?.parts ?? []).filter(isWanted);
   const rows = await Promise.all(
-    parts.map(async (part) => (await openPart(manifest, 'relationship_episodes', part, options)).find('relationship_key', keys))
+    parts.map(async (part) => {
+      const partType = part.partitionValues.relationship_type;
+      const scoped = partType ? keys.filter((k) => k.split('|').includes(partType)) : keys;
+      const lookupKeys = scoped.length > 0 ? scoped : keys;
+      return (await openPart(manifest, 'relationship_episodes', part, options)).find('relationship_key', lookupKeys);
+    })
   );
   const receipts = new Map<string, EvidenceReceipt>();
   for (const row of rows.flat()) {

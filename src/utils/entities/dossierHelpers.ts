@@ -1,8 +1,11 @@
 /** The parts of a name's page that come straight from the entities tables. */
 import {
+  AUDIENCE_REQUIRED_TABLES,
   CROSSWALK_SYSTEM_META,
   EVIDENCE_GRADE_ORDER,
   MENTION_SOURCE_SYSTEMS,
+  ORG_CROSSWALK_COLUMN_SYSTEMS,
+  PERSON_CROSSWALK_COLUMN_SYSTEMS,
 } from '../../data/spicyEntitiesMeta.ts';
 import type {
   ClientRequestOptions,
@@ -15,12 +18,23 @@ import type {
   PublicationV2Manifest,
   SpicyEntityKind,
 } from '../../types/spicyEntities.ts';
-import { isSmallPart, keepPublishable, openPart, readRowsOfEntity, type TableRow } from './tableReads.ts';
+import {
+  isSmallPart,
+  keepPublishable,
+  openPart,
+  readBoundedMatchingParquetRows,
+  readRowsOfEntity,
+  type KeyLookupSpec,
+  type TableRow,
+} from './tableReads.ts';
 import {
   ARCHIVE_KEY_RE,
   entityKindFromId,
   isNonNegSafeInt,
+  isRangeFallbackError,
   isValidEntityId,
+  MAX_PARQUET_BYTES,
+  MAX_TABLE_PARQUET_BYTES,
   openRangeParquet,
   parseEvidenceLocator,
   readVerifiedParquet,
@@ -36,6 +50,77 @@ export const trimmedText = (value: unknown): string | null => (value == null ? n
 
 const ofKind = (kind: SpicyEntityKind) => ({ partitionValues }: PublicationPartPin): boolean =>
   !partitionValues.entity_kind || partitionValues.entity_kind === kind;
+
+export function appendPublishableRows(
+  rows: readonly TableRow[],
+  requireAudience: boolean,
+  out: TableRow[]
+): void {
+  for (const row of rows) {
+    if (requireAudience || Object.hasOwn(row, 'audience')) {
+      if (row.audience !== 'publishable') continue;
+    }
+    out.push(row);
+  }
+}
+
+export async function readPublishableTableRows(
+  manifest: PublicationV2Manifest,
+  tableName: string,
+  options: ClientRequestOptions & {
+    columns?: string[];
+    partFilter?: (part: PublicationPartPin) => boolean;
+    keyLookup?: KeyLookupSpec;
+    maxMatchingRowGroups?: number;
+    maxRangeBudgetBytes?: number;
+    warnings?: string[];
+  } = {}
+): Promise<TableRow[]> {
+  const table = manifest.tables[tableName];
+  if (!table) return [];
+  const maxBytes = Math.min(options.maxParquetBytes ?? MAX_PARQUET_BYTES, MAX_PARQUET_BYTES);
+  const requireAudience = AUDIENCE_REQUIRED_TABLES.has(tableName);
+  const out: TableRow[] = [];
+  const requestedColumns = options.columns
+    ? Array.from(new Set([...options.columns, 'audience', ...(options.keyLookup?.columns ?? [])]))
+    : undefined;
+
+  for (const part of table.parts) {
+    if (options.partFilter && !options.partFilter(part)) continue;
+    if (part.bytes > maxBytes) {
+      if (options.keyLookup && part.bytes <= MAX_TABLE_PARQUET_BYTES) {
+        try {
+          const rangeRes = await readBoundedMatchingParquetRows(part, manifest.origin, {
+            ...options,
+            columns: requestedColumns,
+            keyLookup: options.keyLookup,
+            maxMatchingRowGroups: options.maxMatchingRowGroups,
+            maxRangeBudgetBytes: options.maxRangeBudgetBytes,
+            label: `${tableName}/${part.partId}(range)`,
+          });
+          if (rangeRes.status === 'ok') {
+            appendPublishableRows(rangeRes.rows, requireAudience, out);
+            continue;
+          }
+        } catch (err) {
+          if (!isRangeFallbackError(err, options.signal)) throw err;
+          // Expected: Range unavailable (200/416), budget cap reached, or transient Range fetch failure.
+        }
+      }
+      options.warnings?.push(
+        `Skipped ${tableName}/${part.partId} (${(part.bytes / (1024 * 1024)).toFixed(1)} MiB exceeds browser shard cap).`
+      );
+      continue;
+    }
+    const decoded = await readVerifiedParquet(part, manifest.origin, {
+      ...options,
+      columns: requestedColumns,
+      label: `${tableName}/${part.partId}`,
+    });
+    appendPublishableRows(decoded.rows, requireAudience, out);
+  }
+  return out;
+}
 
 export interface ResolutionOutcome {
   resolvedId: string;
@@ -119,36 +204,85 @@ function parseEvidenceGrade(raw: unknown): EvidenceGrade | null {
   return null;
 }
 
+const chipKeyOf = (system: string, idValue: string): string => [system, idValue].join('|');
+
+function addCrosswalkChip(
+  chips: Map<string, CrosswalkChip>,
+  system: string,
+  value: string,
+  extra: { isPrimary?: boolean; validFrom?: string | null; validThrough?: string | null } = {}
+): void {
+  const cleanSystem = system.trim().toLowerCase();
+  const cleanValue = value.trim();
+  if (!cleanSystem || !cleanValue) return;
+  const key = chipKeyOf(cleanSystem, cleanValue);
+  const known = chips.get(key);
+  const meta = CROSSWALK_SYSTEM_META[cleanSystem];
+  chips.set(key, {
+    system: cleanSystem,
+    label: meta?.label ?? cleanSystem.toUpperCase(),
+    value: cleanValue,
+    href: meta?.url ? meta.url(cleanValue) : undefined,
+    isPrimary: known?.isPrimary || extra.isPrimary,
+    validFrom: known?.validFrom ?? extra.validFrom,
+    validThrough: known?.validThrough ?? extra.validThrough,
+  });
+}
+
+function appendWideCrosswalkRows(
+  rows: readonly TableRow[],
+  columnMap: Readonly<Record<string, string>>,
+  chips: Map<string, CrosswalkChip>
+): void {
+  for (const row of rows) {
+    for (const [col, system] of Object.entries(columnMap)) {
+      const raw = row[col];
+      if (raw == null) continue;
+      if (Array.isArray(raw)) {
+        for (const item of raw) {
+          const text = trimmedText(item);
+          if (text) addCrosswalkChip(chips, system, text);
+        }
+      } else {
+        const text = trimmedText(raw);
+        if (text) addCrosswalkChip(chips, system, text);
+      }
+    }
+  }
+}
+
 export async function readCrosswalk(
   manifest: PublicationV2Manifest,
   entityId: string,
   kind: SpicyEntityKind,
   options: ClientRequestOptions
 ): Promise<CrosswalkChip[]> {
+  const chips = new Map<string, CrosswalkChip>();
   const table = kind === 'government_unit' ? 'government_unit_codes' : 'entity_identifiers';
   const rows = await readRowsOfEntity(manifest, table, entityId, ID_COLUMNS[kind], options, ofKind(kind));
-  const chips = new Map<string, CrosswalkChip>();
   for (const row of rows) {
     const system = trimmedText(row.source_system)?.toLowerCase();
     const value = trimmedText(row.source_identifier ?? row.identifier ?? row.code);
     if (!system || !value) continue;
-    const key = chipKeyOf(system, value);
-    const known = chips.get(key);
-    const meta = CROSSWALK_SYSTEM_META[system];
-    chips.set(key, {
-      system,
-      label: meta?.label ?? system.toUpperCase(),
-      value,
-      href: meta?.url ? meta.url(value) : undefined,
-      isPrimary: known?.isPrimary || Boolean(row.is_primary),
-      validFrom: known?.validFrom ?? trimmedText(row.valid_from),
-      validThrough: known?.validThrough ?? trimmedText(row.valid_through),
+    addCrosswalkChip(chips, system, value, {
+      isPrimary: Boolean(row.is_primary),
+      validFrom: trimmedText(row.valid_from),
+      validThrough: trimmedText(row.valid_through),
     });
+  }
+  if (chips.size === 0 && kind !== 'government_unit') {
+    const wideTable = kind === 'person' ? 'person_crosswalk' : 'organization_crosswalk';
+    if (manifest.tables[wideTable]) {
+      const wideRows = await readRowsOfEntity(manifest, wideTable, entityId, ID_COLUMNS[kind], options);
+      appendWideCrosswalkRows(
+        wideRows,
+        kind === 'person' ? PERSON_CROSSWALK_COLUMN_SYSTEMS : ORG_CROSSWALK_COLUMN_SYSTEMS,
+        chips
+      );
+    }
   }
   return [...chips.values()];
 }
-
-const chipKeyOf = (system: string, idValue: string): string => [system, idValue].join('|');
 
 const JUDGEMENT_SIDES = [
   ['left_source_system', 'left_source_identifier'],
@@ -334,9 +468,9 @@ export async function readEntityLabels(
   const kindOrder: Record<string, number> = { former: 0, dba: 1, short: 2, alias: 3, canonical: 4 };
 
   for (const r of labelRows) {
-    const kind =
+    const labelKind =
       r.label_kind == null || !String(r.label_kind).trim() ? null : String(r.label_kind).trim().toLowerCase();
-    if (kind === 'matching_alias') continue;
+    if (labelKind === 'matching_alias') continue;
     const lbl = String(r.label ?? r.name ?? '').trim();
     if (!lbl) continue;
     const tenureRaw = typeof r.tenure === 'bigint' ? Number(r.tenure) : r.tenure;
@@ -344,10 +478,10 @@ export async function readEntityLabels(
     const validFrom = r.valid_from == null || !String(r.valid_from).trim() ? null : String(r.valid_from).trim();
     const validThrough =
       r.valid_through == null || !String(r.valid_through).trim() ? null : String(r.valid_through).trim();
-    const dedupeKey = `${kind ?? ''}|${lbl}|${tenure ?? ''}|${validFrom ?? ''}|${validThrough ?? ''}`;
+    const dedupeKey = `${labelKind ?? ''}|${lbl}|${tenure ?? ''}|${validFrom ?? ''}|${validThrough ?? ''}`;
     if (seenLabels.has(dedupeKey)) continue;
     seenLabels.add(dedupeKey);
-    labels.push({ label: lbl, kind, tenure, validFrom, validThrough });
+    labels.push({ label: lbl, kind: labelKind, tenure, validFrom, validThrough });
   }
 
   labels.sort(

@@ -128,9 +128,9 @@ function EdgeChangeRow({
       </div>
 
       <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-secondary">
-        <code className="font-mono text-ink-muted">{change.subject.entity_id}</code>
+        <code className="font-mono text-ink-muted civic-id-wrap">{change.subject.entity_id}</code>
         <span aria-hidden="true">→</span>
-        <code className="font-mono text-ink-muted">{change.object.entity_id}</code>
+        <code className="font-mono text-ink-muted civic-id-wrap">{change.object.entity_id}</code>
         {change.valid_from && (
           <>
             <span aria-hidden="true">·</span>
@@ -176,7 +176,7 @@ function PowerDiffRedirectsPanel({
                   <StatusBadge tone="info" icon={<GitBranch className="h-3 w-3" aria-hidden="true" />}>
                     Now part of
                   </StatusBadge>
-                  <code className="font-mono text-xs text-ink-muted">{item.superseded_id}</code>
+                  <code className="font-mono text-xs text-ink-muted civic-id-wrap">{item.superseded_id}</code>
                   <ArrowRight className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
                   <a
                     href={entitiesRouteHref({ entityId: item.current_id })}
@@ -189,7 +189,7 @@ function PowerDiffRedirectsPanel({
                   >
                     {item.canonical_name || item.current_id}
                   </a>
-                  <code className="font-mono text-xs text-ink-muted">{item.current_id}</code>
+                  <code className="font-mono text-xs text-ink-muted civic-id-wrap">{item.current_id}</code>
                 </div>
                 {item.reason && <p className="text-xs text-ink-secondary">Reason: {formatMergeReason(item.reason)}</p>}
                 {item.locators && item.locators.length > 0 && (
@@ -211,7 +211,7 @@ function PowerDiffRedirectsPanel({
               <li key={item.entity_id} className="rounded-md border border-line bg-card p-3.5 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <StatusBadge tone="warn">Split</StatusBadge>
-                  <code className="font-mono text-xs text-ink">{item.entity_id}</code>
+                  <code className="font-mono text-xs text-ink civic-id-wrap">{item.entity_id}</code>
                   {item.entity_kind && (
                     <span className="text-xs text-ink-muted">({formatEntityRelLabel(item.entity_kind).toLowerCase()})</span>
                   )}
@@ -221,7 +221,7 @@ function PowerDiffRedirectsPanel({
                       <a
                         key={succ}
                         href={entitiesRouteHref({ entityId: succ })}
-                        className="rounded-sm border border-line bg-subtle px-2 py-0.5 font-mono text-xs text-link hover:border-accent-line hover:underline underline-offset-2"
+                        className="rounded-sm border border-line bg-subtle px-2 py-0.5 font-mono text-xs text-link hover:border-accent-line hover:underline underline-offset-2 civic-id-wrap"
                         onClick={(e) => {
                           if (!isPlainLeftClick(e)) return;
                           e.preventDefault();
@@ -264,11 +264,11 @@ function PowerDiffSummaryAndToolbar({
   return (
     <>
       <Card padding="compact" className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="space-y-1">
+        <div className="space-y-1 min-w-0">
           <span className="text-xs font-semibold text-ink-muted">Versions compared</span>
-          <p className="flex flex-wrap items-center gap-1.5 text-xs text-ink">
+          <p className="flex flex-wrap items-center gap-1.5 text-xs text-ink civic-id-wrap">
             <span title={diff.prev_release.release_id}>{formatReleaseName(diff.prev_release.release_id)}</span>
-            <ArrowRight className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+            <ArrowRight className="h-3.5 w-3.5 text-ink-muted shrink-0" aria-hidden="true" />
             <span title={diff.curr_release.release_id}>{formatReleaseName(diff.curr_release.release_id)}</span>
           </p>
         </div>
@@ -458,7 +458,7 @@ export function PowerDiffView({ manifest, onNavigateEntity }: PowerDiffViewProps
   return (
     <div className="space-y-6">
       <Card as="section" className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div className="space-y-1.5">
+        <div className="space-y-1.5 min-w-0">
           <p className="text-xs font-semibold text-ink-muted">Power-Diff</p>
           <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
             What changed since the last version
@@ -470,9 +470,13 @@ export function PowerDiffView({ manifest, onNavigateEntity }: PowerDiffViewProps
         </div>
 
         {entries.length > 0 && (
-          <label className="space-y-1 text-xs font-semibold text-ink-secondary shrink-0">
+          <label className="min-w-0 max-w-full space-y-1 text-xs font-semibold text-ink-secondary">
             <span className="block">Compare versions</span>
-            <SelectField value={selectedUrl} onChange={(e) => setSelectedUrl(e.target.value)}>
+            <SelectField
+              className="w-full max-w-full min-w-0"
+              value={selectedUrl}
+              onChange={(e) => setSelectedUrl(e.target.value)}
+            >
               {entries.map((entry) => (
                 <option key={entry.url} value={entry.url}>
                   {formatReleaseName(entry.prevReleaseId)} → {formatReleaseName(entry.currReleaseId)}

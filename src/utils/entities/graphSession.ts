@@ -2,6 +2,7 @@
  * Opens one kind of connection for searching. The file of names is larger than a browser should
  * download, so when it is over the limit only the names a result shows are read from it.
  */
+import { RELATIONSHIP_FAMILIES } from '../../data/spicyEntitiesMeta.ts';
 import type {
   ClientRequestOptions,
   CsrGraphIndex,
@@ -18,6 +19,7 @@ import type {
 import { buildCsrGraph, connectGraphNodes, graphArrayBytes, MAX_GRAPH_RAM_BYTES } from './graphCore.ts';
 import { extractEgoNetwork } from './graphEgo.ts';
 import { findShortestPaths } from './graphPaths.ts';
+import { classifyRowGroupForKeys } from './tableReads.ts';
 import {
   entityKindFromId,
   isTier2ReferenceId,
@@ -37,9 +39,10 @@ export interface GraphSession {
 
 type ShardFamily = RelationshipFamily | 'all';
 
-/** Room for one page of IDs and one of names for each name shown, about 100 KB a name. */
+/** Room for degree columns or label pages in large name files (within the 20 MiB single-request ceiling). */
 const LABEL_BUDGET_BYTES = 16 * 1024 * 1024;
 const LABEL_READS_AT_ONCE = 8;
+const ENTITY_ID_COL_SET: ReadonlySet<string> = new Set(['entity_id']);
 
 function shardPins(
   manifest: PublicationV2Manifest,
@@ -60,6 +63,31 @@ export function fitsInBrowser(manifest: PublicationV2Manifest, family: ShardFami
     topology.bytes <= MAX_PARQUET_BYTES &&
     graphArrayBytes(nodes.rows, topology.rows) <= MAX_GRAPH_RAM_BYTES
   );
+}
+
+/** Whether at least one connection file (all kinds or a single family) fits in the browser memory budget. */
+export function hasBrowserLoadableGraphShard(manifest: PublicationV2Manifest | null): boolean {
+  const ga = manifest?.graphArtifacts;
+  if (!ga) return false;
+  if (fitsInBrowser(manifest, 'all')) return true;
+  return RELATIONSHIP_FAMILIES.some(
+    (fam) => Boolean(ga.familyShards[fam.id]) && fitsInBrowser(manifest, fam.id)
+  );
+}
+
+/** Picks a default kind of connection that fits in the browser, preferring `preferred` when it fits. */
+export function chooseBrowserLoadableFamily(
+  manifest: PublicationV2Manifest,
+  preferred?: RelationshipFamily
+): RelationshipFamily | 'all' {
+  const ga = manifest.graphArtifacts;
+  if (!ga) return preferred ?? 'all';
+  if (preferred && ga.familyShards[preferred] && fitsInBrowser(manifest, preferred)) return preferred;
+  if (!preferred && fitsInBrowser(manifest, 'all')) return 'all';
+  const firstFitting = RELATIONSHIP_FAMILIES.find(
+    (fam) => Boolean(ga.familyShards[fam.id]) && fitsInBrowser(manifest, fam.id)
+  );
+  return firstFitting?.id ?? preferred ?? 'all';
 }
 
 /** A graph whose names are all in memory. */
@@ -127,22 +155,23 @@ async function openNameFile(
   origin: string,
   options: ClientRequestOptions
 ): Promise<NameFile> {
-  const first = await openRangeParquet(pin, origin, { ...options, label: 'graph_nodes(range)' });
+  const first = await openRangeParquet(pin, origin, {
+    ...options,
+    maxRangeBudgetBytes: LABEL_BUDGET_BYTES,
+    label: 'graph_nodes(range)',
+  });
   const { metadata } = first;
   const open = (maxRangeBudgetBytes?: number): Promise<RangeParquetFile> =>
     openRangeParquet(pin, origin, { ...options, metadata, maxRangeBudgetBytes, label: 'graph_nodes(range)' });
 
-  // The file is sorted by ID, so each block's first and last ID say which block to read.
-  const blocks: { rowStart: number; rowEnd: number; min: unknown; max: unknown }[] = [];
+  // The file is sorted by ID, so each block's UTF-8 min/max bounds say which block to read.
+  const blocks = metadata.row_groups.map((group) => ({ group, rowStart: 0, rowEnd: 0 }));
   let nextRow = 0;
-  for (const group of metadata.row_groups) {
-    const rowStart = nextRow;
-    nextRow += Number(group.num_rows);
-    const stats = group.columns.find((c) => c.meta_data?.path_in_schema[0] === 'entity_id')?.meta_data?.statistics;
-    blocks.push({ rowStart, rowEnd: nextRow, min: stats?.min_value, max: stats?.max_value });
+  for (const block of blocks) {
+    block.rowStart = nextRow;
+    nextRow += Number(block.group.num_rows);
+    block.rowEnd = nextRow;
   }
-  const mayHold = (block: (typeof blocks)[number], id: string) =>
-    typeof block.min !== 'string' || typeof block.max !== 'string' || (block.min <= id && id <= block.max);
 
   return {
     numNodes: pin.rows,
@@ -160,7 +189,9 @@ async function openNameFile(
       const wanted = new Set(entityIds);
       const file = await open();
       for (const block of blocks) {
-        if (![...wanted].some((id) => !found.has(id) && mayHold(block, id))) continue;
+        const remaining = [...wanted].filter((id) => !found.has(id));
+        if (remaining.length === 0) break;
+        if (classifyRowGroupForKeys(block.group, ENTITY_ID_COL_SET, remaining) === 'skip') continue;
         await file.readRuns(['entity_id'], block, (_column, values, rowStart) => {
           for (let i = 0; i < values.length; i++) {
             const id = String(values[i]);
@@ -179,7 +210,10 @@ async function openNameFile(
           const row = await file.readRow(idx, ['node_idx', 'entity_id', 'canonical_name']);
           const entityId = String(row?.entity_id ?? '');
           if (Number(row?.node_idx) !== idx || !entityId) {
-            throw new SpicyEntitiesClientError(`graph_nodes(range): row ${idx} does not hold node ${idx}`);
+            throw new SpicyEntitiesClientError(
+              `graph_nodes(range): row ${idx} does not hold node ${idx}`,
+              'integrity'
+            );
           }
           labels.set(idx, { entityId, canonicalName: String(row?.canonical_name ?? '') || entityId });
         }

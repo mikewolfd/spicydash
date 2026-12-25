@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Clock, GitFork, Network, Users } from 'lucide-react';
 import { RELATIONSHIP_FAMILIES } from '../../data/spicyEntitiesMeta.ts';
 import type {
+  EgoNeighborItem,
   EgoNetworkResult,
   PublicationV2Manifest,
   RelationshipFamily,
@@ -12,7 +13,12 @@ import {
   formatEntitiesErrorForReader,
   formatEntityRelLabel,
 } from '../../utils/entities/format.ts';
-import { fitsInBrowser, openGraphSession, type GraphSession } from '../../utils/entities/graphSession.ts';
+import {
+  chooseBrowserLoadableFamily,
+  hasBrowserLoadableGraphShard,
+  openGraphSession,
+  type GraphSession,
+} from '../../utils/entities/graphSession.ts';
 import { countOf } from '../../utils/joinNames.ts';
 import { createEntitiesWorkerClient, type EntitiesWorkerClient } from '../../utils/entities/workerBridge.ts';
 import { AsyncState } from '../ui/AsyncState.tsx';
@@ -35,13 +41,10 @@ export interface EgoNetworkPanelProps {
 const perspectiveOf = (direction: 'outgoing' | 'incoming' | 'both') =>
   direction === 'both' ? undefined : direction === 'outgoing' ? 'subject' : 'object';
 
-function chooseDefaultShardFamily(manifest: PublicationV2Manifest): RelationshipFamily | 'all' {
-  const ga = manifest.graphArtifacts;
-  if (!ga) return 'all';
-  if (fitsInBrowser(manifest, 'all')) return 'all';
-  return (
-    RELATIONSHIP_FAMILIES.find((fam) => ga.familyShards[fam.id] && fitsInBrowser(manifest, fam.id))?.id ?? 'all'
-  );
+function formatNeighborRelTypes(nb: EgoNeighborItem): string {
+  return nb.relationshipTypes
+    .map((type) => formatEntityRelLabel(type, perspectiveOf(nb.relationshipDirections?.[type] ?? nb.direction)))
+    .join(', ');
 }
 
 function EgoClustersCard({
@@ -97,7 +100,7 @@ function EgoClustersCard({
                       {nb.assumedOpenOnly && <StatusBadge tone="warn">May have ended</StatusBadge>}
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-secondary">
-                      <span><GlossaryText text={nb.relationshipTypes.map((type) => formatEntityRelLabel(type, perspectiveOf(nb.direction))).join(', ')} /></span>
+                      <span><GlossaryText text={formatNeighborRelTypes(nb)} /></span>
                       <span aria-hidden="true">·</span>
                       <span className="tabular-nums">{countOf(nb.degree, 'connection')} in all</span>
                     </div>
@@ -210,12 +213,13 @@ export function EgoNetworkPanel({
 }: EgoNetworkPanelProps) {
   const [userSelectedFamily, setUserSelectedFamily] = useState<RelationshipFamily | 'all' | null>(null);
   const selectedFamily: RelationshipFamily | 'all' =
-    userSelectedFamily ?? (manifest ? chooseDefaultShardFamily(manifest) : 'all');
+    userSelectedFamily ?? (manifest ? chooseBrowserLoadableFamily(manifest) : 'all');
   const [ego, setEgo] = useState<EgoNetworkResult | null>(initialEgoNetwork);
   /** This reads several times more data than the rest of the page, so it waits until the reader asks. */
   const [isAsked, setIsAsked] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const browserCanLoad = manifest ? hasBrowserLoadableGraphShard(manifest) : true;
 
   const workerClientRef = useRef<EntitiesWorkerClient | null>(null);
   const fallbackSessionRef = useRef<{ key: string; session: GraphSession } | null>(null);
@@ -238,7 +242,7 @@ export function EgoNetworkPanel({
   }, []);
 
   useEffect(() => {
-    if (!isAsked || !manifest?.graphArtifacts || !entityId) return;
+    if (!isAsked || !manifest?.graphArtifacts || !entityId || !browserCanLoad) return;
     const seq = ++querySeqRef.current;
     const shardFamily: RelationshipFamily | 'all' =
       selectedFamily !== 'all' && manifest.graphArtifacts.familyShards[selectedFamily]
@@ -311,7 +315,7 @@ export function EgoNetworkPanel({
     };
 
     void run();
-  }, [isAsked, manifest, entityId, selectedFamily, includeAssumedOpen]);
+  }, [isAsked, manifest, entityId, selectedFamily, includeAssumedOpen, browserCanLoad]);
 
   if (!manifest?.graphArtifacts && !ego) return null;
 
@@ -335,7 +339,15 @@ export function EgoNetworkPanel({
         )}
       </header>
 
-      {!isAsked && !ego && (
+      {!browserCanLoad && !ego && (
+        <Notice tone="info" role="note">
+          <p className="text-sm">
+            This version of the data is too large to search shared connections inside a browser. Direct connections for this name are listed above.
+          </p>
+        </Notice>
+      )}
+
+      {browserCanLoad && !isAsked && !ego && (
         <div className="space-y-3">
           <p className="text-sm text-ink-secondary">
             See which names share an owner, a director or a client with this one.
@@ -347,7 +359,7 @@ export function EgoNetworkPanel({
         </div>
       )}
 
-      {manifest?.graphArtifacts && (isAsked || ego) && (
+      {browserCanLoad && manifest?.graphArtifacts && (isAsked || ego) && (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by kind of connection">
           <FilterChip
             label="All kinds"

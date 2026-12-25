@@ -359,6 +359,16 @@ test('deploy/entities-graph worker enforces strict path allowlist, bounded Range
     resolveAllowlistedKey('/entities-graph/releases/seed-v71/search_entities/shard_bucket=0/part-0.parquet')?.key,
     'releases/seed-v71/search_entities/shard_bucket=0/part-0.parquet'
   );
+  assert.equal(
+    resolveAllowlistedKey('/entities-graph/releases/seed-v72-d1f760889985/power_diff/index.json')?.key,
+    'releases/seed-v72-d1f760889985/power_diff/index.json'
+  );
+  const v72DiffPath =
+    'releases/seed-v72-d1f760889985/power_diff/urn-spicyentities-release-seed-v71-0613b24b-4e5acc3f57ed__to__urn-spicyentities-release-seed-v72-a90058ff-425af4f83d1c.v1.json';
+  assert.equal(
+    resolveAllowlistedKey(`/entities-graph/${v72DiffPath}`)?.key,
+    v72DiffPath
+  );
 
   for (const badPath of [
     '/entities-graph/../secret.json',
@@ -371,6 +381,9 @@ test('deploy/entities-graph worker enforces strict path allowlist, bounded Range
     '/entities-graph/releases/seed-v71/graph/graph_topology_unknown.parquet',
     '/entities-graph/releases/seed-v71/graph/evil.parquet',
     '/entities-graph/releases/seed-v71/graph/sub/graph_topology_lobbying_fara.parquet',
+    '/entities-graph/releases/seed-v72-d1f760889985/power_diff/evil.json',
+    '/entities-graph/releases/seed-v72-d1f760889985/power_diff/sub/index.json',
+    '/entities-graph/releases/seed-v72-d1f760889985/power_diff/evil.parquet',
     '/other-prefix/publication.v2.json',
   ]) {
     assert.equal(resolveAllowlistedKey(badPath), null, badPath);
@@ -491,70 +504,130 @@ test('deploy/entities-graph worker enforces strict path allowlist, bounded Range
   );
 });
 
-test('classifyRelationshipFamily pins all 57 canonical RELATIONSHIP_TYPES with 0 other fallthroughs', () => {
-  const expected57: Record<string, keyof typeof RELATIONSHIP_FAMILY_PREDICATES> = {
+test('classifyRelationshipFamily pins all 112 canonical seed-v72 predicates with 0 other fallthroughs', () => {
+  const expectedAll: Record<string, keyof typeof RELATIONSHIP_FAMILY_PREDICATES> = {
+    // lobbying_fara (24)
     affiliated_organization: 'lobbying_fara',
+    commented_on_agency: 'lobbying_fara',
     fara_agent_at: 'lobbying_fara',
+    fara_agent_for: 'lobbying_fara',
+    fara_foreign_principal: 'lobbying_fara',
+    fara_registered_for: 'lobbying_fara',
     fara_represents_principal: 'lobbying_fara',
+    filed_at_fcc: 'lobbying_fara',
     foreign_entity_interest: 'lobbying_fara',
+    lobbied_agency: 'lobbying_fara',
+    lobbied_bill_sponsored_by: 'lobbying_fara',
     lobbied_for: 'lobbying_fara',
     lobbies_for: 'lobbying_fara',
     lobbyist_at: 'lobbying_fara',
+    lobbyist_connected_pac: 'lobbying_fara',
+    lobbyist_conviction_recorded: 'lobbying_fara',
     oira_meeting_with: 'lobbying_fara',
+    represented_before_fcc: 'lobbying_fara',
+    represented_commenter: 'lobbying_fara',
+    represents_foreign_principal: 'lobbying_fara',
+    sponsored_official_travel: 'lobbying_fara',
+    state_lobbied_bill: 'lobbying_fara',
+    state_lobbies_for: 'lobbying_fara',
+    state_lobbyist_at: 'lobbying_fara',
+    // boards_leadership (27)
     affiliated_committee: 'boards_leadership',
     authorized_committee: 'boards_leadership',
+    board_member_of: 'boards_leadership',
+    chair_of: 'boards_leadership',
     cms_managing_control_of: 'boards_leadership',
     connected_organization: 'boards_leadership',
     director_of: 'boards_leadership',
+    electioneering_about_candidate: 'boards_leadership',
     employed_by: 'boards_leadership',
+    executive_of: 'boards_leadership',
     fiduciary_of: 'boards_leadership',
     former_insider_role_of: 'boards_leadership',
     insider_other_role_of: 'boards_leadership',
     joint_fundraising_participant: 'boards_leadership',
     leadership_pac_sponsor: 'boards_leadership',
     linked_candidate_committee: 'boards_leadership',
+    member_of: 'boards_leadership',
     nonprofit_officer_or_director_of: 'boards_leadership',
     officer_of: 'boards_leadership',
+    opposes_candidate: 'boards_leadership',
     political_org_director_of: 'boards_leadership',
     principal_campaign_committee: 'boards_leadership',
     sec_13f_manager_of: 'boards_leadership',
     sec_ncen_adviser_of: 'boards_leadership',
     state_corporate_manager_of: 'boards_leadership',
+    supports_candidate: 'boards_leadership',
+    trustee_of: 'boards_leadership',
+    // ownership_control (31)
     affiliated_exempt_org: 'ownership_control',
+    beneficial_owner_of: 'ownership_control',
     cms_chow_successor_of: 'ownership_control',
     cms_direct_owner_of: 'ownership_control',
     cms_indirect_owner_of: 'ownership_control',
     cms_ma_parent_of: 'ownership_control',
     controlled_by_exempt_org: 'ownership_control',
+    election_vendor_paid_by: 'ownership_control',
     epa_tri_parent_of: 'ownership_control',
     fiscally_sponsored_by: 'ownership_control',
     gleif_direct_parent: 'ownership_control',
+    gleif_fund_managed_by: 'ownership_control',
+    gleif_subfund_of: 'ownership_control',
     gleif_ultimate_parent: 'ownership_control',
+    granted_to: 'ownership_control',
+    majority_owned_by: 'ownership_control',
+    manufactures_covered_drug: 'ownership_control',
+    owned_by: 'ownership_control',
+    paid_vendor: 'ownership_control',
+    parent_of: 'ownership_control',
+    pharma_payment_to_hospital: 'ownership_control',
     pudl_ex21_subsidiary_of: 'ownership_control',
     related_taxable_org: 'ownership_control',
     ror_parent_of: 'ownership_control',
     ror_successor_of: 'ownership_control',
     sec_adv_direct_owner_of: 'ownership_control',
     sec_adv_indirect_owner_of: 'ownership_control',
+    state_charter_merged_into: 'ownership_control',
+    subsidiary_of: 'ownership_control',
     ten_percent_owner_of: 'ownership_control',
     ultimate_parent: 'ownership_control',
+    // sanctions_exclusions (11)
+    blocked_by: 'sanctions_exclusions',
+    debarred_by: 'sanctions_exclusions',
+    designated_by: 'sanctions_exclusions',
+    excluded_by: 'sanctions_exclusions',
     excluded_by_agency: 'sanctions_exclusions',
+    fec_enforcement_respondent: 'sanctions_exclusions',
     ofac_related_to: 'sanctions_exclusions',
+    ofac_sdn: 'sanctions_exclusions',
+    protested_procurement_at: 'sanctions_exclusions',
+    sam_exclusion: 'sanctions_exclusions',
+    sanctioned_by: 'sanctions_exclusions',
+    // revolving_door_hearings (19)
     appointed_by: 'revolving_door_hearings',
     appointed_to: 'revolving_door_hearings',
     committee_member: 'revolving_door_hearings',
+    educated_at: 'revolving_door_hearings',
+    employed_by_government_unit: 'revolving_door_hearings',
     former_official_of: 'revolving_door_hearings',
     judge_of: 'revolving_door_hearings',
+    law_firm_appeared_in_court: 'revolving_door_hearings',
     leases_facility_from: 'revolving_door_hearings',
     listed_affiliation_at_hearing: 'revolving_door_hearings',
+    litigated_in_court: 'revolving_door_hearings',
+    panel_colleague_of: 'revolving_door_hearings',
+    represented_at_hearing: 'revolving_door_hearings',
     state_chamber_of: 'revolving_door_hearings',
     state_legislator_in: 'revolving_door_hearings',
+    state_official_dual_employment: 'revolving_door_hearings',
+    testified_before: 'revolving_door_hearings',
     testified_representing: 'revolving_door_hearings',
+    witness_at: 'revolving_door_hearings',
   };
 
-  const predicates = Object.keys(expected57);
-  assert.equal(predicates.length, 57);
-  for (const [predicate, expectedFamily] of Object.entries(expected57)) {
+  const predicates = Object.keys(expectedAll);
+  assert.equal(predicates.length, 112);
+  for (const [predicate, expectedFamily] of Object.entries(expectedAll)) {
     const actual = classifyRelationshipFamily(predicate);
     assert.notEqual(actual, 'other');
     assert.equal(actual, expectedFamily);
@@ -569,6 +642,7 @@ test('classifyRelationshipFamily pins all 57 canonical RELATIONSHIP_TYPES with 0
       seen.set(pred, family);
     }
   }
+  assert.equal(seen.size, predicates.length);
   assert.equal(classifyRelationshipFamily('unrecognized_custom_edge'), 'other');
 });
 
@@ -628,4 +702,21 @@ test('extractEgoNetwork builds 1-hop family clusters, ranks 2-hop shared neighbo
     cappedEgo.sharedPeers[0].sharedConnectors.map((c) => c.entityId),
     ['person:conn_a']
   );
+
+  // Per-predicate directionality when mixed incoming & outgoing edges connect the same neighbor
+  const mixedCsr = buildCsrGraph(
+    [makeNode(0, 'org:center', 'Center', 2), makeNode(1, 'org:peer', 'Peer', 2)],
+    [
+      { edge_idx: 0, src_idx: 0, dst_idx: 1, rel_type_id: 0, flags: STRICT }, // outgoing lobbies_for
+      { edge_idx: 1, src_idx: 1, dst_idx: 0, rel_type_id: 1, flags: STRICT }, // incoming director_of
+    ],
+    ['lobbies_for', 'director_of']
+  );
+  const mixedEgo = extractEgoNetwork(mixedCsr, { entityId: 'org:center' });
+  const peerNb = mixedEgo.clusters[0].neighbors[0];
+  assert.equal(peerNb.direction, 'both');
+  assert.deepEqual(peerNb.relationshipDirections, {
+    lobbies_for: 'outgoing',
+    director_of: 'incoming',
+  });
 });

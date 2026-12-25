@@ -24,7 +24,12 @@ import {
   formatEntityRelLabel,
 } from '../../utils/entities/format.ts';
 import { buildEntitiesGraphWorkerUrl } from '../../utils/entities/graphCore.ts';
-import { openGraphSession, type GraphSession } from '../../utils/entities/graphSession.ts';
+import {
+  chooseBrowserLoadableFamily,
+  hasBrowserLoadableGraphShard,
+  openGraphSession,
+  type GraphSession,
+} from '../../utils/entities/graphSession.ts';
 import { countOf } from '../../utils/joinNames.ts';
 import { isValidEntityId } from '../../utils/entities/transport.ts';
 import { createEntitiesWorkerClient, type EntitiesWorkerClient } from '../../utils/entities/workerBridge.ts';
@@ -463,6 +468,57 @@ function SixDegreesSearchForm({
   );
 }
 
+async function querySixDegreesPaths(
+  manifest: PublicationV2Manifest,
+  shardFamily: RelationshipFamily | 'all',
+  shardKey: string,
+  searchOptions: {
+    srcEntityId: string;
+    dstEntityId: string;
+    maxHops: number;
+    includeAssumedOpen: boolean;
+    relationshipFamilies?: RelationshipFamily[];
+  },
+  workerClientRef: { current: EntitiesWorkerClient | null },
+  fallbackSessionRef: { current: { key: string; session: GraphSession } | null },
+  nextReqId: (prefix: string) => string,
+  onFirstLoadNote: () => void
+): Promise<SixDegreesSearchResult> {
+  if (typeof Worker !== 'undefined') {
+    if (!workerClientRef.current) workerClientRef.current = createEntitiesWorkerClient();
+    const client = workerClientRef.current;
+    if (client.getLoadedShardKey() !== shardKey) {
+      onFirstLoadNote();
+      const loadRes = await client.call({
+        type: 'load-manifest-shard',
+        requestId: nextReqId('load'),
+        shardKey,
+        manifest,
+        family: shardFamily,
+      });
+      if (loadRes.type === 'error') throw new Error(loadRes.message);
+      client.setLoadedShardKey(shardKey);
+    }
+    const pathRes = await client.call({
+      type: 'search-paths',
+      requestId: nextReqId('paths'),
+      shardKey,
+      options: searchOptions,
+    });
+    if (pathRes.type === 'error') throw new Error(pathRes.message);
+    if (pathRes.type === 'paths-result') return pathRes.result;
+  }
+
+  let session: GraphSession;
+  if (fallbackSessionRef.current?.key === shardKey) {
+    session = fallbackSessionRef.current.session;
+  } else {
+    session = await openGraphSession(manifest, shardFamily);
+    fallbackSessionRef.current = { key: shardKey, session };
+  }
+  return session.findPaths(searchOptions);
+}
+
 export function SixDegreesView({
   manifest,
   manifestError,
@@ -475,7 +531,10 @@ export function SixDegreesView({
 }: SixDegreesViewProps) {
   const [srcInput, setSrcInput] = useState(srcEntityId);
   const [dstInput, setDstInput] = useState(dstEntityId);
-  const [selectedFamilies, setSelectedFamilies] = useState<RelationshipFamily[]>(['lobbying_fara']);
+  const [userSelectedFamilies, setUserSelectedFamilies] = useState<RelationshipFamily[] | null>(null);
+  const defaultFamily = manifest ? chooseBrowserLoadableFamily(manifest, 'lobbying_fara') : 'lobbying_fara';
+  const selectedFamilies: RelationshipFamily[] =
+    userSelectedFamilies ?? (defaultFamily === 'all' ? ['lobbying_fara'] : [defaultFamily]);
   const [includeAssumedOpen, setIncludeAssumedOpen] = useState(false);
   const [maxHops, setMaxHops] = useState(6);
   const [loading, setLoading] = useState(false);
@@ -483,6 +542,7 @@ export function SixDegreesView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [proxyEndpoint, setProxyEndpoint] = useState<string | null>(null);
   const [result, setResult] = useState<SixDegreesSearchResult | null>(null);
+  const browserCanLoad = manifest?.graphArtifacts ? hasBrowserLoadableGraphShard(manifest) : true;
 
   const workerClientRef = useRef<EntitiesWorkerClient | null>(null);
   const fallbackSessionRef = useRef<{ key: string; session: GraphSession } | null>(null);
@@ -495,6 +555,10 @@ export function SixDegreesView({
   }, [srcEntityId, dstEntityId]);
 
   useEffect(() => {
+    setUserSelectedFamilies(null);
+  }, [manifest?.releaseId]);
+
+  useEffect(() => {
     return () => {
       workerClientRef.current?.reset('SixDegreesView unmounted');
       workerClientRef.current = null;
@@ -502,9 +566,10 @@ export function SixDegreesView({
   }, []);
 
   function toggleFamily(fam: RelationshipFamily) {
-    setSelectedFamilies((prev) =>
-      prev.includes(fam) ? prev.filter((f) => f !== fam) : [...prev, fam]
-    );
+    setUserSelectedFamilies((prev) => {
+      const base = prev ?? selectedFamilies;
+      return base.includes(fam) ? base.filter((f) => f !== fam) : [...base, fam];
+    });
   }
 
   const runSearch = useCallback(
@@ -551,48 +616,16 @@ export function SixDegreesView({
       };
 
       try {
-        if (typeof Worker !== 'undefined') {
-          if (!workerClientRef.current) workerClientRef.current = createEntitiesWorkerClient();
-          const client = workerClientRef.current;
-          if (client.getLoadedShardKey() !== shardKey) {
-            setStatusNote('Loading the connections. The first search can take a minute…');
-            const loadRes = await client.call({
-              type: 'load-manifest-shard',
-              requestId: `load-${++reqSeqRef.current}`,
-              shardKey,
-              manifest,
-              family: shardFamily,
-            });
-            if (searchSeq !== searchSeqRef.current) return;
-            if (loadRes.type === 'error') throw new Error(loadRes.message);
-            client.setLoadedShardKey(shardKey);
-          }
-          const pathRes = await client.call({
-            type: 'search-paths',
-            requestId: `paths-${++reqSeqRef.current}`,
-            shardKey,
-            options: searchOptions,
-          });
-          if (searchSeq !== searchSeqRef.current) return;
-          if (pathRes.type === 'error') throw new Error(pathRes.message);
-          if (pathRes.type === 'paths-result') {
-            setResult(pathRes.result);
-            setStatusNote(null);
-            setLoading(false);
-            return;
-          }
-        }
-
-        let session: GraphSession;
-        if (fallbackSessionRef.current?.key === shardKey) {
-          session = fallbackSessionRef.current.session;
-        } else {
-          session = await openGraphSession(manifest, shardFamily);
-          if (searchSeq !== searchSeqRef.current) return;
-          fallbackSessionRef.current = { key: shardKey, session };
-        }
-        if (searchSeq !== searchSeqRef.current) return;
-        const found = await session.findPaths(searchOptions);
+        const found = await querySixDegreesPaths(
+          manifest,
+          shardFamily,
+          shardKey,
+          searchOptions,
+          workerClientRef,
+          fallbackSessionRef,
+          (prefix) => `${prefix}-${++reqSeqRef.current}`,
+          () => setStatusNote('Loading the connections. The first search can take a minute…')
+        );
         if (searchSeq !== searchSeqRef.current) return;
         setResult(found);
         setStatusNote(null);
@@ -656,6 +689,16 @@ export function SixDegreesView({
         onMaxHopsChange={setMaxHops}
         onSubmit={handleSubmit}
       />
+
+      {!browserCanLoad && !errorMsg && (
+        <Notice tone="info" role="note" title="This version is too large for browser search">
+          <p className="text-sm">
+            The connection files in this version exceed the browser memory limit, so multi-step path
+            searches need a server connection. You can still look up any company, agency or public
+            official directly in “Look up a name”.
+          </p>
+        </Notice>
+      )}
 
       {manifestError && (
         <AsyncState

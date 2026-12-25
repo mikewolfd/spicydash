@@ -7,14 +7,12 @@ import {
   type FileMetaData,
 } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
-import { SPICYGOV_RAW_ARCHIVE_BASE } from '../../config/catalogUrls.ts';
 import { ENTITY_ID_RE } from '../../data/spicyEntitiesMeta.ts';
 import type {
   BoundedRangeReadOptions,
   ClientRequestOptions,
   DecodedBoundedParquetResult,
   DecodedParquetResult,
-  EvidenceReceipt,
   FetchStrictOptions,
   PublicationArtifactPin,
   SpicyEntityKind,
@@ -22,20 +20,44 @@ import type {
 import { strictBrowserFetch } from '../api.ts';
 import { discardBody } from '../ddkFetch.ts';
 import { exactParsers } from './exactParquet.ts';
-import { receiptOfTableRow } from './evidenceSources.ts';
 
-export const MAX_PARQUET_BYTES = 20 * 1024 * 1024; // 20 MiB hard browser shard limit
+export { ARCHIVE_KEY_RE, parseEvidenceLocator } from './evidenceSources.ts';
+
+export const MAX_PARQUET_BYTES = 20 * 1024 * 1024; // 20 MiB hard full-shard browser limit
+export const MAX_TABLE_PARQUET_BYTES = 64 * 1024 * 1024; // 64 MiB v2 table shard cap for bounded Range reads
 export const MAX_MANIFEST_BYTES = 8 * 1024 * 1024; // 8 MiB hard JSON manifest/diff limit
 
 export const HEX64_RE = /^[0-9a-f]{64}$/;
-export const SAFE_SEGMENT_RE = /^[A-Za-z0-9._=-]{1,128}$/;
-export const ARCHIVE_KEY_RE = /^(?:objects|acquisitions|raw)\/[A-Za-z0-9._/-]+$/;
+export const SAFE_SEGMENT_RE = /^[A-Za-z0-9._=-]{1,192}$/;
+
+export type SpicyEntitiesClientErrorCode =
+  | 'validation'
+  | 'security'
+  | 'integrity'
+  | 'range_unavailable';
 
 export class SpicyEntitiesClientError extends Error {
-  constructor(message: string) {
+  readonly code: SpicyEntitiesClientErrorCode;
+  constructor(message: string, code: SpicyEntitiesClientErrorCode = 'validation') {
     super(message);
     this.name = 'SpicyEntitiesClientError';
+    this.code = code;
   }
+}
+
+/** True only for expected Range-unavailability/budget failures; never swallows abort, security, or integrity errors. */
+export function isRangeFallbackError(err: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return false;
+  if (err instanceof Error && err.name === 'AbortError') return false;
+  if (err instanceof SpicyEntitiesClientError) return err.code === 'range_unavailable';
+  return err instanceof TypeError;
+}
+
+/** True for fail-closed security or integrity refusals that must never degrade into a soft warning. */
+export function isFailClosedClientError(err: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  if (err instanceof Error && err.name === 'AbortError') return true;
+  return err instanceof SpicyEntitiesClientError && (err.code === 'security' || err.code === 'integrity');
 }
 
 export function isValidEntityId(value: unknown): value is string {
@@ -76,11 +98,11 @@ export function validateRelativePath(raw: unknown, label: string): string {
     throw new SpicyEntitiesClientError(`${label}: missing relative path`);
   }
   if (raw.includes('\0') || raw.includes('\\') || raw.startsWith('/') || raw.endsWith('/')) {
-    throw new SpicyEntitiesClientError(`${label}: unsafe relative path "${raw}"`);
+    throw new SpicyEntitiesClientError(`${label}: unsafe relative path "${raw}"`, 'security');
   }
   for (const seg of raw.split('/')) {
     if (!seg || seg === '.' || seg === '..' || !SAFE_SEGMENT_RE.test(seg)) {
-      throw new SpicyEntitiesClientError(`${label}: invalid path segment "${seg}"`);
+      throw new SpicyEntitiesClientError(`${label}: invalid path segment "${seg}"`, 'security');
     }
   }
   return raw;
@@ -115,14 +137,15 @@ export function assertSameOriginUrl(
     throw new SpicyEntitiesClientError(`${label}: malformed URL "${urlStr}"`);
   }
   if (!isAllowedProtocol(parsed, allowLocalHttp)) {
-    throw new SpicyEntitiesClientError(`${label}: URL must use HTTPS (${parsed.protocol})`);
+    throw new SpicyEntitiesClientError(`${label}: URL must use HTTPS (${parsed.protocol})`, 'security');
   }
   if (parsed.username || parsed.password) {
-    throw new SpicyEntitiesClientError(`${label}: credentials in URL are forbidden`);
+    throw new SpicyEntitiesClientError(`${label}: credentials in URL are forbidden`, 'security');
   }
   if (parsed.origin !== expectedOrigin) {
     throw new SpicyEntitiesClientError(
-      `${label}: cross-origin URL refused (got ${parsed.origin}, expected ${expectedOrigin})`
+      `${label}: cross-origin URL refused (got ${parsed.origin}, expected ${expectedOrigin})`,
+      'security'
     );
   }
   return parsed.href;
@@ -144,7 +167,8 @@ async function readStreamWithCeiling(
     const ab = await response.arrayBuffer();
     if (ab.byteLength > maxBytes) {
       throw new SpicyEntitiesClientError(
-        `${label}: response (${ab.byteLength} bytes) exceeds ${maxBytes} byte limit`
+        `${label}: response (${ab.byteLength} bytes) exceeds ${maxBytes} byte limit`,
+        'integrity'
       );
     }
     return new Uint8Array(ab);
@@ -163,7 +187,8 @@ async function readStreamWithCeiling(
         // Expected: canceling an oversized stream before failing closed.
       }
       throw new SpicyEntitiesClientError(
-        `${label}: response exceeded ${maxBytes} byte limit while streaming`
+        `${label}: response exceeded ${maxBytes} byte limit while streaming`,
+        'integrity'
       );
     }
     chunks.push(value);
@@ -201,7 +226,7 @@ export async function fetchStrictBytes(
 
   if (response.redirected || (response.status >= 300 && response.status < 400)) {
     await discardBody(response);
-    throw new SpicyEntitiesClientError(`${label}: HTTP redirects are refused fail-closed`);
+    throw new SpicyEntitiesClientError(`${label}: HTTP redirects are refused fail-closed`, 'security');
   }
   if (response.url) {
     try {
@@ -220,13 +245,14 @@ export async function fetchStrictBytes(
   if (clHeader !== null) {
     if (!/^\d+$/.test(clHeader.trim())) {
       await discardBody(response);
-      throw new SpicyEntitiesClientError(`${label}: malformed Content-Length header`);
+      throw new SpicyEntitiesClientError(`${label}: malformed Content-Length header`, 'integrity');
     }
     const declared = Number(clHeader.trim());
     if (!Number.isSafeInteger(declared) || declared > options.maxBytes) {
       await discardBody(response);
       throw new SpicyEntitiesClientError(
-        `${label}: payload (${declared} bytes) exceeds limit (${options.maxBytes} bytes)`
+        `${label}: payload (${declared} bytes) exceeds limit (${options.maxBytes} bytes)`,
+        'integrity'
       );
     }
   }
@@ -236,7 +262,8 @@ export async function fetchStrictBytes(
     const actualSha = await sha256Hex(bytes);
     if (actualSha !== options.expectedSha256) {
       throw new SpicyEntitiesClientError(
-        `${label}: SHA-256 mismatch (expected ${options.expectedSha256}, got ${actualSha})`
+        `${label}: SHA-256 mismatch (expected ${options.expectedSha256}, got ${actualSha})`,
+        'integrity'
       );
     }
   }
@@ -258,7 +285,7 @@ export async function fetchStrictJson(
   }
 }
 
-function intersectSchemaColumns(metadata: FileMetaData, requested?: string[]): string[] | undefined {
+export function intersectSchemaColumns(metadata: FileMetaData, requested?: string[]): string[] | undefined {
   if (!requested || requested.length === 0) return undefined;
   const schemaCols = new Set(metadata.schema.map((s) => s.name));
   const filtered = requested.filter((c) => schemaCols.has(c));
@@ -287,11 +314,12 @@ export async function decodeParquetBuffer(
   const metadata = await parquetMetadataAsync(buffer, { geoparquet: false });
   const numRows = Number(metadata.num_rows);
   if (!Number.isSafeInteger(numRows) || numRows < 0) {
-    throw new SpicyEntitiesClientError('Invalid Parquet num_rows in file metadata');
+    throw new SpicyEntitiesClientError('Invalid Parquet num_rows in file metadata', 'integrity');
   }
   if (options.expectedRows !== undefined && numRows !== options.expectedRows) {
     throw new SpicyEntitiesClientError(
-      `Parquet row count mismatch (expected ${options.expectedRows}, footer reported ${numRows})`
+      `Parquet row count mismatch (expected ${options.expectedRows}, footer reported ${numRows})`,
+      'integrity'
     );
   }
 
@@ -339,7 +367,8 @@ export async function readVerifiedParquet(
   });
   if (bytes.byteLength !== artifact.bytes) {
     throw new SpicyEntitiesClientError(
-      `${label}: byte length mismatch (expected ${artifact.bytes}, got ${bytes.byteLength})`
+      `${label}: byte length mismatch (expected ${artifact.bytes}, got ${bytes.byteLength})`,
+      'integrity'
     );
   }
   return decodeParquetBuffer(bytes, {
@@ -357,20 +386,22 @@ async function readBoundedResponseBody(
   if (clHeader !== null) {
     if (!/^\d+$/.test(clHeader.trim())) {
       await discardBody(response);
-      throw new SpicyEntitiesClientError(`${label}: malformed Content-Length header`);
+      throw new SpicyEntitiesClientError(`${label}: malformed Content-Length header`, 'integrity');
     }
     const declared = Number(clHeader.trim());
     if (!Number.isSafeInteger(declared) || declared !== expectedLength) {
       await discardBody(response);
       throw new SpicyEntitiesClientError(
-        `${label}: Content-Length (${declared}) !== expected (${expectedLength})`
+        `${label}: Content-Length (${declared}) !== expected (${expectedLength})`,
+        'integrity'
       );
     }
   }
   const bytes = await readStreamWithCeiling(response, expectedLength, label);
   if (bytes.byteLength !== expectedLength) {
     throw new SpicyEntitiesClientError(
-      `${label}: payload length (${bytes.byteLength}) !== expected (${expectedLength})`
+      `${label}: payload length (${bytes.byteLength}) !== expected (${expectedLength})`,
+      'integrity'
     );
   }
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -436,12 +467,14 @@ export function createBoundedRangeAsyncBuffer(
       const span = clampedEnd - clampedStart;
       if (span > MAX_PARQUET_BYTES) {
         throw new SpicyEntitiesClientError(
-          `${label}: single byte-range request (${span} bytes) exceeds 20 MiB ceiling`
+          `${label}: single byte-range request (${span} bytes) exceeds 20 MiB ceiling`,
+          'range_unavailable'
         );
       }
       if (bytesReserved + span > maxBudget) {
         throw new SpicyEntitiesClientError(
-          `${label}: cumulative byte-range budget (${(maxBudget / (1024 * 1024)).toFixed(1)} MiB) exceeded`
+          `${label}: cumulative byte-range budget (${(maxBudget / (1024 * 1024)).toFixed(1)} MiB) exceeded`,
+          'range_unavailable'
         );
       }
 
@@ -462,7 +495,7 @@ export function createBoundedRangeAsyncBuffer(
 
         if (response.redirected || (response.status >= 300 && response.status < 400)) {
           await discardBody(response);
-          throw new SpicyEntitiesClientError(`${label}: HTTP redirects are refused fail-closed`);
+          throw new SpicyEntitiesClientError(`${label}: HTTP redirects are refused fail-closed`, 'security');
         }
         if (response.url) {
           try {
@@ -482,7 +515,7 @@ export function createBoundedRangeAsyncBuffer(
           );
           if (rangeError) {
             await discardBody(response);
-            throw new SpicyEntitiesClientError(rangeError);
+            throw new SpicyEntitiesClientError(rangeError, 'integrity');
           }
           const ab = await readBoundedResponseBody(response, span, label);
           bytesRead += ab.byteLength;
@@ -494,7 +527,8 @@ export function createBoundedRangeAsyncBuffer(
             if (bytesReserved + extraNeeded > maxBudget) {
               await discardBody(response);
               throw new SpicyEntitiesClientError(
-                `${label}: server returned 200 instead of 206 Range for oversized shard`
+                `${label}: server returned 200 instead of 206 Range for oversized shard`,
+                'range_unavailable'
               );
             }
             bytesReserved += extraNeeded;
@@ -505,7 +539,10 @@ export function createBoundedRangeAsyncBuffer(
           return ab.slice(clampedStart, clampedEnd);
         }
         await discardBody(response);
-        throw new SpicyEntitiesClientError(`${label}: HTTP ${response.status} on Range request`);
+        throw new SpicyEntitiesClientError(
+          `${label}: HTTP ${response.status} on Range request`,
+          'range_unavailable'
+        );
       } catch (error) {
         bytesReserved = Math.max(bytesRead, bytesReserved - reservedForCall);
         throw error;
@@ -529,11 +566,12 @@ export async function readBoundedParquetRows(
   const metadata = await parquetMetadataAsync(asyncBuf, { geoparquet: false });
   const numRows = Number(metadata.num_rows);
   if (!Number.isSafeInteger(numRows) || numRows < 0) {
-    throw new SpicyEntitiesClientError('Invalid Parquet num_rows in file metadata');
+    throw new SpicyEntitiesClientError('Invalid Parquet num_rows in file metadata', 'integrity');
   }
   if (numRows !== artifact.rows) {
     throw new SpicyEntitiesClientError(
-      `Parquet row count mismatch (expected ${artifact.rows}, footer reported ${numRows})`
+      `Parquet row count mismatch (expected ${artifact.rows}, footer reported ${numRows})`,
+      'integrity'
     );
   }
   const keyValueMetadata = extractKeyValueMetadata(metadata);
@@ -561,6 +599,7 @@ export async function readBoundedParquetRows(
 
 export interface RangeParquetFile {
   readonly metadata: FileMetaData;
+  readonly bytesRead: number;
   /** Column values over whole row groups, handed over in runs so no row objects are built. */
   readRuns: (
     columns: string[],
@@ -587,20 +626,27 @@ export async function openRangeParquet(
   expectedOrigin: string,
   options: Omit<BoundedRangeReadOptions, 'columns' | 'rowStart' | 'rowEnd'> & { metadata?: FileMetaData } = {}
 ): Promise<RangeParquetFile> {
-  const file = cachedAsyncBuffer(createBoundedRangeAsyncBuffer(artifact, expectedOrigin, options), {
-    minSize: 0,
-  });
+  const rawBuf = createBoundedRangeAsyncBuffer(artifact, expectedOrigin, options);
+  const file = cachedAsyncBuffer(rawBuf, { minSize: 0 });
   const metadata =
     options.metadata ??
     (await parquetMetadataAsync(file, { geoparquet: false, initialFetchSize: 64 * 1024 }));
-  if (Number(metadata.num_rows) !== artifact.rows) {
+  const numRows = Number(metadata.num_rows);
+  if (!Number.isSafeInteger(numRows) || numRows < 0) {
+    throw new SpicyEntitiesClientError('Invalid Parquet num_rows in file metadata', 'integrity');
+  }
+  if (numRows !== artifact.rows) {
     throw new SpicyEntitiesClientError(
-      `Parquet row count mismatch (expected ${artifact.rows}, footer reported ${metadata.num_rows})`
+      `Parquet row count mismatch (expected ${artifact.rows}, footer reported ${numRows})`,
+      'integrity'
     );
   }
   const base = { file, metadata, compressors, parsers: exactParsers, geoparquet: false };
   return {
     metadata,
+    get bytesRead() {
+      return rawBuf.bytesRead;
+    },
     readRuns: (columns, range, onRun) =>
       parquetRead({
         ...base,
@@ -648,128 +694,4 @@ export function parseRelTypeVocab(keyValueMetadata: Record<string, string>): str
     throw new SpicyEntitiesClientError('spicyentities.rel_type_vocab must be an array of strings');
   }
   return parsed;
-}
-
-type PrefixReceiptRule = {
-  sourceTag: string;
-  resolveHref?: (rest: string) => string | undefined;
-};
-
-const PREFIX_RECEIPT_RULES: Readonly<Record<string, PrefixReceiptRule>> = {
-  sec: {
-    sourceTag: 'SEC EDGAR',
-    resolveHref: (rest) => {
-      const accession = /\b(\d{10}-\d{2}-\d{6})\b/.exec(rest)?.[1];
-      return accession
-        ? `https://www.sec.gov/edgar/search/#/q=${encodeURIComponent(accession)}`
-        : 'https://www.sec.gov/edgar/searchedgar/companysearch';
-    },
-  },
-  edgar: {
-    sourceTag: 'SEC EDGAR',
-    resolveHref: (rest) => {
-      const accession = /\b(\d{10}-\d{2}-\d{6})\b/.exec(rest)?.[1];
-      return accession
-        ? `https://www.sec.gov/edgar/search/#/q=${encodeURIComponent(accession)}`
-        : 'https://www.sec.gov/edgar/searchedgar/companysearch';
-    },
-  },
-  lda: {
-    sourceTag: 'Senate LDA',
-    resolveHref: (rest) => {
-      const uuid = /\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/i.exec(rest)?.[1];
-      return uuid
-        ? `https://lda.senate.gov/filings/public/filing/${uuid}/print/`
-        : 'https://lda.senate.gov/system/public/';
-    },
-  },
-  fara: { sourceTag: 'DOJ FARA', resolveHref: () => 'https://efile.fara.gov/ords/fara/f?p=1381:1' },
-  gleif: {
-    sourceTag: 'GLEIF',
-    resolveHref: (rest) => {
-      const lei = /\b([A-Z0-9]{20})\b/.exec(rest)?.[1];
-      return lei ? `https://search.gleif.org/#/record/${lei}` : 'https://search.gleif.org/';
-    },
-  },
-  lei: {
-    sourceTag: 'GLEIF',
-    resolveHref: (rest) => {
-      const lei = /\b([A-Z0-9]{20})\b/.exec(rest)?.[1];
-      return lei ? `https://search.gleif.org/#/record/${lei}` : 'https://search.gleif.org/';
-    },
-  },
-  cms: { sourceTag: 'CMS', resolveHref: () => 'https://data.cms.gov/' },
-  pecos: { sourceTag: 'CMS', resolveHref: () => 'https://data.cms.gov/' },
-  ofac: { sourceTag: 'OFAC SDN', resolveHref: () => 'https://sanctionssearch.ofac.treas.gov/' },
-  sdn: { sourceTag: 'OFAC SDN', resolveHref: () => 'https://sanctionssearch.ofac.treas.gov/' },
-  sam: { sourceTag: 'SAM.gov', resolveHref: () => 'https://sam.gov/content/exclusions' },
-  state_charter: { sourceTag: 'State Charter' },
-  charter: { sourceTag: 'State Charter' },
-  epa: { sourceTag: 'EPA TRI', resolveHref: () => 'https://enviro.epa.gov/triexplorer/tri_release.chemical' },
-  epa_tri: { sourceTag: 'EPA TRI', resolveHref: () => 'https://enviro.epa.gov/triexplorer/tri_release.chemical' },
-  tri: { sourceTag: 'EPA TRI', resolveHref: () => 'https://enviro.epa.gov/triexplorer/tri_release.chemical' },
-  fcc: { sourceTag: 'FCC', resolveHref: () => 'https://apps.fcc.gov/cores/publicHome.do' },
-  opm: { sourceTag: 'OPM Plum', resolveHref: () => 'https://www.opm.gov/about-us/open-government/plum-reporting/' },
-  plum: { sourceTag: 'OPM Plum', resolveHref: () => 'https://www.opm.gov/about-us/open-government/plum-reporting/' },
-  irs: { sourceTag: 'IRS 990', resolveHref: () => 'https://apps.irs.gov/app/eos/' },
-  irs990: { sourceTag: 'IRS 990', resolveHref: () => 'https://apps.irs.gov/app/eos/' },
-  fec: { sourceTag: 'FEC', resolveHref: () => 'https://www.fec.gov/data/' },
-  pudl: { sourceTag: 'SEC Ex. 21', resolveHref: () => 'https://www.sec.gov/edgar/searchedgar/companysearch' },
-};
-
-/**
- * Parse a verbatim `relationship_episodes.evidence_locator` string into a structured
- * primary-source receipt with a safe HTTPS link. Never emits unsafe URL schemes.
- */
-export function parseEvidenceLocator(
-  rawLocator: string,
-  archiveBase = SPICYGOV_RAW_ARCHIVE_BASE
-): EvidenceReceipt {
-  const trimmed = rawLocator.trim();
-  if (!trimmed) {
-    return { rawLocator: '', sourceTag: 'Filing', label: 'Empty locator' };
-  }
-  if (/^https:\/\//i.test(trimmed)) {
-    try {
-      const u = new URL(trimmed);
-      if (u.protocol === 'https:' && !u.username && !u.password) {
-        const host = u.hostname.replace(/^www\./, '');
-        return {
-          rawLocator: trimmed,
-          sourceTag: host.toUpperCase().split('.')[0] || 'HTTPS',
-          label: `${host}${u.pathname}${u.search ? '…' : ''}`,
-          href: u.href,
-        };
-      }
-    } catch {
-      // Expected: malformed https locator falls through to a plain non-link receipt.
-    }
-  }
-  if (ARCHIVE_KEY_RE.test(trimmed) && !trimmed.includes('..')) {
-    const cleanBase = archiveBase.endsWith('/') ? archiveBase : `${archiveBase}/`;
-    return {
-      rawLocator: trimmed,
-      sourceTag: 'Archive',
-      label: trimmed,
-      href: `${cleanBase}${trimmed.replace(/^raw\//, '')}`,
-    };
-  }
-  const tableRow = receiptOfTableRow(trimmed);
-  if (tableRow) return tableRow;
-  const prefixMatch = /^([a-z0-9_-]{2,24})[:/|](.+)$/i.exec(trimmed);
-  if (prefixMatch) {
-    const prefix = prefixMatch[1].toLowerCase();
-    const rest = prefixMatch[2].trim();
-    const rule = PREFIX_RECEIPT_RULES[prefix];
-    if (rule) {
-      return {
-        rawLocator: trimmed,
-        sourceTag: rule.sourceTag,
-        label: rest,
-        href: rule.resolveHref ? rule.resolveHref(rest) : undefined,
-      };
-    }
-    return { rawLocator: trimmed, sourceTag: prefix.toUpperCase(), label: rest };
-  }
-  return { rawLocator: trimmed, sourceTag: 'Filing', label: trimmed };
 }

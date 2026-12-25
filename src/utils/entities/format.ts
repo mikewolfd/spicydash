@@ -1,7 +1,30 @@
-import type { EntitiesTab } from '../../types/spicyEntities.ts';
+import type { EntitiesTab, PublicationV2Manifest } from '../../types/spicyEntities.ts';
 import { findDirectionalLabel, type RelationshipPerspective } from '../formatters.ts';
 import { formatRecordDate, formatRecordDateRange } from '../recordDates.ts';
 import { classifyFetchError } from '../userSafeError.ts';
+
+const COMPACT_COUNT_FORMAT = new Intl.NumberFormat('en-US', {
+  notation: 'compact',
+  maximumFractionDigits: 1,
+});
+
+/** Dynamic release totals from `manifest.tables` (organizations, public people, connections). */
+export function formatEntitiesReleaseCounts(manifest: PublicationV2Manifest): string[] {
+  const parts: string[] = [];
+  const orgRows = manifest.tables.organizations?.rows;
+  if (typeof orgRows === 'number' && orgRows > 0) {
+    parts.push(`${COMPACT_COUNT_FORMAT.format(orgRows)} organizations`);
+  }
+  const peopleRows = manifest.tables.people?.rows;
+  if (typeof peopleRows === 'number' && peopleRows > 0) {
+    parts.push(`${COMPACT_COUNT_FORMAT.format(peopleRows)} public people`);
+  }
+  const relRows = manifest.tables.projected_relationships?.rows;
+  if (typeof relRows === 'number' && relRows > 0) {
+    parts.push(`${COMPACT_COUNT_FORMAT.format(relRows)} connections`);
+  }
+  return parts;
+}
 
 export function isSafeHttpsHref(href: string | undefined): href is string {
   if (typeof href !== 'string' || !href.trim()) return false;
@@ -14,30 +37,216 @@ export function isSafeHttpsHref(href: string | undefined): href is string {
   }
 }
 
+/**
+ * Directional labels for entity-explorer relationship types not covered by the shared
+ * `formatters.ts` table, plus overrides where source direction is asymmetric.
+ * `fromSubject` applies on the subject's page (pointing to object); `fromObject` applies on the
+ * object's page (pointing to subject).
+ */
+const ENTITY_DIRECTIONAL_LABELS: Readonly<
+  Record<string, { fromSubject: string; fromObject: string }>
+> = {
+  // Grants, vendors, and payments
+  granted_to: { fromSubject: 'Awarded grant to', fromObject: 'Received grant from' },
+  paid_vendor: { fromSubject: 'Paid vendor', fromObject: 'Paid as vendor by' },
+  election_vendor_paid_by: { fromSubject: 'Paid by election office', fromObject: 'Paid election vendor' },
+  pharma_payment_to_hospital: {
+    fromSubject: 'Open Payments transfer to',
+    fromObject: 'Received Open Payments transfer from',
+  },
+  manufactures_covered_drug: {
+    fromSubject: 'Manufactures covered drug',
+    fromObject: 'Covered drug manufacturer',
+  },
+  // Lobbying, rulemaking, FCC, and FARA
+  lobbied_agency: { fromSubject: 'Lobbied federal agency', fromObject: 'Lobbied by' },
+  lobbyist_conviction_recorded: {
+    fromSubject: 'Lobbyist conviction disclosed for',
+    fromObject: 'Lobbyist conviction disclosed',
+  },
+  commented_on_agency: { fromSubject: 'Submitted public comment to', fromObject: 'Received public comment from' },
+  represented_commenter: {
+    fromSubject: 'Represented public commenter',
+    fromObject: 'Public comment represented by',
+  },
+  filed_at_fcc: { fromSubject: 'Filed with the FCC', fromObject: 'FCC filing submitted by' },
+  represented_before_fcc: {
+    fromSubject: 'Represented before the FCC',
+    fromObject: 'Represented before the FCC by',
+  },
+  lobbyist_connected_pac: {
+    fromSubject: 'Lobbyist-connected PAC registered with',
+    fromObject: 'Lobbyist-connected PAC',
+  },
+  state_lobbies_for: { fromSubject: 'State lobbying client', fromObject: 'State lobbying firm' },
+  state_lobbyist_at: { fromSubject: 'State lobbyist at', fromObject: 'State lobbyist' },
+  state_lobbied_bill: { fromSubject: 'Lobbied state bill', fromObject: 'State bill lobbied by' },
+  lobbied_bill_sponsored_by: {
+    fromSubject: 'Lobbied bill sponsored by',
+    fromObject: 'Sponsored bill lobbied by',
+  },
+  sponsored_official_travel: {
+    fromSubject: 'Sponsored official travel for',
+    fromObject: 'Official travel sponsored by',
+  },
+  fara_agent_at: { fromSubject: 'FARA agent at', fromObject: 'Registered foreign agent' },
+  // Elections, boards, and funds
+  supports_candidate: {
+    fromSubject: 'Spent supporting candidate',
+    fromObject: 'Supported by outside spending from',
+  },
+  opposes_candidate: {
+    fromSubject: 'Spent opposing candidate',
+    fromObject: 'Opposed by outside spending from',
+  },
+  electioneering_about_candidate: {
+    fromSubject: 'Ran election ads naming',
+    fromObject: 'Named in election ads by',
+  },
+  nonprofit_officer_or_director_of: {
+    fromSubject: 'Nonprofit officer or director at',
+    fromObject: 'Nonprofit officer or director',
+  },
+  political_org_director_of: {
+    fromSubject: 'Political organization director at',
+    fromObject: 'Political organization director',
+  },
+  state_corporate_manager_of: {
+    fromSubject: 'State corporate manager at',
+    fromObject: 'State corporate manager',
+  },
+  cms_managing_control_of: { fromSubject: 'Manages', fromObject: 'Managed by (Medicare)' },
+  sec_ncen_adviser_of: { fromSubject: 'SEC N-CEN advised by', fromObject: 'SEC N-CEN adviser to' },
+  sec_13f_manager_of: { fromSubject: 'SEC 13F co-manager', fromObject: 'SEC 13F filing manager' },
+  affiliated_committee: { fromSubject: 'Affiliated committee', fromObject: 'Affiliated committee' },
+  // Ownership, funds, and mergers
+  epa_tri_parent_of: { fromSubject: 'EPA TRI facility of parent', fromObject: 'EPA TRI facility' },
+  cms_ma_parent_of: {
+    fromSubject: 'CMS Medicare Advantage plan of',
+    fromObject: 'CMS Medicare Advantage plan',
+  },
+  ror_successor_of: { fromSubject: 'Succeeded (ROR) by', fromObject: 'ROR successor of' },
+  cms_chow_successor_of: {
+    fromSubject: 'Took over from (Medicare)',
+    fromObject: 'Taken over by (Medicare)',
+  },
+  cms_direct_owner_of: { fromSubject: 'Direct owner of (Medicare)', fromObject: 'Directly owned by (Medicare)' },
+  cms_indirect_owner_of: {
+    fromSubject: 'Indirect owner of (Medicare)',
+    fromObject: 'Indirectly owned by (Medicare)',
+  },
+  sec_adv_direct_owner_of: { fromSubject: 'Direct owner of (SEC ADV)', fromObject: 'Directly owned by (SEC ADV)' },
+  sec_adv_indirect_owner_of: {
+    fromSubject: 'Indirect owner of (SEC ADV)',
+    fromObject: 'Indirectly owned by (SEC ADV)',
+  },
+  majority_owned_by: { fromSubject: 'Majority owner', fromObject: 'Majority-owned subsidiary' },
+  controlled_by_exempt_org: {
+    fromSubject: 'Controlling nonprofit',
+    fromObject: 'Controlled organization',
+  },
+  gleif_fund_managed_by: { fromSubject: 'Fund manager (GLEIF)', fromObject: 'Manages GLEIF fund' },
+  gleif_subfund_of: { fromSubject: 'Umbrella fund (GLEIF)', fromObject: 'GLEIF sub-fund' },
+  state_charter_merged_into: {
+    fromSubject: 'Merged into (state charter)',
+    fromObject: 'Absorbed predecessor in state charter merger',
+  },
+  fiscally_sponsored_by: { fromSubject: 'Fiscal sponsor', fromObject: 'Fiscally sponsored organization' },
+  affiliated_exempt_org: { fromSubject: 'Affiliated nonprofit', fromObject: 'Affiliated nonprofit' },
+  related_taxable_org: { fromSubject: 'Related taxable organization', fromObject: 'Related taxable organization' },
+  beneficial_owner_of: { fromSubject: 'Beneficial ownership in', fromObject: 'Beneficial owner' },
+  // Sanctions, enforcement, and procurement
+  excluded_by_agency: { fromSubject: 'Barred from contracts by', fromObject: 'Barred from contracts' },
+  ofac_related_to: { fromSubject: 'Linked on the sanctions list to', fromObject: 'Linked on the sanctions list to' },
+  fec_enforcement_respondent: {
+    fromSubject: 'FEC enforcement respondent',
+    fromObject: 'FEC enforcement against',
+  },
+  protested_procurement_at: {
+    fromSubject: 'Protested federal contract at',
+    fromObject: 'Federal contract protested by',
+  },
+  // Courts, education, and government roles
+  educated_at: { fromSubject: 'Educated at', fromObject: 'Graduate' },
+  panel_colleague_of: {
+    fromSubject: 'Served on a court panel with',
+    fromObject: 'Served on a court panel with',
+  },
+  litigated_in_court: { fromSubject: 'Litigated in', fromObject: 'Litigated case here' },
+  law_firm_appeared_in_court: { fromSubject: 'Law firm appeared in', fromObject: 'Law firm appearance' },
+  state_official_dual_employment: {
+    fromSubject: 'Outside employer',
+    fromObject: 'Dual-employed state official',
+  },
+  listed_affiliation_at_hearing: {
+    fromSubject: 'Affiliation listed at hearing',
+    fromObject: 'Hearing witness',
+  },
+  state_legislator_in: { fromSubject: 'State legislature served in', fromObject: 'State legislator' },
+  state_chamber_of: { fromSubject: 'State legislature', fromObject: 'Legislative chamber' },
+  leases_facility_from: { fromSubject: 'Facility leased from', fromObject: 'Facility leased by' },
+};
+
 /** Types whose name in the source does not read as "[first name] ... [second name]". */
 const RELATION_PHRASES: Readonly<Record<string, string>> = {
   ten_percent_owner_of: 'Owns 10% or more of',
   ultimate_parent: 'Ultimately owned by',
   gleif_ultimate_parent: 'Ultimately owned by',
   gleif_direct_parent: 'Directly owned by',
+  gleif_fund_managed_by: 'GLEIF fund managed by',
+  gleif_subfund_of: 'GLEIF sub-fund of',
   pudl_ex21_subsidiary_of: 'Subsidiary of',
   ror_parent_of: 'Part of',
-  epa_tri_parent_of: 'Owned by',
-  cms_ma_parent_of: 'Owned by',
+  ror_successor_of: 'Succeeded (ROR) by',
+  epa_tri_parent_of: 'EPA TRI facility of parent',
+  cms_ma_parent_of: 'CMS Medicare Advantage plan of',
+  cms_chow_successor_of: 'Took over from (Medicare)',
   cms_direct_owner_of: 'Direct owner of',
   cms_indirect_owner_of: 'Indirect owner of',
   cms_managing_control_of: 'Manages',
   sec_adv_direct_owner_of: 'Direct owner of',
   sec_adv_indirect_owner_of: 'Indirect owner of',
+  sec_ncen_adviser_of: 'SEC N-CEN advised by',
+  sec_13f_manager_of: 'SEC 13F manager of',
+  state_charter_merged_into: 'Merged into (state charter)',
   fara_represents_principal: 'Represents foreign client',
   ofac_related_to: 'Linked on the sanctions list to',
   excluded_by_agency: 'Barred from contracts by',
+  granted_to: 'Awarded grant to',
+  paid_vendor: 'Paid vendor',
+  election_vendor_paid_by: 'Election vendor paid by',
+  pharma_payment_to_hospital: 'Open Payments transfer to',
+  manufactures_covered_drug: 'Manufactures covered drug',
+  lobbied_agency: 'Lobbied federal agency',
+  commented_on_agency: 'Submitted public comment to',
+  represented_commenter: 'Represented public commenter',
+  filed_at_fcc: 'Filed with the FCC',
+  represented_before_fcc: 'Represented before the FCC',
+  lobbyist_connected_pac: 'Lobbyist-connected PAC registered with',
+  lobbyist_conviction_recorded: 'Lobbyist conviction disclosed for',
+  state_lobbies_for: 'State lobbying for',
+  state_lobbyist_at: 'State lobbyist at',
+  state_lobbied_bill: 'Lobbied state bill',
+  lobbied_bill_sponsored_by: 'Lobbied bill sponsored by',
+  sponsored_official_travel: 'Sponsored official travel for',
+  supports_candidate: 'Spent supporting candidate',
+  opposes_candidate: 'Spent opposing candidate',
+  electioneering_about_candidate: 'Ran election ads naming',
+  fec_enforcement_respondent: 'FEC enforcement respondent',
+  protested_procurement_at: 'Protested federal contract at',
+  educated_at: 'Educated at',
+  panel_colleague_of: 'Served on a court panel with',
+  litigated_in_court: 'Litigated in',
+  law_firm_appeared_in_court: 'Law firm appeared in',
+  state_official_dual_employment: 'Dual employment with',
 };
 
 const spellOut = (code: string): string =>
   code
     .replace(/_/g, ' ')
-    .replace(/\b(?:fara|sec|cms|gleif|ofac|sam|epa|oira)\b/gi, (acronym) => acronym.toUpperCase())
+    .replace(/\b(?:fara|sec|cms|gleif|ofac|sam|epa|oira|fcc|gao|fec|irs|pac|ror|chow|lda|tri)\b/gi, (acronym) =>
+      acronym.toUpperCase()
+    )
     .replace(/^./, (c) => c.toUpperCase());
 
 /**
@@ -46,9 +255,14 @@ const spellOut = (code: string): string =>
  * the two names ("Director of").
  */
 export function formatEntityRelLabel(relType: string, perspective?: RelationshipPerspective): string {
-  const directional = perspective && findDirectionalLabel(relType, perspective);
-  if (directional) return directional;
-  const phrase = RELATION_PHRASES[relType] ?? spellOut(relType);
+  const norm = relType.trim().toLowerCase();
+  if (perspective) {
+    const entityDir = ENTITY_DIRECTIONAL_LABELS[norm];
+    if (entityDir) return perspective === 'object' ? entityDir.fromObject : entityDir.fromSubject;
+    const sharedDir = findDirectionalLabel(norm, perspective);
+    if (sharedDir) return sharedDir;
+  }
+  const phrase = RELATION_PHRASES[norm] ?? spellOut(relType);
   return perspective === 'object' ? phrase.replace(/ of$/, '') : phrase;
 }
 
@@ -156,6 +370,9 @@ export function entitiesRouteHref(options: {
  */
 export function formatEntitiesErrorForReader(err: unknown, subject: string): string {
   const raw = err instanceof Error ? err.message : '';
+  if (/graph\((?!all\))[a-z_]+\).*exceeds browser limit|graph_nodes.*exceeds browser limit/i.test(raw)) {
+    return 'This set of connections is too large to load in a browser. Try another kind of connection.';
+  }
   if (/exceeds browser limit/i.test(raw)) {
     return 'All kinds of connection together are too large to load in a browser. Choose one kind and search again.';
   }

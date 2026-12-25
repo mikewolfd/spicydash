@@ -25,6 +25,7 @@ import {
 interface DirectAgg {
   idx: number;
   relTypes: Set<string>;
+  relTypeDirs: Map<string, { out: boolean; in: boolean }>;
   families: Set<RelationshipFamily | 'other'>;
   hasOut: boolean;
   hasIn: boolean;
@@ -57,6 +58,7 @@ function collectEgoDirectNeighbors(
       agg = {
         idx: nb,
         relTypes: new Set(),
+        relTypeDirs: new Map(),
         families: new Set(),
         hasOut: false,
         hasIn: false,
@@ -65,9 +67,19 @@ function collectEgoDirectNeighbors(
       directMap.set(nb, agg);
     }
     agg.relTypes.add(relType);
+    let rtDir = agg.relTypeDirs.get(relType);
+    if (!rtDir) {
+      rtDir = { out: false, in: false };
+      agg.relTypeDirs.set(relType, rtDir);
+    }
+    if (dir === 1) {
+      rtDir.out = true;
+      agg.hasOut = true;
+    } else {
+      rtDir.in = true;
+      agg.hasIn = true;
+    }
     agg.families.add(fam);
-    if (dir === 1) agg.hasOut = true;
-    else agg.hasIn = true;
     if (!isAssumed) agg.hasStrict = true;
   }
   return directMap;
@@ -82,12 +94,17 @@ function buildEgoClusters(
   const clusterBuckets = new Map<RelationshipFamily | 'other', EgoNeighborItem[]>();
   for (const agg of directMap.values()) {
     const eid = graph.entityIds[agg.idx];
+    const relationshipDirections: Record<string, 'outgoing' | 'incoming' | 'both'> = {};
+    for (const [rt, dirs] of agg.relTypeDirs.entries()) {
+      relationshipDirections[rt] = dirs.out && dirs.in ? 'both' : dirs.out ? 'outgoing' : 'incoming';
+    }
     const item: EgoNeighborItem = {
       entityId: eid,
       canonicalName: graph.canonicalNames[agg.idx] || eid,
       entityKind: entityKindFromCode(graph.entityKinds[agg.idx], eid),
       isTier2Ref: eid.startsWith('ref_org:') || eid.startsWith('ref_person:'),
       relationshipTypes: Array.from(agg.relTypes).sort(),
+      relationshipDirections,
       families: Array.from(agg.families).sort(),
       direction: agg.hasOut && agg.hasIn ? 'both' : agg.hasOut ? 'outgoing' : 'incoming',
       degree: nodeDeg[agg.idx],

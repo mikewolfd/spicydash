@@ -252,7 +252,11 @@ export async function fileConnections(
   if (!connections) throw new Error('The entities data has no connections');
   const controlPin = manifest.derivedTables?.ultimate_controllers;
   const controllers = controlPin ? await collectRows(readBlocks(controlPin, manifest.origin, [], options)) : [];
-  const neededKeys = new Set(controllers.flatMap((row) => row.supporting_relationship_keys as string[]));
+  const neededKeys = new Set(
+    controllers.flatMap((row) =>
+      Array.isArray(row.supporting_relationship_keys) ? (row.supporting_relationship_keys as string[]) : []
+    )
+  );
   const publicKeys = new Set<string>();
   const table = createConnectionTable(names, connections.rows);
   let filed = 0;

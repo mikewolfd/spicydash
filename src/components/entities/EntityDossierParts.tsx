@@ -433,6 +433,7 @@ export function OwnershipEdgeCard({
   onNavigateEntity: (id: string) => void;
 }) {
   const epParts = formatEntityEpisodeMeta(edge);
+  const perspective = edge.direction === 'outgoing' ? 'subject' : 'object';
   return (
     <li
       className={`rounded-md border p-3.5 bg-card ${
@@ -458,7 +459,9 @@ export function OwnershipEdgeCard({
         </div>
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-secondary">
-        <span className="font-medium text-ink"><GlossaryText text={formatEntityRelLabel(edge.relationshipType)} /></span>
+        <span className="font-medium text-ink">
+          <GlossaryText text={formatEntityRelLabel(edge.relationshipType, perspective)} />
+        </span>
         <span aria-hidden="true">·</span>
         <code className="font-mono text-ink-muted">{edge.entityId}</code>
         <span aria-hidden="true">·</span>

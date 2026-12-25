@@ -91,6 +91,9 @@ function EntityProfileArticle({
     onToggleAssumedOpen(true);
     onToggleHistorical(true);
   };
+  const missingParts = dossier.warnings.filter((w) => !w.endsWith('.'));
+  const detailedWarnings = dossier.warnings.filter((w) => w.endsWith('.'));
+
   return (
     <article className="space-y-6">
       {dossier.resolution.status === 'redirected' && (
@@ -188,9 +191,16 @@ function EntityProfileArticle({
 
       {dossier.warnings.length > 0 && (
         <Notice tone="warn" role="status">
-          <p>
-            Some of our files did not load, so this page is missing {joinNames(dossier.warnings)}. Open it again to retry.
-          </p>
+          <div className="space-y-1">
+            {missingParts.length > 0 && (
+              <p>
+                Some of our files did not load, so this page is missing {joinNames(missingParts)}. Open it again to retry.
+              </p>
+            )}
+            {detailedWarnings.map((msg) => (
+              <p key={msg}>{msg}</p>
+            ))}
+          </div>
         </Notice>
       )}
 
@@ -208,75 +218,12 @@ function EntityProfileArticle({
         />
       )}
 
-      <EntityOwnershipSection dossier={dossier} onShowHidden={showHidden} loadReceipts={loadReceipts} onNavigateEntity={onNavigateEntity} />
-
-      {dossier.sanctionsAndExclusions.length > 0 && (
-        <RelationshipSection
-          title="Sanctions and contract bans"
-          eyebrow="Treasury sanctions list · Companies and people barred from federal contracts"
-          items={dossier.sanctionsAndExclusions}
-          total={dossier.totals.sanctions}
-          hidden={dossier.hidden.sanctions}
-          onShowHidden={showHidden}
-          loadReceipts={loadReceipts}
-          tone="destructive"
-          emptyText="No active sanctions or contract bans in these records."
-          onNavigateEntity={onNavigateEntity}
-        />
-      )}
-
-      <RelationshipSection
-        title="Boards, officers and government jobs"
-        eyebrow="From SEC filings, appointments and committee lists"
-        items={dossier.leadershipAndRoles}
-        total={dossier.totals.leadership}
-        hidden={dossier.hidden.leadership}
+      <EntityConnectionSections
+        dossier={dossier}
         onShowHidden={showHidden}
         loadReceipts={loadReceipts}
-        emptyText="No board, officer or government roles in this view."
         onNavigateEntity={onNavigateEntity}
       />
-
-      <RelationshipSection
-        title="Lobbying and foreign agents"
-        eyebrow="From lobbying reports and the Justice Department’s list of foreign agents"
-        items={dossier.lobbyingAndFara}
-        total={dossier.totals.lobbying}
-        hidden={dossier.hidden.lobbying}
-        onShowHidden={showHidden}
-        loadReceipts={loadReceipts}
-        emptyText="No lobbying or foreign agent registrations in this view."
-        onNavigateEntity={onNavigateEntity}
-      />
-
-      {dossier.sanctionsAndExclusions.length === 0 && (
-        <RelationshipSection
-          title="Sanctions and contract bans"
-          eyebrow="Treasury sanctions list · Companies and people barred from federal contracts"
-          items={dossier.sanctionsAndExclusions}
-          total={dossier.totals.sanctions}
-          hidden={dossier.hidden.sanctions}
-          onShowHidden={showHidden}
-          loadReceipts={loadReceipts}
-          tone="destructive"
-          emptyText="No active sanctions or contract bans in these records."
-          onNavigateEntity={onNavigateEntity}
-        />
-      )}
-
-      {dossier.totals.other + dossier.hidden.other > 0 && (
-        <RelationshipSection
-          title="Other connections"
-          eyebrow="From other official records"
-          items={dossier.otherRelationships}
-          total={dossier.totals.other}
-          hidden={dossier.hidden.other}
-          onShowHidden={showHidden}
-          loadReceipts={loadReceipts}
-          emptyText="No other current connections in these records."
-          onNavigateEntity={onNavigateEntity}
-        />
-      )}
 
       <LifecycleTimelineSection events={dossier.lifecycleEvents} onNavigateEntity={onNavigateEntity} />
 
@@ -302,6 +249,108 @@ function EntityProfileArticle({
   );
 }
 
+function EntityConnectionSections({
+  dossier,
+  onShowHidden,
+  loadReceipts,
+  onNavigateEntity,
+}: {
+  dossier: EntityDossier;
+  onShowHidden: () => void;
+  loadReceipts?: LoadEdgeReceipts;
+  onNavigateEntity: (entityId: string) => void;
+}) {
+  const grantsTotal = dossier.totals.grants ?? dossier.grantsAndPayments.length;
+  const grantsHidden = dossier.hidden.grants ?? 0;
+  return (
+    <>
+      <EntityOwnershipSection dossier={dossier} onShowHidden={onShowHidden} loadReceipts={loadReceipts} onNavigateEntity={onNavigateEntity} />
+
+      {grantsTotal + grantsHidden > 0 && (
+        <RelationshipSection
+          title="Grants, vendors and funding"
+          eyebrow="From nonprofit tax returns, campaign and election vendor reports, and Medicare Open Payments"
+          items={dossier.grantsAndPayments}
+          total={grantsTotal}
+          hidden={grantsHidden}
+          onShowHidden={onShowHidden}
+          loadReceipts={loadReceipts}
+          emptyText="No current grants or vendor payments in this view."
+          onNavigateEntity={onNavigateEntity}
+        />
+      )}
+
+      {dossier.sanctionsAndExclusions.length > 0 && (
+        <RelationshipSection
+          title="Sanctions, contract bans and enforcement"
+          eyebrow="Treasury sanctions list · Contract bans · FEC enforcement · GAO contract protests"
+          items={dossier.sanctionsAndExclusions}
+          total={dossier.totals.sanctions}
+          hidden={dossier.hidden.sanctions}
+          onShowHidden={onShowHidden}
+          loadReceipts={loadReceipts}
+          tone="destructive"
+          emptyText="No active sanctions, contract bans or enforcement actions in these records."
+          onNavigateEntity={onNavigateEntity}
+        />
+      )}
+
+      <RelationshipSection
+        title="Boards, officers, elections and government jobs"
+        eyebrow="From SEC filings, court records, appointments, outside spending and committee lists"
+        items={dossier.leadershipAndRoles}
+        total={dossier.totals.leadership}
+        hidden={dossier.hidden.leadership}
+        onShowHidden={onShowHidden}
+        loadReceipts={loadReceipts}
+        emptyText="No board, officer, election or government roles in this view."
+        onNavigateEntity={onNavigateEntity}
+      />
+
+      <RelationshipSection
+        title="Lobbying, rulemaking and foreign agents"
+        eyebrow="From federal and state lobbying reports, agency public comments, FCC filings and foreign agent registrations"
+        items={dossier.lobbyingAndFara}
+        total={dossier.totals.lobbying}
+        hidden={dossier.hidden.lobbying}
+        onShowHidden={onShowHidden}
+        loadReceipts={loadReceipts}
+        emptyText="No lobbying, rulemaking or foreign agent filings in this view."
+        onNavigateEntity={onNavigateEntity}
+      />
+
+      {dossier.sanctionsAndExclusions.length === 0 && (
+        <RelationshipSection
+          title="Sanctions, contract bans and enforcement"
+          eyebrow="Treasury sanctions list · Contract bans · FEC enforcement · GAO contract protests"
+          items={dossier.sanctionsAndExclusions}
+          total={dossier.totals.sanctions}
+          hidden={dossier.hidden.sanctions}
+          onShowHidden={onShowHidden}
+          loadReceipts={loadReceipts}
+          tone="destructive"
+          emptyText="No active sanctions, contract bans or enforcement actions in these records."
+          onNavigateEntity={onNavigateEntity}
+        />
+      )}
+
+      {dossier.totals.other + dossier.hidden.other > 0 && (
+        <RelationshipSection
+          title="Other connections"
+          eyebrow="From mergers, fund structures and other official records"
+          items={dossier.otherRelationships}
+          total={dossier.totals.other}
+          hidden={dossier.hidden.other}
+          onShowHidden={onShowHidden}
+          loadReceipts={loadReceipts}
+          emptyText="No other current connections in these records."
+          onNavigateEntity={onNavigateEntity}
+        />
+      )}
+    </>
+  );
+}
+
 function EntityOwnershipSection({
   dossier,
   onShowHidden,
@@ -318,7 +367,7 @@ function EntityOwnershipSection({
     <section className="space-y-3 border-t border-line pt-6">
       <header className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <p className="text-xs font-semibold text-ink-muted">From ownership filings</p>
+          <p className="text-xs font-semibold text-ink-muted">From ownership filings and fund structures</p>
           <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
             Owners and companies owned
           </h2>
@@ -474,7 +523,7 @@ function EntityLookupHero({
               See who owns a company, who runs it and who lobbies for it
             </h2>
             <p className="max-w-3xl text-sm text-ink-secondary leading-relaxed">
-              Type the name of a company, nonprofit, agency or public official. Its page lists owners, board members, lobbying, sanctions and official ID numbers, with the filing behind each one.
+              Type the name of a company, nonprofit, agency or public official. Its page lists owners, grants, board members, lobbying, sanctions and official ID numbers, with the filing behind each one.
             </p>
           </div>
           {examples.length > 0 && (
