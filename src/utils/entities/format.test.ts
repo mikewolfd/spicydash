@@ -21,7 +21,8 @@ test('between two names, a relationship reads from the first to the second', () 
   assert.equal(formatEntityRelLabel('ten_percent_owner_of'), 'Owns 10% or more of');
   assert.equal(formatEntityRelLabel('gleif_direct_parent'), 'Directly owned by');
   assert.equal(formatEntityRelLabel('fara_agent_at'), 'FARA agent at');
-  assert.equal(formatEntityRelLabel('bank_holding_parent_of'), 'Owned by bank holding company');
+  assert.equal(formatEntityRelLabel('bank_holding_subsidiary_of'), 'Owned by bank holding company');
+  assert.equal(formatEntityRelLabel('telecom_holding_subsidiary_of'), 'Owned by telecom parent');
   assert.equal(formatEntityRelLabel('audited_by', 'object'), 'Audit client');
   assert.equal(formatEntityRelLabel('enforcement_action_against', 'object'), 'Subject of enforcement action by');
 });

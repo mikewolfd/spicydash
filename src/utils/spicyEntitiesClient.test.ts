@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -12,12 +13,33 @@ import { PowerDiffView } from '../components/entities/PowerDiffView.tsx';
 import { SixDegreesView } from '../components/entities/SixDegreesView.tsx';
 import type { RowGroup } from 'hyparquet';
 import {
+  CONDUIT_HUB_CLASS_CODES,
+  CONDUIT_HUB_CLASS_FROM_CODE,
+  CONDUIT_HUB_CLASS_LABELS,
+  CONDUIT_HUB_CLASSES,
+  CONFLICT_MASK,
   CROSSWALK_SYSTEM_META,
+  FLAG_ASSUMED_OPEN,
+  FLAG_CONFLICT,
+  FLAG_CYCLE_QUARANTINED,
+  FLAG_IS_CURRENT,
+  FLAG_IS_LINK,
+  FLAG_IS_STRICT_LINK,
+  FLAG_RESERVED_BIT7,
+  FLAG_SOURCE_CONFLICT,
+  FORBIDDEN_INTERNAL_TABLES,
+  FORBIDDEN_TABLE_PREFIXES,
   GRANTS_AND_PAYMENTS_PREDICATES,
+  HARD_NEVER_TRAVERSE_MASK,
+  HUB_CLASSES,
   ORG_CROSSWALK_COLUMN_SYSTEMS,
   OWNERSHIP_CHILD_TO_PARENT,
   OWNERSHIP_PARENT_TO_CHILD,
+  OWNERSHIP_PREDECESSOR_TO_SUCCESSOR,
+  OWNERSHIP_SUCCESSOR_TO_PREDECESSOR,
   PERSON_CROSSWALK_COLUMN_SYSTEMS,
+  RELATIONSHIP_FAMILIES,
+  RELATIONSHIP_FAMILY_PREDICATES,
 } from '../data/spicyEntitiesMeta.ts';
 import type { EntityDossier, PublicationV2Manifest } from '../types/spicyEntities.ts';
 import { buildEntityConnectionFiles, createConnectionTable, fileConnections } from '../server/publish/entityConnections.ts';
@@ -957,8 +979,8 @@ test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (14) match can
     'controlled_by_exempt_org',
     'cms_ma_parent_of',
     'epa_tri_parent_of',
-    'bank_holding_parent_of',
-    'telecom_holding_parent_of',
+    'bank_holding_subsidiary_of',
+    'telecom_holding_subsidiary_of',
   ];
   assert.equal(OWNERSHIP_PARENT_TO_CHILD.size, 5);
   for (const pred of expectedParentToChild5) {
@@ -969,6 +991,9 @@ test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (14) match can
     assert.equal(OWNERSHIP_CHILD_TO_PARENT.has(pred), true, `Missing child->parent predicate ${pred}`);
   }
   for (const excluded of [
+    'bank_holding_parent_of',
+    'telecom_holding_parent_of',
+    'cms_managing_control_of',
     'granted_to',
     'paid_vendor',
     'election_vendor_paid_by',
@@ -2562,8 +2587,8 @@ test('v73 manifest graphArtifacts.active, grants_payments shard, 12 new predicat
 
   // 2. All 12 new v73 predicates have plain directional and neutral labels
   const v73Labels: Array<[string, string, string, string]> = [
-    ['bank_holding_parent_of', 'Bank holding company', 'Subsidiary bank', 'Owned by bank holding company'],
-    ['telecom_holding_parent_of', 'Telecom parent company', 'Telecom subsidiary', 'Owned by telecom parent'],
+    ['bank_holding_subsidiary_of', 'Bank holding company', 'Subsidiary bank', 'Owned by bank holding company'],
+    ['telecom_holding_subsidiary_of', 'Telecom parent company', 'Telecom subsidiary', 'Owned by telecom parent'],
     ['broadcast_licensee_of', 'Broadcast station licensed', 'Broadcast licensee', 'Broadcast licensee of'],
     ['nuclear_licensee_of', 'Nuclear plant licensed', 'Nuclear plant licensee', 'Nuclear licensee of'],
     ['utility_interlock_director_of', 'Interlocking utility board seat', 'Interlocking utility director', 'Interlocking utility director of'],
@@ -2782,4 +2807,312 @@ test('v73 manifest graphArtifacts.active, grants_payments shard, 12 new predicat
   );
   assert.equal(fetchedUrls.has(fullNodesUrl), true);
   assert.equal(fetchedUrls.has(activeNodesUrl), false);
+});
+
+interface SchemaContractFamilyJson {
+  id: string;
+  label: string;
+  shortLabel: string;
+  description: string;
+}
+
+interface SchemaContractPredicateJson {
+  family: string;
+  temporality: string;
+  ownershipOrientation: string | null;
+  includeInOwnershipScc: boolean;
+  dossierBucket: string;
+  introducedIn: string;
+  deprecatedAliases?: string[];
+}
+
+interface SchemaContractJson {
+  schemaVersion: string;
+  relationshipFamilies: Record<string, SchemaContractFamilyJson>;
+  predicates: Record<string, SchemaContractPredicateJson>;
+  legacyDisplayAliases?: Array<{ name: string; family: string; dossierBucket: string }>;
+  hubClasses: string[];
+  conduitHubClasses: string[];
+  hubClassCodes?: Record<string, number>;
+  conduitHubClassLabels?: Record<string, string>;
+  edgeFlags: {
+    bits: Record<string, number>;
+    conflictMask: number;
+    reservedBit7Mask: number;
+    hardNeverTraverseMask: number;
+  };
+  forbiddenInternalTables: string[];
+  forbiddenTablePrefixes: string[];
+}
+
+test('schema_contract.v1.json offline drift gate (and live sibling parity when available)', () => {
+  // 1. Canonical 6 relationship families in exact display order
+  assert.deepEqual(
+    RELATIONSHIP_FAMILIES.map((f) => f.id),
+    [
+      'lobbying_fara',
+      'boards_leadership',
+      'ownership_control',
+      'grants_payments',
+      'sanctions_exclusions',
+      'revolving_door_hearings',
+    ]
+  );
+
+  // 2. Exact 99 canonical predicates mapped to canonical families (and zero retired holding aliases)
+  const canonicalPredicateFamilies: Record<string, keyof typeof RELATIONSHIP_FAMILY_PREDICATES> = {
+    affiliated_committee: 'boards_leadership',
+    affiliated_exempt_org: 'ownership_control',
+    affiliated_organization: 'lobbying_fara',
+    appointed_by: 'revolving_door_hearings',
+    appointed_to: 'revolving_door_hearings',
+    audited_by: 'boards_leadership',
+    authorized_committee: 'boards_leadership',
+    bank_holding_subsidiary_of: 'ownership_control',
+    broadcast_licensee_of: 'ownership_control',
+    cms_chow_successor_of: 'ownership_control',
+    cms_direct_owner_of: 'ownership_control',
+    cms_indirect_owner_of: 'ownership_control',
+    cms_ma_parent_of: 'ownership_control',
+    cms_managing_control_of: 'boards_leadership',
+    commented_on_agency: 'lobbying_fara',
+    committee_member: 'revolving_door_hearings',
+    connected_organization: 'boards_leadership',
+    controlled_by_exempt_org: 'ownership_control',
+    director_of: 'boards_leadership',
+    educated_at: 'revolving_door_hearings',
+    election_vendor_paid_by: 'grants_payments',
+    electioneering_about_candidate: 'boards_leadership',
+    employed_by: 'boards_leadership',
+    enforcement_action_against: 'sanctions_exclusions',
+    epa_tri_parent_of: 'ownership_control',
+    excluded_by_agency: 'sanctions_exclusions',
+    faca_committee_member_of: 'revolving_door_hearings',
+    fara_agent_at: 'lobbying_fara',
+    fara_represents_principal: 'lobbying_fara',
+    fec_enforcement_respondent: 'sanctions_exclusions',
+    fed_reserve_director_of: 'boards_leadership',
+    fiduciary_of: 'boards_leadership',
+    filed_at_fcc: 'lobbying_fara',
+    fiscally_sponsored_by: 'ownership_control',
+    foreign_entity_interest: 'lobbying_fara',
+    former_insider_role_of: 'boards_leadership',
+    former_official_of: 'revolving_door_hearings',
+    gleif_direct_parent: 'ownership_control',
+    gleif_fund_managed_by: 'ownership_control',
+    gleif_subfund_of: 'ownership_control',
+    gleif_ultimate_parent: 'ownership_control',
+    granted_to: 'grants_payments',
+    insider_other_role_of: 'boards_leadership',
+    joint_fundraising_participant: 'boards_leadership',
+    judge_of: 'revolving_door_hearings',
+    law_firm_appeared_in_court: 'revolving_door_hearings',
+    leadership_pac_sponsor: 'boards_leadership',
+    leases_facility_from: 'revolving_door_hearings',
+    linked_candidate_committee: 'boards_leadership',
+    listed_affiliation_at_hearing: 'revolving_door_hearings',
+    litigated_in_court: 'revolving_door_hearings',
+    lobbied_agency: 'lobbying_fara',
+    lobbied_bill_sponsored_by: 'lobbying_fara',
+    lobbied_for: 'lobbying_fara',
+    lobbies_for: 'lobbying_fara',
+    lobbyist_at: 'lobbying_fara',
+    lobbyist_connected_pac: 'lobbying_fara',
+    lobbyist_conviction_recorded: 'lobbying_fara',
+    manufactures_covered_drug: 'grants_payments',
+    nonprofit_officer_or_director_of: 'boards_leadership',
+    nuclear_licensee_of: 'ownership_control',
+    ofac_related_to: 'sanctions_exclusions',
+    officer_of: 'boards_leadership',
+    oira_meeting_with: 'lobbying_fara',
+    opposes_candidate: 'boards_leadership',
+    paid_vendor: 'grants_payments',
+    panel_colleague_of: 'revolving_door_hearings',
+    pharma_payment_to_hospital: 'grants_payments',
+    plan_service_provider_for: 'boards_leadership',
+    political_org_director_of: 'boards_leadership',
+    principal_campaign_committee: 'boards_leadership',
+    protested_procurement_at: 'sanctions_exclusions',
+    pudl_ex21_subsidiary_of: 'ownership_control',
+    related_taxable_org: 'ownership_control',
+    represented_before_fcc: 'lobbying_fara',
+    represented_commenter: 'lobbying_fara',
+    ror_parent_of: 'ownership_control',
+    ror_successor_of: 'ownership_control',
+    sec_13f_manager_of: 'boards_leadership',
+    sec_adv_direct_owner_of: 'ownership_control',
+    sec_adv_indirect_owner_of: 'ownership_control',
+    sec_ncen_adviser_of: 'boards_leadership',
+    sponsored_official_travel: 'lobbying_fara',
+    state_chamber_of: 'revolving_door_hearings',
+    state_charter_merged_into: 'ownership_control',
+    state_corporate_manager_of: 'boards_leadership',
+    state_legislator_in: 'revolving_door_hearings',
+    state_lobbied_bill: 'lobbying_fara',
+    state_lobbies_for: 'lobbying_fara',
+    state_lobbyist_at: 'lobbying_fara',
+    state_official_dual_employment: 'revolving_door_hearings',
+    supports_candidate: 'boards_leadership',
+    telecom_holding_subsidiary_of: 'ownership_control',
+    ten_percent_owner_of: 'ownership_control',
+    testified_representing: 'revolving_door_hearings',
+    ultimate_parent: 'ownership_control',
+    union_persuader_for: 'lobbying_fara',
+    university_president_of: 'boards_leadership',
+    utility_interlock_director_of: 'boards_leadership',
+  };
+  assert.equal(Object.keys(canonicalPredicateFamilies).length, 99);
+  for (const [pred, fam] of Object.entries(canonicalPredicateFamilies)) {
+    assert.equal(RELATIONSHIP_FAMILY_PREDICATES[fam].has(pred), true, `${pred} missing from ${fam}`);
+  }
+  for (const retired of ['bank_holding_parent_of', 'telecom_holding_parent_of']) {
+    for (const [fam, members] of Object.entries(RELATIONSHIP_FAMILY_PREDICATES)) {
+      assert.equal(members.has(retired), false, `Retired predicate ${retired} leaked into ${fam}`);
+    }
+    assert.equal(OWNERSHIP_CHILD_TO_PARENT.has(retired), false, `${retired} leaked into OWNERSHIP_CHILD_TO_PARENT`);
+    assert.equal(OWNERSHIP_PARENT_TO_CHILD.has(retired), false, `${retired} leaked into OWNERSHIP_PARENT_TO_CHILD`);
+  }
+
+  // 3. Exact 18 verified ownership/succession orientations (keeping cms_managing_control_of out!)
+  const canonicalChildToParent = [
+    'bank_holding_subsidiary_of',
+    'cms_ma_parent_of',
+    'controlled_by_exempt_org',
+    'epa_tri_parent_of',
+    'gleif_direct_parent',
+    'gleif_subfund_of',
+    'gleif_ultimate_parent',
+    'pudl_ex21_subsidiary_of',
+    'ror_parent_of',
+    'telecom_holding_subsidiary_of',
+    'ultimate_parent',
+  ];
+  const canonicalParentToChild = [
+    'cms_direct_owner_of',
+    'cms_indirect_owner_of',
+    'sec_adv_direct_owner_of',
+    'sec_adv_indirect_owner_of',
+  ];
+  const canonicalPredToSucc = ['ror_successor_of', 'state_charter_merged_into'];
+  const canonicalSuccToPred = ['cms_chow_successor_of'];
+  assert.equal(
+    canonicalChildToParent.length +
+      canonicalParentToChild.length +
+      canonicalPredToSucc.length +
+      canonicalSuccToPred.length,
+    18
+  );
+  for (const p of canonicalChildToParent) assert.equal(OWNERSHIP_CHILD_TO_PARENT.has(p), true, p);
+  for (const p of canonicalParentToChild) assert.equal(OWNERSHIP_PARENT_TO_CHILD.has(p), true, p);
+  assert.deepEqual([...OWNERSHIP_PREDECESSOR_TO_SUCCESSOR].sort(), canonicalPredToSucc);
+  assert.deepEqual([...OWNERSHIP_SUCCESSOR_TO_PREDECESSOR].sort(), canonicalSuccToPred);
+  assert.equal(OWNERSHIP_PARENT_TO_CHILD.has('cms_managing_control_of'), false);
+  assert.equal(OWNERSHIP_CHILD_TO_PARENT.has('cms_managing_control_of'), false);
+
+  // 4. Hub classes, edge flag bits/masks, and exact 26 forbiddenInternalTables
+  assert.deepEqual([...HUB_CLASSES], ['none', 'daf_conduit', 'gov_chamber', 'registered_agent', 'fund_custodian']);
+  assert.deepEqual([...CONDUIT_HUB_CLASSES], ['daf_conduit', 'gov_chamber', 'registered_agent', 'fund_custodian']);
+  assert.deepEqual(CONDUIT_HUB_CLASS_CODES, {
+    daf_conduit: 1,
+    gov_chamber: 2,
+    registered_agent: 3,
+    fund_custodian: 4,
+  });
+  assert.deepEqual([...CONDUIT_HUB_CLASS_FROM_CODE], [null, 'daf_conduit', 'gov_chamber', 'registered_agent', 'fund_custodian']);
+  assert.equal(FLAG_IS_CURRENT, 1);
+  assert.equal(FLAG_ASSUMED_OPEN, 2);
+  assert.equal(FLAG_SOURCE_CONFLICT, 4);
+  assert.equal(FLAG_CYCLE_QUARANTINED, 8);
+  assert.equal(FLAG_CONFLICT, 16);
+  assert.equal(FLAG_IS_LINK, 32);
+  assert.equal(FLAG_IS_STRICT_LINK, 64);
+  assert.equal(FLAG_RESERVED_BIT7, 128);
+  assert.equal(CONFLICT_MASK, 28);
+  assert.equal(HARD_NEVER_TRAVERSE_MASK, 156);
+  assert.equal(FORBIDDEN_INTERNAL_TABLES.size, 26);
+  assert.deepEqual([...FORBIDDEN_TABLE_PREFIXES], ['quarantine']);
+
+  // 5. Live 100% parity against local sibling spicyentities/src/spicyentities/data/schema_contract.v1.json when present
+  const candidatePaths = [
+    path.resolve(process.cwd(), '../spicyentities/src/spicyentities/data/schema_contract.v1.json'),
+    path.resolve(process.cwd(), '../../spicyentities/src/spicyentities/data/schema_contract.v1.json'),
+  ];
+  const contractPath = candidatePaths.find((candidate) => existsSync(candidate));
+  if (contractPath) {
+    const contract = JSON.parse(readFileSync(contractPath, 'utf8')) as SchemaContractJson;
+    assert.equal(contract.schemaVersion, 'spicyentities.schema_contract.v1');
+    assert.deepEqual(
+      RELATIONSHIP_FAMILIES.map((f) => ({
+        id: f.id,
+        label: f.label,
+        shortLabel: f.shortLabel,
+        description: f.description,
+      })),
+      Object.values(contract.relationshipFamilies)
+    );
+    assert.equal(Object.keys(contract.predicates).length, 99);
+    const liveChildToParent: string[] = [];
+    const liveParentToChild: string[] = [];
+    const livePredToSucc: string[] = [];
+    const liveSuccToPred: string[] = [];
+    for (const [pred, meta] of Object.entries(contract.predicates)) {
+      const fam = meta.family as keyof typeof RELATIONSHIP_FAMILY_PREDICATES;
+      assert.equal(
+        RELATIONSHIP_FAMILY_PREDICATES[fam].has(pred),
+        true,
+        `Live contract drift: ${pred} missing from RELATIONSHIP_FAMILY_PREDICATES.${fam}`
+      );
+      for (const alias of meta.deprecatedAliases ?? []) {
+        for (const [fKey, members] of Object.entries(RELATIONSHIP_FAMILY_PREDICATES)) {
+          assert.equal(members.has(alias), false, `Deprecated alias ${alias} must not appear in ${fKey}`);
+        }
+        assert.equal(OWNERSHIP_CHILD_TO_PARENT.has(alias), false);
+        assert.equal(OWNERSHIP_PARENT_TO_CHILD.has(alias), false);
+      }
+      if (meta.ownershipOrientation === 'child_to_parent') liveChildToParent.push(pred);
+      if (meta.ownershipOrientation === 'parent_to_child') liveParentToChild.push(pred);
+      if (meta.ownershipOrientation === 'predecessor_to_successor') livePredToSucc.push(pred);
+      if (meta.ownershipOrientation === 'successor_to_predecessor') liveSuccToPred.push(pred);
+    }
+    for (const p of liveChildToParent) assert.equal(OWNERSHIP_CHILD_TO_PARENT.has(p), true, p);
+    for (const p of liveParentToChild) assert.equal(OWNERSHIP_PARENT_TO_CHILD.has(p), true, p);
+    assert.deepEqual([...OWNERSHIP_PREDECESSOR_TO_SUCCESSOR].sort(), livePredToSucc.sort());
+    assert.deepEqual([...OWNERSHIP_SUCCESSOR_TO_PREDECESSOR].sort(), liveSuccToPred.sort());
+    // No canonical predicate with null/succession orientation leaks into tree sets
+    for (const [pred, meta] of Object.entries(contract.predicates)) {
+      if (meta.ownershipOrientation !== 'child_to_parent') {
+        assert.equal(OWNERSHIP_CHILD_TO_PARENT.has(pred), false, `${pred} must not be in OWNERSHIP_CHILD_TO_PARENT`);
+      }
+      if (meta.ownershipOrientation !== 'parent_to_child') {
+        assert.equal(OWNERSHIP_PARENT_TO_CHILD.has(pred), false, `${pred} must not be in OWNERSHIP_PARENT_TO_CHILD`);
+      }
+    }
+    for (const alias of contract.legacyDisplayAliases ?? []) {
+      const fam = alias.family as keyof typeof RELATIONSHIP_FAMILY_PREDICATES;
+      assert.equal(RELATIONSHIP_FAMILY_PREDICATES[fam].has(alias.name), true, alias.name);
+    }
+    assert.deepEqual([...HUB_CLASSES], contract.hubClasses);
+    assert.deepEqual([...CONDUIT_HUB_CLASSES], contract.conduitHubClasses);
+    if (contract.hubClassCodes) {
+      for (const cls of CONDUIT_HUB_CLASSES) {
+        assert.equal(CONDUIT_HUB_CLASS_CODES[cls], contract.hubClassCodes[cls]);
+      }
+    }
+    if (contract.conduitHubClassLabels) {
+      assert.deepEqual(CONDUIT_HUB_CLASS_LABELS, contract.conduitHubClassLabels);
+    }
+    assert.equal(FLAG_IS_CURRENT, contract.edgeFlags.bits.is_current);
+    assert.equal(FLAG_ASSUMED_OPEN, contract.edgeFlags.bits.assumed_open);
+    assert.equal(FLAG_SOURCE_CONFLICT, contract.edgeFlags.bits.source_conflict);
+    assert.equal(FLAG_CYCLE_QUARANTINED, contract.edgeFlags.bits.cycle_quarantined);
+    assert.equal(FLAG_CONFLICT, contract.edgeFlags.bits.conflict);
+    assert.equal(FLAG_IS_LINK, contract.edgeFlags.bits.is_link);
+    assert.equal(FLAG_IS_STRICT_LINK, contract.edgeFlags.bits.is_strict_link);
+    assert.equal(FLAG_RESERVED_BIT7, contract.edgeFlags.bits.forbidden_reserved);
+    assert.equal(CONFLICT_MASK, contract.edgeFlags.conflictMask);
+    assert.equal(FLAG_RESERVED_BIT7, contract.edgeFlags.reservedBit7Mask);
+    assert.equal(HARD_NEVER_TRAVERSE_MASK, contract.edgeFlags.hardNeverTraverseMask);
+    assert.deepEqual([...FORBIDDEN_INTERNAL_TABLES].sort(), [...contract.forbiddenInternalTables].sort());
+    assert.deepEqual([...FORBIDDEN_TABLE_PREFIXES], contract.forbiddenTablePrefixes);
+  }
 });

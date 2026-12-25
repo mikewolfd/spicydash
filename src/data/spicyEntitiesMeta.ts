@@ -17,6 +17,9 @@ export const FLAG_IS_LINK = 32; // bit 5 (bit 0 & !bit 4)
 export const FLAG_IS_STRICT_LINK = 64; // bit 6 (bit 5 & !bit 1)
 export const FLAG_RESERVED_BIT7 = 128; // bit 7 — forbidden/invalid
 
+export const CONFLICT_MASK =
+  FLAG_SOURCE_CONFLICT | FLAG_CYCLE_QUARANTINED | FLAG_CONFLICT;
+
 export const HARD_NEVER_TRAVERSE_MASK =
   FLAG_SOURCE_CONFLICT | FLAG_CYCLE_QUARANTINED | FLAG_CONFLICT | FLAG_RESERVED_BIT7;
 
@@ -122,6 +125,21 @@ export const EVIDENCE_GRADE_META: Readonly<
   },
 };
 
+export const HUB_CLASSES = [
+  'none',
+  'daf_conduit',
+  'gov_chamber',
+  'registered_agent',
+  'fund_custodian',
+] as const;
+
+export const CONDUIT_HUB_CLASSES: readonly ConduitHubClass[] = [
+  'daf_conduit',
+  'gov_chamber',
+  'registered_agent',
+  'fund_custodian',
+] as const;
+
 export const CONDUIT_HUB_CLASS_CODES: Readonly<Record<ConduitHubClass, number>> = {
   daf_conduit: 1,
   gov_chamber: 2,
@@ -164,7 +182,7 @@ export const RELATIONSHIP_FAMILIES: readonly RelationshipFamilyMeta[] = [
     label: 'Ownership',
     shortLabel: 'Ownership',
     description:
-      'Parent companies, subsidiaries, bank and telecom holding parents, broadcast and nuclear licensees, investment funds, mergers, and health care and adviser owners.',
+      'Parent companies, subsidiaries, bank and telecom holding subsidiaries, broadcast and nuclear licensees, investment funds, mergers, and health care and adviser owners.',
   },
   {
     id: 'grants_payments',
@@ -282,8 +300,8 @@ export const RELATIONSHIP_FAMILY_PREDICATES: Readonly<Record<RelationshipFamily,
     'sec_adv_indirect_owner_of',
     'epa_tri_parent_of',
     'state_charter_merged_into',
-    'bank_holding_parent_of',
-    'telecom_holding_parent_of',
+    'bank_holding_subsidiary_of',
+    'telecom_holding_subsidiary_of',
     'broadcast_licensee_of',
     'nuclear_licensee_of',
   ]),
@@ -496,8 +514,8 @@ export const OWNERSHIP_CHILD_TO_PARENT: ReadonlySet<string> = new Set([
   'controlled_by_exempt_org',
   'cms_ma_parent_of',
   'epa_tri_parent_of',
-  'bank_holding_parent_of',
-  'telecom_holding_parent_of',
+  'bank_holding_subsidiary_of',
+  'telecom_holding_subsidiary_of',
 ]);
 
 export const OWNERSHIP_PARENT_TO_CHILD: ReadonlySet<string> = new Set([
@@ -506,6 +524,15 @@ export const OWNERSHIP_PARENT_TO_CHILD: ReadonlySet<string> = new Set([
   'cms_indirect_owner_of',
   'sec_adv_direct_owner_of',
   'sec_adv_indirect_owner_of',
+]);
+
+export const OWNERSHIP_PREDECESSOR_TO_SUCCESSOR: ReadonlySet<string> = new Set([
+  'ror_successor_of',
+  'state_charter_merged_into',
+]);
+
+export const OWNERSHIP_SUCCESSOR_TO_PREDECESSOR: ReadonlySet<string> = new Set([
+  'cms_chow_successor_of',
 ]);
 
 export const ORG_CROSSWALK_COLUMN_SYSTEMS: Readonly<Record<string, string>> = {

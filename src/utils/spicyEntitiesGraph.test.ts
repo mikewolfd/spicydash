@@ -672,7 +672,7 @@ test('classifyRelationshipFamily pins all 124 canonical seed-v73 predicates acro
     utility_interlock_director_of: 'boards_leadership',
     // ownership_control (30)
     affiliated_exempt_org: 'ownership_control',
-    bank_holding_parent_of: 'ownership_control',
+    bank_holding_subsidiary_of: 'ownership_control',
     beneficial_owner_of: 'ownership_control',
     broadcast_licensee_of: 'ownership_control',
     cms_chow_successor_of: 'ownership_control',
@@ -698,7 +698,7 @@ test('classifyRelationshipFamily pins all 124 canonical seed-v73 predicates acro
     sec_adv_indirect_owner_of: 'ownership_control',
     state_charter_merged_into: 'ownership_control',
     subsidiary_of: 'ownership_control',
-    telecom_holding_parent_of: 'ownership_control',
+    telecom_holding_subsidiary_of: 'ownership_control',
     ten_percent_owner_of: 'ownership_control',
     ultimate_parent: 'ownership_control',
     // grants_payments (5)
