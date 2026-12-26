@@ -156,11 +156,14 @@ export function EntitiesExplorerView({
           />
           {!isProfile && (
             <>
-              <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">Entities</h1>
+              <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">
+                Company ownership, management and lobbying
+              </h1>
               <p className="mt-2 max-w-3xl text-sm sm:text-base text-ink-secondary leading-relaxed">
-                An entity is an organization or a person. Look up a company, agency, nonprofit, lawmaker,
-                judge or lobbyist to see who owns, runs and lobbies for whom
-                {counts.length > 0 ? `: ${joinNames(counts)}` : ''}, from public records.
+                See the owners, leaders and lobbyists behind a company, and what connects it to
+                government. The same lookup works for agencies, nonprofits, lawmakers and judges. We call
+                each organization or person an entity
+                {counts.length > 0 ? `. The public records here cover ${joinNames(counts)}` : ''}.
               </p>
               <p className="mt-2 max-w-3xl text-sm text-ink-secondary leading-relaxed">
                 People are here because public records name them in a public or business role, such as
@@ -261,8 +264,8 @@ function EntitiesSources({
         Check or cite this page
       </h2>
       <p className="mt-1 max-w-prose text-xs leading-relaxed text-ink-muted">
-        {version} of the data, published {published}. Private individuals and records that are still being checked are
-        left out. So are campaign contributions and officials’ financial disclosures, because federal law limits how
+        {version} of the data, published {published}. Private individuals and records still being verified are not
+        included. Neither are campaign contributions and officials’ financial disclosures, because federal law limits how
         those can be used.
       </p>
       {entityId && (

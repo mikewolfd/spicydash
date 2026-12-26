@@ -111,7 +111,7 @@ export const DASHBOARD_MEANINGS: Readonly<Record<string, DashboardMeaning>> = {
     text: 'Public companies must report their finances and their insiders’ trades to the Securities and Exchange Commission (SEC). We have loaded only a small sample so far, so a company missing here may still file. SEC.gov has every company’s reports. These counts say nothing about companies in general.',
   },
   'bankruptcy-filings': {
-    text: 'The records are a one-time copy from a court archive, so they cannot show recent trends.',
+    text: 'About 99 in 100 of these cases were filed from 1986 to September 2022. The records come from a court archive copied on September 19, 2022, and have not been updated since, so they cannot show recent trends.',
     facts: (figure) => [
       about(figure('bankruptcy-open'), (value) => `${value} cases had no closing date. Some were still open, and for others the date may be missing.`),
     ],

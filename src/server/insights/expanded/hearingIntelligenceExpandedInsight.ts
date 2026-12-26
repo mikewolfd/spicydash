@@ -1,5 +1,6 @@
 import type { DataTableRow, DataTableSection } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
+import { SITE_NAME } from '../../../data/siteName.ts';
 import { sourceTables } from '../../dashboardSources.ts';
 import { namesOfOneEntity } from '../../tableFilterNames.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
@@ -117,7 +118,7 @@ export function hydrateHearingIntelligenceInsight(
   const lobbyists = distinctLobbyistCount.toLocaleString('en-US');
   const lobbyistSentence = `At least ${lobbyists} registered lobbyists testified at hearings, ${appearances} times in all${asOf}.`;
   const headline = top
-    ? `In the hearings we hold, ${top.linked.size.toLocaleString('en-US')} people testified for the ${top.label.replace(/^the /i, '')}, more than for any other organization`
+    ? `Among the congressional hearings on ${SITE_NAME}, ${top.linked.size.toLocaleString('en-US')} people testified for the ${top.label.replace(/^the /i, '')}, more than for any other organization`
     : `At least ${lobbyists} registered lobbyists testified at hearings, ${appearances} times in all`;
 
   return {

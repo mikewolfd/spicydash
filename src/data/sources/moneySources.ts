@@ -324,10 +324,11 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
     },
     otherTables: [],
     knownLimits: [
-      'This copy was made on September 19, 2022. Nothing filed or changed after that day is here.',
+      'The records were copied on September 19, 2022. Nothing filed or changed after that day is here.',
+      'About 99 in 100 cases were filed from 1986 on. Earlier years are far from complete.',
       'Most cases belong to private people, not companies.',
     ],
-    mainLimit: 'They are a copy made on Sep 19, 2022, and nothing newer is here.',
+    mainLimit: 'They were copied on Sep 19, 2022, and nothing newer is here.',
     dashboards: ['bankruptcy-filings'],
   },
 ];

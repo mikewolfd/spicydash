@@ -73,11 +73,11 @@ function EntityLookup({
       <Card className="space-y-4">
         <div className="space-y-1.5">
           <h2 className="font-editorial text-xl font-semibold text-ink">
-            See who owns a company, who runs it and who lobbies for it
+            Look up a company, organization or person
           </h2>
           <p className="max-w-prose text-sm leading-relaxed text-ink-secondary">
-            Each page lists owners, grants, board members, lobbying, sanctions and official ID numbers, with the
-            filing behind each one.
+            Each page shows ownership, management and lobbying, along with grants, sanctions and official ID
+            numbers, with the filing behind each one.
           </p>
         </div>
         <form
