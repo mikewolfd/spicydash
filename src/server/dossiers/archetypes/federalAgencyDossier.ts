@@ -367,6 +367,7 @@ export async function buildFederalAgencyDossier(
     supportsParentRollup: false,
     inConnectionGraph: Boolean(resolvedAgencyNode),
     graphNodeId: resolvedAgencyNode?.id,
+    entityId: orgId,
     notableTwoHopPaths: agencyNotablePaths,
     conflictCount: allMatchedEdges.filter((e) => e.conflict).length,
     plainSummary,

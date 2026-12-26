@@ -14,11 +14,7 @@ import { isPlainLeftClick, jumpToSectionById } from '../../utils/destinationMode
 import { loadEdgeReceipts, loadOtherNames, loadReceiptsByKeys } from '../../utils/entities/dossier.ts';
 import { loadEntityJudgements } from '../../utils/entities/dossierHelpers.ts';
 import {
-  formatEntityDateSpan,
-  formatEntityEpisodeMeta,
   formatEntityName,
-  formatEntityRelLabel,
-  formatEntitySource,
   formatMergeReason,
   formatReleaseName,
 } from '../../utils/entities/format.ts';
@@ -31,13 +27,14 @@ import { FilterChip } from '../ui/FilterChip.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { StatGrid } from '../ui/StatGrid.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
-import { ConnectionBadges, ConnectionRow, LIST_ROW_CLASS } from './ConnectionRow.tsx';
+import { LIST_ROW_CLASS } from './ConnectionRow.tsx';
 import { DerivedControllerCard } from './DerivedControllerCard.tsx';
 import { EgoNetworkPanel } from './EgoNetworkPanel.tsx';
 import { EntityLink } from './EntityLink.tsx';
 import { EntityProfileHeader, type IdentifierMatches } from './EntityProfileHeader.tsx';
 import { EvidenceReceiptList } from './EvidenceReceiptList.tsx';
 import { ListCard } from './ListCard.tsx';
+import { connectionKey, ListedConnectionRow, type ListedConnection } from './ListedConnectionRow.tsx';
 import { MetaLine } from './MetaLine.tsx';
 
 export interface EntityProfileProps {
@@ -55,23 +52,6 @@ export interface EntityProfileProps {
   onOpenSixDegrees: (srcEntityId: string) => void;
   onOpenSixDegreesPair?: (srcEntityId: string, dstEntityId: string) => void;
   onTitleResolved?: (title: string) => void;
-}
-
-/** One connection, whichever list it is in. */
-interface ListedConnection {
-  otherId: string;
-  otherName: string;
-  relationshipType: string;
-  direction: 'outgoing' | 'incoming';
-  validFrom: string | null;
-  validThrough: string | null;
-  isCurrent: boolean;
-  assumedOpen: boolean;
-  conflict: boolean;
-  episodeCount: number | null;
-  datePrecision: string | null;
-  roleDetail?: string | null;
-  assertedBy?: string | null;
 }
 
 interface ConnectionListSpec {
@@ -295,7 +275,10 @@ export function EntityProfile({
             noun={['connection', 'connections']}
             renderItem={(item) => (
               <li key={connectionKey(item)} className={LIST_ROW_CLASS}>
-                <ListedConnectionRow item={item} manifest={manifest} pageId={id} />
+                <ListedConnectionRow
+                  item={item}
+                  loadReceipts={manifest ? () => loadEdgeReceipts(manifest, id, item.otherId, item.relationshipType) : undefined}
+                />
               </li>
             )}
             footer={hidden > 0 && !isPast && <EndedConnections count={hidden} onShow={showEnded} />}
@@ -322,35 +305,6 @@ export function EntityProfile({
         />
       )}
     </article>
-  );
-}
-
-const connectionKey = (item: ListedConnection): string =>
-  [item.relationshipType, item.direction, item.otherId, item.validFrom, item.validThrough, item.roleDetail].join('|');
-
-function ListedConnectionRow({
-  item,
-  manifest,
-  pageId,
-}: {
-  item: ListedConnection;
-  manifest: PublicationV2Manifest | null;
-  pageId: string;
-}) {
-  return (
-    <ConnectionRow
-      entityId={item.otherId}
-      name={item.otherName}
-      relation={formatEntityRelLabel(item.relationshipType, item.direction === 'outgoing' ? 'subject' : 'object')}
-      badges={<ConnectionBadges assumedOpen={item.assumedOpen} conflict={item.conflict} />}
-      meta={[
-        item.roleDetail,
-        formatEntityDateSpan(item.validFrom, item.validThrough, item.isCurrent, item.datePrecision, item.assertedBy),
-        ...formatEntityEpisodeMeta({ episodeCount: item.episodeCount }),
-        item.assertedBy && formatEntitySource(item.assertedBy),
-      ]}
-      loadReceipts={manifest ? () => loadEdgeReceipts(manifest, pageId, item.otherId, item.relationshipType) : undefined}
-    />
   );
 }
 

@@ -21,6 +21,7 @@ import {
 import { formatReadableDate } from '../utils/homepageFormatting';
 import { buildRecordNextQuestions, shortRecordLabel } from '../utils/recordNextQuestions';
 import { findOfficialPage } from '../utils/officialRecordLinks';
+import { entityIdOf } from '../utils/entities/format';
 import { endSentence } from '../utils/readerText';
 import { isDefinedRecordType } from '../data/recordDefinitions';
 import { sisterLinkOfRecord } from '../utils/sisterLinks';
@@ -33,6 +34,7 @@ import { AgencyHistorySection } from './archetype/AgencyHistorySection';
 import { DossierLineageSection } from './archetype/DossierLineageAndPaths';
 import { DossierRelationshipsSection } from './archetype/DossierRelationshipsSection';
 import { DossierStatsStrip } from './archetype/DossierStatsStrip';
+import { MoreConnectionsSection } from './archetype/MoreConnectionsSection';
 import { RecordCharts } from './archetype/RecordCharts';
 import { RecordPassageSection } from './archetype/RecordPassageSection';
 import { RecordVideosSection } from './archetype/RecordVideosSection';
@@ -623,6 +625,7 @@ function DossierEvidenceBlocks({
   };
   const fallbackSourceTable = dossier.ddkTables[0]?.tableName || dossier.servingTable;
   const votingRecordId = findVotingRecordId(dossier);
+  const entityId = dossier.notFound ? undefined : entityIdOf(dossier);
 
   return (
     <>
@@ -689,6 +692,8 @@ function DossierEvidenceBlocks({
         onPageChange={state.setRelPage}
         dataDateLabel={relationshipDateLabel}
       />
+
+      {entityId && <MoreConnectionsSection key={`more-${entityId}`} entityId={entityId} />}
 
       {dossier.inConnectionGraph &&
         (tracerExpanded ? (

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { DIRECTORY_LINK_TYPES } from '../../data/connectionGroups.ts';
 import {
   assertEveryLinkType,
   assertSecRegistrants,
-  DIRECTORY_LINK_TYPES,
   isDirectoryLink,
   isDirectoryOrganization,
 } from './directoryScope.ts';

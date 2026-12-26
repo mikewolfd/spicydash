@@ -258,6 +258,8 @@ export interface LiveArchetypeDossier {
   inConnectionGraph?: boolean;
   /** Resolved canonical graph node ID when inConnectionGraph is true */
   graphNodeId?: string;
+  /** ID in the entities data, when `key` is another number and the record may have no node in the graph. */
+  entityId?: string;
   /** Pre-ranked hub-filtered 2-hop notable connections for this entity */
   notableTwoHopPaths?: NotableTwoHopPath[];
   /** True when no verified record matched the requested key (never falls back to another entity) */

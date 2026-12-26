@@ -2,32 +2,13 @@
  * Which connections and organizations of the entities release the build holds in memory.
  *
  * The release also lists millions of grants, subsidiaries and state business registrations. A
- * build that loads them all runs out of memory, and a Map cannot hold that many names. Entity
- * profiles still show every connection, because publish/entityConnections.ts files them in batches.
+ * build that loads them all runs out of memory, and a Map cannot hold that many names. The
+ * other kinds reach pages through the files of publish/entityConnections.ts, which are made in batches.
  */
+import { DIRECTORY_LINK_TYPES } from '../../data/connectionGroups.ts';
 import { asRawString as str } from '../../utils/civicPrimitives.ts';
 
 type Row = Record<string, unknown>;
-
-/** To add a kind, check first how many rows it has and how much memory `npm run data` then takes. */
-export const DIRECTORY_LINK_TYPES: ReadonlySet<string> = new Set([
-  'appointed_by',
-  'appointed_to',
-  'authorized_committee',
-  'committee_member',
-  'connected_organization',
-  'director_of',
-  'former_official_of',
-  'joint_fundraising_participant',
-  'judge_of',
-  'leadership_pac_sponsor',
-  'linked_candidate_committee',
-  'officer_of',
-  'principal_campaign_committee',
-  'ten_percent_owner_of',
-  'testified_representing',
-  'ultimate_parent',
-]);
 
 const STATE_COMMITTEES = 'openstates:committees';
 

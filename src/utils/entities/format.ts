@@ -1,3 +1,4 @@
+import { ENTITY_ID_RE } from '../../data/spicyEntitiesMeta.ts';
 import type { EntitiesTab, PublicationV2Manifest, SpicyEntityKind } from '../../types/spicyEntities.ts';
 import { normalizeDisplayName } from '../displayNormalization.ts';
 import { findDirectionalLabel, type RelationshipPerspective } from '../formatters.ts';
@@ -504,4 +505,9 @@ export function formatEntitiesErrorForReader(err: unknown, subject: string): str
     return 'The connections are no longer in memory. Search again to reload them.';
   }
   return classifyFetchError(err, subject).userMessage;
+}
+
+/** A record's ID in the entities data, when it has one. */
+export function entityIdOf(record: { entityId?: string; graphNodeId?: string; key: string }): string | undefined {
+  return [record.entityId, record.graphNodeId, record.key].find((id) => id !== undefined && ENTITY_ID_RE.test(id));
 }
