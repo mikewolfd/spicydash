@@ -5,6 +5,8 @@ import { installTestDom, uninstallTestDom } from '../../test/domSetup';
 import { AI_EXAMPLE_QUESTIONS } from '../../utils/aiPromptBuilder';
 import { commentStarterOfTopic } from '../../utils/commentQuestions';
 import { AskAiButton } from './AskAiButton';
+import { NextQuestions } from '../ui/NextQuestions';
+import { aiQuestionsOfDashboard } from '../../utils/aiQuestions';
 
 describe('AskAiButton', () => {
   beforeEach(() => {
@@ -43,7 +45,18 @@ describe('AskAiButton', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ask AI who commented' }));
     const question = await screen.findByLabelText<HTMLTextAreaElement>('Your question');
     assert.equal(question.value, starter.question);
-    assert.ok(screen.getByText(starter.note));
+    assert.ok(screen.getByText(starter.note ?? ''));
     assert.ok(!screen.queryByRole('button', { name: AI_EXAMPLE_QUESTIONS[0].label }));
+  });
+
+  it('opens a page’s question as a prompt, and keeps the links to our own pages apart', async () => {
+    const { render, screen, fireEvent } = await import('@testing-library/react');
+    const [starter] = aiQuestionsOfDashboard('medicare-medicaid-drugs');
+    const page = { question: 'What do doctors get paid?', href: '#/dashboard/clinician-industry-payments' };
+    render(<NextQuestions questions={[page]} askAi={[starter]} />);
+    assert.equal(screen.getByRole('link', { name: page.question }).getAttribute('href'), page.href);
+    fireEvent.click(screen.getByRole('button', { name: starter.label }));
+    const question = await screen.findByLabelText<HTMLTextAreaElement>('Your question');
+    assert.equal(question.value, starter.question);
   });
 });

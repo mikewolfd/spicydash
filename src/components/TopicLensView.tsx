@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { sisterLinkOfTopic } from '../utils/sisterLinks';
 import { useTopicBriefing } from '../hooks/useTopicBriefing';
 import type { TopicBriefingPayload, TopicLens } from '../types/entities';
+import { aiQuestionsOfTopic } from '../utils/aiQuestions';
+import { AskAiQuestions } from './ai/AskAiQuestions';
 import { DataTableBlock } from './blocks/DataTableBlock';
 import { NotFoundView } from './NotFoundView';
 import { ShareButton } from './ShareButton';
@@ -17,6 +19,7 @@ import {
 import { AsyncState } from './ui/AsyncState';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { NextQuestions } from './ui/NextQuestions';
+import { PageContents } from './ui/PageContents';
 import { ShowTheData } from './ui/ShowTheData';
 import { StatGrid } from './ui/StatGrid';
 import { StatTile } from './ui/StatTile';
@@ -73,6 +76,11 @@ function TopicBriefingBody({ briefing }: { briefing: TopicBriefingPayload }) {
           </StatGrid>
         </section>
       )}
+      <PageContents />
+      <AskAiQuestions id="topic-ask-ai" heading="Go deeper with your AI" questions={aiQuestionsOfTopic(briefing)}>
+        This page shows basic facts about recent activity on {briefing.name}. For insights, such as
+        what people say about a rule and which themes keep coming up, use your AI app with the data.
+      </AskAiQuestions>
       <TopicRules briefing={briefing} />
       <TopicBills briefing={briefing} />
       <TopicReports briefing={briefing} />

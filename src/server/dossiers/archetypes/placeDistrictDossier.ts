@@ -416,7 +416,7 @@ function describePlace(input: {
       ? `Rep. ${memberName(representative)}${describeParty(s(representative.current_term_party))} represents it in the House.`
       : '',
     isDistrict && latestWinner && !representative
-      ? `The newest House result we hold is from ${latestWinner.cycle}, when ${latestWinner.candidate} won.${missesLaterElection(latestWinner.cycle, today) ? ' Later elections are missing.' : ''}`
+      ? `The newest House result on SpicyGov is from ${latestWinner.cycle}, when ${latestWinner.candidate} won.${missesLaterElection(latestWinner.cycle, today) ? ' Later elections are missing.' : ''}`
       : '',
     leasesKnown && buildingCount > 0
       ? `The federal government rents space in ${buildingCount.toLocaleString('en-US')} ${buildingCount === 1 ? 'building' : 'buildings'} here.`

@@ -3,6 +3,7 @@ import { SOURCE_LIMITS_REVIEWED } from '../../data/sourceRegistry';
 import { useLazyResource } from '../../hooks/useLazyResource';
 import type { NextQuestionLink } from '../../types/entities';
 import type { SourceDetailPayload, SourceGuide } from '../../types/sources';
+import { aiQuestionsOfDashboard } from '../../utils/aiQuestions';
 import { DDK_CATALOG_WEB_URL } from '../../utils/ddkBridge';
 import { formatHumanSourceTableName, formatReadableDate } from '../../utils/homepageFormatting';
 import { fetchSourceDetail } from '../../utils/multiCatalogClient';
@@ -17,6 +18,7 @@ import { Breadcrumb } from '../ui/Breadcrumb';
 import { Card } from '../ui/Card';
 import { ExternalLink } from '../ui/ExternalLink';
 import { NextQuestions } from '../ui/NextQuestions';
+import { PageContents } from '../ui/PageContents';
 import { SectionHeader } from '../ui/SectionHeader';
 import { ShowTheData } from '../ui/ShowTheData';
 import { StatGrid } from '../ui/StatGrid';
@@ -113,7 +115,7 @@ function SourcePage({ guide, backLabel, onBack, onGoHome, ...search }: SourceDet
 
         {detail.data && <SourceTables detail={detail.data} />}
 
-        <NextQuestions questions={buildQuestions(guide)} />
+        <NextQuestions askAi={aiQuestionsOfDashboard(guide.dashboards[0])} questions={buildQuestions(guide)} />
       </main>
     </div>
   );
@@ -173,6 +175,8 @@ function SourceFigures({ guide, detail }: { guide: SourceGuide; detail: SourceDe
           />
         )}
       </StatGrid>
+
+      <PageContents />
 
       {chart && (
         <ComparisonChartBlock

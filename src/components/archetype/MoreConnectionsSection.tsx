@@ -44,7 +44,7 @@ export function MoreConnectionsSection({
   return lists.data?.map((list) => <MoreConnectionsCard key={list.list} {...list} />);
 }
 
-function MoreConnectionsCard({ list, total, items }: MoreConnectionList) {
+function MoreConnectionsCard({ list, total, items, hasRepeats }: MoreConnectionList) {
   const { title, source } = RELATIONSHIP_GROUPS.find(({ id }) => id === list) ?? OTHER;
   const howMany = countOf(total, 'record');
   return (
@@ -54,7 +54,7 @@ function MoreConnectionsCard({ list, total, items }: MoreConnectionList) {
       source={source}
       note={
         items.length < total
-          ? `${howMany}. This page holds ${items.length.toLocaleString('en-US')}, the first of each kind by name, and lists a repeated one once.`
+          ? `${howMany}. This page holds ${items.length.toLocaleString('en-US')}, the first of each kind by name${hasRepeats ? ', and lists a repeated one once' : ''}.`
           : howMany
       }
       items={items}

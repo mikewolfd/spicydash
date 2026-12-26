@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { getStableDashboardTitle } from '../data/dashboardDirectory';
 import type { FeedStream } from '../types/navigation';
 import type { LiveActivityFeedPayload, LiveActivityItem } from '../types/entities';
+import { GENERAL_AI_QUESTIONS } from '../utils/aiQuestions';
 import { formatReadableDate } from '../utils/homepageFormatting';
 import { buildActivityNextQuestions } from '../utils/pageNextQuestions';
 import { ActivityRow } from './ActivityRow';
@@ -121,7 +122,7 @@ export function ActivityPageView({
           </>
         )}
 
-        <NextQuestions questions={buildActivityNextQuestions(items)} />
+        <NextQuestions askAi={GENERAL_AI_QUESTIONS} questions={buildActivityNextQuestions(items)} />
       </main>
     </div>
   );
@@ -143,7 +144,7 @@ function ActivityLead({
         ? `Records below are dated ${formatReadableDate(oldest)} to ${formatReadableDate(newest)}. Each source publishes on its own schedule, so dates can be months apart. `
         : ''}
       <GlossaryText
-        text={feed.sampledScopeNote || 'A selection of the latest records from federal sources, not all of them.'}
+        text={feed.sampledScopeNote || 'We’ve included the newest records from a sampling of sources, not all of them.'}
       />
     </p>
   );

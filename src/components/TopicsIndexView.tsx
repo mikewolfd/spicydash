@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { CrsTopicsIndexPayload, CrsTopicSummary, NextQuestionLink } from '../types/entities';
+import { GENERAL_AI_QUESTIONS } from '../utils/aiQuestions';
 import { formatOrdinal } from '../utils/civicPrimitives';
 import { formatReadableDate } from '../utils/homepageFormatting';
 import { withGeneralQuestions } from '../utils/pageNextQuestions';
@@ -83,7 +84,7 @@ export function TopicsIndexView({
             Topics
           </h1>
           <p className="mt-2 max-w-3xl text-sm sm:text-base text-ink-secondary leading-relaxed">
-            The Congressional Research Service assigns bills one main policy area each. Open a topic
+            The Congressional Research Service assigns each bill to one main policy area. Open a topic
             for its bill trends, busiest committees, top sponsors, agencies and lobbying.
           </p>
         </div>
@@ -123,7 +124,7 @@ export function TopicsIndexView({
           </>
         )}
 
-        <NextQuestions questions={withGeneralQuestions(ownQuestions, '#/topics')} />
+        <NextQuestions askAi={GENERAL_AI_QUESTIONS} questions={withGeneralQuestions(ownQuestions, '#/topics')} />
       </main>
     </div>
   );

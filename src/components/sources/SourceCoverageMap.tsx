@@ -109,7 +109,7 @@ export function SourceCoverageMap({
         {groups.map((group) => (
           <section key={group.id} aria-labelledby={`sources-${group.id}`}>
             <div className={ROW_CLASS}>
-              <h3 id={`sources-${group.id}`} className="text-sm font-semibold text-ink-secondary sm:col-span-4">
+              <h3 id={`sources-${group.id}`} data-page-section="true" className="text-sm font-semibold text-ink-secondary sm:col-span-4">
                 {group.title}
               </h3>
               <div className="sm:col-span-5">

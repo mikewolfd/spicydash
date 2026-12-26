@@ -343,7 +343,7 @@ function buildJudgeAtAGlance(d: LiveArchetypeDossier): string {
   ]);
   const reports = countNoun(completeStat(d.stats, /financial disclosure/i), 'financial report');
   const disclosures = listed
-    ? ` The financial reports we hold list ${listed}.`
+    ? ` The financial reports on SpicyGov list ${listed}.`
     : reports ? ` We hold ${reports}, with no gifts or paid trips listed.` : '';
   return `${d.title.trim()} ${role}${by}.${disclosures}`;
 }

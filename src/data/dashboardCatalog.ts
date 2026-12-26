@@ -186,7 +186,7 @@ export const DASHBOARD_CATALOG_26: readonly DashboardCatalogEntry[] = [
   {
     slug: 'bankruptcy-filings',
     groupId: 'companies-and-ownership',
-    title: 'Bankruptcy court cases (2022 copy)',
+    title: 'Bankruptcy court cases, 1986 to 2022',
     cardSummary: 'How many bankruptcy cases did federal courts list as of September 2022, and which companies filed?',
     primaryLegacyId: 'insight-corporate-distress',
     legacyIds: ['insight-corporate-distress'],

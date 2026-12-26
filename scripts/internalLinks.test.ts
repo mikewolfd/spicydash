@@ -4,9 +4,9 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { parseAppHashRoute } from '../src/utils/destinationModel.ts';
 
-/** What fills a blank is not known here, so any real type of record and any other text stand in for it. */
+/** What fills a blank is not known here, so any real type of record, any page under About and any other text stand in for it. */
 function opensPage(address: string): boolean {
-  const filled = address.replace(/\$\{[^}]*archetype[^}]*\}/g, 'country').replace(/\$\{[^}]*\}/g, 'x');
+  const filled = address.replace(/\$\{[^}]*archetype[^}]*\}/g, 'country').replace('#/about/${route.page}', '#/about/use-ai').replace(/\$\{[^}]*\}/g, 'x');
   const route = parseAppHashRoute(filled);
   return route !== null && route.kind !== 'not-found';
 }

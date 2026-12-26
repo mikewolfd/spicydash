@@ -73,21 +73,20 @@ export function assembleActivityFeed(
   return { ...windowed, items: withUniqueIds(windowed.items), sources };
 }
 
-/** Says which sources are in the feed, and names the ones that are not. */
+/** Says that the feed is a sample, and names the sources that are missing from it. */
 export function describeActivityScope(
   sources: CheckedSource[],
   windowDays: number
 ): string {
   const namesIn = (state: ActivitySourceStatus['state']) =>
     sources.filter((s) => s.state === state).map((s) => s.name);
-  const included = namesIn('included');
   const noneRecentIn = (readWholeTable: boolean) =>
     sources.filter((s) => s.state === 'none_recent' && s.readWholeTable === readWholeTable).map((s) => s.name);
   const noneRecent = noneRecentIn(true);
   const noneRecentInNewestRows = noneRecentIn(false);
   const failed = namesIn('failed');
   return [
-    `A few of the newest records from each of these sources, not a full list: ${joinNames(included)}.`,
+    'We’ve included the newest records from a sampling of sources. This is not a full list of updates to all the data.',
     noneRecent.length > 0
       ? `Our data has nothing from the latest ${windowDays} days for ${joinNames(noneRecent)}.`
       : '',

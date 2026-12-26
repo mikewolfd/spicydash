@@ -18,6 +18,7 @@ test('lists the kinds that the main list leaves out, with how many there are in 
     ],
   });
   assert.deepEqual(lists.map(({ list, total }) => [list, total]), [['lobbying', 2], ['grants', 905], ['other', 1]]);
+  assert.deepEqual(lists.map(({ hasRepeats }) => hasRepeats), [true, false, false]);
   assert.deepEqual(lists[1].items.map(({ otherId }) => otherId), ['org:c', 'org:b', 'org:a']);
 });
 

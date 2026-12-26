@@ -174,7 +174,7 @@ export function describeEntity(resolved: ResolvedEntityGraphRecord): string {
     facts.push(
       allEdges.length > 0
         ? `${listing} has ${countOf(allEdges.length, 'main connection', 'main connections')} to other people or organizations on record.`
-        : `${listing} is in a public registry. No other record we hold names it.`
+        : `${listing} is in a public registry. No other record on SpicyGov names it.`
     );
     if (allEdges.length === 0 && resolvedOrg) {
       facts.push('Registrations under the same name in other federal systems stay separate.');
