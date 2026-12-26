@@ -12,6 +12,7 @@ import { compressors } from 'hyparquet-compressors';
 import {
   DDK_ALLOWED_CATALOG_HOST as ALLOWED_CATALOG_HOST,
   DDK_POINTER_URL,
+  releaseManifestKey,
 } from '../config/catalogUrls.ts';
 import { formatUtcShortDate } from '../utils/civicPrimitives.ts';
 import {
@@ -31,6 +32,13 @@ const OUTAGE_RETRY_MS = 60 * 1000;
 const FETCH_TIMEOUT_MS = 35_000;
 /** The site is built every six hours. Past this age its builds are failing, so pages read the newest release. */
 const MAX_BUILT_CATALOG_AGE_MS = 48 * 60 * 60 * 1000;
+
+interface ReleasePointer {
+  release_id?: string;
+  published_at?: string;
+  created_at?: string;
+  release_manifest?: { remote_key?: string };
+}
 
 interface RawManifestTable {
   table_name: string;
@@ -113,18 +121,23 @@ async function loadCatalogManifest(
   };
 }
 
+let heldReleases: Readonly<Record<string, string>> = {};
+
+/** Reads each catalog, named by its pointer, at one release instead of its newest, for the rest of the run. */
+export function holdCatalogReleases(releases: Readonly<Record<string, string>>): void {
+  heldReleases = releases;
+}
+
 async function loadNewestManifest(
   pointerUrl: string,
   options: DdkFetchOptions
 ): Promise<CatalogManifestCache> {
   const fetchOptions = { timeoutMs: FETCH_TIMEOUT_MS, ...options };
   assertAllowedCatalogUrl(pointerUrl);
-  const { data: pointer, lastModified: ptrLastMod } = await ddkFetchJsonWithMeta<{
-    release_id?: string;
-    published_at?: string;
-    created_at?: string;
-    release_manifest?: { remote_key?: string };
-  }>(pointerUrl, fetchOptions);
+  const held = heldReleases[pointerUrl];
+  const { data: pointer, lastModified: ptrLastMod } = held
+    ? { data: { release_id: held, release_manifest: { remote_key: releaseManifestKey(pointerUrl, held) } } as ReleasePointer, lastModified: null }
+    : await ddkFetchJsonWithMeta<ReleasePointer>(pointerUrl, fetchOptions);
   const manifestKey = pointer.release_manifest?.remote_key;
   if (!manifestKey) throw new Error(`Missing release_manifest.remote_key for ${pointerUrl}`);
 
