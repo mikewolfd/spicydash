@@ -694,7 +694,12 @@ function DossierEvidenceBlocks({
       />
 
       {entityId ? (
-        <MoreConnectionsSection key={`more-${entityId}`} entityId={entityId} whenNone={emptyNotice} />
+        <MoreConnectionsSection
+          key={`more-${entityId}`}
+          entityId={entityId}
+          listsCongressSeats={dossier.relationships.some((edge) => edge.relationshipType === 'committee_member')}
+          whenNone={emptyNotice}
+        />
       ) : (
         emptyNotice
       )}

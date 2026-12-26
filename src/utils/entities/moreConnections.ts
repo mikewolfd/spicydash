@@ -61,5 +61,12 @@ export function listMoreConnections(entity: FiledEntity | undefined): MoreConnec
   return RELATIONSHIP_LISTS.flatMap((list) => lists.get(list) ?? []);
 }
 
-export const loadMoreConnections = async (entityId: string, signal?: AbortSignal): Promise<MoreConnectionList[]> =>
-  listMoreConnections((await loadFiledEntity(entityId, signal)).entity);
+/** `listsCongressSeats` says that the main list has committee seats. A name has them in Congress or in a state, not both. */
+export async function loadMoreConnections(
+  entityId: string,
+  listsCongressSeats: boolean,
+  signal?: AbortSignal
+): Promise<MoreConnectionList[]> {
+  const skips = (type: string) => DIRECTORY_LINK_TYPES.has(type) && (type !== 'committee_member' || listsCongressSeats);
+  return listMoreConnections((await loadFiledEntity(entityId, signal, { skips })).entity);
+}

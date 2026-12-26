@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **881** (664 app/script, 217 tests) |
-| Total lines of code | **165,562** |
+| Total lines of code | **165,593** |
 | Total internal edges | **4904** (3858 runtime/side-effect/dynamic, 1046 type-only, 80 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
@@ -22,12 +22,12 @@ flowchart TD
   L0_config["L0 config\n2 files · 98 lines"]
   L1_types["L1 types\n12 files · 2,474 lines"]
   L2_data["L2 data\n32 files · 5,219 lines"]
-  L3_utils["L3 utils\n189 files · 43,134 lines"]
+  L3_utils["L3 utils\n189 files · 43,147 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,543 lines"]
   L4_server_core["L4 server-core\n11 files · 1,978 lines"]
   L5_server_domain["L5 server-domain\n355 files · 64,842 lines"]
-  L5_ui_components["L5 ui-components\n202 files · 31,392 lines"]
+  L5_ui_components["L5 ui-components\n202 files · 31,410 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 381 lines"]
   L7_root_config["L7 root-config\n1 files · 26 lines"]
@@ -118,7 +118,7 @@ None detected.
 
 | File | Layer | Lines | Internal Imports | External Packages |
 | --- | --- | ---: | ---: | ---: |
-| `src/components/LiveArchetypeView.tsx` | L5 ui-components | 741 | 44 | 2 |
+| `src/components/LiveArchetypeView.tsx` | L5 ui-components | 746 | 44 | 2 |
 | `src/server/publish/sitePages.ts` | L5 server-domain | 257 | 39 | 0 |
 | `src/server/publish/lookupTables.ts` | L5 server-domain | 234 | 36 | 0 |
 | `src/components/AppMainRouter.tsx` | L5 ui-components | 537 | 32 | 1 |
@@ -574,13 +574,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/LiveArchetypeView.tsx`
 
 ### `src/components/archetype/MoreConnectionsSection.test.tsx`
-- **Layer:** L5 ui-components · **Lines:** 48 · **Fan-out:** 3 · **Fan-in:** 0
+- **Layer:** L5 ui-components · **Lines:** 53 · **Fan-out:** 3 · **Fan-in:** 0
 - **Imports (internal):** `src/components/archetype/MoreConnectionsSection.tsx` *(dyn)*, `src/test/domSetup.ts`, `src/utils/entities/connectionFiles.ts` *(type)*
 - **Imports (external):** `@testing-library/react`, `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/components/archetype/MoreConnectionsSection.tsx`
-- **Layer:** L5 ui-components · **Lines:** 62 · **Fan-out:** 8 · **Fan-in:** 2
+- **Layer:** L5 ui-components · **Lines:** 70 · **Fan-out:** 8 · **Fan-in:** 2
 - **Imports (internal):** `src/components/entities/ConnectionRow.tsx`, `src/components/entities/ListCard.tsx`, `src/components/entities/ListedConnectionRow.tsx`, `src/components/ui/AsyncState.tsx`, `src/data/connectionGroups.ts`, `src/hooks/useLazyResource.ts`, `src/utils/entities/moreConnections.ts`, `src/utils/joinNames.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/components/archetype/MoreConnectionsSection.test.tsx` *(dyn)*, `src/components/LiveArchetypeView.tsx`
@@ -1153,7 +1153,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/components/LiveArchetypeView.tsx`
-- **Layer:** L5 ui-components · **Lines:** 741 · **Fan-out:** 44 · **Fan-in:** 3
+- **Layer:** L5 ui-components · **Lines:** 746 · **Fan-out:** 44 · **Fan-in:** 3
 - **Imports (internal):** `src/components/archetype/AgencyHistorySection.tsx`, `src/components/archetype/buildRecordCharts.ts`, `src/components/archetype/DossierEmptyNotice.tsx`, `src/components/archetype/DossierEvidenceTable.tsx`, `src/components/archetype/DossierHeader.tsx`, `src/components/archetype/DossierLead.tsx`, `src/components/archetype/DossierLineageAndPaths.tsx`, `src/components/archetype/DossierRelationshipsSection.tsx`, `src/components/archetype/DossierSources.tsx`, `src/components/archetype/DossierStatsStrip.tsx`, `src/components/archetype/MemberVotesSection.tsx`, `src/components/archetype/MoreConnectionsSection.tsx`, `src/components/archetype/RecordCharts.tsx`, `src/components/archetype/RecordPassageSection.tsx`, `src/components/archetype/RecordVideosSection.tsx`, `src/components/archetype/UnreadSourcesNotice.tsx`, `src/components/blocks/ConnectionTracerBlock.tsx`, `src/components/blocks/ExecutiveOrderDocumentBlock.tsx`, `src/components/NotFoundView.tsx`, `src/components/SisterSites.tsx`, `src/components/ui/AsyncState.tsx`, `src/components/ui/Button.tsx`, `src/components/ui/Card.tsx`, `src/components/ui/ControlRow.tsx`, `src/components/ui/NextQuestions.tsx`, `src/components/ui/RecordHeading.tsx`, `src/data/recordDefinitions.ts`, `src/data/recordTypeLabels.ts`, `src/hooks/useArchetypeDossier.ts`, `src/hooks/useConnectionTracer.ts`, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/atAGlanceSummary.ts`, `src/utils/civicPrimitives.ts`, `src/utils/dataTypeVisuals.ts`, `src/utils/destinationModel.ts`, `src/utils/dossierAppearsIn.ts`, `src/utils/entities/format.ts`, `src/utils/homepageFormatting.ts`, `src/utils/officialRecordLinks.ts`, `src/utils/readerText.ts`, `src/utils/recordNextQuestions.ts`, `src/utils/sisterLinks.ts`
 - **Imports (external):** `lucide-react`, `react`
 - **Imported by:** `src/components/AppMainRouter.tsx` *(dyn)*, `src/components/LiveArchetypeView.test.tsx` *(dyn)*, `src/components/recordOpening.test.tsx` *(dyn)*
@@ -4241,7 +4241,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/publish/entityConnectionPacker.ts`, `src/utils/entities/connectionDetail.test.ts`, `src/utils/entities/dossierRelationships.ts`
 
 ### `src/utils/entities/connectionFiles.ts`
-- **Layer:** L3 utils · **Lines:** 385 · **Fan-out:** 4 · **Fan-in:** 13
+- **Layer:** L3 utils · **Lines:** 391 · **Fan-out:** 4 · **Fan-in:** 13
 - **Imports (internal):** `src/types/spicyEntities.ts` *(type)*, `src/utils/entities/shardConfig.ts`, `src/utils/entities/transport.ts`, `src/utils/siteData.ts`
 - **Imported by:** `src/components/archetype/MoreConnectionsSection.test.tsx` *(type)*, `src/components/entities/EntitiesExplorerView.tsx`, `src/components/entities/EntityDossierView.tsx`, `src/components/entities/EntityLink.tsx`, `src/components/entities/useEntitySearch.ts`, `src/server/publish/entityConnectionPacker.ts`, `src/server/publish/entityConnections.ts`, `src/utils/entities/dossier.ts`, `src/utils/entities/moreConnections.test.ts`, `src/utils/entities/moreConnections.ts`, `src/utils/entities/shardConfig.test.ts`, `src/utils/entities/standing.test.ts`, `src/utils/spicyEntitiesClient.test.ts`
 
@@ -4329,7 +4329,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/utils/entities/moreConnections.ts`
-- **Layer:** L3 utils · **Lines:** 66 · **Fan-out:** 3 · **Fan-in:** 2
+- **Layer:** L3 utils · **Lines:** 73 · **Fan-out:** 3 · **Fan-in:** 2
 - **Imports (internal):** `src/data/connectionGroups.ts`, `src/types/spicyEntities.ts` *(type)*, `src/utils/entities/connectionFiles.ts`
 - **Imported by:** `src/components/archetype/MoreConnectionsSection.tsx`, `src/utils/entities/moreConnections.test.ts`
 

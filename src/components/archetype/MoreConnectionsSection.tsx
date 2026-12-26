@@ -17,8 +17,16 @@ const SUBJECT = 'grants, lobbying and other connections';
  * leaves out. `whenNone` stands in when there are none. Mount with the entity's ID as `key`, so
  * another record starts a new load.
  */
-export function MoreConnectionsSection({ entityId, whenNone }: { entityId: string; whenNone?: ReactNode }) {
-  const lists = useLazyResource(true, (_refresh, signal) => loadMoreConnections(entityId, signal), SUBJECT);
+export function MoreConnectionsSection({
+  entityId,
+  listsCongressSeats = false,
+  whenNone,
+}: {
+  entityId: string;
+  listsCongressSeats?: boolean;
+  whenNone?: ReactNode;
+}) {
+  const lists = useLazyResource(true, (_refresh, signal) => loadMoreConnections(entityId, listsCongressSeats, signal), SUBJECT);
   if (lists.error) {
     return (
       <AsyncState

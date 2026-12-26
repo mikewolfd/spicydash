@@ -14,9 +14,10 @@ const FILE: EntityConnectionFile = {
   groupRows: [1, 1],
   groupCounts: [[70, 5, 0, 0], 0],
   kinds: [['granted_to', 'incoming'], ['ultimate_parent', 'outgoing']],
-  others: ['org:foundation', 'org:parent'],
-  otherNames: ['Sample Foundation', 'Parent System'],
-  places: [],
+  // The parent is in another file, which this page has no use for.
+  others: ['org:foundation', 9],
+  otherNames: ['Sample Foundation'],
+  places: [-1],
   packed: { states: [1, 1], froms: [0, -1], throughs: [-1, -1], episodes: [-1, -1], precisions: [-1, -1], details: [-1, -1], sources: [-1, -1] },
   texts: ['2019-01-01'],
   controllers: {},
@@ -35,13 +36,17 @@ describe('MoreConnectionsSection', () => {
   });
 
   it('lists grants with their full count, and not the kinds that the main list has', async () => {
-    globalThis.fetch = (async (url: RequestInfo | URL) =>
-      String(url).includes('entity-connections') ? mockJsonResponse(FILE) : new Response('', { status: 404 })) as typeof fetch;
+    let filesRead = 0;
+    globalThis.fetch = (async (url: RequestInfo | URL) => {
+      if (!String(url).includes('entity-connections')) return new Response('', { status: 404 });
+      filesRead += 1;
+      return mockJsonResponse(FILE);
+    }) as typeof fetch;
     const { render, screen } = await import('@testing-library/react');
     const { MoreConnectionsSection } = await import('./MoreConnectionsSection');
     render(<MoreConnectionsSection entityId="org:college" />);
     assert.ok(await screen.findByRole('link', { name: 'Sample Foundation' }));
     assert.ok(screen.getByText('75 records. This page holds 1, the first of each kind by name, and lists a repeated one once.'));
-    assert.ok(!screen.queryByText('Parent System'));
+    assert.equal(filesRead, 1);
   });
 });
