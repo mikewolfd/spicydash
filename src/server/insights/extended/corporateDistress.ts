@@ -146,7 +146,7 @@ export function transformCorporateDistress(
         unitKind: 'date' as const,
         asOfDate: bankruptcy.date,
         plainNote: bankruptcy.laterDate
-          ? 'Nothing after this date is complete, although a few later filing dates appear.'
+          ? 'Cases filed after this date are not included. A few carry later dates, which look like mistakes in the court records.'
           : 'Cases filed after this date are not included.',
         stafferNote: 'courtlistener_bankruptcy_dockets · copy date',
       },
