@@ -17,6 +17,7 @@ import { Breadcrumb } from '../ui/Breadcrumb';
 import { Card } from '../ui/Card';
 import { ExternalLink } from '../ui/ExternalLink';
 import { NextQuestions } from '../ui/NextQuestions';
+import { PageContents } from '../ui/PageContents';
 import { SectionHeader } from '../ui/SectionHeader';
 import { ShowTheData } from '../ui/ShowTheData';
 import { StatGrid } from '../ui/StatGrid';
@@ -173,6 +174,8 @@ function SourceFigures({ guide, detail }: { guide: SourceGuide; detail: SourceDe
           />
         )}
       </StatGrid>
+
+      <PageContents />
 
       {chart && (
         <ComparisonChartBlock

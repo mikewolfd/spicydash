@@ -23,17 +23,8 @@ import { Card } from './ui/Card';
 import { CopyButton } from './ui/CopyButton';
 import { ExternalLink } from './ui/ExternalLink';
 import { NextQuestions } from './ui/NextQuestions';
+import { PageContents } from './ui/PageContents';
 import { GlossaryText } from './ui/TermDef';
-
-const ON_THIS_PAGE = [
-  { id: 'why', label: 'Why it exists' },
-  { id: 'data', label: 'What the data covers' },
-  { id: 'who-for', label: 'Who it’s for' },
-  { id: 'how-to-use', label: 'How to use it' },
-  { id: 'use-ai', label: `How to use AI with ${SITE_NAME}` },
-  { id: 'sister-projects', label: 'Sister projects' },
-  { id: 'contact', label: 'Data questions' },
-] as const;
 
 const NEXT_QUESTIONS: NextQuestionLink[] = [
   {
@@ -157,19 +148,9 @@ export function AboutView({
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <ShareButton page={{ kind: 'about' }} title="How to use SpicyGov" />
           </div>
-          <nav aria-label="On this page" className="mt-3 flex flex-wrap gap-x-5 text-sm">
-            {ON_THIS_PAGE.map((section) => (
-              <button
-                key={section.id}
-                type="button"
-                onClick={() => document.getElementById(section.id)?.scrollIntoView()}
-                className={`inline-flex min-h-11 sm:min-h-8 items-center cursor-pointer ${LINK_CLASS}`}
-              >
-                {section.label}
-              </button>
-            ))}
-          </nav>
         </div>
+
+        <PageContents />
 
         <AboutSection id="why" title="Why it exists">
           <p>
