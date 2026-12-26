@@ -208,9 +208,6 @@ export async function buildFederalAgencyDossier(
   const relatedEdges = humanizeAgencyRelatedEdges(allMatchedEdges);
 
   const resolvedAgencyNode = orgId ? data.csrIndex.getNodeById(orgId) : null;
-  const agencyNotablePaths = resolvedAgencyNode
-    ? data.csrIndex.getNotableTwoHopConnections(resolvedAgencyNode.id, 6)
-    : [];
   const connectedRecordCount = Math.max(
     resolvedAgencyNode?.degree ?? 0,
     allMatchedEdges.length
@@ -368,7 +365,6 @@ export async function buildFederalAgencyDossier(
     inConnectionGraph: Boolean(resolvedAgencyNode),
     graphNodeId: resolvedAgencyNode?.id,
     entityId: orgId,
-    notableTwoHopPaths: agencyNotablePaths,
     conflictCount: allMatchedEdges.filter((e) => e.conflict).length,
     plainSummary,
     whyItMatters: '',
@@ -380,7 +376,7 @@ export async function buildFederalAgencyDossier(
     lineageStages,
     ...(agencyHistory ? { agencyHistory } : {}),
     relationships: relatedEdges,
-    destinations: profileDestinations(data, relatedEdges, agencyNotablePaths),
+    destinations: profileDestinations(data, relatedEdges),
     tables,
     ddkTables: openComments ? [...ddkTables, ...OPEN_COMMENT_SOURCES] : ddkTables,
     ...(agencyStaleData ? { staleData: agencyStaleData } : {}),

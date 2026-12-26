@@ -62,9 +62,6 @@ const DEFENSE: [string, string, EdgeKind] = ['org:dod', 'Defense Department', 'o
 
 function buildSyntheticMultiCatalogData(): MultiCatalogDataCache {
   const edges: GraphEdgeRecord[] = [
-    // One fund reported as a director of two companies, and an affiliate with the same list.
-    link('director_of', ['org:fund', 'RA CAPITAL FUND', 'organization'], ['org:1', 'Apex Holdings', 'organization']),
-    link('director_of', ['org:fund', 'RA CAPITAL FUND', 'organization'], ['org:2', 'Beacon Systems', 'organization']),
     link('ten_percent_owner_of', ['org:fund', 'RA CAPITAL FUND', 'organization'], ['org:1', 'Apex Holdings', 'organization']),
     link('ten_percent_owner_of', ['org:fund2', 'RA CAPITAL NEXUS', 'organization'], ['org:1', 'Apex Holdings', 'organization']),
     // The same subsidiary listed twice must count once.
@@ -82,9 +79,15 @@ function buildSyntheticMultiCatalogData(): MultiCatalogDataCache {
     link('testified_representing', ['person:3', 'Lloyd Austin', 'person'], DEFENSE, { validFrom: '2023-01-01' }),
     link('testified_representing', ['person:4', 'Mark Milley', 'person'], DEFENSE),
   ];
+  // One fund reported as a director of two companies.
+  const boardEdges = [
+    link('director_of', ['org:fund', 'RA CAPITAL FUND', 'organization'], ['org:1', 'Apex Holdings', 'organization']),
+    link('director_of', ['org:fund', 'RA CAPITAL FUND', 'organization'], ['org:2', 'Beacon Systems', 'organization']),
+  ];
   const names = new DirectoryNames();
 
   return {
+    boardEdges,
     loadedAt: Date.now(),
     statuses: [
       {

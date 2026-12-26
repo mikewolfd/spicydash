@@ -275,7 +275,6 @@ export async function buildEntityGraphDossier(
     ...(data.projectedAsOfDate ? { asOfDate: data.projectedAsOfDate } : {}),
     inConnectionGraph: Boolean(resolved.resolvedGraphNode),
     graphNodeId: resolved.resolvedGraphNode?.id,
-    notableTwoHopPaths: resolved.notableTwoHopPaths,
     conflictCount: resolved.conflictCount,
     plainSummary,
     whyItMatters: '',
@@ -284,7 +283,7 @@ export async function buildEntityGraphDossier(
     stats: [...stats.slice(0, 1), ...enrichment.stats, ...stats.slice(1)].slice(0, MAX_STATS),
     relationships,
     videos: enrichment.videos,
-    destinations: profileDestinations(data, relationships, resolved.notableTwoHopPaths),
+    destinations: profileDestinations(data, relationships),
     tables: [...baseTables, ...enrichment.tables, ...(finances?.tables ?? []), ...buildNameTables(ctx, resolved)],
     ddkTables: buildEntityGraphDdkTables(
       resolved,

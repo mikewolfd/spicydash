@@ -440,7 +440,6 @@ export function transformMemberOfCongressDossier(
     rollupMode,
     supportsParentRollup: false,
     inConnectionGraph: false,
-    notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
     plainSummary: `${opening.title}${latestParty ? ` (${latestParty})` : ''}${seat.label ? `, ${seat.label},` : ''} ${

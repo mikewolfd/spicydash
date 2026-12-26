@@ -52,8 +52,7 @@ describe('useConnectionTracer', () => {
 
   async function renderTracer() {
     const { renderHook } = await import('@testing-library/react');
-    const suggestedTargets: never[] = [];
-    return renderHook(() => useConnectionTracer({ suggestedTargets })).result;
+    return renderHook(() => useConnectionTracer({})).result;
   }
 
   it('shows the newest trace even when an older one answers last', async () => {

@@ -226,7 +226,6 @@ export function transformHearingVideoDossier(
     rollupMode,
     supportsParentRollup: false,
     inConnectionGraph: false,
-    notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
     plainSummary: `${held ? `On ${formatReadableDate(held)}, ` : ''}${held ? host : capitalize(host)} ${heard}.${witnesses.length > 0 ? '' : ' We hold no list of its witnesses.'}${undated ? ' The source gives no reliable date for it.' : ''}`,

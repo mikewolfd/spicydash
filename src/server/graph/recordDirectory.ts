@@ -3,7 +3,7 @@
  * holds 900,000 organizations and every relationship, which is far too much for a browser. CI
  * writes one entry per record, and the page puts the few entries it needs back together here.
  */
-import type { AtlasConceptHit, GraphEdgeRecord, GraphNodeSummary, NotableTwoHopPath } from '../../types/graph.ts';
+import type { AtlasConceptHit, GraphEdgeRecord, GraphNodeSummary } from '../../types/graph.ts';
 import { resolveUltimateParent } from '../../utils/graphKernel.ts';
 import { committeeIndex, DirectoryNames, type CommitteeEntry, type Name, type Person } from '../directory.ts';
 import type { MultiCatalogDataCache, OrgEntityMeta, ParentOrgSummary } from './graphTypes.ts';
@@ -31,7 +31,7 @@ export type RecordDirectory = Pick<
   atlas: Pick<MultiCatalogDataCache['atlas'], 'exact'>;
   memberIds?: ReadonlySet<string>;
   courtIds?: ReadonlySet<string>;
-  csrIndex: Pick<MultiCatalogDataCache['csrIndex'], 'getNodeById' | 'getNotableTwoHopConnections' | 'resolveNode'>;
+  csrIndex: Pick<MultiCatalogDataCache['csrIndex'], 'getNodeById' | 'resolveNode'>;
 } & LinkLists;
 
 /** Whole lists that only some pages need, to tell which of their links have a page. */
@@ -93,14 +93,12 @@ export interface DirectoryEntry {
   /** Set instead of `edges` when the list is long. */
   edgesFile?: string;
   neighbors?: Record<string, Neighbor>;
-  paths?: NotableTwoHopPath[];
   parent?: ParentOrgSummary;
   term?: PublishedTerm;
 }
 
 /** Records with more relationships than this get a separate file for them. */
 export const MAX_EDGES_IN_ENTRY = 60;
-export const PATHS_PER_RECORD = 6;
 
 function stubPerson(id: string, name: string, role: string, bioguide = ''): Person {
   return { id, name, role, bioguide, candidate: '', asOf: '', terms: [], names: [] };
@@ -126,7 +124,6 @@ export function assembleDirectory(
   const orgIdByExternalId = new Map<string, string>();
   const edgeCountByEntityId = new Map<string, number>();
   const nodes = new Map<string, GraphNodeSummary>();
-  const paths = new Map<string, NotableTwoHopPath[]>();
   const parentOrgs = new Map<string, ParentOrgSummary>();
   const names = new DirectoryNames();
   const edges = new Map<string, GraphEdgeRecord>();
@@ -162,7 +159,6 @@ export function assembleDirectory(
       edgeCountByEntityId.set(id, org?.edgeCount ?? node.degree);
     }
     if (entry.term) for (const key of termKeys(entry.term.listings)) termByKey.set(key, entry.term);
-    if (entry.paths) paths.set(id, entry.paths);
     if (entry.parent) parentOrgs.set(id, entry.parent);
   }
 
@@ -199,7 +195,6 @@ export function assembleDirectory(
     csrIndex: {
       getNodeById: nodeOf,
       resolveNode: nodeOf,
-      getNotableTwoHopConnections: (id, limit = PATHS_PER_RECORD) => (paths.get(id) ?? []).slice(0, limit),
     },
   };
 }

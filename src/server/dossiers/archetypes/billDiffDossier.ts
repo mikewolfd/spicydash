@@ -527,7 +527,6 @@ export function transformBillDiffDossier(
     rollupMode,
     supportsParentRollup: false,
     inConnectionGraph: false,
-    notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
     plainSummary:

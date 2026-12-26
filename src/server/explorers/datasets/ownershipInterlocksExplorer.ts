@@ -97,9 +97,10 @@ export function transformInsiderLinkRows(edges: Edge[]): ExplorerRow[] {
 }
 
 export async function loadOwnershipInterlocksExplorer(): Promise<ExplorerDataset> {
-  const multi = await getMultiCatalogData();
-  const rows = transformInsiderLinkRows(multi.edges);
-  const hasPeople = multi.edges.some((e) => INSIDER_RELATIONSHIPS.has(e.relationshipType) && e.subjectKind === 'person');
+  const { edges, boardEdges } = await getMultiCatalogData();
+  const links = [...edges, ...boardEdges];
+  const rows = transformInsiderLinkRows(links);
+  const hasPeople = links.some((e) => INSIDER_RELATIONSHIPS.has(e.relationshipType) && e.subjectKind === 'person');
   return {
     title: 'Board seats and large shareholdings',
     subtitle:

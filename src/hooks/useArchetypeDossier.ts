@@ -97,8 +97,7 @@ function deriveDossierView(
         dossier.relationships.length > 0 ||
         Boolean(dossier.documentContent) ||
         Boolean(dossier.passage) ||
-        (dossier.lineageStages && dossier.lineageStages.length > 0) ||
-        (dossier.notableTwoHopPaths && dossier.notableTwoHopPaths.length > 0))
+        (dossier.lineageStages && dossier.lineageStages.length > 0))
   );
   return {
     roleFilterOptions,

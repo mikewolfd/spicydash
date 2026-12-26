@@ -6,7 +6,6 @@ import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
 import {
   findParentOrg,
   MAX_EDGES_IN_ENTRY,
-  PATHS_PER_RECORD,
   termKeys,
   type DirectoryEntry,
   type Neighbor,
@@ -116,7 +115,6 @@ function recordEntry(
   const edges = entry.org?.committeeSystemCode ? describeCommitteeMembers(found, data.people.byId) : found;
   entry.node = node;
   entry.neighbors = neighborsOf(data, id);
-  entry.paths = data.csrIndex.getNotableTwoHopConnections(id, PATHS_PER_RECORD);
   entry.parent = findParentOrg(data, id);
   if (edges.length > MAX_EDGES_IN_ENTRY) {
     entry.edgesFile = edgesFileOf(id);

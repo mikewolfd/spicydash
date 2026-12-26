@@ -4,6 +4,7 @@ import {
   SPICYENTITIES_POINTER_URL,
   SPICYGOV_POINTER_URL,
 } from '../../config/catalogUrls.ts';
+import { BOARD_LINK_TYPES } from '../../data/connectionGroups.ts';
 import type { FederationGraphPayload } from '../../types/catalog.ts';
 import {
   asRawString as str,
@@ -37,9 +38,8 @@ import {
 } from './graphIndexBuilders.ts';
 import {
   assertEveryLinkType,
-  assertSecRegistrants,
-  isDirectoryLink,
   isDirectoryOrganization,
+  isLoadedLink,
 } from './directoryScope.ts';
 import type {
   CongressionalChannelRow,
@@ -112,7 +112,6 @@ async function scanOrganizationDirectoryTables(
   const orgIdByExternalId = new Map<string, string>();
   const externalEntityIdMap = new Map<string, string>();
   const directoryIds = new Map<string, string>();
-  let secRegistrants = 0;
   const agencyOrg = new Map<string, string>();
   const agencyByOrg = new Map<string, RefspecAgencyRow>();
   const bySlug = new Map(agencies.map((agency) => [agency.slug, agency]));
@@ -169,7 +168,7 @@ async function scanOrganizationDirectoryTables(
         const orgKind = str(o.org_kind);
         if (!orgId || !canonicalName) continue;
         const agency = bySlug.get(str(o.agency_id));
-        if (!agency && !isDirectoryOrganization(o, edgeCountByEntityId.has(orgId))) continue;
+        if (!agency && !isDirectoryOrganization(orgId, edgeCountByEntityId.has(orgId))) continue;
         if (o.status !== 'active') {
           inactiveNames.set(orgId, canonicalName);
           continue;
@@ -178,7 +177,6 @@ async function scanOrganizationDirectoryTables(
           agencyOrg.set(agency.resource_iri, orgId);
           agencyByOrg.set(orgId, agency);
         }
-        if (orgKind === 'sec_registrant') secRegistrants += 1;
         names.add(orgId, canonicalName);
         const secCik = str(o.sec_cik).trim();
         const uei = str(o.uei).trim();
@@ -221,7 +219,6 @@ async function scanOrganizationDirectoryTables(
       }
     }
   );
-  assertSecRegistrants(secRegistrants);
 
   await scanCatalogTable(
     entitiesMan,
@@ -482,7 +479,7 @@ async function loadMultiCatalogFresh(
     readManifestParquet(refspecMan, 'atlas-schemes', ['scheme', 'name']),
     readManifestParquet(refspecMan, 'atlas-concepts', ['resource', 'pref_label', 'definition', 'scheme', 'notations_json']),
     readManifestParquet(refspecMan, 'atlas-relations', ['statement_id', 'subject', 'predicate', 'object']),
-    readCatalogRows(entitiesMan, 'projected_relationships', ['relationship_key', 'as_of', 'relationship_type', 'subject_kind', 'subject_system', 'subject_identifier', 'subject_entity_id', 'object_kind', 'object_system', 'object_identifier', 'object_entity_id', 'role_detail', 'valid_from', 'valid_through', 'date_precision', 'is_current', 'conflict', 'asserted_by'], isDirectoryLink),
+    readCatalogRows(entitiesMan, 'projected_relationships', ['relationship_key', 'as_of', 'relationship_type', 'subject_kind', 'subject_system', 'subject_identifier', 'subject_entity_id', 'object_kind', 'object_system', 'object_identifier', 'object_entity_id', 'role_detail', 'valid_from', 'valid_through', 'date_precision', 'is_current', 'conflict', 'asserted_by'], isLoadedLink),
     readManifestParquet(entitiesMan, 'person_crosswalk', ['person_id', 'canonical_name', 'primary_role', 'bioguide_id', 'fec_candidate_id', 'as_of', 'status', 'audience']),
     spicygovMan ? readManifestParquet(spicygovMan, 'members', ['bioguide_id', 'name_first', 'name_last', 'name_nickname', 'name_official_full', 'other_names']) : [],
     readManifestParquet(entitiesMan, 'witness_appearance_decisions', ['decision_event_id', 'as_of', 'decision', 'rule', 'witness_key', 'witness_key_current', 'lda_lobbyist_id', 'occasion', 'chamber']),
@@ -577,8 +574,11 @@ async function loadMultiCatalogFresh(
     names
   );
 
-  const { edges, unlinkedWitnessIds, relationshipCounts, conflictEdgeCount, maxProjectedAsOfIso } =
+  const { edges: loadedEdges, unlinkedWitnessIds, relationshipCounts, conflictEdgeCount, maxProjectedAsOfIso } =
     buildProjectedGraphEdges(relRows, people, orgMetaById, agencyNameByIri, committeeNameByCode, inactiveNames, committeeTitles);
+
+  const boardEdges = loadedEdges.filter((edge) => BOARD_LINK_TYPES.has(edge.relationshipType));
+  const edges = loadedEdges.filter((edge) => !BOARD_LINK_TYPES.has(edge.relationshipType));
 
   const { witnessDecisions, maxWitnessAsOfIso } = buildEnrichedWitnessDecisions(
     witnessRows,
@@ -628,6 +628,7 @@ async function loadMultiCatalogFresh(
     agencies,
     ...normalizedRef,
     edges,
+    boardEdges,
     csrIndex: buildCompiledCsrGraphIndex(edges, agencies, committeeNameByCode, people, orgMetaById, {
       agencies: agencyOrg,
       committees: committeeOrgIdByCode,

@@ -354,7 +354,6 @@ export function transformNonprofit527Dossier(
     rollupMode,
     supportsParentRollup: false,
     inConnectionGraph: false,
-    notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
     plainSummary: `${orgName} is a political group that reports to the IRS under Section 527${established ? `, set up ${established}` : ''}.${isUnreadCoverage(reportsCoverage) ? '' : moneySentence}`,

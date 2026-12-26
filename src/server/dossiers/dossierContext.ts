@@ -47,7 +47,6 @@ export function buildNotFoundDossier(
     rollupMode,
     supportsParentRollup: false,
     inConnectionGraph: false,
-    notableTwoHopPaths: [],
     conflictCount: 0,
     plainSummary: `We found no ${getRecordTypeLabel(spec.id, 1)} for “${displayKey}”. Check the spelling or number, or search by name.`,
     whyItMatters: '',
@@ -107,7 +106,6 @@ export function buildCandidateMatchesDossier(
     rollupMode,
     supportsParentRollup: false,
     inConnectionGraph: false,
-    notableTwoHopPaths: [],
     conflictCount: 0,
     plainSummary: `“${key}” matches ${total} different ${noun}. Choose the one you want.`,
     whyItMatters: '',
@@ -224,14 +222,12 @@ export function attachGraphConnectionsToDossier(
       objectLabel: normalizeDisplayName(e.objectLabel),
       roleDetail: cleanRoleDetail(e.roleDetail),
     }));
-  const notablePaths = data.csrIndex.getNotableTwoHopConnections(graphNode.id, 6);
   return {
     ...dossier,
     ...(data.projectedAsOfDate ? { asOfDate: dossier.asOfDate ?? data.projectedAsOfDate } : {}),
     inConnectionGraph: true,
     graphNodeId: graphNode.id,
-    notableTwoHopPaths: notablePaths,
     relationships: directEdges,
-    destinations: profileDestinations(data, directEdges, notablePaths),
+    destinations: profileDestinations(data, directEdges),
   };
 }

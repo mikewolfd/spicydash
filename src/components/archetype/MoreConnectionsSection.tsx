@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { RELATIONSHIP_GROUPS } from '../../data/connectionGroups';
 import { useLazyResource } from '../../hooks/useLazyResource';
 import { loadMoreConnections, type MoreConnectionList } from '../../utils/entities/moreConnections';
@@ -13,9 +14,10 @@ const SUBJECT = 'grants, lobbying and other connections';
 
 /**
  * Grants, lobbying, subsidiaries and other kinds that the list of connected people and organizations
- * leaves out. Mount with the entity's ID as `key`, so another record starts a new load.
+ * leaves out. `whenNone` stands in when there are none. Mount with the entity's ID as `key`, so
+ * another record starts a new load.
  */
-export function MoreConnectionsSection({ entityId }: { entityId: string }) {
+export function MoreConnectionsSection({ entityId, whenNone }: { entityId: string; whenNone?: ReactNode }) {
   const lists = useLazyResource(true, (_refresh, signal) => loadMoreConnections(entityId, signal), SUBJECT);
   if (lists.error) {
     return (
@@ -30,6 +32,7 @@ export function MoreConnectionsSection({ entityId }: { entityId: string }) {
     );
   }
   // Most records have none, so nothing holds a place while the file loads.
+  if (lists.data?.length === 0) return whenNone;
   return lists.data?.map((list) => <MoreConnectionsCard key={list.list} {...list} />);
 }
 

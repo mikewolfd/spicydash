@@ -216,7 +216,6 @@ describe('Batch 1 pure utilities (H1, H5, H7, H11, H15, H16, H17)', () => {
       rollupMode: 'legal',
       supportsParentRollup: false,
       inConnectionGraph: false,
-      notableTwoHopPaths: [],
       conflictCount: 0,
       plainSummary: 'No matching policy terms here.',
       whyItMatters: '',

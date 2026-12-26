@@ -486,16 +486,13 @@ export function LiveArchetypeView({
               if (!next) clearTracerUrlState();
             }}
             onOpenTracer={() => setShowTracer(true)}
+            // The page of a defined type is whole without other records: its facts are the record.
+            emptyNotice={
+              !state.hasSupportingEvidence && !isDefinedRecordType(dossier.archetype) && (
+                <DossierEmptyNotice dossier={dossier} backLabel={backLabel} onBack={onBack} />
+              )
+            }
           />
-
-          {/* The page of a defined type is whole without other records: its facts are the record. */}
-          {!state.hasSupportingEvidence && !isDefinedRecordType(dossier.archetype) && (
-            <DossierEmptyNotice
-              dossier={dossier}
-              backLabel={backLabel}
-              onBack={onBack}
-            />
-          )}
 
           <ProfileAppearsInSection dossier={dossier} />
           <NextQuestions
@@ -597,6 +594,7 @@ function DossierEvidenceBlocks({
   onOpenItem,
   onToggleAll,
   onOpenTracer,
+  emptyNotice,
 }: {
   dossier: LiveArchetypeDossier;
   primaryTables: LiveArchetypeDossier['tables'];
@@ -610,6 +608,8 @@ function DossierEvidenceBlocks({
   onOpenItem: (id: string) => void;
   onToggleAll: () => void;
   onOpenTracer: () => void;
+  /** Shown when the record has nothing else to list. */
+  emptyNotice: React.ReactNode;
 }) {
   const savedDataLabel = dossier.staleData?.asOf
     ? `Saved data from ${formatUtcShortDate(dossier.staleData.asOf) || 'an earlier load'}`
@@ -693,7 +693,11 @@ function DossierEvidenceBlocks({
         dataDateLabel={relationshipDateLabel}
       />
 
-      {entityId && <MoreConnectionsSection key={`more-${entityId}`} entityId={entityId} />}
+      {entityId ? (
+        <MoreConnectionsSection key={`more-${entityId}`} entityId={entityId} whenNone={emptyNotice} />
+      ) : (
+        emptyNotice
+      )}
 
       {dossier.inConnectionGraph &&
         (tracerExpanded ? (
@@ -701,7 +705,6 @@ function DossierEvidenceBlocks({
             sectionId="dossier-connection-tracer"
             anchorKey={dossier.graphNodeId ?? dossier.key}
             anchorLabel={dossier.title}
-            suggestedTargets={dossier.notableTwoHopPaths?.map((p) => p.target)}
           />
         ) : (
           <CollapsedTracerCard

@@ -5,59 +5,30 @@
  * build that loads them all runs out of memory, and a Map cannot hold that many names. The
  * other kinds reach pages through the files of publish/entityConnections.ts, which are made in batches.
  */
-import { DIRECTORY_LINK_TYPES } from '../../data/connectionGroups.ts';
+import { BOARD_LINK_TYPES, DIRECTORY_LINK_TYPES } from '../../data/connectionGroups.ts';
 import { asRawString as str } from '../../utils/civicPrimitives.ts';
+import { isTier2ReferenceId } from '../../utils/entities/transport.ts';
 
 type Row = Record<string, unknown>;
 
 const STATE_COMMITTEES = 'openstates:committees';
 
-export function isDirectoryLink(row: Row): boolean {
+export function isLoadedLink(row: Row): boolean {
   const type = str(row.relationship_type);
-  if (!DIRECTORY_LINK_TYPES.has(type)) return false;
   // Pages describe every committee seat as one from the rosters of the House and Senate.
-  return type !== 'committee_member' || !JSON.stringify(row.asserted_by ?? '').includes(STATE_COMMITTEES);
+  if (type === 'committee_member') return !JSON.stringify(row.asserted_by ?? '').includes(STATE_COMMITTEES);
+  return DIRECTORY_LINK_TYPES.has(type) || BOARD_LINK_TYPES.has(type);
 }
 
 /** A kind that is gone from the release was probably renamed, and its links would go missing unnoticed. */
 export function assertEveryLinkType(rows: readonly Row[]): void {
   const found = new Set(rows.map((row) => str(row.relationship_type)));
-  const missing = [...DIRECTORY_LINK_TYPES].filter((type) => !found.has(type));
+  const missing = [...DIRECTORY_LINK_TYPES, ...BOARD_LINK_TYPES].filter((type) => !found.has(type));
   if (missing.length > 0) throw new Error(`The entities release has no ${missing.join(', ')} connections`);
 }
 
-/** Kinds of organization that have a record page even without a connection. */
-const KINDS_WITH_PAGES: ReadonlySet<string> = new Set([
-  'congressional_committee',
-  'court',
-  'education_organization',
-  'fdic_insured_institution',
-  'fec_noncommittee_filer',
-  'federal_agency',
-  'federal_agency_registration',
-  'federal_agency_unit',
-  'federal_government_registration',
-  'irs_exempt_organization',
-  'political_committee',
-  'postsecondary_institution',
-  'postsecondary_system',
-  'sam_registrant',
-  'sec_registrant',
-]);
-
-/** Whether pages can name or open this organization. `isLinked` means that a connection above names it. */
-export function isDirectoryOrganization(row: Row, isLinked: boolean): boolean {
-  if (isLinked) return true;
-  const kind = str(row.org_kind);
-  if (kind === 'healthcare_organization') return row.status === 'active' && Boolean(str(row.parent_org_id).trim());
-  if (!KINDS_WITH_PAGES.has(kind)) return false;
-  // The SEC registrants with a state are hundreds of thousands of filers that no connection names.
-  return kind !== 'sec_registrant' || row.status !== 'active' || !str(row.state).trim();
-}
-
-const FEWEST_SEC_REGISTRANTS = 10_000;
-
-/** The rule for SEC registrants rests on an empty column. If the publisher fills it in, the build must stop. */
-export function assertSecRegistrants(kept: number): void {
-  if (kept < FEWEST_SEC_REGISTRANTS) throw new Error(`Only ${kept} SEC registrants were kept. Check isDirectoryOrganization.`);
-}
+/**
+ * The release marks the organizations that it takes from bulk lists, such as state business
+ * registrations, by their ID. One of those has a page here only when a loaded link names it.
+ */
+export const isDirectoryOrganization = (orgId: string, isLinked: boolean): boolean => isLinked || !isTier2ReferenceId(orgId);

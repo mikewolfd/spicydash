@@ -1,7 +1,7 @@
 import type { AgencyHistory } from './agencyHistory.ts';
 import type { NameAnswer } from './nameLookup.ts';
 import type { PrecomputedTrail } from './catalog.ts';
-import type { GraphEdgeRecord, NotableTwoHopPath } from './graph.ts';
+import type { GraphEdgeRecord } from './graph.ts';
 import type {
   ArchetypeEngineGroup,
   BranchKey,
@@ -260,8 +260,6 @@ export interface LiveArchetypeDossier {
   graphNodeId?: string;
   /** ID in the entities data, when `key` is another number and the record may have no node in the graph. */
   entityId?: string;
-  /** Pre-ranked hub-filtered 2-hop notable connections for this entity */
-  notableTwoHopPaths?: NotableTwoHopPath[];
   /** True when no verified record matched the requested key (never falls back to another entity) */
   notFound?: boolean;
   /** Date of the data release that the page was built from. */

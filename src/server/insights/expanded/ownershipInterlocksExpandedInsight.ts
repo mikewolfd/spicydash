@@ -68,7 +68,7 @@ export function hydrateOwnershipInterlocksInsight(
   ctx: ExpandedGraphHydrationContext
 ): InsightDashboard {
   const { data, relationshipSources, relationshipsTable, nowSuffix, entitiesDate } = ctx;
-  const directors = rankByLinkedRecords(data.edges, ['director_of'], 'subject');
+  const directors = rankByLinkedRecords(data.boardEdges, ['director_of'], 'subject');
   const owners = rankByLinkedRecords(data.edges, ['ten_percent_owner_of'], 'subject');
   const ownedCompanies = rankByLinkedRecords(data.edges, ['ten_percent_owner_of'], 'object');
   const shared = findSharedDirectors(directors);

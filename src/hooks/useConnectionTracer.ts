@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EntityArchetypeId } from '../types/navigation';
 import type {
   GraphNeighborhoodAnalysis,
-  GraphNodeSummary,
   GraphPathResult,
   NetworkClusterId,
   WeightedNetworkLink,
@@ -59,7 +58,6 @@ export interface UseConnectionTracerOptions {
   anchorLabel?: string;
   initialFrom?: string;
   initialTo?: string;
-  suggestedTargets: GraphNodeSummary[];
 }
 
 const VALID_CLUSTERS = new Set<string>([
@@ -183,7 +181,6 @@ export function useConnectionTracer({
   anchorLabel,
   initialFrom,
   initialTo,
-  suggestedTargets,
 }: UseConnectionTracerOptions) {
   const isAnchored = Boolean(anchorKey);
   const initialUrl = useMemo(() => readTracerUrlParams(), []);
@@ -361,12 +358,7 @@ export function useConnectionTracer({
 
   const corridors = useCorridorGroups(analysis, selectedCluster);
 
-  const quickTargets = useMemo(() => {
-    if (analysis?.strongestLinks && analysis.strongestLinks.length > 0) {
-      return analysis.strongestLinks.slice(0, 4).map((l) => l.target);
-    }
-    return suggestedTargets.slice(0, 4);
-  }, [analysis, suggestedTargets]);
+  const quickTargets = useMemo(() => (analysis?.strongestLinks ?? []).slice(0, 4).map((l) => l.target), [analysis]);
 
   return {
     isAnchored,

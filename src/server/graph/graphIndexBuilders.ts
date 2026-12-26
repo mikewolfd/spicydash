@@ -220,15 +220,10 @@ export function directoryDestination(
 
 export function profileDestinations(
   data: DestinationDirectory,
-  edges: GraphEdgeRecord[],
-  paths: LiveArchetypeDossier['notableTwoHopPaths']
+  edges: GraphEdgeRecord[]
 ): NonNullable<LiveArchetypeDossier['destinations']> {
   const result: NonNullable<LiveArchetypeDossier['destinations']> = {};
   const ids = new Set(edges.flatMap((edge) => [edge.subjectId, edge.objectId]));
-  for (const path of paths ?? []) {
-    ids.add(path.via.id);
-    ids.add(path.target.id);
-  }
   for (const key of ids) result[key] = directoryDestination(data, key);
   return result;
 }
