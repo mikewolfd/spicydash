@@ -13,6 +13,7 @@ import {
   DDK_FEDERATION_POINTER_URL,
   parseFederationRecordGraph,
 } from '../../utils/federationGraph.ts';
+import { oneRowPerSuccessor } from '../../utils/agencyChanges.ts';
 import { createAtlas, schemeLabel } from '../../utils/graphKernel.ts';
 import { isChamberOfCongress } from '../../utils/organizationNames.ts';
 import {
@@ -329,14 +330,14 @@ function normalizeCatalogReferenceRows(raw: {
       original: str(r.original),
       successor: str(r.successor),
     })),
-    agencyEvents: raw.agencyEventRows.map((r) => ({
+    agencyEvents: oneRowPerSuccessor(raw.agencyEventRows.map((r) => ({
       event_id: str(r.event_id),
       effective_date: isoDate(r.effective_date),
       date_basis: str(r.date_basis),
       originals: parseGraphStringArray(r.originals),
       result: str(r.result),
       records: readPublicRecords(r.public_records),
-    })),
+    }))),
     popularActs: raw.popularActRows.map((r) => ({
       // The U.S. Code index still has typewriter quotes: ``Six Triple Eight''
       name: str(r.name).replace(/``(.+?)''/g, '“$1”'),

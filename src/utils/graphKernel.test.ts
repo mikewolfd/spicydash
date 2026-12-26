@@ -351,6 +351,7 @@ test('Plain-English formatters translate raw schema predicates, relationships, e
   assert.equal(formatLifecycleEventKind('status_change'), 'Status update');
   assert.equal(formatLifecycleEventKind('agency_succession'), 'Agency reorganization');
   assert.equal(formatTopicRelationLabel('http://www.w3.org/2004/02/skos/core#broadMatch'), 'Broader topic');
+  assert.equal(formatTopicRelationLabel('https://refspec.org/ns/atlas/v3#hasIndexedSubject'), 'Official subject');
 });
 
 test('Registry invariants: all 35 archetypes and all 31 insights across registered categories exist with zero em dashes and no schema leakage', () => {
