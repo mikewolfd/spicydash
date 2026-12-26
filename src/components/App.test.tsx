@@ -171,7 +171,7 @@ describe('App', () => {
     const screen = await openApp('#/');
     await screen.findByText('Health');
     const headings = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
-    assert.deepEqual(headings.slice(0, 3), ['How does Eli Lilly make its case in Washington?', 'Example dashboards', 'Ask your own questions', 'Most active policy areas']);
+    assert.deepEqual(headings.slice(0, 4), ['How does Eli Lilly make its case in Washington?', 'Example dashboards', 'Ask your own questions', 'Most active policy areas']);
     assert.ok(!headings.includes('Recent activity'));
     assert.ok(screen.getAllByRole('link', { name: 'Recent activity' }).length > 0);
   });
