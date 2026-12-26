@@ -14,7 +14,7 @@ import {
   type ExplorerRow,
 } from '../explorerCore.ts';
 import { sortDescendingBy } from './explorerDatasetHelpers.ts';
-import { readRelationshipField } from './relationshipSourceRows.ts';
+import { readDatePrecisions } from './relationshipSourceRows.ts';
 import { knownIsoDate } from '../../../utils/recordDates.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
@@ -86,10 +86,7 @@ export async function loadRevolvingDoorExplorer(
   const activeTab = ctx.requestedTab === 'witnesses' ? 'witnesses' : 'former';
   const [multi, datePrecision] = await Promise.all([
     getMultiCatalogData(),
-    readRelationshipField(
-      { column: 'relationship_type', value: relationshipTypeFor(activeTab) },
-      'date_precision'
-    ),
+    readDatePrecisions(relationshipTypeFor(activeTab)),
   ]);
   const rows = transformRevolvingDoorExplorerRows(
     multi.edges,

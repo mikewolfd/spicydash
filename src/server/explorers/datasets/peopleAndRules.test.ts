@@ -6,7 +6,7 @@ import type { RefspecAgencyRow } from '../../graph/graphTypes.ts';
 import { filterSortPaginateExplorerRows } from '../explorerCore.ts';
 import { createMemberSeatLookup } from '../../memberSeatLookup.ts';
 import { transformInsiderLinkRows } from './ownershipInterlocksExplorer.ts';
-import { parseSourceStatements, transformSourceConflictRows } from './preFlaggedConflictsExplorer.ts';
+import { groupSourceStatements, transformSourceConflictRows } from './preFlaggedConflictsExplorer.ts';
 import { transformRevolvingDoorExplorerRows } from './revolvingDoorExplorer.ts';
 import { resolveOiraAgency } from '../../oiraAgencies.ts';
 import { transformOiraReviewExplorerRows } from './rulemakingExplorer.ts';
@@ -162,11 +162,14 @@ describe('relationship tables', () => {
   });
 
   it('shows what each source says about a disputed link, and only disputed links', () => {
-    const evidence = ['2009-01-01\x1f2020-12-31\x1fyear\x1fcycle\x1ffec:committee-master\x1fx', '2009-01-01\x1f2024-12-31\x1fyear\x1fcycle\x1ffec:candidate-master\x1fy'].join('\x1e');
-    assert.equal(parseSourceStatements(evidence).length, 2);
     const disputed = edge({ relationshipType: 'principal_campaign_committee', conflict: true });
-    const rows = transformSourceConflictRows([disputed, edge({ relationshipType: 'former_official_of', subjectId: 'person:9' })], new Map([[disputed.key, evidence]]));
+    const period = (asserted_by: string, through: string) => ({
+      relationship_key: disputed.key, asserted_by, episode_ordinal: 0n, date_precision: 'year',
+      valid_from: new Date('2009-01-01'), valid_through: new Date(through),
+    });
+    const statements = groupSourceStatements([period('fec:committee-master', '2020-12-31'), period('fec:candidate-master', '2024-12-31')]);
+    const rows = transformSourceConflictRows([disputed, edge({ relationshipType: 'former_official_of', subjectId: 'person:9' })], statements);
     assert.equal(rows.length, 1);
-    assert.equal(rows[0].cells.sources, 'FEC committee file: 2009 to 2020; FEC candidate file: 2009 to 2024');
+    assert.equal(rows[0].cells.sources, 'FEC candidate file: 2009 to 2024; FEC committee file: 2009 to 2020');
   });
 });
