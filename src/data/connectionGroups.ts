@@ -321,3 +321,10 @@ export const DIRECTORY_LINK_TYPES: ReadonlySet<string> = new Set([
 
 /** Loaded for the dashboard on board seats only. With their 76,000 links, the record files would not fit on the site. */
 export const BOARD_LINK_TYPES: ReadonlySet<string> = new Set(['director_of', 'officer_of']);
+
+/**
+ * A page's main list describes every committee seat as one from the rosters of the House and Senate,
+ * so it leaves out the seats of state legislators. They are listed with the kinds from the entity files.
+ */
+export const isStateCommitteeSeat = (type: string, assertedBy: unknown): boolean =>
+  type === 'committee_member' && JSON.stringify(assertedBy ?? '').includes('openstates:committees');

@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **878** (662 app/script, 216 tests) |
-| Total lines of code | **165,331** |
+| Total lines of code | **165,347** |
 | Total internal edges | **4888** (3844 runtime/side-effect/dynamic, 1044 type-only, 80 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
@@ -21,12 +21,12 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 flowchart TD
   L0_config["L0 config\n2 files · 94 lines"]
   L1_types["L1 types\n12 files · 2,474 lines"]
-  L2_data["L2 data\n32 files · 5,205 lines"]
-  L3_utils["L3 utils\n189 files · 43,094 lines"]
+  L2_data["L2 data\n32 files · 5,212 lines"]
+  L3_utils["L3 utils\n189 files · 43,107 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,543 lines"]
   L4_server_core["L4 server-core\n11 files · 1,965 lines"]
-  L5_server_domain["L5 server-domain\n354 files · 64,816 lines"]
+  L5_server_domain["L5 server-domain\n354 files · 64,812 lines"]
   L5_ui_components["L5 ui-components\n201 files · 31,303 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 381 lines"]
@@ -1607,7 +1607,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/data/cfrCitations.test.ts`, `src/data/recordDefinitions.ts`, `src/server/dossiers/archetypes/federalRuleDossier.ts`, `src/server/dossiers/definedRecords/cfrPart.ts`, `src/server/publish/lookupJoins.ts`, `src/utils/nameLookup.ts`
 
 ### `src/data/connectionGroups.ts`
-- **Layer:** L2 data · **Lines:** 324 · **Fan-out:** 1 · **Fan-in:** 14
+- **Layer:** L2 data · **Lines:** 331 · **Fan-out:** 1 · **Fan-in:** 14
 - **Imports (internal):** `src/types/spicyEntities.ts` *(type)*
 - **Imported by:** `src/components/archetype/MoreConnectionsSection.tsx`, `src/components/entities/EntityProfile.tsx`, `src/components/entities/PowerDiffView.tsx`, `src/data/spicyEntitiesMeta.ts`, `src/server/graph/directoryScope.test.ts`, `src/server/graph/directoryScope.ts`, `src/server/graph/graphStore.ts`, `src/utils/entities/connectionLists.ts`, `src/utils/entities/graphCore.ts`, `src/utils/entities/graphEgo.ts`, `src/utils/entities/graphSession.ts`, `src/utils/entities/moreConnections.ts`, `src/utils/spicyEntitiesClient.test.ts`, `src/utils/spicyEntitiesGraph.test.ts`
 
@@ -3069,7 +3069,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/server/graph/directoryScope.ts`
-- **Layer:** L5 server-domain · **Lines:** 35 · **Fan-out:** 3 · **Fan-in:** 2
+- **Layer:** L5 server-domain · **Lines:** 31 · **Fan-out:** 3 · **Fan-in:** 2
 - **Imports (internal):** `src/data/connectionGroups.ts`, `src/utils/civicPrimitives.ts`, `src/utils/entities/transport.ts`
 - **Imported by:** `src/server/graph/directoryScope.test.ts`, `src/server/graph/graphStore.ts`
 
@@ -4307,13 +4307,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/entities/EntitiesExplorerView.tsx`, `src/server/publish/entityConnectionPacker.ts`, `src/server/publish/entityConnections.ts`, `src/server/publish/entityShardResolver.test.ts`, `src/utils/entities/dossierRelationships.ts`, `src/utils/entities/shardConfig.test.ts`, `src/utils/spicyEntitiesClient.test.ts`
 
 ### `src/utils/entities/moreConnections.test.ts`
-- **Layer:** L3 utils · **Lines:** 27 · **Fan-out:** 2 · **Fan-in:** 0
+- **Layer:** L3 utils · **Lines:** 38 · **Fan-out:** 2 · **Fan-in:** 0
 - **Imports (internal):** `src/utils/entities/connectionFiles.ts`, `src/utils/entities/moreConnections.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/utils/entities/moreConnections.ts`
-- **Layer:** L3 utils · **Lines:** 59 · **Fan-out:** 3 · **Fan-in:** 2
+- **Layer:** L3 utils · **Lines:** 61 · **Fan-out:** 3 · **Fan-in:** 2
 - **Imports (internal):** `src/data/connectionGroups.ts`, `src/types/spicyEntities.ts` *(type)*, `src/utils/entities/connectionFiles.ts`
 - **Imported by:** `src/components/archetype/MoreConnectionsSection.tsx`, `src/utils/entities/moreConnections.test.ts`
 

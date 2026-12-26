@@ -21,6 +21,17 @@ test('lists the kinds that the main list leaves out, with how many there are in 
   assert.deepEqual(lists[1].items.map(({ otherId }) => otherId), ['org:c', 'org:b', 'org:a']);
 });
 
+test('lists seats on committees of state legislatures, which the main list leaves out', () => {
+  const seat = (otherId: string, assertedBy: string) => ({ ...row(otherId, CURRENT), assertedBy });
+  const seats = (counts: number[], rows: FiledConnection[]) =>
+    listMoreConnections({ name: 'A', groups: [{ type: 'committee_member', direction: 'outgoing', counts, rows }] });
+  const state = seat('org:state', 'openstates:committees');
+  const congress = seat('org:house', 'congress-legislators:membership');
+  assert.deepEqual(seats([0, 70, 0, 0], [state]).map(({ list, total }) => [list, total]), [['elected', 70]]);
+  assert.deepEqual(seats([0, 2, 0, 0], [state, congress]).map(({ total, items }) => [total, items.length]), [[1, 1]]);
+  assert.deepEqual(seats([0, 1, 0, 0], [congress]), []);
+});
+
 test('has nothing to list for a name without other connections', () => {
   assert.deepEqual(listMoreConnections(undefined), []);
 });

@@ -1,5 +1,5 @@
 /** The connections of a record that its main list leaves out, such as grants, lobbying and subsidiaries. */
-import { DIRECTORY_LINK_TYPES, RELATIONSHIP_LISTS, relationshipGroupOf } from '../../data/connectionGroups.ts';
+import { DIRECTORY_LINK_TYPES, isStateCommitteeSeat, RELATIONSHIP_LISTS, relationshipGroupOf } from '../../data/connectionGroups.ts';
 import type { RelationshipList } from '../../types/spicyEntities.ts';
 import {
   ASSUMED_OPEN,
@@ -29,11 +29,13 @@ export interface MoreConnectionList {
 
 export function listMoreConnections(entity: FiledEntity | undefined): MoreConnectionList[] {
   const lists = new Map<RelationshipList, MoreConnectionList>();
-  for (const { type, direction, counts, rows } of entity?.groups ?? []) {
-    if (DIRECTORY_LINK_TYPES.has(type)) continue;
+  for (const { type, direction, counts, rows: filed } of entity?.groups ?? []) {
+    const rows = DIRECTORY_LINK_TYPES.has(type) ? filed.filter((row) => isStateCommitteeSeat(type, row.assertedBy)) : filed;
+    if (rows.length === 0) continue;
     const list = relationshipGroupOf(type)?.id ?? 'other';
     const known = lists.get(list) ?? { list, total: 0, items: [] };
-    known.total += counts.reduce((sum, count) => sum + count, 0);
+    // The file counts a kind as a whole, so where seats in Congress are taken out, the rest are counted here.
+    known.total += rows.length < filed.length ? rows.length : counts.reduce((sum, count) => sum + count, 0);
     for (const { state, detail, ...said } of rows) {
       known.items.push({
         ...said,
