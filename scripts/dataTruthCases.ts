@@ -183,8 +183,20 @@ export function latestFullYear(rows: SourceRow[]): number {
   return Math.max(...full.map(([year]) => year));
 }
 
-const rowTotal = (table: string, column: string, catalog?: SourceCatalogName) => async (source: SourceView) =>
-  (await source.rows(table, [column], catalog)).length;
+/** Counted without keeping the rows, so a table can outgrow the limit on kept ones. */
+const rowTotal = (table: string, column: string, catalog?: SourceCatalogName) => async (source: SourceView) => {
+  let total = 0;
+  await source.select(
+    table,
+    [column],
+    () => {
+      total++;
+      return false;
+    },
+    catalog
+  );
+  return total;
+};
 
 const rowsWhere = (table: string, column: string, value: string) => async (source: SourceView) =>
   (await source.rows(table, [column])).filter((r) => asText(r[column]) === value).length;
