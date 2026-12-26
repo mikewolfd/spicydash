@@ -14,7 +14,7 @@ import {
 import { formatCleanDateToken } from '../../../utils/civicLabelFormatters.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
-import type { FiledTable } from '../../core/lookupFiles.ts';
+import type { LookupTable } from '../../core/lookupFiles.ts';
 import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
@@ -31,19 +31,18 @@ import {
 import { NOT_REPORTED, reportedAmounts } from '../../reportedText.ts';
 import { LOBBYING_TABLE, readCompanyLobbying } from './companyLobbying.ts';
 import { normalizeLegalName } from './legalNames.ts';
-import { readFiledRows } from '../keyedReads.ts';
+import { readFiledRows, readKeyedRows } from '../keyedReads.ts';
 import { findMeetingLogSpan, OIRA_MEETINGS, type MeetingLogSpan } from './oiraMeetings.ts';
 
 const MAX_ROWS_SHOWN = 30;
 
 const cikOf = (raw: unknown): string => s(raw).replace(/^0+/, '');
 
-export const SEC_FILINGS: FiledTable = {
+export const SEC_FILINGS: LookupTable = {
   table: 'sec_filings',
   keyColumn: 'cik',
+  inKeyOrder: true,
   columns: ['cik', 'accession', 'form', 'filing_date', 'filing_url'],
-  keysOf: (row) => [cikOf(row.cik)],
-  rowsPerFile: 50,
 };
 
 export const COMPANY_KINDS: ReadonlySet<string> = new Set([
@@ -108,13 +107,13 @@ function buildSecFilings(
   if (matches.length === 0) return {};
 
   const span = describeDateSpan(matches, 'filing_date');
-  const scope = `Our copy holds part of this company's filing history${span ? `, ${span}` : ''}. SEC.gov has the full list.`;
+  const scope = `Our copy starts in 2023 and leaves out insider trades and most other forms${span ? `. These were filed ${span}` : ''}. SEC.gov has the full list.`;
   return {
     tables: [
       {
         id: 'corp-sec-filings',
-        title: 'SEC EDGAR corporate filings',
-        subtitle: 'Recent disclosures this company filed with the Securities and Exchange Commission.',
+        title: 'Reports to the SEC',
+        subtitle: 'Reports this company filed with the Securities and Exchange Commission, such as yearly and quarterly results and major events.',
         sourceTable: 'sec_filings',
         totalMatches: matches.length,
         scopeNote: `${shownOf(matches.length, 'filings')}${scope}`,
@@ -375,7 +374,7 @@ export async function enrichCorporateFamilyDossier(
   const uei = (identity.uei ?? '').trim().toUpperCase();
   const [secSlice, awardsSlice, meetingsSlice, awardTotals, lobbying] = await Promise.all([
     identity.secCik
-      ? readFiledRows(SEC_FILINGS, [cikOf(identity.secCik)])
+      ? readKeyedRows(SEC_FILINGS, [cikOf(identity.secCik).padStart(10, '0')])
       : skipped,
     uei ? readAwards(uei) : skipped,
     readFiledRows(OIRA_MEETINGS, [`org:${normalizeLegalName(identity.name)}`]),

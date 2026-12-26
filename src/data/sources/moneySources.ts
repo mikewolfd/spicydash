@@ -302,9 +302,11 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
     },
     otherTables: ['sec_reported_facts'],
     knownLimits: [
-      'We have loaded only Apple and Microsoft so far, as a first sample. Every other company is missing here, but SEC.gov has their reports.',
+      'Only companies that filed a yearly or quarterly report since 2023 are here, with those reports and their major-event reports.',
+      'Insider trades and other forms are left out. SEC.gov has them.',
+      'The yearly figures are as each company reported them. Most foreign companies have none here.',
     ],
-    mainLimit: 'Only Apple and Microsoft are covered so far.',
+    mainLimit: 'Reports since 2023 only, without insider trades.',
     dashboards: ['sec-corporate-reports'],
   },
   {
