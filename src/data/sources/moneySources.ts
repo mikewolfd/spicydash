@@ -302,7 +302,7 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
     },
     otherTables: ['sec_reported_facts'],
     knownLimits: [
-      'Only Apple and Microsoft are covered so far. Every other company is missing.',
+      'We have loaded only Apple and Microsoft so far, as a first sample. Every other company is missing here, but SEC.gov has their reports.',
     ],
     mainLimit: 'Only Apple and Microsoft are covered so far.',
     dashboards: ['sec-corporate-reports'],

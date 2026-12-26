@@ -7,8 +7,8 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **881** (664 app/script, 217 tests) |
-| Total lines of code | **165,593** |
-| Total internal edges | **4904** (3858 runtime/side-effect/dynamic, 1046 type-only, 80 dynamic) |
+| Total lines of code | **165,620** |
+| Total internal edges | **4905** (3859 runtime/side-effect/dynamic, 1046 type-only, 80 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -22,12 +22,12 @@ flowchart TD
   L0_config["L0 config\n2 files · 98 lines"]
   L1_types["L1 types\n12 files · 2,474 lines"]
   L2_data["L2 data\n32 files · 5,219 lines"]
-  L3_utils["L3 utils\n189 files · 43,147 lines"]
+  L3_utils["L3 utils\n189 files · 43,175 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,543 lines"]
   L4_server_core["L4 server-core\n11 files · 1,978 lines"]
   L5_server_domain["L5 server-domain\n355 files · 64,842 lines"]
-  L5_ui_components["L5 ui-components\n202 files · 31,410 lines"]
+  L5_ui_components["L5 ui-components\n202 files · 31,409 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 381 lines"]
   L7_root_config["L7 root-config\n1 files · 26 lines"]
@@ -58,7 +58,7 @@ flowchart TD
   L5_ui_components -->|4| L0_config
   L5_ui_components -->|159| L1_types
   L5_ui_components -->|44| L2_data
-  L5_ui_components -->|258| L3_utils
+  L5_ui_components -->|259| L3_utils
   L5_ui_components -->|3| L4_context
   L5_ui_components -->|38| L4_hooks
   L5_ui_components -->|1| L6_composition_root
@@ -446,8 +446,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/ActivityPageView.tsx`, `src/components/ActivityRow.test.tsx` *(dyn)*
 
 ### `src/components/ai/AiAppGuide.tsx`
-- **Layer:** L5 ui-components · **Lines:** 127 · **Fan-out:** 3 · **Fan-in:** 2
-- **Imports (internal):** `src/components/ui/CopyButton.tsx`, `src/components/ui/ExternalLink.tsx`, `src/config/catalogUrls.ts`
+- **Layer:** L5 ui-components · **Lines:** 126 · **Fan-out:** 4 · **Fan-in:** 2
+- **Imports (internal):** `src/components/ui/CopyButton.tsx`, `src/components/ui/ExternalLink.tsx`, `src/config/catalogUrls.ts`, `src/utils/aiPromptBuilder.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/components/AboutView.tsx`, `src/components/ai/AskAiDialog.tsx`
 
@@ -3931,15 +3931,15 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/archetype/AgencyHistorySection.tsx`, `src/components/search/NameAnswerCard.tsx`, `src/server/dossiers/archetypes/federalAgencyDossier.ts`, `src/server/graph/graphStore.ts`, `src/server/publish/nameAnswers.ts`, `src/utils/agencyChanges.test.ts`
 
 ### `src/utils/aiPromptBuilder.test.ts`
-- **Layer:** L3 utils · **Lines:** 37 · **Fan-out:** 2 · **Fan-in:** 0
+- **Layer:** L3 utils · **Lines:** 44 · **Fan-out:** 2 · **Fan-in:** 0
 - **Imports (internal):** `src/config/catalogUrls.ts`, `src/utils/aiPromptBuilder.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/utils/aiPromptBuilder.ts`
-- **Layer:** L3 utils · **Lines:** 126 · **Fan-out:** 1 · **Fan-in:** 6
+- **Layer:** L3 utils · **Lines:** 147 · **Fan-out:** 1 · **Fan-in:** 7
 - **Imports (internal):** `src/config/catalogUrls.ts`
-- **Imported by:** `src/components/AboutView.tsx`, `src/components/ai/AskAiButton.test.tsx`, `src/components/ai/AskAiPrompt.tsx`, `src/components/home/HomeDashboardsSection.tsx`, `src/utils/aiPromptBuilder.test.ts`, `src/utils/commentQuestions.test.ts`
+- **Imported by:** `src/components/AboutView.tsx`, `src/components/ai/AiAppGuide.tsx`, `src/components/ai/AskAiButton.test.tsx`, `src/components/ai/AskAiPrompt.tsx`, `src/components/home/HomeDashboardsSection.tsx`, `src/utils/aiPromptBuilder.test.ts`, `src/utils/commentQuestions.test.ts`
 
 ### `src/utils/api.ts`
 - **Layer:** L3 utils · **Lines:** 151 · **Fan-out:** 2 · **Fan-in:** 7
