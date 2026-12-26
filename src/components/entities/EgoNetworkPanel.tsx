@@ -34,8 +34,8 @@ export interface EgoNetworkPanelProps {
   manifest: PublicationV2Manifest | null;
   entityId: string;
   includeAssumedOpen: boolean;
-  /** Kinds of connection this name is known to have, to open with one that has something to show. */
-  knownGroups?: ReadonlySet<string>;
+  /** Kinds of connection this name is known to have, the largest first, to open with the one that shows most. */
+  knownGroups?: readonly string[];
   initialEgoNetwork?: EgoNetworkResult | null;
   onOpenSixDegreesPair?: (srcEntityId: string, dstEntityId: string) => void;
 }
@@ -148,9 +148,10 @@ export function EgoNetworkPanel({
   const [userSelectedGroup, setUserSelectedGroup] = useState<RelationshipGroup | 'all' | null>(null);
   const groups = loadableGroups(manifest);
   const canLoadAll = !manifest?.graphArtifacts || fitsInBrowser(manifest, 'all');
+  const largestKnown = knownGroups?.find((known) => groups.some(({ id }) => id === known));
   const defaultGroup = canLoadAll
     ? 'all'
-    : ((groups.find(({ id }) => knownGroups?.has(id)) ?? groups[0])?.id ?? 'all');
+    : (groups.find(({ id }) => id === largestKnown)?.id ?? groups[0]?.id ?? 'all');
   const selectedGroup: RelationshipGroup | 'all' = userSelectedGroup ?? defaultGroup;
   const { family: groupFamily, label: kindLabel } = groups.find(({ id }) => id === selectedGroup) ?? {};
   const [ego, setEgo] = useState<EgoNetworkResult | null>(initialEgoNetwork);

@@ -136,13 +136,16 @@ const NAMED_WHEN_EMPTY: ReadonlySet<DossierList> = new Set([
   'sanctions',
 ]);
 
-/** The groups of connections that this name has now. */
-function currentGroupsOf(dossier: EntityDossier): ReadonlySet<string> {
-  return new Set(
-    CONNECTION_LISTS.flatMap(({ itemsOf }) => itemsOf(dossier))
-      .filter(({ isCurrent, assumedOpen, conflict }) => isCurrent && !assumedOpen && !conflict)
-      .flatMap(({ relationshipType }) => relationshipGroupOf(relationshipType)?.id ?? [])
-  );
+/** The groups of connections that this name has now, the largest first. */
+export function currentGroupsOf(dossier: EntityDossier): string[] {
+  const counts = new Map<string, number>();
+  for (const { relationshipType, isCurrent, assumedOpen, conflict } of CONNECTION_LISTS.flatMap(({ itemsOf }) =>
+    itemsOf(dossier)
+  )) {
+    const group = relationshipGroupOf(relationshipType)?.id;
+    if (group && isCurrent && !assumedOpen && !conflict) counts.set(group, (counts.get(group) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1]).map(([group]) => group);
 }
 
 const sectionIdOf = (list: DossierList): string => `entity-${list}`;
