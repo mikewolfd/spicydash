@@ -21,6 +21,7 @@ import type {
   PublicationV2Manifest,
   RelationshipFamily,
 } from '../../types/spicyEntities.ts';
+import { parseSiteShardsSection } from './shardConfig.ts';
 import {
   assertSameOriginUrl,
   fetchStrictJson,
@@ -452,6 +453,10 @@ export function parsePublicationV2(
     powerDiff:
       raw.powerDiff !== undefined
         ? parsePowerDiffSection(raw.powerDiff, baseUrl, origin, allowLocalHttp)
+        : undefined,
+    siteShards:
+      raw.siteShards !== undefined
+        ? parseSiteShardsSection(raw.siteShards, baseUrl, origin, allowLocalHttp)
         : undefined,
   };
 }

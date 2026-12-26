@@ -124,7 +124,7 @@ export async function loadEntityDossier(
     let filed: Awaited<ReturnType<typeof loadFiledEntity>> | undefined;
     let live: LiveParquetConnectionsResult | undefined;
     try {
-      filed = await loadFiledEntity(id, options.signal);
+      filed = await loadFiledEntity(id, options.signal, { manifest });
     } catch (err) {
       if (isFailClosedClientError(err, options.signal)) throw err;
       // Expected: prebuilt entity-connections files may be absent; fall back to bounded live Parquet reads.
@@ -155,7 +155,7 @@ export async function loadEntityDossier(
   const found = name !== undefined;
   const nameOf = async (relatedId: string): Promise<string | undefined> => {
     try {
-      return await loadFiledName(relatedId, options.signal);
+      return await loadFiledName(relatedId, options.signal, { manifest });
     } catch (err) {
       if (isFailClosedClientError(err, options.signal)) throw err;
       // Expected: fall back to official name lookup when static connection files are unavailable.

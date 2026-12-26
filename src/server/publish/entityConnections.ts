@@ -9,7 +9,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
-import type { ClientRequestOptions, PublicationArtifactPin, PublicationV2Manifest } from '../../types/spicyEntities.ts';
+import type {
+  ClientRequestOptions,
+  EntityShardsMode,
+  PublicationArtifactPin,
+  PublicationV2Manifest,
+} from '../../types/spicyEntities.ts';
 import {
   ENTITY_CONNECTION_FILES,
   entityConnectionFileAt,
@@ -19,6 +24,7 @@ import {
 } from '../../utils/entities/connectionFiles.ts';
 import { trimmedText } from '../../utils/entities/dossierHelpers.ts';
 import { fetchPublicationV2 } from '../../utils/entities/manifest.ts';
+import { ENTITY_SHARDS_CONFIG_FILE } from '../../utils/entities/shardConfig.ts';
 import {
   isValidEntityId,
   openRangeParquet,
@@ -37,6 +43,7 @@ import {
   type FinalizedGroup,
   type PublishRow,
 } from './entityConnectionPacker.ts';
+import { resolvePublishedEntityShards } from './entityShardResolver.ts';
 import type { SiteFiles } from './siteFiles.ts';
 
 export interface FileConnectionsOptions extends ClientRequestOptions {
@@ -44,6 +51,10 @@ export interface FileConnectionsOptions extends ClientRequestOptions {
   spillThresholdRows?: number;
   /** Number of temp spill buckets dividing ENTITY_CONNECTION_FILES (power of 2 in [1, 64]). */
   spillBuckets?: number;
+  /** Override `SPICYGOV_ENTITY_SHARDS_MODE` (`auto` | `remote` | `local`). */
+  shardsMode?: EntityShardsMode | string;
+  /** Override `VITE_ENTITY_SHARDS_BASE_URL` for build-time R2 shard resolution. */
+  shardsBaseUrl?: string;
 }
 
 const CONNECTION_COLUMNS = [
@@ -568,13 +579,28 @@ export async function fileConnections(
   console.log(`[publish] entities: ${filed} of ${connections.rows} connections between ${names.size} names`);
 }
 
-/** Reads full `graphArtifacts.nodes` (never active-only) so historical-only dossier names are preserved. */
+/**
+ * Publishes entity connection and search shards, or offloads them to verified remote R2 shards
+ * by writing only a tiny `entity-shards-config` pointer when `siteShards` is live.
+ * When bundling locally, reads full `graphArtifacts.nodes` (never active-only) so historical names stay intact.
+ */
 export async function buildEntityConnectionFiles(
   files: Pick<SiteFiles, 'addPage'>,
   manifestUrl?: string,
   options: FileConnectionsOptions = {}
 ): Promise<void> {
-  const manifest = await fetchPublicationV2(manifestUrl, options);
+  const effectiveManifestUrl =
+    manifestUrl ?? (process.env.VITE_SPICYENTITIES_PUBLICATION_URL?.trim() || undefined);
+  const manifest = await fetchPublicationV2(effectiveManifestUrl, options);
+  const shardsConfig = await resolvePublishedEntityShards(manifest, options);
+  if (shardsConfig.mode === 'remote') {
+    await files.addPage(ENTITY_SHARDS_CONFIG_FILE, shardsConfig);
+    console.log(
+      `[publish] entities: offloaded to remote R2 site-shards at ${shardsConfig.baseUrl} (release ${manifest.releaseId}; skipped local entity-connections/ and entity-names/)`
+    );
+    return;
+  }
+
   const nodes = manifest.graphArtifacts?.nodes;
   if (!nodes) throw new Error('The entities data has no list of names');
   const names = new Map<string, string>();
@@ -585,4 +611,5 @@ export async function buildEntityConnectionFiles(
     }
   }
   await fileConnections(files, manifest, names, options);
+  await files.addPage(ENTITY_SHARDS_CONFIG_FILE, shardsConfig);
 }

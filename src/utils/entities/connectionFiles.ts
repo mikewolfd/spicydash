@@ -4,8 +4,24 @@
  * would download a block of names for every name it shows. The build turns the tables around once
  * (src/server/publish/entityConnections.ts); a page then reads one small file.
  */
-import type { DerivedUltimateController, DirectoryEntityItem } from '../../types/spicyEntities.ts';
-import { isNotFound, loadSiteFile, shardOf } from '../siteData.ts';
+import type {
+  DerivedUltimateController,
+  DirectoryEntityItem,
+  EntityShardsConfig,
+} from '../../types/spicyEntities.ts';
+import { isNotFound, loadSiteFile, loadSiteUrl, shardOf } from '../siteData.ts';
+import {
+  connectionBucketCountOf,
+  DEFAULT_CONNECTIONS_PREFIX,
+  DEFAULT_NAMES_PREFIX,
+  ENTITY_CONNECTION_FILES,
+  loadEntityShardsConfig,
+  resolveEntityConnectionBucketTarget,
+  resolveEntityConnectionTarget,
+  resolveEntityNameTarget,
+  type EntityShardTarget,
+  type LiveManifestShardsSource,
+} from './shardConfig.ts';
 import { entityKindFromId, isTier2ReferenceId } from './transport.ts';
 
 /** Bits of a connection's state. */
@@ -90,21 +106,45 @@ export interface EntityConnectionFile {
   controllers: Record<string, FiledController>;
 }
 
-const CONNECTION_FILES = 8192;
-
 const inFolder = (folder: string, shard: string): string => `${folder}/${shard.slice(0, 2)}/${shard}`;
 
 export const entityConnectionFileAt = (n: number): string =>
-  inFolder('entity-connections', n.toString(16).padStart(4, '0'));
-export const entityConnectionFileOf = (entityId: string): string =>
-  inFolder('entity-connections', shardOf(entityId, CONNECTION_FILES));
-export const ENTITY_CONNECTION_FILES = CONNECTION_FILES;
+  inFolder(DEFAULT_CONNECTIONS_PREFIX, n.toString(16).padStart(4, '0'));
+export const entityConnectionFileOf = (
+  entityId: string,
+  bucketCount = ENTITY_CONNECTION_FILES
+): string => inFolder(DEFAULT_CONNECTIONS_PREFIX, shardOf(entityId, bucketCount));
+export { ENTITY_CONNECTION_FILES };
 
 /** The file of a name and its position there, as one number. */
-export const addressOf = (file: number, position: number): number => position * CONNECTION_FILES + file;
+export const addressOf = (
+  file: number,
+  position: number,
+  bucketCount = ENTITY_CONNECTION_FILES
+): number => position * bucketCount + file;
 
-const loadFile = (name: string, signal?: AbortSignal): Promise<EntityConnectionFile> =>
-  loadSiteFile<EntityConnectionFile>(name, signal);
+export interface LoadEntityShardOptions {
+  /** Live `publication.v2.json` manifest when already loaded, so R2 release cutovers apply immediately. */
+  manifest?: LiveManifestShardsSource;
+}
+
+function loadTarget<T>(target: EntityShardTarget, signal?: AbortSignal): Promise<T> {
+  return target.kind === 'remote' ? loadSiteUrl<T>(target.url, signal) : loadSiteFile<T>(target.path, signal);
+}
+
+const loadConnectionForEntity = (
+  entityId: string,
+  config: EntityShardsConfig,
+  signal?: AbortSignal
+): Promise<EntityConnectionFile> =>
+  loadTarget<EntityConnectionFile>(resolveEntityConnectionTarget(config, entityId), signal);
+
+const loadConnectionAtBucket = (
+  bucket: number,
+  config: EntityShardsConfig,
+  signal?: AbortSignal
+): Promise<EntityConnectionFile> =>
+  loadTarget<EntityConnectionFile>(resolveEntityConnectionBucketTarget(config, bucket), signal);
 
 type ConnectionFacts = Omit<FiledConnection, 'otherId' | 'otherName'>;
 /** A connection as filed: `at` and `place` lead to the other name when the file does not say it. */
@@ -163,8 +203,13 @@ function groupsAt(file: EntityConnectionFile, position: number): FoundGroup[] {
 }
 
 /** Undefined for a name that is not in the public data. */
-export async function loadFiledName(entityId: string, signal?: AbortSignal): Promise<string | undefined> {
-  const file = await loadFile(entityConnectionFileOf(entityId), signal);
+export async function loadFiledName(
+  entityId: string,
+  signal?: AbortSignal,
+  options?: LoadEntityShardOptions
+): Promise<string | undefined> {
+  const config = await loadEntityShardsConfig(signal, options?.manifest);
+  const file = await loadConnectionForEntity(entityId, config, signal);
   return file.names[file.ids.indexOf(entityId)];
 }
 
@@ -176,10 +221,15 @@ export function countByStanding(states: readonly number[]): number[] {
 }
 
 /** Reads the file of the other name for what this name's own file leaves out. */
-async function completeConnection(found: FoundConnection, signal?: AbortSignal): Promise<FiledConnection> {
+async function completeConnection(
+  found: FoundConnection,
+  config: EntityShardsConfig,
+  signal?: AbortSignal
+): Promise<FiledConnection> {
   if (found.at === undefined) return { otherId: found.id!, otherName: found.name!, ...found.facts! };
-  const file = await loadFile(entityConnectionFileAt(found.at % CONNECTION_FILES), signal);
-  const position = Math.floor(found.at / CONNECTION_FILES);
+  const buckets = connectionBucketCountOf(config);
+  const file = await loadConnectionAtBucket(found.at % buckets, config, signal);
+  const position = Math.floor(found.at / buckets);
   const facts = found.facts ?? groupsAt(file, position).flatMap(({ rows }) => rows)[found.place!]?.facts;
   if (!facts) throw new Error(`The file of ${file.ids[position]} leaves out a connection that another file leads to`);
   return { otherId: file.ids[position], otherName: file.names[position], ...facts };
@@ -187,15 +237,17 @@ async function completeConnection(found: FoundConnection, signal?: AbortSignal):
 
 export async function loadFiledEntity(
   entityId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: LoadEntityShardOptions
 ): Promise<{ releaseId: string; entity: FiledEntity | undefined }> {
-  const file = await loadFile(entityConnectionFileOf(entityId), signal);
+  const config = await loadEntityShardsConfig(signal, options?.manifest);
+  const file = await loadConnectionForEntity(entityId, config, signal);
   const { releaseId } = file;
   const position = file.ids.indexOf(entityId);
   if (position < 0) return { releaseId, entity: undefined };
   const groups = await Promise.all(
     groupsAt(file, position).map(async ({ type, direction, counts, rows: found }): Promise<FiledConnectionGroup> => {
-      const rows = await Promise.all(found.map((connection) => completeConnection(connection, signal)));
+      const rows = await Promise.all(found.map((connection) => completeConnection(connection, config, signal)));
       return { type, direction, counts: counts ?? countByStanding(rows.map(({ state }) => state)), rows };
     })
   );
@@ -223,7 +275,7 @@ const unpackNames = ({ ids, names, connections }: FiledNames): FiledName[] =>
   ids.map((id, i) => [id, names[i], connections[i]]);
 
 /** The most connected organizations, to start from. */
-export const EXAMPLE_NAMES_FILE = 'entity-names/examples';
+export const EXAMPLE_NAMES_FILE = `${DEFAULT_NAMES_PREFIX}/examples`;
 
 const LETTERS_OF_A_NAME_FILE = 3;
 const MOST_WORDS_FILED = 3;
@@ -238,7 +290,10 @@ const wordsOf = (text: string): string[] =>
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
 
-const nameFileFor = (word: string): string => `entity-names/${word.slice(0, LETTERS_OF_A_NAME_FILE)}`;
+const nameFileFor = (word: string): string => `${DEFAULT_NAMES_PREFIX}/${word.slice(0, LETTERS_OF_A_NAME_FILE)}`;
+
+const nameShardKeyOf = (file: string): string =>
+  file.startsWith(`${DEFAULT_NAMES_PREFIX}/`) ? file.slice(DEFAULT_NAMES_PREFIX.length + 1) : file;
 
 /** The files that a name is listed in, by the first letters of its first words. */
 export function nameFilesOf(name: string): string[] {
@@ -256,25 +311,35 @@ function directoryItem([entityId, name, connections]: FiledName): DirectoryEntit
   };
 }
 
-export async function loadExampleNames(signal?: AbortSignal): Promise<DirectoryEntityItem[]> {
-  return unpackNames(await loadSiteFile<FiledNames>(EXAMPLE_NAMES_FILE, signal)).map(directoryItem);
+export async function loadExampleNames(
+  signal?: AbortSignal,
+  options?: LoadEntityShardOptions
+): Promise<DirectoryEntityItem[]> {
+  const config = await loadEntityShardsConfig(signal, options?.manifest);
+  const target = resolveEntityNameTarget(config, nameShardKeyOf(EXAMPLE_NAMES_FILE));
+  return unpackNames(await loadTarget<FiledNames>(target, signal)).map(directoryItem);
 }
 
 /** Names in which every typed word begins a word. Exact names come first, then the most connected. */
 export async function searchEntityNames(
   query: string,
-  { limit = 8, signal }: { limit?: number; signal?: AbortSignal } = {}
+  { limit = 8, signal, manifest }: { limit?: number; signal?: AbortSignal; manifest?: LiveManifestShardsSource } = {}
 ): Promise<DirectoryEntityItem[]> {
   const typed = wordsOf(query);
   // Any one of the words finds the name. The longest leads to the shortest list.
   const files = nameFilesOf([...typed].sort((a, b) => b.length - a.length).join(' ')).slice(0, 2);
+  if (files.length === 0) return [];
+  const config = await loadEntityShardsConfig(signal, manifest);
   const lists = await Promise.all(
     files.map((file) =>
-      loadSiteFile<FiledNames>(file, signal).then(unpackNames, (err: unknown): FiledName[] => {
-        // No name begins with these letters.
-        if (isNotFound(err)) return [];
-        throw err;
-      })
+      loadTarget<FiledNames>(resolveEntityNameTarget(config, nameShardKeyOf(file)), signal).then(
+        unpackNames,
+        (err: unknown): FiledName[] => {
+          // No name begins with these letters.
+          if (isNotFound(err)) return [];
+          throw err;
+        }
+      )
     )
   );
   const asTyped = typed.join(' ');

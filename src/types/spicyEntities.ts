@@ -141,6 +141,37 @@ export interface PublicationPowerDiffPointer {
   latestBytes?: number;
 }
 
+export interface SiteShardsConfig {
+  schemaVersion: string;
+  audience?: 'publishable';
+  baseUrl: string;
+  prefix: string;
+  connectionsPrefix: string;
+  namesPrefix: string;
+  connectionBuckets: number;
+  manifestPath?: string;
+}
+
+export type EntityShardsMode = 'auto' | 'remote' | 'local';
+
+export interface EntityShardsLocalConfig {
+  mode: 'local';
+  schemaVersion?: string;
+  releaseId?: string;
+}
+
+export interface EntityShardsRemoteConfig {
+  mode: 'remote';
+  schemaVersion: string;
+  baseUrl: string;
+  releaseId?: string;
+  connectionsPrefix: string;
+  namesPrefix: string;
+  connectionBuckets: number;
+}
+
+export type EntityShardsConfig = EntityShardsLocalConfig | EntityShardsRemoteConfig;
+
 export interface PublicationV2Manifest {
   schemaVersion: 'spicyentities.publication.v2';
   releaseId: string;
@@ -155,6 +186,7 @@ export interface PublicationV2Manifest {
   graphArtifacts?: PublicationGraphArtifacts;
   derivedTables?: PublicationDerivedTables;
   powerDiff?: PublicationPowerDiffPointer;
+  siteShards?: SiteShardsConfig;
 }
 
 export interface DecodedParquetResult {

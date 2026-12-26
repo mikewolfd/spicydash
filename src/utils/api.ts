@@ -12,6 +12,8 @@ export interface FetchApiJsonOptions {
   stallMs?: number;
   /** Fetch cache mode. Defaults to 'no-cache' so same-origin API responses revalidate. */
   cache?: RequestCache;
+  /** Fetch redirect mode. Use 'error' for cross-origin static shards so redirects fail closed. */
+  redirect?: RequestRedirect;
   /** Optional custom fetch implementation for dependency-injected unit tests. */
   fetchImpl?: typeof fetch;
   /** Human-readable label for citizen-safe error copy (e.g. "search results"). */
@@ -19,6 +21,9 @@ export interface FetchApiJsonOptions {
 }
 
 const DEFAULT_API_TIMEOUT_MS = 20_000;
+
+/** Content-Type values accepted by the browser JSON/gzip loader (shared with build-time R2 shard probes). */
+export const ALLOWED_JSON_CONTENT_TYPE_RE = /\b(?:json|gzip|x-gzip|octet-stream)\b/i;
 
 /**
  * Reads a JSON body that may be a gzip file. Some hosts unpack it on the way and some do not,
@@ -51,7 +56,23 @@ export async function fetchApiJson<T>(
   const guard = createStallGuard({ stallMs: options?.stallMs ?? timeoutMs, maxMs: timeoutMs, outerSignal: signal });
 
   try {
-    const res = await fetchFn(url, { signal: guard.signal, cache });
+    const res = await fetchFn(url, {
+      signal: guard.signal,
+      cache,
+      ...(options?.redirect ? { redirect: options.redirect } : {}),
+    });
+    if (options?.redirect === 'error' && (res.redirected || (res.status >= 300 && res.status < 400))) {
+      try {
+        await res.body?.cancel();
+      } catch {
+        // Expected: discarding body of a refused redirect response.
+      }
+      throw new ApiError(buildDefaultLoadError(subject), {
+        kind: 'bad-response',
+        retryable: false,
+        status: res.status,
+      });
+    }
     if (!res.ok) {
       if (res.status === 404) {
         throw new ApiError(`We couldn’t find ${subject}.`, {
@@ -75,7 +96,7 @@ export async function fetchApiJson<T>(
     }
 
     const contentType = res.headers?.get?.('content-type') ?? '';
-    if (contentType && !/\b(?:json|gzip|x-gzip|octet-stream)\b/i.test(contentType)) {
+    if (contentType && !ALLOWED_JSON_CONTENT_TYPE_RE.test(contentType)) {
       throw new ApiError(buildDefaultLoadError(subject), {
         kind: 'bad-response',
         retryable: true,

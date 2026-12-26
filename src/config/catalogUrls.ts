@@ -14,6 +14,13 @@ export const AI_SKILL_URL = 'https://ddk.spicygov.ai/skill.md?catalog=spicygov';
 export const AI_DATA_SITES = ['ddk.spicygov.ai', 'data.spicygov.ai'] as const;
 export const DDK_DATA_ORIGIN = 'https://data.spicygov.ai/';
 export const DDK_ALLOWED_CATALOG_HOST = 'data.spicygov.ai';
+/** Public browser origin sent in build-time CORS probes against offloaded R2 site-shards. */
+export const SITE_PUBLIC_ORIGIN = 'https://spicygov.ai';
+
+/** Hosts allowed by default to serve offloaded SpicyEntities site-shards (connections and names). */
+export const ALLOWED_ENTITY_SHARD_HOSTS: ReadonlySet<string> = new Set([
+  DDK_ALLOWED_CATALOG_HOST,
+]);
 
 export const SPICYGOV_POINTER_URL =
   'https://data.spicygov.ai/ddk-catalogs/spicy-regs/current.json';

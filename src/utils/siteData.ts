@@ -73,11 +73,12 @@ function buildMark(): string {
   return build ? `?build=${encodeURIComponent(build)}` : '';
 }
 
-async function fetchSiteFile(path: string): Promise<unknown> {
+async function fetchSiteUrl(url: string, options?: { redirect?: RequestRedirect }): Promise<unknown> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await fetchApiJson<unknown>(`${dataAddress}${path}.json.gz${buildMark()}`, undefined, {
+      return await fetchApiJson<unknown>(url, undefined, {
         cache: 'default',
+        ...(options?.redirect ? { redirect: options.redirect } : {}),
         timeoutMs: FILE_TIMEOUT_MS,
         stallMs: FILE_STALL_MS,
       });
@@ -90,14 +91,48 @@ async function fetchSiteFile(path: string): Promise<unknown> {
   }
 }
 
-/** Loads one published file. Callers that ask at the same time share one download. */
-export function loadSiteFile<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const load = recentFiles.getOrLoad(path, () => fetchSiteFile(path)) as Promise<T>;
+function fetchSiteFile(path: string): Promise<unknown> {
+  return fetchSiteUrl(`${dataAddress}${path}.json.gz${buildMark()}`);
+}
+
+function withAbortSignal<T>(load: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return load;
   return load.then((value) => {
     signal.throwIfAborted();
     return value;
   });
+}
+
+/** Loads one published file. Callers that ask at the same time share one download. */
+export function loadSiteFile<T>(path: string, signal?: AbortSignal): Promise<T> {
+  return withAbortSignal(recentFiles.getOrLoad(path, () => fetchSiteFile(path)) as Promise<T>, signal);
+}
+
+/**
+ * Loads one optional published file and validates it before caching. A missing file (404) caches
+ * `onNotFound()` so repeated lookups do not re-request a 404.
+ */
+export function loadOptionalSiteFile<T>(
+  path: string,
+  parse: (raw: unknown) => T,
+  onNotFound: () => T,
+  signal?: AbortSignal
+): Promise<T> {
+  const load = recentFiles.getOrLoad(`optional:${path}`, async () => {
+    try {
+      return parse(await fetchSiteFile(path));
+    } catch (err) {
+      if (isNotFound(err)) return onNotFound();
+      throw err;
+    }
+  }) as Promise<T>;
+  return withAbortSignal(load, signal);
+}
+
+/** Loads one immutable remote JSON/gzip file by full URL with `redirect: 'error'` and shared caching. */
+export function loadSiteUrl<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const load = recentFiles.getOrLoad(`url:${url}`, () => fetchSiteUrl(url, { redirect: 'error' })) as Promise<T>;
+  return withAbortSignal(load, signal);
 }
 
 /** Component tests use this to see an error at once. */

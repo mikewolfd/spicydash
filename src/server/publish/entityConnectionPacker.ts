@@ -120,7 +120,7 @@ export function buildEntityDirectory(names: ReadonlyMap<string, string>): Entity
     // Names in order of the alphabet compress better.
     inFile.sort((a, b) => compareTexts(nameTexts[a], nameTexts[b]));
     for (let i = 0; i < inFile.length; i++) {
-      addresses[inFile[i]] = addressOf(file, i);
+      addresses[inFile[i]] = addressOf(file, i, ENTITY_CONNECTION_FILES);
     }
   }
   return { ids, nameTexts, positions, positionsOfFile, addresses, shardOfPos };
