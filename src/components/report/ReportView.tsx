@@ -1,11 +1,28 @@
 import { useEffect, useState } from 'react';
 import { initFormspecEngine } from '@formspec-org/engine/init-formspec-engine';
 import { REPORT_PAGE_TITLE, SITE_ADDRESS, SITE_NAME } from '../../data/siteName';
+import type { NextQuestionLink } from '../../types/entities';
+import { withGeneralQuestions } from '../../utils/pageNextQuestions';
 import { PageToolbar, type PageSearchProps } from '../PageToolbar';
 import { AsyncState } from '../ui/AsyncState';
 import { Breadcrumb } from '../ui/Breadcrumb';
 import { Card } from '../ui/Card';
+import { NextQuestions } from '../ui/NextQuestions';
 import { ReportForm } from './ReportForm';
+
+/** Answers a reader may want before writing: a date may just not be covered yet. */
+const NEXT_QUESTIONS: NextQuestionLink[] = [
+  {
+    question: 'How far back do the records go?',
+    href: '#/sources',
+    hint: 'See the dates of each source and what is missing.',
+  },
+  {
+    question: 'What does this word mean?',
+    href: '#/glossary',
+    hint: 'Look up the terms used on these pages.',
+  },
+];
 
 type EngineState = 'loading' | 'ready' | 'failed';
 
@@ -38,7 +55,7 @@ export function ReportView({
       <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-7 space-y-6">
         <div>
           <Breadcrumb
-            items={[{ label: 'Home', href: '#/', onClick: onGoHome }, { label: 'Report' }]}
+            items={[{ label: 'Home', href: '#/', onClick: onGoHome }, { label: REPORT_PAGE_TITLE }]}
             className="mb-3"
           />
           <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">{REPORT_PAGE_TITLE}</h1>
@@ -77,6 +94,8 @@ export function ReportView({
             your internet address and some details about your browser.
           </p>
         </section>
+
+        <NextQuestions questions={withGeneralQuestions(NEXT_QUESTIONS, '#/report')} />
       </main>
     </div>
   );
