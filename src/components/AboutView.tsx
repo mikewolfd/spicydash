@@ -38,7 +38,7 @@ const COVERAGE: readonly { subject: string; records: string }[] = [
   { subject: 'The White House', records: 'executive orders and reviews of agency rules' },
   { subject: 'Courts', records: 'Supreme Court decisions, federal judges and lawsuits against agencies' },
   { subject: 'Money and influence', records: 'lobbying, election spending, foreign agents and officials’ financial disclosures' },
-  { subject: 'Companies and nonprofits', records: 'who owns them and who runs them' },
+  { subject: 'Companies and nonprofits', records: 'ownership and management' },
 ];
 
 /** What the site is, what its data covers, who it is for and how to use it. */
