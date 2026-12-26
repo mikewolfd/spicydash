@@ -9,16 +9,13 @@ import {
 } from '../../data/dashboardCatalog';
 import { useUrlWidgetParam } from '../../hooks/useUrlWidgetParams';
 import type { InsightDashboard } from '../../types/entities';
-import { buildProposeDashboardGithubUrl } from '../../utils/aiPromptBuilder';
 import { AsyncState } from '../ui/AsyncState';
 import { Button } from '../ui/Button';
 import { ControlRow, SelectField } from '../ui/ControlRow';
-import { ExternalLink } from '../ui/ExternalLink';
 import { FilterChip } from '../ui/FilterChip';
 import { Notice } from '../ui/Notice';
 import { HomeDashboardCard } from './HomeDashboardCard';
 
-const PROPOSE_DASHBOARD_URL = buildProposeDashboardGithubUrl();
 const GROUP_URL_PARAM = 'tb_home_group';
 
 interface HomeDashboardsSectionProps {
@@ -245,15 +242,12 @@ export function HomeDashboardsSection({
           </p>
         </div>
         <ControlRow className="w-full sm:w-auto shrink-0">
-          <ExternalLink
-            href={PROPOSE_DASHBOARD_URL}
-            variant="plain"
-            title="Opens a public GitHub issue draft in mikewolfd/spicygov"
-            className="inline-flex w-full sm:w-auto min-h-11 sm:min-h-0 sm:h-9 items-center justify-center gap-1.5 rounded-md border border-line-strong bg-card px-3.5 text-sm font-semibold text-ink transition-colors hover:border-accent-line hover:bg-subtle whitespace-nowrap"
+          <a
+            href="#/report?about=idea"
+            className="inline-flex w-full sm:w-auto min-h-11 sm:min-h-0 sm:h-9 items-center justify-center rounded-md border border-line-strong bg-card px-3.5 text-sm font-semibold text-ink transition-colors hover:border-accent-line hover:bg-subtle whitespace-nowrap"
           >
-            <span>Propose a dashboard</span>
-            <span className="font-normal text-ink-muted">(GitHub)</span>
-          </ExternalLink>
+            Propose a dashboard
+          </a>
         </ControlRow>
       </div>
 

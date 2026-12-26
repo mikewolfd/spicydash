@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { DASHBOARD_DIRECTORY_26 } from '../data/dashboardDirectory';
-import { REPORT_MISTAKE_URL, SITE_INDEPENDENCE_NOTE, SITE_NAME } from '../data/siteName';
+import { SITE_INDEPENDENCE_NOTE, SITE_NAME } from '../data/siteName';
 import type { StaleDataNotice } from '../types/navigation';
 import { installTestDom, mockJsonResponse, uninstallTestDom } from '../test/domSetup';
 
@@ -227,7 +227,7 @@ describe('App', () => {
     for (const part of [about, footer]) {
       assert.ok(part.textContent?.includes(SITE_INDEPENDENCE_NOTE));
       const report = within(part).getByRole('link', { name: /^Report a mistake/ });
-      assert.equal(report.getAttribute('href'), REPORT_MISTAKE_URL);
+      assert.equal(report.getAttribute('href'), part === footer ? '#/report?from=%23%2Fabout' : '#/report');
     }
     assert.equal(within(about).getByRole('link', { name: 'Sources page' }).getAttribute('href'), '#/sources');
     assert.ok(!document.querySelector('header [aria-current="page"]'));

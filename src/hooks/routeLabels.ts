@@ -1,5 +1,5 @@
 import { getStableDashboardTitle, isKnownDashboardId } from '../data/dashboardDirectory';
-import { SITE_NAME } from '../data/siteName';
+import { REPORT_PAGE_TITLE, SITE_NAME } from '../data/siteName';
 import { getCapitalizedRecordTypeLabel } from '../data/recordTypeLabels';
 import { getSourceGuide } from '../data/sourceRegistry';
 import type { InsightDashboard, TopicLens } from '../types/entities';
@@ -73,6 +73,9 @@ export function resolveDocumentTitle(
     case 'glossary':
       name = 'Glossary';
       break;
+    case 'report':
+      name = REPORT_PAGE_TITLE;
+      break;
     case 'sources':
       name = 'Sources';
       break;
@@ -128,6 +131,8 @@ export function resolveBackLabel(
       return backTo('About');
     case 'glossary':
       return backTo('Glossary');
+    case 'report':
+      return 'Back to the report form';
     case 'sources':
       return 'Back to sources';
     case 'source': {

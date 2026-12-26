@@ -1,4 +1,4 @@
-import { REPORT_MISTAKE_URL, SITE_INDEPENDENCE_NOTE, SITE_NAME } from './data/siteName';
+import { SITE_INDEPENDENCE_NOTE, SITE_NAME } from './data/siteName';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { Header, type HeaderSection, type NavigableHeaderSection } from './components/Header';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -20,6 +20,7 @@ import { DDK_CATALOG_WEB_URL } from './utils/ddkBridge';
 import {
   buildAppRouteHash,
   isPlainLeftClick,
+  reportHref,
   type ParsedAppRoute,
 } from './utils/destinationModel';
 import { downloadKeyFigures } from './utils/downloadFile';
@@ -100,6 +101,7 @@ function getHeaderSection(view: ParsedAppRoute): HeaderSection {
       return 'search';
     case 'about':
     case 'glossary':
+    case 'report':
     case 'sources':
     case 'source':
     case 'records':
@@ -199,7 +201,11 @@ export default function App() {
           </ErrorBoundary>
         </div>
 
-        <AppFooter onGoHome={router.handleGoHome} onGoToSection={router.handleGoToSection} />
+        <AppFooter
+          reportHref={reportHref(view)}
+          onGoHome={router.handleGoHome}
+          onGoToSection={router.handleGoToSection}
+        />
 
         {etlDrawer.open && drawerContext && (
           <ErrorBoundary
@@ -257,9 +263,12 @@ const FOOTER_NAV_ITEMS: Array<{
 ];
 
 function AppFooter({
+  reportHref: reportPage,
   onGoHome,
   onGoToSection,
 }: {
+  /** The form, already naming the page the reader is on. */
+  reportHref: string;
   onGoHome: () => void;
   onGoToSection: (section: NavigableHeaderSection) => void;
 }) {
@@ -272,9 +281,12 @@ function AppFooter({
           </span>
           <span>
             <strong className="font-semibold text-ink">{SITE_NAME}</strong>. {SITE_INDEPENDENCE_NOTE}{' '}
-            <ExternalLink href={REPORT_MISTAKE_URL} className="font-medium">
+            <a
+              href={reportPage}
+              className="inline-flex min-h-11 sm:min-h-7 items-center text-sm font-medium text-link underline underline-offset-2 decoration-line hover:decoration-accent-line"
+            >
               Report a mistake
-            </ExternalLink>
+            </a>
           </span>
         </div>
         <nav

@@ -6,9 +6,9 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 
 | Metric | Value |
 | --- | --- |
-| Total source files scanned | **873** (660 app/script, 213 tests) |
-| Total lines of code | **165,182** |
-| Total internal edges | **4871** (3829 runtime/side-effect/dynamic, 1042 type-only, 79 dynamic) |
+| Total source files scanned | **880** (665 app/script, 215 tests) |
+| Total lines of code | **165,726** |
+| Total internal edges | **4887** (3845 runtime/side-effect/dynamic, 1042 type-only, 80 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -19,20 +19,20 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 
 ```mermaid
 flowchart TD
-  L0_config["L0 config\n2 files · 98 lines"]
+  L0_config["L0 config\n3 files · 110 lines"]
   L1_types["L1 types\n12 files · 2,474 lines"]
-  L2_data["L2 data\n32 files · 5,186 lines"]
-  L3_utils["L3 utils\n187 files · 43,043 lines"]
+  L2_data["L2 data\n33 files · 5,219 lines"]
+  L3_utils["L3 utils\n187 files · 43,072 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
-  L4_hooks["L4 hooks\n23 files · 4,553 lines"]
+  L4_hooks["L4 hooks\n24 files · 4,650 lines"]
   L4_server_core["L4 server-core\n11 files · 1,978 lines"]
   L5_server_domain["L5 server-domain\n352 files · 64,730 lines"]
-  L5_ui_components["L5 ui-components\n199 files · 31,250 lines"]
+  L5_ui_components["L5 ui-components\n202 files · 31,512 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
-  L6_composition_root["L6 composition-root\n3 files · 381 lines"]
-  L7_root_config["L7 root-config\n1 files · 26 lines"]
+  L6_composition_root["L6 composition-root\n3 files · 393 lines"]
+  L7_root_config["L7 root-config\n1 files · 38 lines"]
   L7_test_helper["L7 test-helper\n4 files · 243 lines"]
-  L7_tooling_script["L7 tooling/script\n45 files · 10,933 lines"]
+  L7_tooling_script["L7 tooling/script\n46 files · 11,020 lines"]
   L2_data -->|19| L1_types
   L3_utils -->|10| L0_config
   L3_utils -->|139| L1_types
@@ -41,6 +41,7 @@ flowchart TD
   L3_utils -->|6| L5_ui_components
   L3_utils -->|2| L7_test_helper
   L4_context -->|1| L1_types
+  L4_hooks -->|1| L0_config
   L4_hooks -->|26| L1_types
   L4_hooks -->|8| L2_data
   L4_hooks -->|40| L3_utils
@@ -55,12 +56,12 @@ flowchart TD
   L5_server_domain -->|89| L2_data
   L5_server_domain -->|579| L3_utils
   L5_server_domain -->|189| L4_server_core
-  L5_ui_components -->|4| L0_config
+  L5_ui_components -->|5| L0_config
   L5_ui_components -->|159| L1_types
-  L5_ui_components -->|44| L2_data
-  L5_ui_components -->|254| L3_utils
+  L5_ui_components -->|46| L2_data
+  L5_ui_components -->|255| L3_utils
   L5_ui_components -->|3| L4_context
-  L5_ui_components -->|37| L4_hooks
+  L5_ui_components -->|38| L4_hooks
   L5_ui_components -->|1| L6_composition_root
   L5_ui_components -->|37| L7_test_helper
   L6_composition_root -->|3| L1_types
@@ -111,8 +112,8 @@ None detected.
 | `src/server/graph/graphTypes.ts` | L5 server-domain | 310 | 53 |
 | `src/server/reportedText.ts` | L5 server-domain | 42 | 53 |
 | `src/data/archetypeRegistry.ts` | L2 data | 294 | 49 |
+| `src/components/ui/Card.tsx` | L5 ui-components | 53 | 47 |
 | `src/server/explorers/explorerCore.ts` | L5 server-domain | 239 | 47 |
-| `src/utils/destinationModel.ts` | L3 utils | 483 | 47 |
 
 ### Top 15 Highest Fan-Out Modules (Most Internal Imports)
 
@@ -121,7 +122,7 @@ None detected.
 | `src/components/LiveArchetypeView.tsx` | L5 ui-components | 733 | 42 | 2 |
 | `src/server/publish/sitePages.ts` | L5 server-domain | 257 | 39 | 0 |
 | `src/server/publish/lookupTables.ts` | L5 server-domain | 234 | 36 | 0 |
-| `src/components/AppMainRouter.tsx` | L5 ui-components | 537 | 32 | 1 |
+| `src/components/AppMainRouter.tsx` | L5 ui-components | 557 | 34 | 1 |
 | `src/server/explorers/canonicalExplorerRegistry.ts` | L5 server-domain | 253 | 32 | 0 |
 | `src/server/dossiers/registry.ts` | L5 server-domain | 160 | 28 | 0 |
 | `src/server/chartTableFilters.test.ts` | L5 server-domain | 199 | 27 | 2 |
@@ -139,7 +140,7 @@ None detected.
 - `index.html` (L6 composition-root, 63 lines)
 - `scripts/build-data.ts` (L7 tooling/script, 42 lines)
 - `scripts/build-share-pages.ts` (L7 tooling/script, 42 lines)
-- `vite.config.ts` (L7 root-config, 26 lines)
+- `vite.config.ts` (L7 root-config, 38 lines)
 
 ## Complete File-by-File Inventory
 
@@ -205,7 +206,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/liveGates.test.ts`
 
 ### `scripts/check-ia.ts`
-- **Layer:** L7 tooling/script · **Lines:** 236 · **Fan-out:** 11 · **Fan-in:** 1
+- **Layer:** L7 tooling/script · **Lines:** 237 · **Fan-out:** 11 · **Fan-in:** 1
 - **Imports (internal):** `scripts/browserGate.ts`, `scripts/checkIaPart3.ts`, `scripts/checkSite.ts`, `scripts/iaDomChecks.ts`, `scripts/sampleRecords.ts`, `src/data/dashboardCatalog.ts`, `src/data/dashboardDirectory.ts`, `src/data/sourceRegistry.ts`, `src/types/entities.ts` *(type)*, `src/types/sources.ts` *(type)*, `src/utils/destinationModel.ts`
 - **Imports (external):** `node:path`, `node:url`, `playwright`
 - **Imported by:** `scripts/browserGates.test.ts`
@@ -271,7 +272,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/browserGates.test.ts`
 
 ### `scripts/check-visual.ts`
-- **Layer:** L7 tooling/script · **Lines:** 261 · **Fan-out:** 7 · **Fan-in:** 1
+- **Layer:** L7 tooling/script · **Lines:** 262 · **Fan-out:** 7 · **Fan-in:** 1
 - **Imports (internal):** `scripts/browserGate.ts`, `scripts/checkSite.ts`, `scripts/sampleRecords.ts`, `scripts/visualAuditBrowserScript.ts`, `scripts/visualScanners.ts`, `src/data/dashboardCatalog.ts`, `src/utils/destinationModel.ts`
 - **Imports (external):** `node:fs`, `node:path`, `node:url`, `playwright`
 - **Imported by:** `scripts/browserGates.test.ts`
@@ -355,6 +356,12 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imports (external):** `node:assert/strict`, `node:crypto`, `node:fs`, `node:os`, `node:path`, `node:test`
 - **Imported by:** *(none)*
 
+### `scripts/reportWorker.test.ts`
+- **Layer:** L7 tooling/script · **Lines:** 85 · **Fan-out:** 2 · **Fan-in:** 0
+- **Imports (internal):** `deploy/reports/worker.js`, `src/data/reportForm.json`
+- **Imports (external):** `node:assert/strict`, `node:test`
+- **Imported by:** *(none)*
+
 ### `scripts/reviewInventory.ts`
 - **Layer:** L7 tooling/script · **Lines:** 185 · **Fan-out:** 2 · **Fan-in:** 3
 - **Imports (internal):** `scripts/dagShared.ts` *(type)*, `scripts/standardsScanners.ts` *(type)*
@@ -411,13 +418,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-standards.test.ts`, `scripts/check-standards.ts`, `scripts/check-visual.ts`
 
 ### `src/App.tsx`
-- **Layer:** L6 composition-root · **Lines:** 310 · **Fan-out:** 17 · **Fan-in:** 2
+- **Layer:** L6 composition-root · **Lines:** 322 · **Fan-out:** 17 · **Fan-in:** 2
 - **Imports (internal):** `src/components/AppMainRouter.tsx`, `src/components/DdkEtlDrawer.tsx` *(dyn)*, `src/components/ErrorBoundary.tsx`, `src/components/Header.tsx`, `src/components/ui/ExternalLink.tsx`, `src/components/ui/TermDef.tsx`, `src/context/CivicNavigationContext.tsx`, `src/data/siteName.ts`, `src/hooks/useCivicAppBootstrap.ts`, `src/hooks/useCivicRouter.ts`, `src/types/catalog.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/ddkBridge.ts`, `src/utils/destinationModel.ts`, `src/utils/downloadFile.ts`, `src/utils/precomputedTrails.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/components/App.test.tsx` *(dyn)*, `src/main.tsx`
 
 ### `src/components/AboutView.tsx`
-- **Layer:** L5 ui-components · **Lines:** 268 · **Fan-out:** 19 · **Fan-in:** 1
+- **Layer:** L5 ui-components · **Lines:** 267 · **Fan-out:** 19 · **Fan-in:** 1
 - **Imports (internal):** `src/components/ai/AiAppGuide.tsx`, `src/components/ai/AskAiPrompt.tsx`, `src/components/CustomAnalysisNote.tsx`, `src/components/PageToolbar.tsx`, `src/components/ShareButton.tsx`, `src/components/SisterSites.tsx`, `src/components/ui/Breadcrumb.tsx`, `src/components/ui/Card.tsx`, `src/components/ui/CopyButton.tsx`, `src/components/ui/ExternalLink.tsx`, `src/components/ui/NextQuestions.tsx`, `src/components/ui/TermDef.tsx`, `src/data/siteName.ts`, `src/types/catalog.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/utils/aiPromptBuilder.ts`, `src/utils/ddkBridge.ts`, `src/utils/formatters.ts`, `src/utils/pageNextQuestions.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/components/AppMainRouter.tsx` *(dyn)*
@@ -482,8 +489,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/components/AppMainRouter.tsx`
-- **Layer:** L5 ui-components · **Lines:** 537 · **Fan-out:** 32 · **Fan-in:** 2
-- **Imports (internal):** `src/components/AboutView.tsx` *(dyn)*, `src/components/ActivityPageView.tsx` *(dyn)*, `src/components/DashboardsIndexView.tsx` *(dyn)*, `src/components/entities/EntitiesExplorerView.tsx` *(dyn)*, `src/components/GlossaryView.tsx` *(dyn)*, `src/components/InsightDashboardView.tsx` *(dyn)*, `src/components/LiveArchetypeView.tsx` *(dyn)*, `src/components/NotFoundView.tsx` *(dyn)*, `src/components/PageToolbar.tsx`, `src/components/records/RecordTypeView.tsx` *(dyn)*, `src/components/SearchHomeView.tsx`, `src/components/SearchResultsView.tsx`, `src/components/SisterSites.tsx`, `src/components/sources/SourceDetailView.tsx` *(dyn)*, `src/components/sources/SourcesIndexView.tsx` *(dyn)*, `src/components/TopicLensView.tsx` *(dyn)*, `src/components/TopicsIndexView.tsx` *(dyn)*, `src/components/ui/AsyncState.tsx`, `src/components/ui/Breadcrumb.tsx`, `src/components/ui/NextQuestions.tsx`, `src/components/ui/RecordHeading.tsx`, `src/data/dashboardCatalog.ts`, `src/data/dashboardDirectory.ts`, `src/data/recordTypeLabels.ts`, `src/data/sourceRegistry.ts`, `src/hooks/useCivicAppBootstrap.ts` *(type)*, `src/hooks/useCivicRouter.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/dashboardNextQuestions.ts`, `src/utils/destinationModel.ts`, `src/utils/sisterLinks.ts`
+- **Layer:** L5 ui-components · **Lines:** 557 · **Fan-out:** 34 · **Fan-in:** 2
+- **Imports (internal):** `src/components/AboutView.tsx` *(dyn)*, `src/components/ActivityPageView.tsx` *(dyn)*, `src/components/DashboardsIndexView.tsx` *(dyn)*, `src/components/entities/EntitiesExplorerView.tsx` *(dyn)*, `src/components/GlossaryView.tsx` *(dyn)*, `src/components/InsightDashboardView.tsx` *(dyn)*, `src/components/LiveArchetypeView.tsx` *(dyn)*, `src/components/NotFoundView.tsx` *(dyn)*, `src/components/PageToolbar.tsx`, `src/components/records/RecordTypeView.tsx` *(dyn)*, `src/components/report/ReportView.tsx` *(dyn)*, `src/components/SearchHomeView.tsx`, `src/components/SearchResultsView.tsx`, `src/components/SisterSites.tsx`, `src/components/sources/SourceDetailView.tsx` *(dyn)*, `src/components/sources/SourcesIndexView.tsx` *(dyn)*, `src/components/TopicLensView.tsx` *(dyn)*, `src/components/TopicsIndexView.tsx` *(dyn)*, `src/components/ui/AsyncState.tsx`, `src/components/ui/Breadcrumb.tsx`, `src/components/ui/NextQuestions.tsx`, `src/components/ui/RecordHeading.tsx`, `src/data/dashboardCatalog.ts`, `src/data/dashboardDirectory.ts`, `src/data/recordTypeLabels.ts`, `src/data/siteName.ts`, `src/data/sourceRegistry.ts`, `src/hooks/useCivicAppBootstrap.ts` *(type)*, `src/hooks/useCivicRouter.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/dashboardNextQuestions.ts`, `src/utils/destinationModel.ts`, `src/utils/sisterLinks.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/App.tsx`, `src/hooks/useCivicRouter.test.tsx`
 
@@ -1095,8 +1102,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/home/HomeDashboardsSection.tsx`
 
 ### `src/components/home/HomeDashboardsSection.tsx`
-- **Layer:** L5 ui-components · **Lines:** 349 · **Fan-out:** 11 · **Fan-in:** 2
-- **Imports (internal):** `src/components/home/HomeDashboardCard.tsx`, `src/components/ui/AsyncState.tsx`, `src/components/ui/Button.tsx`, `src/components/ui/ControlRow.tsx`, `src/components/ui/ExternalLink.tsx`, `src/components/ui/FilterChip.tsx`, `src/components/ui/Notice.tsx`, `src/data/dashboardCatalog.ts`, `src/hooks/useUrlWidgetParams.ts`, `src/types/entities.ts` *(type)*, `src/utils/aiPromptBuilder.ts`
+- **Layer:** L5 ui-components · **Lines:** 343 · **Fan-out:** 9 · **Fan-in:** 2
+- **Imports (internal):** `src/components/home/HomeDashboardCard.tsx`, `src/components/ui/AsyncState.tsx`, `src/components/ui/Button.tsx`, `src/components/ui/ControlRow.tsx`, `src/components/ui/FilterChip.tsx`, `src/components/ui/Notice.tsx`, `src/data/dashboardCatalog.ts`, `src/hooks/useUrlWidgetParams.ts`, `src/types/entities.ts` *(type)*
 - **Imports (external):** `lucide-react`, `react`
 - **Imported by:** `src/components/home/homeSections.test.tsx`, `src/components/SearchHomeView.tsx`
 
@@ -1160,10 +1167,10 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/components/PageToolbar.tsx`
-- **Layer:** L5 ui-components · **Lines:** 102 · **Fan-out:** 5 · **Fan-in:** 14
+- **Layer:** L5 ui-components · **Lines:** 102 · **Fan-out:** 5 · **Fan-in:** 15
 - **Imports (internal):** `src/components/SearchBar.tsx`, `src/components/ui/AsyncState.tsx`, `src/components/ui/Breadcrumb.tsx`, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*
 - **Imports (external):** `lucide-react`
-- **Imported by:** `src/components/AboutView.tsx`, `src/components/ActivityPageView.tsx`, `src/components/AppMainRouter.tsx`, `src/components/DashboardsIndexView.tsx`, `src/components/entities/EntitiesExplorerView.tsx`, `src/components/GlossaryView.tsx`, `src/components/NotFoundView.tsx`, `src/components/records/RecordTypeView.test.tsx` *(type)*, `src/components/records/RecordTypeView.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/sources/sourcePages.test.tsx` *(type)*, `src/components/sources/SourcesIndexView.tsx`, `src/components/TopicLensView.tsx`, `src/components/TopicsIndexView.tsx`
+- **Imported by:** `src/components/AboutView.tsx`, `src/components/ActivityPageView.tsx`, `src/components/AppMainRouter.tsx`, `src/components/DashboardsIndexView.tsx`, `src/components/entities/EntitiesExplorerView.tsx`, `src/components/GlossaryView.tsx`, `src/components/NotFoundView.tsx`, `src/components/records/RecordTypeView.test.tsx` *(type)*, `src/components/records/RecordTypeView.tsx`, `src/components/report/ReportView.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/sources/sourcePages.test.tsx` *(type)*, `src/components/sources/SourcesIndexView.tsx`, `src/components/TopicLensView.tsx`, `src/components/TopicsIndexView.tsx`
 
 ### `src/components/recordOpening.test.tsx`
 - **Layer:** L5 ui-components · **Lines:** 161 · **Fan-out:** 5 · **Fan-in:** 0
@@ -1182,6 +1189,24 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imports (internal):** `src/components/PageToolbar.tsx`, `src/components/ui/AsyncState.tsx`, `src/components/ui/Breadcrumb.tsx`, `src/components/ui/ControlRow.tsx`, `src/components/ui/NextQuestions.tsx`, `src/components/ui/ShowMore.tsx`, `src/components/ui/TitleText.tsx`, `src/data/recordTypeLabels.ts`, `src/hooks/useLazyResource.ts`, `src/types/navigation.ts` *(type)*, `src/types/recordLists.ts` *(type)*, `src/utils/destinationModel.ts`, `src/utils/multiCatalogClient.ts`, `src/utils/officialRecordLinks.ts`, `src/utils/pageNextQuestions.ts`, `src/utils/recordQuestionCatalog.ts`, `src/utils/searchMatching.ts`
 - **Imports (external):** `lucide-react`, `react`
 - **Imported by:** `src/components/AppMainRouter.tsx` *(dyn)*, `src/components/records/RecordTypeView.test.tsx`
+
+### `src/components/report/ReportField.tsx`
+- **Layer:** L5 ui-components · **Lines:** 62 · **Fan-out:** 1 · **Fan-in:** 1
+- **Imports (internal):** `src/components/ui/ControlRow.tsx`
+- **Imports (external):** `@formspec-org/react/hooks`
+- **Imported by:** `src/components/report/ReportForm.tsx`
+
+### `src/components/report/ReportForm.tsx`
+- **Layer:** L5 ui-components · **Lines:** 106 · **Fan-out:** 9 · **Fan-in:** 1
+- **Imports (internal):** `src/components/report/ReportField.tsx`, `src/components/ui/Button.tsx`, `src/components/ui/ExternalLink.tsx`, `src/components/ui/Notice.tsx`, `src/config/reportForm.ts`, `src/data/reportForm.json`, `src/hooks/useBotCheck.ts`, `src/utils/api.ts`, `src/utils/userSafeError.ts`
+- **Imports (external):** `@formspec-org/engine/render`, `@formspec-org/react/hooks`, `@formspec-org/types`, `react`
+- **Imported by:** `src/components/report/ReportView.tsx`
+
+### `src/components/report/ReportView.tsx`
+- **Layer:** L5 ui-components · **Lines:** 81 · **Fan-out:** 6 · **Fan-in:** 1
+- **Imports (internal):** `src/components/PageToolbar.tsx`, `src/components/report/ReportForm.tsx`, `src/components/ui/AsyncState.tsx`, `src/components/ui/Breadcrumb.tsx`, `src/components/ui/Card.tsx`, `src/data/siteName.ts`
+- **Imports (external):** `@formspec-org/engine/init-formspec-engine`, `react`
+- **Imported by:** `src/components/AppMainRouter.tsx` *(dyn)*
 
 ### `src/components/search/NameAnswerCard.test.tsx`
 - **Layer:** L5 ui-components · **Lines:** 69 · **Fan-out:** 3 · **Fan-in:** 0
@@ -1329,27 +1354,27 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/components/ui/AsyncState.tsx`
-- **Layer:** L5 ui-components · **Lines:** 247 · **Fan-out:** 6 · **Fan-in:** 30
+- **Layer:** L5 ui-components · **Lines:** 247 · **Fan-out:** 6 · **Fan-in:** 31
 - **Imports (internal):** `src/components/ui/Button.tsx`, `src/components/ui/Card.tsx`, `src/components/ui/ExternalLink.tsx`, `src/components/ui/LoadingState.tsx`, `src/components/ui/Notice.tsx`, `src/utils/userSafeError.ts`
 - **Imports (external):** `lucide-react`, `react`
-- **Imported by:** `src/components/ActivityPageView.tsx`, `src/components/AppMainRouter.tsx`, `src/components/archetype/DossierRelationshipsSection.tsx`, `src/components/archetype/MemberVotesSection.tsx`, `src/components/blocks/table/PartialRowsNotice.tsx`, `src/components/blocks/tracer/TracerCorridorsTab.tsx`, `src/components/blocks/tracer/TracerKeystonesTab.tsx`, `src/components/blocks/tracer/TracerPathTab.tsx`, `src/components/blocks/UnifiedLiveExplorerBlock.tsx`, `src/components/drawer/DrawerOutputPanel.tsx`, `src/components/entities/EgoNetworkPanel.tsx`, `src/components/entities/EntitiesExplorerView.tsx`, `src/components/entities/EntityDossierView.tsx`, `src/components/entities/PowerDiffView.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/components/ErrorBoundary.tsx`, `src/components/home/HomeDashboardsSection.tsx`, `src/components/home/HomeTopicsSection.tsx`, `src/components/LiveArchetypeView.tsx`, `src/components/NotFoundView.tsx`, `src/components/PageToolbar.tsx`, `src/components/records/RecordTypeView.tsx`, `src/components/SearchBar.tsx`, `src/components/SearchResultsView.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/sources/SourcesIndexView.tsx`, `src/components/TopicLensView.tsx`, `src/components/TopicsIndexView.tsx`, `src/components/ui/AsyncState.test.tsx`, `src/components/ui/LoadingState.test.tsx`
+- **Imported by:** `src/components/ActivityPageView.tsx`, `src/components/AppMainRouter.tsx`, `src/components/archetype/DossierRelationshipsSection.tsx`, `src/components/archetype/MemberVotesSection.tsx`, `src/components/blocks/table/PartialRowsNotice.tsx`, `src/components/blocks/tracer/TracerCorridorsTab.tsx`, `src/components/blocks/tracer/TracerKeystonesTab.tsx`, `src/components/blocks/tracer/TracerPathTab.tsx`, `src/components/blocks/UnifiedLiveExplorerBlock.tsx`, `src/components/drawer/DrawerOutputPanel.tsx`, `src/components/entities/EgoNetworkPanel.tsx`, `src/components/entities/EntitiesExplorerView.tsx`, `src/components/entities/EntityDossierView.tsx`, `src/components/entities/PowerDiffView.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/components/ErrorBoundary.tsx`, `src/components/home/HomeDashboardsSection.tsx`, `src/components/home/HomeTopicsSection.tsx`, `src/components/LiveArchetypeView.tsx`, `src/components/NotFoundView.tsx`, `src/components/PageToolbar.tsx`, `src/components/records/RecordTypeView.tsx`, `src/components/report/ReportView.tsx`, `src/components/SearchBar.tsx`, `src/components/SearchResultsView.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/sources/SourcesIndexView.tsx`, `src/components/TopicLensView.tsx`, `src/components/TopicsIndexView.tsx`, `src/components/ui/AsyncState.test.tsx`, `src/components/ui/LoadingState.test.tsx`
 
 ### `src/components/ui/Breadcrumb.tsx`
-- **Layer:** L5 ui-components · **Lines:** 64 · **Fan-out:** 1 · **Fan-in:** 14
+- **Layer:** L5 ui-components · **Lines:** 64 · **Fan-out:** 1 · **Fan-in:** 15
 - **Imports (internal):** `src/utils/destinationModel.ts`
-- **Imported by:** `src/components/AboutView.tsx`, `src/components/ActivityPageView.tsx`, `src/components/AppMainRouter.tsx`, `src/components/DashboardsIndexView.tsx`, `src/components/entities/EntitiesExplorerView.tsx`, `src/components/GlossaryView.tsx`, `src/components/NotFoundView.tsx`, `src/components/PageToolbar.tsx`, `src/components/records/RecordTypeView.tsx`, `src/components/SearchResultsView.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/sources/SourcesIndexView.tsx`, `src/components/TopicLensView.tsx`, `src/components/TopicsIndexView.tsx`
+- **Imported by:** `src/components/AboutView.tsx`, `src/components/ActivityPageView.tsx`, `src/components/AppMainRouter.tsx`, `src/components/DashboardsIndexView.tsx`, `src/components/entities/EntitiesExplorerView.tsx`, `src/components/GlossaryView.tsx`, `src/components/NotFoundView.tsx`, `src/components/PageToolbar.tsx`, `src/components/records/RecordTypeView.tsx`, `src/components/report/ReportView.tsx`, `src/components/SearchResultsView.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/sources/SourcesIndexView.tsx`, `src/components/TopicLensView.tsx`, `src/components/TopicsIndexView.tsx`
 
 ### `src/components/ui/Button.tsx`
-- **Layer:** L5 ui-components · **Lines:** 51 · **Fan-out:** 0 · **Fan-in:** 40
+- **Layer:** L5 ui-components · **Lines:** 51 · **Fan-out:** 0 · **Fan-in:** 41
 - **Imports (internal):** *(none)*
 - **Imports (external):** `react`
-- **Imported by:** `src/components/archetype/DossierEmptyNotice.tsx`, `src/components/archetype/DossierLead.tsx`, `src/components/archetype/DossierRelationshipsSection.tsx`, `src/components/archetype/DossierSources.tsx`, `src/components/archetype/EvidenceTableControls.tsx`, `src/components/archetype/UnreadSourcesNotice.tsx`, `src/components/blocks/CatalogTablesBlock.tsx`, `src/components/blocks/charts/HorizontalComparisonChart.tsx`, `src/components/blocks/ComparisonChartBlock.tsx`, `src/components/blocks/DashboardShell.tsx`, `src/components/blocks/eo/EoDocumentBodySection.tsx`, `src/components/blocks/explorer/ExplorerFilterBar.tsx`, `src/components/blocks/table/DataTableToolbar.tsx`, `src/components/blocks/table/PhoneTableTools.tsx`, `src/components/blocks/tracer/TracerCorridorCard.tsx`, `src/components/blocks/tracer/TracerPathTab.tsx`, `src/components/blocks/tracer/TracerSharedConnectorCard.tsx`, `src/components/blocks/UnifiedLiveExplorerBlock.tsx`, `src/components/drawer/DrawerCatalogLinksBar.tsx`, `src/components/drawer/DrawerOutputPanel.tsx`, `src/components/drawer/DrawerTablesAndJoinsPanel.tsx`, `src/components/drawer/DrawerTrailsPanel.tsx`, `src/components/entities/EgoNetworkPanel.tsx`, `src/components/entities/EntityDossierView.tsx`, `src/components/entities/EntityProfileHeader.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/components/home/HomeDashboardsSection.tsx`, `src/components/InsightDashboardView.tsx`, `src/components/LiveArchetypeView.tsx`, `src/components/NotFoundView.tsx`, `src/components/search/SearchDirectoryMatchesSection.tsx`, `src/components/SearchBar.tsx`, `src/components/SearchResultsView.tsx`, `src/components/ShareButton.tsx`, `src/components/ui/AsyncState.tsx`, `src/components/ui/ChartFrame.tsx`, `src/components/ui/CollapsedTableCard.tsx`, `src/components/ui/LoadingState.tsx`, `src/components/ui/ShowMore.tsx`, `src/components/ui/StaleDataBanner.tsx`
+- **Imported by:** `src/components/archetype/DossierEmptyNotice.tsx`, `src/components/archetype/DossierLead.tsx`, `src/components/archetype/DossierRelationshipsSection.tsx`, `src/components/archetype/DossierSources.tsx`, `src/components/archetype/EvidenceTableControls.tsx`, `src/components/archetype/UnreadSourcesNotice.tsx`, `src/components/blocks/CatalogTablesBlock.tsx`, `src/components/blocks/charts/HorizontalComparisonChart.tsx`, `src/components/blocks/ComparisonChartBlock.tsx`, `src/components/blocks/DashboardShell.tsx`, `src/components/blocks/eo/EoDocumentBodySection.tsx`, `src/components/blocks/explorer/ExplorerFilterBar.tsx`, `src/components/blocks/table/DataTableToolbar.tsx`, `src/components/blocks/table/PhoneTableTools.tsx`, `src/components/blocks/tracer/TracerCorridorCard.tsx`, `src/components/blocks/tracer/TracerPathTab.tsx`, `src/components/blocks/tracer/TracerSharedConnectorCard.tsx`, `src/components/blocks/UnifiedLiveExplorerBlock.tsx`, `src/components/drawer/DrawerCatalogLinksBar.tsx`, `src/components/drawer/DrawerOutputPanel.tsx`, `src/components/drawer/DrawerTablesAndJoinsPanel.tsx`, `src/components/drawer/DrawerTrailsPanel.tsx`, `src/components/entities/EgoNetworkPanel.tsx`, `src/components/entities/EntityDossierView.tsx`, `src/components/entities/EntityProfileHeader.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/components/home/HomeDashboardsSection.tsx`, `src/components/InsightDashboardView.tsx`, `src/components/LiveArchetypeView.tsx`, `src/components/NotFoundView.tsx`, `src/components/report/ReportForm.tsx`, `src/components/search/SearchDirectoryMatchesSection.tsx`, `src/components/SearchBar.tsx`, `src/components/SearchResultsView.tsx`, `src/components/ShareButton.tsx`, `src/components/ui/AsyncState.tsx`, `src/components/ui/ChartFrame.tsx`, `src/components/ui/CollapsedTableCard.tsx`, `src/components/ui/LoadingState.tsx`, `src/components/ui/ShowMore.tsx`, `src/components/ui/StaleDataBanner.tsx`
 
 ### `src/components/ui/Card.tsx`
-- **Layer:** L5 ui-components · **Lines:** 53 · **Fan-out:** 0 · **Fan-in:** 46
+- **Layer:** L5 ui-components · **Lines:** 53 · **Fan-out:** 0 · **Fan-in:** 47
 - **Imports (internal):** *(none)*
 - **Imports (external):** `react`
-- **Imported by:** `src/components/AboutView.tsx`, `src/components/archetype/AgencyHistorySection.tsx`, `src/components/archetype/DossierEmptyNotice.tsx`, `src/components/archetype/DossierEvidenceTable.tsx`, `src/components/archetype/DossierHeader.tsx`, `src/components/archetype/DossierLineageAndPaths.tsx`, `src/components/archetype/DossierRelationshipsSection.tsx`, `src/components/archetype/MemberVotesSection.tsx`, `src/components/archetype/RecordCharts.tsx`, `src/components/archetype/RecordPassageSection.tsx`, `src/components/archetype/RecordVideosSection.tsx`, `src/components/blocks/CatalogTablesBlock.tsx`, `src/components/blocks/ComparisonChartBlock.tsx`, `src/components/blocks/ConnectionTracerBlock.tsx`, `src/components/blocks/DashboardShell.tsx`, `src/components/blocks/DataTableBlock.tsx`, `src/components/blocks/eo/EoDocumentBodySection.tsx`, `src/components/blocks/eo/EoReferencesSection.tsx`, `src/components/blocks/HowWeCountedBlock.tsx`, `src/components/blocks/ProportionalBarBlock.tsx`, `src/components/blocks/ScorecardListBlock.tsx`, `src/components/blocks/TakeawaysBlock.tsx`, `src/components/blocks/tracer/TracerCorridorCard.tsx`, `src/components/blocks/tracer/TracerCorridorsTab.tsx`, `src/components/blocks/tracer/TracerKeystonesTab.tsx`, `src/components/blocks/tracer/TracerPathTab.tsx`, `src/components/blocks/tracer/TracerSharedConnectorCard.tsx`, `src/components/blocks/UnifiedLiveExplorerBlock.tsx`, `src/components/blocks/visualizers/CoverageGridVisual.tsx`, `src/components/drawer/DrawerTablesAndJoinsPanel.tsx`, `src/components/drawer/DrawerTrailsPanel.tsx`, `src/components/entities/DerivedControllerCard.tsx`, `src/components/entities/EntityDossierView.tsx`, `src/components/entities/EntityProfileHeader.tsx`, `src/components/entities/ListCard.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/components/home/HomeCatalogAccessStrip.tsx`, `src/components/home/HomeOnePlaceExample.tsx`, `src/components/LiveArchetypeView.tsx`, `src/components/search/NameAnswerCard.tsx`, `src/components/search/SearchStart.tsx`, `src/components/SearchResultsView.tsx`, `src/components/sources/SourceCoverageMap.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/ui/AsyncState.tsx`, `src/components/ui/CollapsedTableCard.tsx`
+- **Imported by:** `src/components/AboutView.tsx`, `src/components/archetype/AgencyHistorySection.tsx`, `src/components/archetype/DossierEmptyNotice.tsx`, `src/components/archetype/DossierEvidenceTable.tsx`, `src/components/archetype/DossierHeader.tsx`, `src/components/archetype/DossierLineageAndPaths.tsx`, `src/components/archetype/DossierRelationshipsSection.tsx`, `src/components/archetype/MemberVotesSection.tsx`, `src/components/archetype/RecordCharts.tsx`, `src/components/archetype/RecordPassageSection.tsx`, `src/components/archetype/RecordVideosSection.tsx`, `src/components/blocks/CatalogTablesBlock.tsx`, `src/components/blocks/ComparisonChartBlock.tsx`, `src/components/blocks/ConnectionTracerBlock.tsx`, `src/components/blocks/DashboardShell.tsx`, `src/components/blocks/DataTableBlock.tsx`, `src/components/blocks/eo/EoDocumentBodySection.tsx`, `src/components/blocks/eo/EoReferencesSection.tsx`, `src/components/blocks/HowWeCountedBlock.tsx`, `src/components/blocks/ProportionalBarBlock.tsx`, `src/components/blocks/ScorecardListBlock.tsx`, `src/components/blocks/TakeawaysBlock.tsx`, `src/components/blocks/tracer/TracerCorridorCard.tsx`, `src/components/blocks/tracer/TracerCorridorsTab.tsx`, `src/components/blocks/tracer/TracerKeystonesTab.tsx`, `src/components/blocks/tracer/TracerPathTab.tsx`, `src/components/blocks/tracer/TracerSharedConnectorCard.tsx`, `src/components/blocks/UnifiedLiveExplorerBlock.tsx`, `src/components/blocks/visualizers/CoverageGridVisual.tsx`, `src/components/drawer/DrawerTablesAndJoinsPanel.tsx`, `src/components/drawer/DrawerTrailsPanel.tsx`, `src/components/entities/DerivedControllerCard.tsx`, `src/components/entities/EntityDossierView.tsx`, `src/components/entities/EntityProfileHeader.tsx`, `src/components/entities/ListCard.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/components/home/HomeCatalogAccessStrip.tsx`, `src/components/home/HomeOnePlaceExample.tsx`, `src/components/LiveArchetypeView.tsx`, `src/components/report/ReportView.tsx`, `src/components/search/NameAnswerCard.tsx`, `src/components/search/SearchStart.tsx`, `src/components/SearchResultsView.tsx`, `src/components/sources/SourceCoverageMap.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/ui/AsyncState.tsx`, `src/components/ui/CollapsedTableCard.tsx`
 
 ### `src/components/ui/CardInsight.tsx`
 - **Layer:** L5 ui-components · **Lines:** 26 · **Fan-out:** 1 · **Fan-in:** 2
@@ -1393,10 +1418,10 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/archetype/DossierEvidenceTable.tsx`, `src/components/InsightDashboardView.tsx`
 
 ### `src/components/ui/ControlRow.tsx`
-- **Layer:** L5 ui-components · **Lines:** 56 · **Fan-out:** 0 · **Fan-in:** 24
+- **Layer:** L5 ui-components · **Lines:** 56 · **Fan-out:** 0 · **Fan-in:** 25
 - **Imports (internal):** *(none)*
 - **Imports (external):** `react`
-- **Imported by:** `src/components/archetype/DossierEmptyNotice.tsx`, `src/components/archetype/DossierHeader.tsx`, `src/components/archetype/DossierLead.tsx`, `src/components/archetype/DossierRelationshipsSection.tsx`, `src/components/archetype/DossierSources.tsx`, `src/components/archetype/EvidenceTableControls.tsx`, `src/components/blocks/DashboardShell.tsx`, `src/components/blocks/eo/EoDocumentBodySection.tsx`, `src/components/blocks/explorer/ExplorerFilterBar.tsx`, `src/components/blocks/table/DataTableToolbar.tsx`, `src/components/blocks/table/SortSelect.tsx`, `src/components/blocks/tracer/TracerPathTab.tsx`, `src/components/blocks/UnifiedLiveExplorerBlock.tsx`, `src/components/drawer/DrawerCatalogLinksBar.tsx`, `src/components/entities/EntitiesExplorerView.tsx`, `src/components/entities/PowerDiffView.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/components/home/HomeCatalogAccessStrip.tsx`, `src/components/home/HomeDashboardsSection.tsx`, `src/components/LiveArchetypeView.tsx`, `src/components/records/RecordTypeView.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/ui/ShowMore.tsx`, `src/components/ui/SuggestionBox.tsx`
+- **Imported by:** `src/components/archetype/DossierEmptyNotice.tsx`, `src/components/archetype/DossierHeader.tsx`, `src/components/archetype/DossierLead.tsx`, `src/components/archetype/DossierRelationshipsSection.tsx`, `src/components/archetype/DossierSources.tsx`, `src/components/archetype/EvidenceTableControls.tsx`, `src/components/blocks/DashboardShell.tsx`, `src/components/blocks/eo/EoDocumentBodySection.tsx`, `src/components/blocks/explorer/ExplorerFilterBar.tsx`, `src/components/blocks/table/DataTableToolbar.tsx`, `src/components/blocks/table/SortSelect.tsx`, `src/components/blocks/tracer/TracerPathTab.tsx`, `src/components/blocks/UnifiedLiveExplorerBlock.tsx`, `src/components/drawer/DrawerCatalogLinksBar.tsx`, `src/components/entities/EntitiesExplorerView.tsx`, `src/components/entities/PowerDiffView.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/components/home/HomeCatalogAccessStrip.tsx`, `src/components/home/HomeDashboardsSection.tsx`, `src/components/LiveArchetypeView.tsx`, `src/components/records/RecordTypeView.tsx`, `src/components/report/ReportField.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/ui/ShowMore.tsx`, `src/components/ui/SuggestionBox.tsx`
 
 ### `src/components/ui/CopyButton.test.tsx`
 - **Layer:** L5 ui-components · **Lines:** 104 · **Fan-out:** 2 · **Fan-in:** 0
@@ -1420,7 +1445,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Layer:** L5 ui-components · **Lines:** 122 · **Fan-out:** 2 · **Fan-in:** 24
 - **Imports (internal):** `src/components/ui/TitleText.tsx`, `src/utils/civicPrimitives.ts`
 - **Imports (external):** `lucide-react`, `react`
-- **Imported by:** `src/App.tsx`, `src/components/AboutView.tsx`, `src/components/ActionDestination.tsx`, `src/components/ai/AiAppGuide.tsx`, `src/components/archetype/AgencyHistorySection.tsx`, `src/components/archetype/DossierLead.tsx`, `src/components/archetype/DossierRelationshipGroupRow.tsx`, `src/components/archetype/RecordPassageSection.tsx`, `src/components/blocks/CatalogTablesBlock.tsx`, `src/components/blocks/eo/EoReferencesSection.tsx`, `src/components/CustomAnalysisNote.tsx`, `src/components/DdkEtlDrawer.tsx`, `src/components/drawer/DrawerCatalogLinksBar.tsx`, `src/components/Header.tsx`, `src/components/home/HomeCatalogAccessStrip.tsx`, `src/components/home/HomeDashboardsSection.tsx`, `src/components/NotFoundView.tsx`, `src/components/search/SearchDirectoryMatchesSection.tsx`, `src/components/SisterSites.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/topic/TopicSections.tsx`, `src/components/ui/AsyncState.tsx`, `src/components/ui/ExternalLink.test.tsx`, `src/components/ui/VideoPlayer.tsx`
+- **Imported by:** `src/App.tsx`, `src/components/AboutView.tsx`, `src/components/ActionDestination.tsx`, `src/components/ai/AiAppGuide.tsx`, `src/components/archetype/AgencyHistorySection.tsx`, `src/components/archetype/DossierLead.tsx`, `src/components/archetype/DossierRelationshipGroupRow.tsx`, `src/components/archetype/RecordPassageSection.tsx`, `src/components/blocks/CatalogTablesBlock.tsx`, `src/components/blocks/eo/EoReferencesSection.tsx`, `src/components/CustomAnalysisNote.tsx`, `src/components/DdkEtlDrawer.tsx`, `src/components/drawer/DrawerCatalogLinksBar.tsx`, `src/components/Header.tsx`, `src/components/home/HomeCatalogAccessStrip.tsx`, `src/components/NotFoundView.tsx`, `src/components/report/ReportForm.tsx`, `src/components/search/SearchDirectoryMatchesSection.tsx`, `src/components/SisterSites.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/topic/TopicSections.tsx`, `src/components/ui/AsyncState.tsx`, `src/components/ui/ExternalLink.test.tsx`, `src/components/ui/VideoPlayer.tsx`
 
 ### `src/components/ui/FilterChip.tsx`
 - **Layer:** L5 ui-components · **Lines:** 72 · **Fan-out:** 1 · **Fan-in:** 15
@@ -1457,10 +1482,10 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/AboutView.tsx`, `src/components/ActivityPageView.tsx`, `src/components/AppMainRouter.tsx`, `src/components/DashboardsIndexView.tsx`, `src/components/entities/EntitiesExplorerView.tsx`, `src/components/GlossaryView.tsx`, `src/components/LiveArchetypeView.tsx`, `src/components/NotFoundView.tsx`, `src/components/records/RecordTypeView.tsx`, `src/components/SearchHomeView.tsx`, `src/components/SearchResultsView.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/sources/SourcesIndexView.tsx`, `src/components/TopicLensView.tsx`, `src/components/TopicsIndexView.tsx`
 
 ### `src/components/ui/Notice.tsx`
-- **Layer:** L5 ui-components · **Lines:** 54 · **Fan-out:** 1 · **Fan-in:** 13
+- **Layer:** L5 ui-components · **Lines:** 54 · **Fan-out:** 1 · **Fan-in:** 14
 - **Imports (internal):** `src/components/ui/StatusBadge.tsx` *(type)*
 - **Imports (external):** `lucide-react`, `react`
-- **Imported by:** `src/components/archetype/DossierHeader.tsx`, `src/components/archetype/UnreadSourcesNotice.tsx`, `src/components/blocks/ExecutiveOrderDocumentBlock.tsx`, `src/components/entities/EgoNetworkPanel.tsx`, `src/components/entities/EntityProfile.tsx`, `src/components/entities/PowerDiffView.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/components/home/HomeDashboardsSection.tsx`, `src/components/InsightDashboardView.tsx`, `src/components/SearchResultsView.tsx`, `src/components/ui/AsyncState.tsx`, `src/components/ui/LoadingState.tsx`, `src/components/ui/StaleDataBanner.tsx`
+- **Imported by:** `src/components/archetype/DossierHeader.tsx`, `src/components/archetype/UnreadSourcesNotice.tsx`, `src/components/blocks/ExecutiveOrderDocumentBlock.tsx`, `src/components/entities/EgoNetworkPanel.tsx`, `src/components/entities/EntityProfile.tsx`, `src/components/entities/PowerDiffView.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/components/home/HomeDashboardsSection.tsx`, `src/components/InsightDashboardView.tsx`, `src/components/report/ReportForm.tsx`, `src/components/SearchResultsView.tsx`, `src/components/ui/AsyncState.tsx`, `src/components/ui/LoadingState.tsx`, `src/components/ui/StaleDataBanner.tsx`
 
 ### `src/components/ui/RecordHeading.tsx`
 - **Layer:** L5 ui-components · **Lines:** 33 · **Fan-out:** 1 · **Fan-in:** 5
@@ -1577,6 +1602,11 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imports (internal):** *(none)*
 - **Imported by:** `src/server/publish/nameAnswers.ts`
 
+### `src/config/reportForm.ts`
+- **Layer:** L0 config · **Lines:** 12 · **Fan-out:** 0 · **Fan-in:** 2
+- **Imports (internal):** *(none)*
+- **Imported by:** `src/components/report/ReportForm.tsx`, `src/hooks/useBotCheck.ts`
+
 ### `src/context/CivicNavigationContext.tsx`
 - **Layer:** L4 context · **Lines:** 38 · **Fan-out:** 1 · **Fan-in:** 5
 - **Imports (internal):** `src/types/navigation.ts` *(type)*
@@ -1681,6 +1711,12 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imports (internal):** `src/data/recordDefinitions.ts`, `src/types/navigation.ts` *(type)*
 - **Imported by:** `src/components/AppMainRouter.tsx`, `src/components/archetype/DossierHeader.tsx`, `src/components/LiveArchetypeView.tsx`, `src/components/records/RecordTypeView.tsx`, `src/hooks/routeLabels.ts`, `src/server/dossiers/dossierContext.ts`, `src/utils/atAGlanceSummary.test.ts`, `src/utils/profileAtAGlance.ts`, `src/utils/recordNextQuestions.ts`
 
+### `src/data/reportForm.test.ts`
+- **Layer:** L2 data · **Lines:** 33 · **Fan-out:** 1 · **Fan-in:** 0
+- **Imports (internal):** `src/data/reportForm.json`
+- **Imports (external):** `@formspec-org/engine/init-formspec-engine`, `@formspec-org/engine/render`, `@formspec-org/types`, `node:assert/strict`, `node:test`
+- **Imported by:** *(none)*
+
 ### `src/data/searchAliases.ts`
 - **Layer:** L2 data · **Lines:** 553 · **Fan-out:** 1 · **Fan-in:** 3
 - **Imports (internal):** `src/types/navigation.ts` *(type)*
@@ -1703,9 +1739,9 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/data/siteName.ts`
-- **Layer:** L2 data · **Lines:** 34 · **Fan-out:** 0 · **Fan-in:** 17
+- **Layer:** L2 data · **Lines:** 34 · **Fan-out:** 0 · **Fan-in:** 19
 - **Imports (internal):** *(none)*
-- **Imported by:** `scripts/build-share-pages.ts`, `scripts/iaDomChecks.ts`, `src/App.tsx`, `src/components/AboutView.tsx`, `src/components/App.test.tsx`, `src/components/CustomAnalysisNote.tsx`, `src/components/Header.tsx`, `src/components/home/HomeHeroSection.tsx`, `src/components/home/homeSections.test.tsx`, `src/data/sisterSites.ts`, `src/data/siteName.test.ts`, `src/hooks/routeLabels.ts`, `src/hooks/useArchetypeDossier.ts`, `src/utils/citation.ts`, `src/utils/sharePages.test.ts`, `src/utils/sharePages.ts`, `src/utils/sourceTableNames.ts`
+- **Imported by:** `scripts/build-share-pages.ts`, `scripts/iaDomChecks.ts`, `src/App.tsx`, `src/components/AboutView.tsx`, `src/components/App.test.tsx`, `src/components/AppMainRouter.tsx`, `src/components/CustomAnalysisNote.tsx`, `src/components/Header.tsx`, `src/components/home/HomeHeroSection.tsx`, `src/components/home/homeSections.test.tsx`, `src/components/report/ReportView.tsx`, `src/data/sisterSites.ts`, `src/data/siteName.test.ts`, `src/hooks/routeLabels.ts`, `src/hooks/useArchetypeDossier.ts`, `src/utils/citation.ts`, `src/utils/sharePages.test.ts`, `src/utils/sharePages.ts`, `src/utils/sourceTableNames.ts`
 
 ### `src/data/sourceRegistry.ts`
 - **Layer:** L2 data · **Lines:** 39 · **Fan-out:** 4 · **Fan-in:** 14
@@ -1760,7 +1796,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/hooks/routeLabels.ts` *(type)*, `src/hooks/useCivicRouter.test.tsx` *(type)*, `src/hooks/useCivicRouter.ts`, `src/hooks/useScrollRestoration.ts`
 
 ### `src/hooks/routeLabels.ts`
-- **Layer:** L4 hooks · **Lines:** 165 · **Fan-out:** 10 · **Fan-in:** 1
+- **Layer:** L4 hooks · **Lines:** 170 · **Fan-out:** 10 · **Fan-in:** 1
 - **Imports (internal):** `src/data/dashboardDirectory.ts`, `src/data/recordTypeLabels.ts`, `src/data/siteName.ts`, `src/data/sourceRegistry.ts`, `src/hooks/routeHistory.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/dataTypeVisuals.ts`, `src/utils/destinationModel.ts` *(type)*
 - **Imported by:** `src/hooks/useCivicRouter.ts`
 
@@ -1774,6 +1810,12 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imports (internal):** `src/data/siteName.ts`, `src/hooks/useSlowLoading.ts`, `src/types/entities.ts` *(type)*, `src/types/graph.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/dataTypeVisuals.ts`, `src/utils/destinationModel.ts` *(type)*, `src/utils/formatters.ts`, `src/utils/multiCatalogClient.ts`, `src/utils/relationshipGrouping.ts`, `src/utils/userSafeError.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/components/archetype/DossierRelationshipsSection.tsx` *(type)*, `src/components/LiveArchetypeView.tsx`
+
+### `src/hooks/useBotCheck.ts`
+- **Layer:** L4 hooks · **Lines:** 92 · **Fan-out:** 1 · **Fan-in:** 1
+- **Imports (internal):** `src/config/reportForm.ts`
+- **Imports (external):** `react`
+- **Imported by:** `src/components/report/ReportForm.tsx`
 
 ### `src/hooks/useCivicAppBootstrap.ts`
 - **Layer:** L4 hooks · **Lines:** 227 · **Fan-out:** 11 · **Fan-in:** 3
@@ -3897,20 +3939,20 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/archetype/AgencyHistorySection.tsx`, `src/components/search/NameAnswerCard.tsx`, `src/server/dossiers/archetypes/federalAgencyDossier.ts`, `src/server/graph/graphStore.ts`, `src/server/publish/nameAnswers.ts`, `src/utils/agencyChanges.test.ts`
 
 ### `src/utils/aiPromptBuilder.test.ts`
-- **Layer:** L3 utils · **Lines:** 44 · **Fan-out:** 2 · **Fan-in:** 0
+- **Layer:** L3 utils · **Lines:** 36 · **Fan-out:** 2 · **Fan-in:** 0
 - **Imports (internal):** `src/config/catalogUrls.ts`, `src/utils/aiPromptBuilder.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/utils/aiPromptBuilder.ts`
-- **Layer:** L3 utils · **Lines:** 147 · **Fan-out:** 1 · **Fan-in:** 7
+- **Layer:** L3 utils · **Lines:** 124 · **Fan-out:** 1 · **Fan-in:** 6
 - **Imports (internal):** `src/config/catalogUrls.ts`
-- **Imported by:** `src/components/AboutView.tsx`, `src/components/ai/AiAppGuide.tsx`, `src/components/ai/AskAiButton.test.tsx`, `src/components/ai/AskAiPrompt.tsx`, `src/components/home/HomeDashboardsSection.tsx`, `src/utils/aiPromptBuilder.test.ts`, `src/utils/commentQuestions.test.ts`
+- **Imported by:** `src/components/AboutView.tsx`, `src/components/ai/AiAppGuide.tsx`, `src/components/ai/AskAiButton.test.tsx`, `src/components/ai/AskAiPrompt.tsx`, `src/utils/aiPromptBuilder.test.ts`, `src/utils/commentQuestions.test.ts`
 
 ### `src/utils/api.ts`
-- **Layer:** L3 utils · **Lines:** 151 · **Fan-out:** 2 · **Fan-in:** 7
+- **Layer:** L3 utils · **Lines:** 165 · **Fan-out:** 2 · **Fan-in:** 8
 - **Imports (internal):** `src/utils/stallGuard.ts`, `src/utils/userSafeError.ts`
-- **Imported by:** `src/server/publish/entityShardResolver.ts`, `src/test/servedParts.ts`, `src/utils/ddkBridge.ts`, `src/utils/entities/transport.ts`, `src/utils/siteData.ts`, `src/utils/userSafeError.test.ts`, `src/utils/videoSources.ts`
+- **Imported by:** `src/components/report/ReportForm.tsx`, `src/server/publish/entityShardResolver.ts`, `src/test/servedParts.ts`, `src/utils/ddkBridge.ts`, `src/utils/entities/transport.ts`, `src/utils/siteData.ts`, `src/utils/userSafeError.test.ts`, `src/utils/videoSources.ts`
 
 ### `src/utils/atAGlanceSummary.test.ts`
 - **Layer:** L3 utils · **Lines:** 307 · **Fan-out:** 6 · **Fan-in:** 0
@@ -4127,13 +4169,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-schemas.ts`, `scripts/sourceTables.ts`, `src/server/graph/agencyDescriptions.ts`, `src/server/graph/committeeTitles.ts`, `src/server/graph/congressRoster.ts`, `src/server/graph/parquetLoaders.ts`, `src/server/manifestService.ts`, `src/server/publish/aidDetails.ts`, `src/server/publish/entityShardResolver.test.ts`, `src/server/publish/entityShardResolver.ts`, `src/server/sources/catalogPublication.ts`, `src/utils/ddkFetch.test.ts`, `src/utils/entities/transport.ts`, `src/utils/parquetRangeReader.ts`
 
 ### `src/utils/destinationModel.test.ts`
-- **Layer:** L3 utils · **Lines:** 275 · **Fan-out:** 1 · **Fan-in:** 0
+- **Layer:** L3 utils · **Lines:** 289 · **Fan-out:** 1 · **Fan-in:** 0
 - **Imports (internal):** `src/utils/destinationModel.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/utils/destinationModel.ts`
-- **Layer:** L3 utils · **Lines:** 483 · **Fan-out:** 2 · **Fan-in:** 47
+- **Layer:** L3 utils · **Lines:** 515 · **Fan-out:** 2 · **Fan-in:** 47
 - **Imports (internal):** `src/types/navigation.ts`, `src/types/spicyEntities.ts` *(type)*
 - **Imported by:** `scripts/check-ia.ts`, `scripts/check-visual.ts`, `scripts/internalLinks.test.ts`, `src/App.tsx`, `src/components/ActionDestination.tsx`, `src/components/AppMainRouter.tsx`, `src/components/archetype/DossierLead.tsx`, `src/components/archetype/DossierStatsStrip.tsx`, `src/components/blocks/DashboardShell.tsx`, `src/components/blocks/eo/EoDocumentBodySection.tsx`, `src/components/blocks/explorer/ExplorerFilterBar.tsx` *(type)*, `src/components/blocks/table/dashboardTables.test.tsx` *(type)*, `src/components/blocks/UnifiedLiveExplorerBlock.tsx` *(type)*, `src/components/DashboardsIndexView.tsx`, `src/components/entities/EntityProfile.tsx`, `src/components/Header.tsx`, `src/components/home/HomeDashboardCard.tsx`, `src/components/home/HomeHeroSection.tsx`, `src/components/home/HomeOnePlaceExample.tsx`, `src/components/InsightDashboardView.tsx`, `src/components/LiveArchetypeView.tsx`, `src/components/records/RecordTypeView.tsx`, `src/components/search/SearchDashboardsSection.tsx`, `src/components/search/SearchDirectoryMatchesSection.tsx`, `src/components/search/SearchStart.tsx`, `src/components/search/SearchSuggestionRow.tsx`, `src/components/topic/TopicSections.tsx`, `src/components/ui/Breadcrumb.tsx`, `src/components/ui/CollapsedTableCard.tsx`, `src/components/ui/SourceLine.tsx`, `src/hooks/routeHistory.ts` *(type)*, `src/hooks/routeLabels.ts` *(type)*, `src/hooks/useArchetypeDossier.ts` *(type)*, `src/hooks/useCivicAppBootstrap.ts` *(type)*, `src/hooks/useCivicRouter.ts`, `src/hooks/useLiveExplorer.ts` *(type)*, `src/server/crsTopicQuestions.ts`, `src/server/dossiers/registry.test.ts`, `src/server/topicBriefing.ts`, `src/utils/dashboardNextQuestions.test.ts`, `src/utils/destinationModel.test.ts`, `src/utils/dossierAppearsIn.ts`, `src/utils/entityLinkResolver.ts`, `src/utils/pageNextQuestions.ts`, `src/utils/profileCopy.test.ts`, `src/utils/recordNextQuestions.ts`, `src/utils/sharePages.test.ts`
 
@@ -4881,9 +4923,9 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/utils/userSafeError.ts`
-- **Layer:** L3 utils · **Lines:** 129 · **Fan-out:** 0 · **Fan-in:** 19
+- **Layer:** L3 utils · **Lines:** 129 · **Fan-out:** 0 · **Fan-in:** 20
 - **Imports (internal):** *(none)*
-- **Imported by:** `scripts/checkSite.ts`, `src/components/blocks/explorer/ExplorerFilterBar.tsx`, `src/components/recordOpening.test.tsx`, `src/components/ui/AsyncState.tsx`, `src/hooks/useArchetypeDossier.ts`, `src/hooks/useCivicAppBootstrap.ts`, `src/hooks/useConnectionTracer.ts`, `src/hooks/useDdkDrawerState.ts`, `src/hooks/useLazyResource.ts`, `src/hooks/useLiveExplorer.ts`, `src/hooks/useSearchBarState.ts`, `src/hooks/useSearchResults.ts`, `src/hooks/useTopicBriefing.ts`, `src/utils/api.ts`, `src/utils/entities/format.ts`, `src/utils/multiCatalogClient.ts`, `src/utils/siteData.ts`, `src/utils/spicyEntitiesClient.test.ts`, `src/utils/userSafeError.test.ts`
+- **Imported by:** `scripts/checkSite.ts`, `src/components/blocks/explorer/ExplorerFilterBar.tsx`, `src/components/recordOpening.test.tsx`, `src/components/report/ReportForm.tsx`, `src/components/ui/AsyncState.tsx`, `src/hooks/useArchetypeDossier.ts`, `src/hooks/useCivicAppBootstrap.ts`, `src/hooks/useConnectionTracer.ts`, `src/hooks/useDdkDrawerState.ts`, `src/hooks/useLazyResource.ts`, `src/hooks/useLiveExplorer.ts`, `src/hooks/useSearchBarState.ts`, `src/hooks/useSearchResults.ts`, `src/hooks/useTopicBriefing.ts`, `src/utils/api.ts`, `src/utils/entities/format.ts`, `src/utils/multiCatalogClient.ts`, `src/utils/siteData.ts`, `src/utils/spicyEntitiesClient.test.ts`, `src/utils/userSafeError.test.ts`
 
 ### `src/utils/videoSources.test.ts`
 - **Layer:** L3 utils · **Lines:** 54 · **Fan-out:** 1 · **Fan-in:** 0
@@ -4897,7 +4939,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/ui/VideoPlayer.tsx`, `src/server/dossiers/archetypes/meetingVideos.ts`, `src/server/publish/meetingVideos.ts`, `src/utils/videoSources.test.ts`
 
 ### `vite.config.ts`
-- **Layer:** L7 root-config · **Lines:** 26 · **Fan-out:** 0 · **Fan-in:** 0
+- **Layer:** L7 root-config · **Lines:** 38 · **Fan-out:** 0 · **Fan-in:** 0
 - **Imports (internal):** *(none)*
 - **Imports (external):** `@tailwindcss/vite`, `@vitejs/plugin-react`, `vite`
 - **Imported by:** *(none)*

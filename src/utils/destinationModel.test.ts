@@ -7,6 +7,7 @@ import {
   parseAppHashRoute,
   parseLegacyEntitiesSearch,
   recordTypeHref,
+  reportHref,
 } from './destinationModel.ts';
 
 test('buildDestinationHref and parseAppHashRoute round-trip all in-app route kinds', () => {
@@ -271,4 +272,17 @@ test('Entities explorer routes round-trip canonical hashes and preserve legacy q
     tab: 'power-diff',
   });
   assert.equal(parseAppHashRoute('#/entities/a/b')?.kind, 'not-found');
+});
+
+test('the report form names the page the reader came from, and only a page of this site', () => {
+  const from = '#/dashboard/federal-budget?q=NASA&page=2';
+  const view = parseAppHashRoute(from);
+  assert.ok(view);
+  const opened = parseAppHashRoute(reportHref(view));
+  assert.deepEqual(opened, { kind: 'report', from });
+  assert.ok(opened);
+  assert.equal(reportHref(opened), buildAppRouteHash(opened));
+  assert.equal(reportHref({ kind: 'home' }), '#/report');
+  assert.deepEqual(parseAppHashRoute('#/report?about=idea'), { kind: 'report', idea: true });
+  assert.deepEqual(parseAppHashRoute('#/report?from=https://example.com'), { kind: 'report' });
 });

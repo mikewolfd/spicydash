@@ -43,6 +43,8 @@ export type ParsedAppRoute =
   | { kind: 'topic'; topicId: string }
   | { kind: 'about' }
   | { kind: 'glossary' }
+  /** The form for mistakes and ideas. `from` is the address of the page the reader came from. */
+  | { kind: 'report'; from?: string; idea?: boolean }
   | { kind: 'sources' }
   | { kind: 'source'; sourceId: string }
   /** Every record of one type. */
@@ -197,6 +199,13 @@ export function buildAppRouteHash(route: ParsedAppRoute): string {
       return '#/about';
     case 'glossary':
       return '#/glossary';
+    case 'report': {
+      const params = new URLSearchParams();
+      if (route.idea) params.set('about', 'idea');
+      if (route.from) params.set('from', route.from);
+      const qs = params.toString();
+      return qs ? `#/report?${qs}` : '#/report';
+    }
     case 'sources':
       return '#/sources';
     case 'source':
@@ -359,6 +368,27 @@ function parseEntitiesRoute(segments: string[], params: URLSearchParams): Parsed
   return { kind: 'entities', tab: 'dossier', entityId: sub };
 }
 
+/** The report form, opened from `view`. From the form itself, the page already named stays named. */
+export function reportHref(view: ParsedAppRoute): string {
+  if (view.kind === 'report') return buildAppRouteHash(view);
+  const from = buildAppRouteHash(view);
+  return buildAppRouteHash({ kind: 'report', ...(from === '#/' ? {} : { from }) });
+}
+
+const MAX_REPORTED_ADDRESS = 400;
+
+function parseReportRoute(params: URLSearchParams): ParsedAppRoute {
+  const from = readTextParam(params, 'from', MAX_REPORTED_ADDRESS);
+  return {
+    kind: 'report',
+    // Only pages of this site: the form shows the address as the page being reported.
+    ...definedOnly({
+      from: from?.startsWith('#/') ? from : undefined,
+      idea: params.get('about') === 'idea' || undefined,
+    }),
+  };
+}
+
 /** Parses legacy `/entities/?id=...`, `/entities/?view=paths`, or `/entities/?view=diff` query strings. */
 export function parseLegacyEntitiesSearch(search: string): ParsedAppRoute {
   return (
@@ -399,6 +429,8 @@ function parseRoutePath(segments: string[], params: URLSearchParams): ParsedAppR
       return isIndexPage ? { kind: 'about' } : null;
     case 'glossary':
       return isIndexPage ? { kind: 'glossary' } : null;
+    case 'report':
+      return isIndexPage ? parseReportRoute(params) : null;
     case 'sources':
       return isIndexPage ? { kind: 'sources' } : null;
     case 'source': {

@@ -148,3 +148,17 @@ export function strictBrowserFetch(
   const fn = fetchImpl ?? fetch;
   return fn(url, init);
 }
+
+/** Sends what a reader wrote and returns the answer. Never tried again by itself, so nothing arrives twice. */
+export async function postJson(url: string, body: unknown, fetchImpl: typeof fetch = fetch): Promise<unknown> {
+  const res = await fetchImpl(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
+  });
+  if (!res.ok) {
+    throw new ApiError('Couldn’t send this. Please try again.', { kind: 'server', retryable: true, status: res.status });
+  }
+  return res.json();
+}

@@ -21,10 +21,10 @@ export const SITE_SUMMARY = 'Public records on Congress, spending, lobbying and 
 export const CONSULTING_NAME = 'TealWolf Consulting';
 export const CONSULTING_CONTACT_URL = 'https://tealwolf.consulting/contact';
 
-export const SITE_CODE_URL = 'https://github.com/mikewolfd/spicydash';
+/** The page with the form for mistakes and ideas. */
+export const REPORT_PAGE_TITLE = 'Report a mistake or share an idea';
 
-/** Anyone can read what is posted here. */
-export const REPORT_MISTAKE_URL = `${SITE_CODE_URL}/issues`;
+export const SITE_CODE_URL = 'https://github.com/mikewolfd/spicydash';
 
 /** The site's public address. Link previews need whole addresses, wherever the site was built. */
 export const SITE_ADDRESS = 'https://spicygov.ai/';
