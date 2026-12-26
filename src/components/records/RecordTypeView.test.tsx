@@ -42,6 +42,15 @@ describe('the page of a record type', () => {
     assert.equal(screen.getByRole('link', { name: /whole site/ }).getAttribute('href'), '#/search?q=farm');
   });
 
+  it('says that a list of people is not whole, and where to find the others', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    const people = { order: 'Most connected first', records: [{ key: 'person:1', title: 'Doe Jane', detail: '' }], hasMore: true };
+    const screen = await openType(() => mockJsonResponse(people));
+    assert.ok(screen.getByText(/^This list holds 1 .*, and there are more\./));
+    fireEvent.change(screen.getByLabelText(/Find one by name/), { target: { value: 'gorsky' } });
+    assert.equal(screen.getByRole('link', { name: /names of all people/ }).getAttribute('href'), '#/entities');
+  });
+
   it('opens a record that is not on the list by its number', async () => {
     const { fireEvent } = await import('@testing-library/react');
     const screen = await openType(() => mockJsonResponse(LIST));

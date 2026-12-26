@@ -22,7 +22,7 @@ export interface MoreConnection extends Omit<FiledConnection, 'state' | 'detail'
 
 export interface MoreConnectionList {
   list: RelationshipList;
-  /** All there are. `items` holds only the first ones of each kind. */
+  /** All records there are. `items` holds only the first ones of each kind, and a repeated one once. */
   total: number;
   items: MoreConnection[];
 }
@@ -55,7 +55,8 @@ export function listMoreConnections(entity: FiledEntity | undefined): MoreConnec
     items.sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent) || latest(b).localeCompare(latest(a)));
     // A group that lobbies for itself is filed twice, as the client and as the firm, with the same words.
     known.items = [...new Map(items.map((item) => [JSON.stringify(item), item])).values()];
-    known.total -= items.length - known.items.length;
+    // Repeats among the records that the file leaves out cannot be told, so then every record counts.
+    if (known.total === items.length) known.total = known.items.length;
   }
   return RELATIONSHIP_LISTS.flatMap((list) => lists.get(list) ?? []);
 }

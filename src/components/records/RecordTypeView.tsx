@@ -21,8 +21,9 @@ import { TitleText } from '../ui/TitleText';
 const SHOWN_AT_FIRST = 25;
 const LINK = 'text-link underline-offset-2 hover:underline';
 
-function describeList({ order, records, total }: RecordList, plural: string): string {
+function describeList({ order, records, total, hasMore }: RecordList, plural: string): string {
   const listed = records.length.toLocaleString('en-US');
+  if (hasMore) return `This list holds ${listed} ${plural}, and there are more. ${order}.`;
   return total ? `${listed} of ${total.toLocaleString('en-US')} ${plural}. ${order}.` : `${listed} ${plural}. ${order}.`;
 }
 
@@ -92,6 +93,8 @@ function RecordFinder({ archetype, records, isWhole }: { archetype: EntityArchet
     const words = normalizeSearchText(typed).split(' ').filter(Boolean);
     return words.length > 0 ? records.filter((record) => matchesWords(record, words)) : records;
   }, [records, typed]);
+  // The search of the whole site names only the best-known people and organizations.
+  const isInEntityNames = /^(?:person|org):/.test(records[0]?.key ?? '');
   const byNumber = typed ? findRecordPage(typed) : undefined;
 
   return (
@@ -127,6 +130,14 @@ function RecordFinder({ archetype, records, isWhole }: { archetype: EntityArchet
                 <a href={`#/search?q=${encodeURIComponent(typed)}`} className={LINK}>
                   Search the whole site for “{typed}”
                 </a>
+              )}
+              {!isWhole && isInEntityNames && (
+                <>
+                  {' '}or{' '}
+                  <a href="#/entities" className={LINK}>
+                    search the names of all people and organizations
+                  </a>
+                </>
               )}
             </>
           )}
