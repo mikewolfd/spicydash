@@ -13,6 +13,7 @@ import { HomeHeroSection } from './home/HomeHeroSection';
 import { HomeOnePlaceExample } from './home/HomeOnePlaceExample';
 import { HomeTopicsSection } from './home/HomeTopicsSection';
 import { NextQuestions } from './ui/NextQuestions';
+import { PageContents } from './ui/PageContents';
 
 interface SearchHomeViewProps {
   query: string;
@@ -77,6 +78,8 @@ export function SearchHomeView({
         insights={insights}
         topics={topics}
       />
+
+      <PageContents />
 
       <HomeOnePlaceExample />
 

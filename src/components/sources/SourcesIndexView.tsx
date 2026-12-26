@@ -13,6 +13,7 @@ import { PageToolbar, type PageSearchProps } from '../PageToolbar';
 import { AsyncState } from '../ui/AsyncState';
 import { Breadcrumb } from '../ui/Breadcrumb';
 import { NextQuestions } from '../ui/NextQuestions';
+import { PageContents } from '../ui/PageContents';
 import { SourceCoverageMap } from './SourceCoverageMap';
 
 const NEXT_QUESTIONS: NextQuestionLink[] = [
@@ -91,6 +92,7 @@ export function SourcesIndexView({
         {index.data && (
           <>
             <SourcesLead payload={index.data} />
+            <PageContents />
             <SourceCoverageMap groups={groups} currentYear={Number(index.data.asOf.slice(0, 4))} />
           </>
         )}

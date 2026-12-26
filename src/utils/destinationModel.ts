@@ -470,6 +470,12 @@ export function jumpToSectionById(sectionId: string): boolean {
   if (typeof document === 'undefined') return false;
   const el = document.getElementById(sectionId);
   if (!el) return false;
+  jumpToElement(el);
+  return true;
+}
+
+/** The same, for a part of the page that has no ID. */
+export function jumpToElement(el: HTMLElement): void {
   const prefersReduced =
     typeof window !== 'undefined' &&
     Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
@@ -478,5 +484,4 @@ export function jumpToSectionById(sectionId: string): boolean {
     el.setAttribute('tabindex', '-1');
   }
   el.focus({ preventScroll: true });
-  return true;
 }

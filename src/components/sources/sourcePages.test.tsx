@@ -81,7 +81,7 @@ describe('source pages', () => {
     assert.ok(screen.getByText('There are no documents for 1995 to 2024.'));
     assert.ok(screen.getByText('Newer copy waiting'));
     assert.ok(!screen.queryByText('federal_register_documents'));
-    fireEvent.click(screen.getByRole('button', { name: /Show the data/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Show the data/, expanded: false }));
     assert.ok(screen.getByText('Catalog note: Daily issues.'));
   });
 
