@@ -19,10 +19,11 @@ import {
   transformUsaspendingAwardRows,
 } from './datasets/contractingAtlasExplorer.ts';
 import {
+  collectNewestYears,
   describeSecCompanies,
   isCompanyDebtor,
   transformBankruptcyDocketRows,
-  transformSecFactExplorerRows,
+  transformSecYearExplorerRows,
 } from './datasets/corporateDistressExplorer.ts';
 import {
   describeExecutiveOrderCoverage,
@@ -170,14 +171,33 @@ it('a leased building is listed once with its number of leases, not once per lea
 });
 
 describe('SEC facts and bankruptcy', () => {
-  it('sorts reported figures by amount', () => {
-    const fact = (value_text: string, label: string) => ({ cik: '0000320193', label, value_text, unit: 'USD', fiscal_year: 2023 });
-    const rows = transformSecFactExplorerRows([fact('900000000', 'mid'), fact('1200000000', 'top'), fact('', 'none')], NO_ORGS);
-    const order = filterSortPaginateExplorerRows(rows, { sort: 'value', dir: 'desc' }).pageRows;
-    assert.deepEqual(order.map((r) => [r.cells.metric, r.cells.value]), [
-      ['top', '$1.20B'], ['mid', '$900M'], ['none', 'Not reported'],
+  it('shows the newest full year of each company, as last reported', () => {
+    const fact = (concept: string, value_text: string, more: Record<string, unknown> = {}) => ({
+      cik: '0000320193', concept, value_text, unit: 'USD', form: '10-K', filed_date: '2024-11-01',
+      period_start: '2023-10-01', period_end: '2024-09-28', filing_url: 'https://www.sec.gov/a', ...more,
+    });
+    const years = new Map();
+    collectNewestYears(years, [
+      fact('Revenues', '900000000', { period_start: '2022-10-01', period_end: '2023-09-30' }),
+      fact('RevenueFromContractWithCustomerExcludingAssessedTax', '1200000000'),
+      // One quarter, another currency and a quarterly report are not the year's figure.
+      fact('Revenues', '300000000', { period_start: '2024-07-01' }),
+      fact('NetIncomeLoss', '7', { unit: 'CNY' }),
+      fact('NetIncomeLoss', '8', { form: '10-Q' }),
+      fact('NetIncomeLoss', '90000000'),
+      fact('NetIncomeLoss', '80000000', { form: '10-K/A', filed_date: '2025-01-10' }),
+      fact('Assets', '3000000000', { period_start: null }),
+      fact('EarningsPerShareDiluted', '6.08', { unit: 'USD/shares' }),
     ]);
-    assert.equal(describeSecCompanies(rows), 'Covers only Company name not listed (CIK 0000320193).');
+    const rows = transformSecYearExplorerRows(years, NO_ORGS, new Map([['0000320193', 'Apple Inc.']]));
+    assert.equal(rows.length, 1);
+    const { issuer, end, revenue, netIncome, assets, perShare, form } = rows[0].cells;
+    assert.deepEqual(
+      [issuer, end, revenue, netIncome, assets, form],
+      ['Apple Inc.', '2024-09-28', '$1.20B', '$80M', '$3B', '10-K/A']
+    );
+    assert.match(perShare, /6\.08/);
+    assert.equal(describeSecCompanies(rows), 'Covers only Apple Inc.');
   });
 
   it('finds a case by court code and does not call a case open because the archive has no end date', () => {

@@ -15,6 +15,9 @@ import {
 } from '../../../utils/civicLabelFormatters.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import type { CivicDestination } from '../../../types/navigation.ts';
+import { readFullTableColumns, scanReleaseTable } from '../../core/parquetSlice.ts';
+import { titleCaseOrg } from '../../insights/core/coreTypes.ts';
+import { secCompanyNames } from '../../insights/extended/corporateDistress.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import {
   buildSearchBlob,
@@ -38,44 +41,81 @@ const BANKRUPTCY_ROWS_READ = 40_000;
 const DISTRESS_TABS: DashboardExplorerTab[] = [
   { id: 'bankruptcy', label: 'Company bankruptcies', sourceTable: 'courtlistener_bankruptcy_dockets' },
   { id: 'sec', label: 'SEC corporate filings', sourceTable: 'sec_filings' },
-  { id: 'facts', label: 'SEC financial facts', sourceTable: 'sec_reported_facts' },
+  { id: 'facts', label: 'Yearly results', sourceTable: 'sec_reported_facts' },
 ];
 
-/** Names the companies the SEC rows cover, because the loaded filings are not market-wide. */
+/** The list shows this many reports. A company's own page has all of its reports. */
+const NEWEST_REPORTS = 5000;
+
+/** Names the companies when there are only a few, because the loaded filings are then a sample. */
 export function describeSecCompanies(rows: ExplorerRow[]): string {
   const companies = [...new Set(rows.map((r) => r.cells.issuer))].sort();
   if (companies.length === 0) return '';
   return companies.length > 5
-    ? `Covers ${companies.length.toLocaleString('en-US')} companies.`
+    ? ''
     : `Covers only ${new Intl.ListFormat('en-US').format(companies).replace(/\.$/, '')}.`;
+}
+
+type Orgs = Pick<ExplorerMultiCatalogData, 'orgIdByExternalId' | 'orgMetaById'>;
+
+const paddedCik = (raw: unknown): string => s(raw).replace(/^0+/, '').padStart(10, '0');
+
+/** A company's name and page. Without a page, the name is the one that the company gave the SEC. */
+function describeIssuer(cik: string, { orgIdByExternalId, orgMetaById }: Orgs, names: ReadonlyMap<string, string>) {
+  const orgId = orgIdByExternalId.get(`cik:${cik}`);
+  const org = orgId ? orgMetaById.get(orgId) : undefined;
+  const filedName = names.get(cik);
+  const destination: CivicDestination | undefined = org && { kind: 'archetype', archetype: 'corporate-family', key: org.orgId };
+  return {
+    name: org
+      ? normalizeDisplayName(org.canonicalName)
+      : filedName
+        ? titleCaseOrg(filedName)
+        : `Company name not listed (CIK ${cik})`,
+    destinations: destination && { issuer: destination },
+  };
+}
+
+/** The newest reports of a table that is sorted by company. */
+async function readNewestFilings(manifest: ExplorerLoaderContext['manifest']): Promise<Record<string, unknown>[]> {
+  const columns = ['cik', 'accession', 'form', 'filing_date', 'filing_url', 'primary_document_url'];
+  const newest = (rows: Record<string, unknown>[]) =>
+    rows.sort((a, b) => s(b.filing_date).localeCompare(s(a.filing_date))).slice(0, NEWEST_REPORTS);
+  let kept: Record<string, unknown>[] = [];
+  await scanReleaseTable(manifest, 'sec_filings', columns, (rows) => {
+    kept = newest([...kept, ...rows]);
+  });
+  return kept;
+}
+
+async function readSecNames(manifest: ExplorerLoaderContext['manifest']): Promise<Map<string, string>> {
+  const { rows } = await readFullTableColumns(manifest, 'sec_issuer_sources', ['cik', 'kind', 'metadata_json']);
+  return secCompanyNames(rows);
 }
 
 export function transformSecFilingExplorerRows(
   filRows: Record<string, unknown>[],
-  multi: Pick<ExplorerMultiCatalogData, 'orgIdByExternalId' | 'orgMetaById'>
+  multi: Orgs,
+  names: ReadonlyMap<string, string> = new Map()
 ): ExplorerRow[] {
   return filRows
     .sort((a, b) => s(b.filing_date).localeCompare(s(a.filing_date)))
     .map((r, i) => {
-      const rawCik = s(r.cik).replace(/^0+/, '');
-      const padCik = rawCik.padStart(10, '0');
-      const orgId = multi.orgIdByExternalId.get(`cik:${padCik}`);
-      const org = orgId ? multi.orgMetaById.get(orgId) : undefined;
+      const padCik = paddedCik(r.cik);
+      const issuer = describeIssuer(padCik, multi, names);
       const form = s(r.form, 'Filing');
       const url = s(r.primary_document_url || r.filing_url);
       return {
         id: `sec-f-${s(r.accession) || i}`,
         _filterVal: form,
         cells: {
-          issuer: org ? normalizeDisplayName(org.canonicalName) : `Company name not listed (CIK ${padCik})`,
+          issuer: issuer.name,
           cik: padCik,
           form,
           date: s(r.filing_date).slice(0, 10) || NOT_REPORTED,
           accession: s(r.accession) || NOT_REPORTED,
         },
-        cellDestinations: org
-          ? { issuer: { kind: 'archetype', archetype: 'corporate-family', key: org.orgId } }
-          : undefined,
+        cellDestinations: issuer.destinations,
         cellHrefs: url.startsWith('http')
           ? { accession: { url, label: 'Open filing on SEC EDGAR', external: true } }
           : undefined,
@@ -84,40 +124,87 @@ export function transformSecFilingExplorerRows(
     });
 }
 
-export function transformSecFactExplorerRows(
-  factRows: Record<string, unknown>[],
-  multi: Pick<ExplorerMultiCatalogData, 'orgIdByExternalId' | 'orgMetaById'>
+const ANNUAL_FORM = /^(?:10-K|10-KT|20-F|40-F)(?:\/A)?$/;
+const YEARLY_FIGURES: Readonly<Record<string, 'revenue' | 'contractRevenue' | 'netIncome' | 'assets' | 'perShare'>> = {
+  Revenues: 'revenue',
+  RevenueFromContractWithCustomerExcludingAssessedTax: 'contractRevenue',
+  NetIncomeLoss: 'netIncome',
+  Assets: 'assets',
+  EarningsPerShareDiluted: 'perShare',
+};
+type YearlyFigure = (typeof YEARLY_FIGURES)[string];
+const DAY_MS = 86_400_000;
+
+/** A figure from a yearly report, in dollars, for a whole year or for the day the year ended. */
+function yearlyFigureOf(r: Record<string, unknown>): YearlyFigure | undefined {
+  const figure = YEARLY_FIGURES[s(r.concept)];
+  if (!figure || !ANNUAL_FORM.test(s(r.form)) || asOptionalNumber(r.value_text) == null) return undefined;
+  if (s(r.unit) !== (figure === 'perShare' ? 'USD/shares' : 'USD')) return undefined;
+  if (figure === 'assets') return figure;
+  const days = (Date.parse(s(r.period_end)) - Date.parse(s(r.period_start))) / DAY_MS;
+  return days >= 340 && days <= 385 ? figure : undefined;
+}
+
+interface CompanyYear {
+  end: string;
+  figures: Partial<Record<YearlyFigure, Record<string, unknown>>>;
+}
+
+/** Keeps each company's newest year. The report filed last wins, because it can correct an earlier one. */
+export function collectNewestYears(years: Map<string, CompanyYear>, rows: Record<string, unknown>[]): void {
+  for (const r of rows) {
+    const figure = yearlyFigureOf(r);
+    if (!figure) continue;
+    const cik = paddedCik(r.cik);
+    const end = s(r.period_end).slice(0, 10);
+    let year = years.get(cik);
+    if (!year || end > year.end) years.set(cik, (year = { end, figures: {} }));
+    if (end < year.end) continue;
+    const before = year.figures[figure];
+    if (!before || s(r.filed_date) >= s(before.filed_date)) year.figures[figure] = r;
+  }
+}
+
+export function transformSecYearExplorerRows(
+  years: ReadonlyMap<string, CompanyYear>,
+  multi: Orgs,
+  names: ReadonlyMap<string, string> = new Map()
 ): ExplorerRow[] {
-  return factRows.map((r, i) => {
-    const padCik = s(r.cik).replace(/^0+/, '').padStart(10, '0');
-    const orgId = multi.orgIdByExternalId.get(`cik:${padCik}`);
-    const org = orgId ? multi.orgMetaById.get(orgId) : undefined;
-    const url = s(r.filing_url);
-    const form = s(r.form, 'Filing');
-    return {
-      id: `sec-fact-${i}`,
-      _filterVal: form,
-      cells: {
-        issuer: org ? normalizeDisplayName(org.canonicalName) : `Company name not listed (CIK ${padCik})`,
-        metric: s(r.label || r.concept, NOT_REPORTED),
-        value: s(r.value_text)
-          ? formatSecReportedValue(s(r.value_text), s(r.unit), formatUsdCompact)
-          : NOT_REPORTED,
-        year: s(r.fiscal_year) || NOT_REPORTED,
-        form,
-      },
-      cellDestinations: org
-        ? { issuer: { kind: 'archetype', archetype: 'corporate-family', key: org.orgId } }
-        : undefined,
-      cellHrefs: url.startsWith('http')
-        ? { form: { url, label: 'Open SEC filing', external: true } }
-        : undefined,
-      sortValues: reportedSortValues({
-        value: asOptionalNumber(r.value_text),
-        year: asOptionalNumber(r.fiscal_year),
-      }),
-    };
-  });
+  return [...years]
+    .map(([cik, { end, figures }]): ExplorerRow => {
+      const issuer = describeIssuer(cik, multi, names);
+      const revenue = figures.revenue ?? figures.contractRevenue;
+      const { netIncome, assets, perShare } = figures;
+      const source = netIncome ?? revenue ?? assets ?? perShare;
+      const show = (r?: Record<string, unknown>) =>
+        r ? formatSecReportedValue(s(r.value_text), s(r.unit), formatUsdCompact) : NOT_REPORTED;
+      const amount = (r?: Record<string, unknown>) => asOptionalNumber(r?.value_text);
+      const url = s(source?.filing_url);
+      const form = s(source?.form, 'Filing');
+      return {
+        id: `sec-year-${cik}`,
+        _filterVal: end.slice(0, 4),
+        cells: {
+          issuer: issuer.name,
+          end,
+          revenue: show(revenue),
+          netIncome: show(netIncome),
+          assets: show(assets),
+          perShare: show(perShare),
+          form,
+        },
+        cellDestinations: issuer.destinations,
+        cellHrefs: url.startsWith('http') ? { form: { url, label: 'Open SEC filing', external: true } } : undefined,
+        sortValues: reportedSortValues({
+          end,
+          revenue: amount(revenue),
+          netIncome: amount(netIncome),
+          assets: amount(assets),
+          perShare: amount(perShare),
+        }),
+      };
+    })
+    .sort((a, b) => b.cells.end.localeCompare(a.cells.end) || a.cells.issuer.localeCompare(b.cells.issuer, 'en-US'));
 }
 
 /** The legal form that ends a company's name: "Acme Holdings, LLC", "Doe & Sons, Inc.". */
@@ -192,28 +279,28 @@ export async function loadCorporateDistressExplorer(
     : 'bankruptcy';
 
   if (activeTab === 'sec') {
-    const [filRows, multi] = await Promise.all([
-      readExplorerSliceRows(
-        ctx.manifest,
-        'sec_filings',
-        ['cik', 'accession', 'form', 'filing_date', 'filing_url', 'primary_document_url'],
-        600,
-        1000
-      ),
+    const [filRows, multi, names] = await Promise.all([
+      readNewestFilings(ctx.manifest),
       getMultiCatalogData(),
+      readSecNames(ctx.manifest),
     ]);
-    const rows = transformSecFilingExplorerRows(filRows, multi);
+    const rows = transformSecFilingExplorerRows(filRows, multi, names);
+    const total = ctx.tableCount('sec_filings');
     return {
       title: 'Company bankruptcies and SEC reports',
-      subtitle: `SEC filings such as annual (10-K) and quarterly (10-Q) reports. ${describeSecCompanies(rows)}`.trim(),
+      subtitle: `Yearly (10-K), quarterly (10-Q) and major-event (8-K) reports, newest first. ${describeSecCompanies(rows)}`.trim(),
       searchPlaceholder: 'Search issuer name, CIK, or SEC form type (e.g. 10-K, 8-K)…',
       sourceTable: 'sec_filings',
       tabs: DISTRESS_TABS,
       activeTab,
       filterLabel: 'SEC form',
       filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
-      sourceTotalRows: ctx.tableCount('sec_filings'),
+      sourceTotalRows: total,
       scannedRows: filRows.length,
+      scopeNote:
+        total !== undefined && total > filRows.length
+          ? `This list has the newest ${filRows.length.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} reports. A company’s own page lists its reports since 2023.`
+          : undefined,
       columns: [
         { key: 'issuer', label: 'Company or issuer' },
         { key: 'cik', label: 'SEC CIK', mono: true, officialIdType: 'cik' },
@@ -226,34 +313,35 @@ export async function loadCorporateDistressExplorer(
   }
 
   if (activeTab === 'facts') {
-    const [factRows, multi] = await Promise.all([
-      readExplorerSliceRows(
-        ctx.manifest,
-        'sec_reported_facts',
-        ['cik', 'label', 'concept', 'value_text', 'unit', 'fiscal_year', 'form', 'filing_url'],
-        200,
-        500
-      ),
+    const years = new Map<string, CompanyYear>();
+    const columns = ['cik', 'concept', 'value_text', 'unit', 'period_start', 'period_end', 'filed_date', 'form', 'filing_url'];
+    const [multi, names] = await Promise.all([
       getMultiCatalogData(),
+      readSecNames(ctx.manifest),
+      scanReleaseTable(ctx.manifest, 'sec_reported_facts', columns, (rows) => collectNewestYears(years, rows)),
     ]);
-    const rows = transformSecFactExplorerRows(factRows, multi);
+    const rows = transformSecYearExplorerRows(years, multi, names);
     return {
       title: 'Company bankruptcies and SEC reports',
-      subtitle: `Figures that companies reported in their SEC filings. ${describeSecCompanies(rows)}`.trim(),
-      searchPlaceholder: 'Search issuer, financial metric, or form…',
+      subtitle: `Each company’s newest full year, in dollars, as the company reported it. ${describeSecCompanies(rows)}`.trim(),
+      searchPlaceholder: 'Search company…',
       sourceTable: 'sec_reported_facts',
       tabs: DISTRESS_TABS,
       activeTab,
-      filterLabel: 'Form',
+      filterLabel: 'Year ended in',
       filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
-      sourceTotalRows: ctx.tableCount('sec_reported_facts'),
-      scannedRows: factRows.length,
+      sourceTotalRows: rows.length,
+      scannedRows: rows.length,
+      scopeNote:
+        'We do not check these figures. Most foreign companies are missing, because they report under other accounting rules or in other currencies.',
       columns: [
-        { key: 'issuer', label: 'Issuer' },
-        { key: 'metric', label: 'Reported metric' },
-        { key: 'value', label: 'Value', align: 'right', mono: true },
-        { key: 'year', label: 'Fiscal year', mono: true },
-        { key: 'form', label: 'Form', mono: true },
+        { key: 'issuer', label: 'Company' },
+        { key: 'end', label: 'Year ended', mono: true },
+        { key: 'revenue', label: 'Revenue', align: 'right', mono: true },
+        { key: 'netIncome', label: 'Net income', align: 'right', mono: true },
+        { key: 'assets', label: 'Total assets', align: 'right', mono: true },
+        { key: 'perShare', label: 'Earnings per share', align: 'right', mono: true },
+        { key: 'form', label: 'Report', mono: true },
       ],
       rows,
     };

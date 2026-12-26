@@ -41,11 +41,19 @@ const SEC_FORM_NAMES: Readonly<Record<string, string>> = {
   '8-K': 'Major events',
   '10-K': 'Annual report',
   '10-Q': 'Quarterly report',
+  '20-F': 'Annual report of a foreign company',
+  '40-F': 'Annual report of a Canadian company',
+  '6-K': 'Major events of a foreign company',
   '11-K': 'Employee stock plan report',
   'DEF 14A': 'Shareholder meeting notice',
 };
 
 const NO_FORM = 'Unspecified';
+/** With this many companies or fewer, the page names each one, because the data is a sample. */
+const FEW_COMPANIES = 5;
+/** Far more than the source holds. Reading all of it is what makes the counts true. */
+const MOST_FILINGS = 3_000_000;
+const MOST_ISSUER_FILES = 200_000;
 
 function secFormLabel(form: string): string {
   const name = SEC_FORM_NAMES[form];
@@ -93,12 +101,15 @@ export function transformCorporateDistress(
 ): InsightDashboard {
   const copied = formatUtcShortDate(bankruptcy.date, bankruptcy.date);
   const issuers = new Set(filings.rows.map((r) => str(r.cik)).filter(Boolean)).size;
+  const isSample = issuers <= FEW_COMPANIES;
   const companies =
-    companyNames.length === issuers && issuers > 0
+    isSample && companyNames.length === issuers && issuers > 0
       ? companyNames.map(titleCaseOrg).join(' and ')
-      : `${issuers} ${issuers === 1 ? 'company' : 'companies'}`;
+      : countOf(issuers, 'company', 'companies');
   const dates = readableSpan(filings.rows.map((r) => formatIsoDate(r.filing_date)));
-  const secScope = `Covers ${companies} only, ${dates}. Other public companies are not in this data.`;
+  const secScope = isSample
+    ? `Covers ${companies} only, ${dates}. Other public companies are not in this data.`
+    : `Covers ${companies} that file annual or quarterly reports, ${dates}. Insider trades and other forms are not in this data.`;
   const byForm = topCounts(filings.rows, 'form', NO_FORM);
   const topForm = byForm[0];
   const filingsCount = filings.totalRows.toLocaleString('en-US');
@@ -106,9 +117,12 @@ export function transformCorporateDistress(
     topForm && topForm.count > 1
       ? `. ${topForm.count.toLocaleString('en-US')} of them are ${secFormLabel(topForm.key).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`
       : '';
-  const headline = topForm
-    ? `Only ${companies} ${issuers === 1 ? 'is' : 'are'} covered so far: ${countOf(filings.totalRows, 'report', 'reports')} filed with the SEC, ${yearSpan(filings.rows.map((r) => formatIsoDate(r.filing_date)))}${commonForm}`
-    : `${filingsCount} SEC filings are on record for ${companies}`;
+  const years = yearSpan(filings.rows.map((r) => formatIsoDate(r.filing_date)));
+  const headline = !topForm
+    ? `${filingsCount} SEC filings are on record for ${companies}`
+    : isSample
+    ? `Only ${companies} ${issuers === 1 ? 'is' : 'are'} covered so far: ${countOf(filings.totalRows, 'report', 'reports')} filed with the SEC, ${years}${commonForm}`
+    : `${companies} filed ${countOf(filings.totalRows, 'report', 'reports')} with the SEC, ${years}${commonForm}`;
   const open = bankruptcy.withoutClosingDate;
   const openShare = open == null ? null : shareOf(open, bankruptcy.docketsCount);
 
@@ -163,7 +177,7 @@ export function transformCorporateDistress(
         label: 'SEC financial facts',
         value: secFactsTotal,
         plainNote: 'Single reported numbers, such as total assets on one date',
-        scopeNote: `From ${companies} only`,
+        scopeNote: isSample ? `From ${companies} only` : 'Revenue, net income, assets and earnings per share',
         stafferNote: 'sec_reported_facts · rows',
       }),
     ],
@@ -202,14 +216,15 @@ export function countBlanks(meta: FileMetaData, column: string): number | null {
   return blanks;
 }
 
-function companyNamesFrom(rows: Record<string, unknown>[]): string[] {
+/** The names that companies give the SEC, by SEC number. */
+export function secCompanyNames(rows: Record<string, unknown>[]): Map<string, string> {
   const names = new Map<string, string>();
   for (const row of rows) {
     if (str(row.kind) !== 'submissions') continue;
     const metadata = JSON.parse(str(row.metadata_json, '{}')) as { name?: string };
     if (metadata.name) names.set(str(row.cik), metadata.name);
   }
-  return [...names.values()].sort((a, b) => a.localeCompare(b));
+  return names;
 }
 
 export async function buildCorporateDistressInsight(
@@ -218,8 +233,8 @@ export async function buildCorporateDistressInsight(
   const archive = 'courtlistener_bankruptcy_dockets';
   const facts = ctx.count('sec_reported_facts');
   const [filings, issuers, { meta }] = await Promise.all([
-    ctx.read('sec_filings', ['form', 'filing_date', 'cik', 'is_amendment'], 10_000),
-    ctx.read('sec_issuer_sources', ['cik', 'kind', 'metadata_json'], 10_000),
+    ctx.read('sec_filings', ['form', 'filing_date', 'cik', 'is_amendment'], MOST_FILINGS),
+    ctx.read('sec_issuer_sources', ['cik', 'kind', 'metadata_json'], MOST_ISSUER_FILES),
     openReleaseTable(ctx.manifest, archive),
   ]);
   const { date, missing, laterDate } = docketCoverage(meta);
@@ -237,6 +252,6 @@ export async function buildCorporateDistressInsight(
       withoutClosingDate: countBlanks(meta, 'date_terminated'),
     },
     facts.totalRows,
-    companyNamesFrom(issuers.rows)
+    [...secCompanyNames(issuers.rows).values()].sort((a, b) => a.localeCompare(b))
   );
 }
