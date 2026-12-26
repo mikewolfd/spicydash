@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **873** (660 app/script, 213 tests) |
-| Total lines of code | **165,132** |
+| Total lines of code | **165,133** |
 | Total internal edges | **4870** (3828 runtime/side-effect/dynamic, 1042 type-only, 79 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
@@ -27,7 +27,7 @@ flowchart TD
   L4_hooks["L4 hooks\n23 files · 4,553 lines"]
   L4_server_core["L4 server-core\n11 files · 1,978 lines"]
   L5_server_domain["L5 server-domain\n352 files · 64,730 lines"]
-  L5_ui_components["L5 ui-components\n199 files · 31,250 lines"]
+  L5_ui_components["L5 ui-components\n199 files · 31,251 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 381 lines"]
   L7_root_config["L7 root-config\n1 files · 26 lines"]
@@ -446,7 +446,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/ActivityPageView.tsx`, `src/components/ActivityRow.test.tsx` *(dyn)*
 
 ### `src/components/ai/AiAppGuide.tsx`
-- **Layer:** L5 ui-components · **Lines:** 126 · **Fan-out:** 3 · **Fan-in:** 2
+- **Layer:** L5 ui-components · **Lines:** 127 · **Fan-out:** 3 · **Fan-in:** 2
 - **Imports (internal):** `src/components/ui/CopyButton.tsx`, `src/components/ui/ExternalLink.tsx`, `src/config/catalogUrls.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/components/AboutView.tsx`, `src/components/ai/AskAiDialog.tsx`
