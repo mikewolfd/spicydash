@@ -5,6 +5,7 @@ import {
   type ExplorerRequest,
   type FeedStream,
 } from '../types/navigation.ts';
+import { isAboutPageId, type AboutPageId } from '../data/aboutPages.ts';
 import type { EntitiesTab } from '../types/spicyEntities.ts';
 
 export type { CivicDestination, ExplorerRequest };
@@ -41,7 +42,8 @@ export type ParsedAppRoute =
     }
   | { kind: 'insight'; insightId: string; explorer?: ExplorerRequest }
   | { kind: 'topic'; topicId: string }
-  | { kind: 'about' }
+  /** About, or one of the pages under it. */
+  | { kind: 'about'; page?: AboutPageId }
   | { kind: 'glossary' }
   | { kind: 'sources' }
   | { kind: 'source'; sourceId: string }
@@ -194,7 +196,7 @@ export function buildAppRouteHash(route: ParsedAppRoute): string {
     case 'topic':
       return `#/topic/${encodeURIComponent(route.topicId)}`;
     case 'about':
-      return '#/about';
+      return route.page ? `#/about/${route.page}` : '#/about';
     case 'glossary':
       return '#/glossary';
     case 'sources':
@@ -396,7 +398,8 @@ function parseRoutePath(segments: string[], params: URLSearchParams): ParsedAppR
       return topicId ? { kind: 'topic', topicId } : null;
     }
     case 'about':
-      return isIndexPage ? { kind: 'about' } : null;
+      if (isIndexPage) return { kind: 'about' };
+      return segments.length === 2 && isAboutPageId(segments[1]) ? { kind: 'about', page: segments[1] } : null;
     case 'glossary':
       return isIndexPage ? { kind: 'glossary' } : null;
     case 'sources':

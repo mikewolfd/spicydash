@@ -1,3 +1,4 @@
+import { AI_GUIDE_HREF } from '../../config/siteLinks';
 import { Database, MessageCircleQuestion } from 'lucide-react';
 import type { LiveDdkIndex } from '../../types/catalog';
 import { DDK_CATALOG_WEB_URL, DDK_POINTER_URL } from '../../utils/ddkBridge';
@@ -54,7 +55,7 @@ export function HomeCatalogAccessStrip({
             <ControlRow className="mt-4">
               <AskAiButton label="Write my prompt" className={`${SECONDARY_LINK_CLASS} cursor-pointer`} />
               <a
-                href="#/about"
+                href={AI_GUIDE_HREF}
                 className="inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center px-2 text-sm font-semibold text-link underline-offset-2 hover:underline"
               >
                 New to AI? Start here

@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react';
+import { ABOUT_PAGES } from '../data/aboutPages';
 import { getCanonicalDashboardSlug } from '../data/dashboardCatalog';
 import { getDashboardGroupForEntry, getStableDashboardTitle, isKnownDashboardId } from '../data/dashboardDirectory';
 import { getCapitalizedRecordTypeLabel, getRecordTypeLabel } from '../data/recordTypeLabels';
@@ -45,6 +46,12 @@ const ActivityPageView = lazy(() =>
 );
 const AboutView = lazy(() =>
   import('./AboutView').then((module) => ({ default: module.AboutView }))
+);
+const AiGuideView = lazy(() =>
+  import('./about/AiGuideView').then((module) => ({ default: module.AiGuideView }))
+);
+const MoreHelpView = lazy(() =>
+  import('./about/MoreHelpView').then((module) => ({ default: module.MoreHelpView }))
 );
 const GlossaryView = lazy(() =>
   import('./GlossaryView').then((module) => ({ default: module.GlossaryView }))
@@ -225,10 +232,21 @@ export function AppMainRouter(props: AppMainRouterProps) {
       return (
         <Suspense
           fallback={
-            <PageLoadingShell title="About" subject="this page" onGoHome={router.handleGoHome} />
+            <PageLoadingShell
+              title={view.page ? ABOUT_PAGES[view.page].title : 'About'}
+              subject="this page"
+              onGoHome={router.handleGoHome}
+              parent={view.page && { label: 'About', href: '#/about' }}
+            />
           }
         >
-          <AboutView {...search} onGoHome={router.handleGoHome} liveDdkIndex={data.liveDdkIndex} />
+          {view.page === 'use-ai' ? (
+            <AiGuideView {...search} onGoHome={router.handleGoHome} />
+          ) : view.page === 'more-help' ? (
+            <MoreHelpView {...search} onGoHome={router.handleGoHome} />
+          ) : (
+            <AboutView {...search} onGoHome={router.handleGoHome} liveDdkIndex={data.liveDdkIndex} />
+          )}
         </Suspense>
       );
     case 'glossary':

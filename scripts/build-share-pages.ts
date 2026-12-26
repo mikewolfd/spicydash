@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
+import { ABOUT_PAGES, isAboutPageId } from '../src/data/aboutPages.ts';
 import { DASHBOARD_CATALOG_26 } from '../src/data/dashboardCatalog.ts';
 import { SITE_NAME, SITE_PURPOSE } from '../src/data/siteName.ts';
 import type { InsightDashboard, TopicBriefingPayload } from '../src/types/entities.ts';
@@ -31,6 +32,9 @@ for (const { slug, title, cardSummary } of DASHBOARD_CATALOG_26) {
 }
 
 writePage({ kind: 'about' }, `How to use ${SITE_NAME}, with or without AI`, SITE_PURPOSE);
+for (const [page, { title, summary }] of Object.entries(ABOUT_PAGES)) {
+  if (isAboutPageId(page)) writePage({ kind: 'about', page }, title, summary);
+}
 
 const topicFolder = path.join(DIST, 'data', 'topics');
 const topicFiles = fs.existsSync(topicFolder) ? fs.readdirSync(topicFolder).filter((file) => file.endsWith('.json.gz')) : [];
