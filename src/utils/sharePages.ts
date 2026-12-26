@@ -3,13 +3,14 @@
  * sees: every link would look like the home page. So each dashboard, each topic and the About page also
  * has a small page of its own (written by scripts/build-share-pages.ts) that names it and then opens it.
  */
+import type { AboutPageId } from '../data/aboutPages.ts';
 import { SHARE_IMAGE, SITE_ADDRESS, SITE_NAME } from '../data/siteName.ts';
 
-export type SharedPage = { kind: 'dashboard'; id: string } | { kind: 'topic'; id: string } | { kind: 'about' };
+export type SharedPage = { kind: 'dashboard'; id: string } | { kind: 'topic'; id: string } | { kind: 'about'; page?: AboutPageId };
 
 /** Folder of the page to share, from the top of the site: "dashboard/federal-budget/". */
 export const sharePathOf = (page: SharedPage): string =>
-  page.kind === 'about' ? 'about/' : `${page.kind}/${encodeURIComponent(page.id)}/`;
+  page.kind === 'about' ? `about/${page.page ? `${page.page}/` : ''}` : `${page.kind}/${encodeURIComponent(page.id)}/`;
 
 /** The address to share, on the copy of the site that is open. */
 export const shareAddressOf = (page: SharedPage, openPage: string): string =>

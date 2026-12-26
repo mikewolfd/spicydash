@@ -10,6 +10,7 @@ import type {
   TopicLens,
 } from '../types/entities';
 import type { DataTableSection } from '../types/visualizations';
+import { aiQuestionsOfRecord } from '../utils/aiQuestions';
 import { formatActionHeadingLabel } from '../utils/atAGlanceSummary';
 import { formatUtcShortDate } from '../utils/civicPrimitives';
 import { formatDisplayRecordTitle } from '../utils/dataTypeVisuals';
@@ -37,7 +38,7 @@ import { RecordCharts } from './archetype/RecordCharts';
 import { RecordPassageSection } from './archetype/RecordPassageSection';
 import { RecordVideosSection } from './archetype/RecordVideosSection';
 import { buildRecordCharts } from './archetype/buildRecordCharts';
-import { MEMBER_VOTES_SECTION_ID, MemberVotesSection } from './archetype/MemberVotesSection';
+import { MemberVotesSection } from './archetype/MemberVotesSection';
 import { UnreadSourcesNotice } from './archetype/UnreadSourcesNotice';
 import { ConnectionTracerBlock } from './blocks/ConnectionTracerBlock';
 import { ExecutiveOrderDocumentBlock } from './blocks/ExecutiveOrderDocumentBlock';
@@ -46,8 +47,8 @@ import { SisterSiteNote } from './SisterSites';
 import { AsyncState } from './ui/AsyncState';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
-import { SelectField } from './ui/ControlRow';
 import { NextQuestions } from './ui/NextQuestions';
+import { PageContents } from './ui/PageContents';
 import { RecordHeading } from './ui/RecordHeading';
 
 interface LiveArchetypeViewProps {
@@ -72,81 +73,8 @@ interface LiveArchetypeViewProps {
   omitShellHeading?: boolean;
 }
 
-/** A page with fewer sections is short enough to scroll through, with every section open. */
-const SECTIONS_FOR_MENU = 5;
-
-interface ProfileSectionTocProps {
-  tocItems: Array<{ id: string; label: string }>;
-  collapsedCount: number;
-  openAllSections: boolean;
-  onOpenItem: (id: string) => void;
-  onToggleAll: () => void;
-}
-
-function ProfileSectionToc({
-  tocItems,
-  collapsedCount,
-  openAllSections,
-  onOpenItem,
-  onToggleAll,
-}: ProfileSectionTocProps) {
-  const hasExtras = collapsedCount > 1 || (openAllSections && collapsedCount > 0);
-  if (tocItems.length < SECTIONS_FOR_MENU && !hasExtras) return null;
-  const openItem = (id: string) => {
-    onOpenItem(id);
-    requestAnimationFrame(() => jumpToSectionById(id));
-  };
-  return (
-    <nav
-      aria-label="Jump to section"
-      className="flex flex-col sm:flex-row sm:items-start justify-between gap-x-6 gap-y-3 border-y border-line py-3"
-    >
-      <div className="sm:hidden">
-        <label htmlFor="profile-section-select" className="text-xs font-semibold text-ink-secondary">
-          On this page
-        </label>
-        <SelectField
-          id="profile-section-select"
-          value=""
-          onChange={(e) => openItem(e.target.value)}
-          className="mt-1 w-full"
-        >
-          <option value="" disabled>
-            Go to one of {tocItems.length} sections
-          </option>
-          {tocItems.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.label}
-            </option>
-          ))}
-        </SelectField>
-      </div>
-      <div className="hidden sm:flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
-        <span className="font-semibold text-ink">On this page</span>
-        {tocItems.map((item) => (
-          <a
-            key={item.id}
-            href={`#${item.id}`}
-            onClick={(e) => {
-              e.preventDefault();
-              openItem(item.id);
-            }}
-            className="inline-flex min-h-7 items-center text-link underline-offset-2 hover:underline"
-          >
-            {item.label}
-          </a>
-        ))}
-      </div>
-      {hasExtras && (
-        <Button variant="secondary" size="compact" className="shrink-0" onClick={onToggleAll}>
-          {openAllSections
-            ? 'Collapse extra sections'
-            : `Open all sections (${collapsedCount} more)`}
-        </Button>
-      )}
-    </nav>
-  );
-}
+/** A page with fewer tables is short enough to scroll through, with every table open. */
+const TABLES_TO_COLLAPSE = 5;
 
 /** Lists of other names help to check a match. Nobody opens a page to read them first. */
 const NAME_TABLE_IDS: ReadonlySet<string> = new Set(['directory-names', 'member-names', 'committee-names']);
@@ -175,28 +103,6 @@ function findVotingRecordId(dossier: LiveArchetypeDossier): string | undefined {
   return /^[A-Z]\d{6}$/.test(value) ? value : undefined;
 }
 
-function buildProfileTocItems(
-  dossier: LiveArchetypeDossier | null,
-  primaryTables: LiveArchetypeDossier['tables'],
-  collapsedTables: LiveArchetypeDossier['tables']
-): Array<{ id: string; label: string }> {
-  if (!dossier) return [];
-  return [
-    ...(dossier.videos ? [{ id: dossier.videos.id, label: dossier.videos.title }] : []),
-    ...primaryTables.map((t) => ({ id: t.id, label: t.title })),
-    ...(findVotingRecordId(dossier)
-      ? [{ id: MEMBER_VOTES_SECTION_ID, label: 'Voting record' }]
-      : []),
-    ...(dossier.relationships.length > 0
-      ? [{ id: 'profile-relationships', label: 'Connections' }]
-      : []),
-    ...(dossier.inConnectionGraph
-      ? [{ id: 'dossier-connection-tracer', label: 'Connection tracer' }]
-      : []),
-    ...collapsedTables.map((t) => ({ id: t.id, label: t.title })),
-  ];
-}
-
 function CollapsedTracerCard({
   title,
   onOpen,
@@ -215,7 +121,7 @@ function CollapsedTracerCard({
             See shared connections, key people and groups linking to outside institutions, or trace a path from {endSentence(title)}
           </p>
         </div>
-        <Button variant="secondary" onClick={onOpen}>
+        <Button variant="secondary" data-opens-section="true" onClick={onOpen}>
           <GitBranch className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Open connection tracer</span>
         </Button>
@@ -397,7 +303,7 @@ export function LiveArchetypeView({
       ? dossier.tables
       : state.secondaryTables
     : [];
-  const openTables = allTables.length < SECTIONS_FOR_MENU ? allTables.length : 2;
+  const openTables = allTables.length < TABLES_TO_COLLAPSE ? allTables.length : 2;
   const primaryTables = allTables.slice(0, openTables);
   const collapsedTables = allTables.slice(openTables);
   const collapsedCount =
@@ -405,7 +311,6 @@ export function LiveArchetypeView({
     (dossier?.inConnectionGraph && !showTracer ? 1 : 0);
   const { targetId: primaryJumpTargetId, label: primaryJumpLabel } =
     getProfilePrimaryJump(dossier, primaryTables);
-  const tocItems = buildProfileTocItems(dossier, primaryTables, collapsedTables);
   const tracerExpanded = showTracer || openAllSections;
 
   /** Opens the one section a link points at; the other extra sections stay closed. */
@@ -469,13 +374,11 @@ export function LiveArchetypeView({
             dossier={dossier}
             primaryTables={primaryTables}
             collapsedTables={collapsedTables}
-            tocItems={tocItems}
             collapsedCount={collapsedCount}
             openAllSections={openAllSections}
             openSectionIds={openSectionIds}
             tracerExpanded={tracerExpanded}
             state={state}
-            onOpenItem={openSection}
             onToggleAll={() => {
               const next = !openAllSections;
               setOpenAllSections(next);
@@ -497,6 +400,7 @@ export function LiveArchetypeView({
 
           <ProfileAppearsInSection dossier={dossier} />
           <NextQuestions
+            askAi={dossier.notFound ? [] : aiQuestionsOfRecord(dossier)}
             className="mt-8"
             heading={`More about ${shortRecordLabel(dossier)}`}
             questions={buildRecordNextQuestions(dossier)}
@@ -586,26 +490,22 @@ function DossierEvidenceBlocks({
   dossier,
   primaryTables,
   collapsedTables,
-  tocItems,
   collapsedCount,
   openAllSections,
   openSectionIds,
   tracerExpanded,
   state,
-  onOpenItem,
   onToggleAll,
   onOpenTracer,
 }: {
   dossier: LiveArchetypeDossier;
   primaryTables: LiveArchetypeDossier['tables'];
   collapsedTables: LiveArchetypeDossier['tables'];
-  tocItems: Array<{ id: string; label: string }>;
   collapsedCount: number;
   openAllSections: boolean;
   openSectionIds: ReadonlySet<string>;
   tracerExpanded: boolean;
   state: ReturnType<typeof useArchetypeDossier>;
-  onOpenItem: (id: string) => void;
   onToggleAll: () => void;
   onOpenTracer: () => void;
 }) {
@@ -623,6 +523,7 @@ function DossierEvidenceBlocks({
   };
   const fallbackSourceTable = dossier.ddkTables[0]?.tableName || dossier.servingTable;
   const votingRecordId = findVotingRecordId(dossier);
+  const canToggleAll = collapsedCount > 1 || (openAllSections && collapsedCount > 0);
 
   return (
     <>
@@ -632,19 +533,21 @@ function DossierEvidenceBlocks({
         onJumpToRelationships={(filterRole) => state.resetRelationshipFilters(filterRole)}
       />
 
+      <PageContents
+        action={
+          canToggleAll && (
+            <Button variant="secondary" size="compact" onClick={onToggleAll}>
+              {openAllSections ? 'Collapse extra sections' : `Open all sections (${collapsedCount} more)`}
+            </Button>
+          )
+        }
+      />
+
       {dossier.videos && <RecordVideosSection key={dossier.key} videos={dossier.videos} />}
 
       {dossier.passage && <RecordPassageSection passage={dossier.passage} />}
 
       <RecordCharts charts={buildRecordCharts(dossier)} />
-
-      <ProfileSectionToc
-        tocItems={tocItems}
-        collapsedCount={collapsedCount}
-        openAllSections={openAllSections}
-        onOpenItem={onOpenItem}
-        onToggleAll={onToggleAll}
-      />
 
       {dossier.documentContent && (
         <ExecutiveOrderDocumentBlock content={dossier.documentContent} orderNumber={dossier.key} />

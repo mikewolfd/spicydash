@@ -1,3 +1,4 @@
+import { ABOUT_PAGES } from '../data/aboutPages';
 import { getStableDashboardTitle, isKnownDashboardId } from '../data/dashboardDirectory';
 import { SITE_NAME } from '../data/siteName';
 import { getCapitalizedRecordTypeLabel } from '../data/recordTypeLabels';
@@ -68,7 +69,7 @@ export function resolveDocumentTitle(
       name = resolveTopicName(view.topicId, topicsById, overrides.pageTitle);
       break;
     case 'about':
-      name = 'About';
+      name = view.page ? ABOUT_PAGES[view.page].title : 'About';
       break;
     case 'glossary':
       name = 'Glossary';
@@ -125,7 +126,7 @@ export function resolveBackLabel(
       return name ? backTo(name) : 'Back to previous topic';
     }
     case 'about':
-      return backTo('About');
+      return backTo(prev.page ? ABOUT_PAGES[prev.page].title : 'About');
     case 'glossary':
       return backTo('Glossary');
     case 'sources':

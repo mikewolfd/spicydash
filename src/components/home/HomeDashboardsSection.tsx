@@ -90,7 +90,7 @@ function HomeDashboardsGroupFilter({
           htmlFor="dashboard-group-select"
           className="text-xs font-semibold text-ink-secondary shrink-0"
         >
-          Group
+          Category
         </label>
         <SelectField
           id="dashboard-group-select"
@@ -102,7 +102,7 @@ function HomeDashboardsGroupFilter({
           }}
           className="flex-1 min-w-0"
         >
-          <option value="all">All groups ({groupCounts.all})</option>
+          <option value="all">All ({groupCounts.all})</option>
           {DASHBOARD_GROUPS.map((group) => (
             <option key={group.id} value={group.id}>
               {group.title} ({groupCounts[group.id] ?? 0})
@@ -120,7 +120,7 @@ function HomeDashboardsGroupFilter({
         <div className="flex flex-wrap items-center gap-1.5">
           <div
             role="group"
-            aria-label="Filter dashboards by group"
+            aria-label="Filter dashboards by category"
             className="flex flex-wrap items-center gap-1.5"
           >
             <FilterChip
@@ -340,7 +340,7 @@ export function HomeDashboardsSection({
           href="#/dashboards"
           className="inline-flex min-h-11 sm:min-h-9 items-center text-sm font-semibold text-link hover:underline underline-offset-2"
         >
-          See them by group →
+          See dashboards by category →
         </a>
       </div>
     </section>

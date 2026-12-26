@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
-import type { AskAiStarter } from '../../utils/commentQuestions';
+import type { AskAiStarter } from '../../types/askAi';
 
 const AskAiDialog = lazy(() =>
   import('./AskAiDialog').then((module) => ({ default: module.AskAiDialog }))

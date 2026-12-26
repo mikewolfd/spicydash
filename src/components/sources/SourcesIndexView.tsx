@@ -4,6 +4,7 @@ import { getSourceGuide, SOURCE_GUIDES } from '../../data/sourceRegistry';
 import { useLazyResource } from '../../hooks/useLazyResource';
 import type { NextQuestionLink } from '../../types/entities';
 import type { SourcesPayload } from '../../types/sources';
+import { GENERAL_AI_QUESTIONS } from '../../utils/aiQuestions';
 import { formatReadableDate } from '../../utils/homepageFormatting';
 import { fetchSourcesIndex } from '../../utils/multiCatalogClient';
 import { withGeneralQuestions } from '../../utils/pageNextQuestions';
@@ -12,6 +13,7 @@ import { PageToolbar, type PageSearchProps } from '../PageToolbar';
 import { AsyncState } from '../ui/AsyncState';
 import { Breadcrumb } from '../ui/Breadcrumb';
 import { NextQuestions } from '../ui/NextQuestions';
+import { PageContents } from '../ui/PageContents';
 import { SourceCoverageMap } from './SourceCoverageMap';
 
 const NEXT_QUESTIONS: NextQuestionLink[] = [
@@ -90,11 +92,12 @@ export function SourcesIndexView({
         {index.data && (
           <>
             <SourcesLead payload={index.data} />
+            <PageContents />
             <SourceCoverageMap groups={groups} currentYear={Number(index.data.asOf.slice(0, 4))} />
           </>
         )}
 
-        <NextQuestions questions={withGeneralQuestions(NEXT_QUESTIONS, '#/sources')} />
+        <NextQuestions askAi={GENERAL_AI_QUESTIONS} questions={withGeneralQuestions(NEXT_QUESTIONS, '#/sources')} />
       </main>
     </div>
   );
