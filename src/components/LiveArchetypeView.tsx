@@ -10,6 +10,7 @@ import type {
   TopicLens,
 } from '../types/entities';
 import type { DataTableSection } from '../types/visualizations';
+import { aiQuestionsOfRecord } from '../utils/aiQuestions';
 import { formatActionHeadingLabel } from '../utils/atAGlanceSummary';
 import { formatUtcShortDate } from '../utils/civicPrimitives';
 import { formatDisplayRecordTitle } from '../utils/dataTypeVisuals';
@@ -497,6 +498,7 @@ export function LiveArchetypeView({
 
           <ProfileAppearsInSection dossier={dossier} />
           <NextQuestions
+            askAi={dossier.notFound ? [] : aiQuestionsOfRecord(dossier)}
             className="mt-8"
             heading={`More about ${shortRecordLabel(dossier)}`}
             questions={buildRecordNextQuestions(dossier)}

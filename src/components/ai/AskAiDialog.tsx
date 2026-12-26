@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { X } from 'lucide-react';
-import type { AskAiStarter } from '../../utils/commentQuestions';
+import { AI_GUIDE_HREF } from '../../config/siteLinks';
+import type { AskAiStarter } from '../../types/askAi';
 import { Modal } from '../Modal';
 import { AiAppList, ConnectAiSteps } from './AiAppGuide';
 import { AskAiPrompt } from './AskAiPrompt';
@@ -20,7 +21,7 @@ export function AskAiDialog({ starter, onClose }: { starter?: AskAiStarter; onCl
             <p id={descId} className="mt-1 text-sm text-ink-secondary">
               Copy this prompt into your AI app, and it can answer from public records instead of
               memory.{' '}
-              <a href="#/about" onClick={onClose} className="font-medium text-link underline underline-offset-2">
+              <a href={AI_GUIDE_HREF} onClick={onClose} className="font-medium text-link underline underline-offset-2">
                 New to AI? Start here
               </a>
             </p>

@@ -6,6 +6,7 @@ import {
 } from '../data/dashboardCatalog';
 import { dashboardGroupSectionId } from '../hooks/useCivicRouter';
 import type { LiveDdkIndex } from '../types/catalog';
+import { GENERAL_AI_QUESTIONS } from '../utils/aiQuestions';
 import { isPlainLeftClick, jumpToSectionById } from '../utils/destinationModel';
 import { formatCatalogSize } from '../utils/formatters';
 import { withGeneralQuestions } from '../utils/pageNextQuestions';
@@ -163,7 +164,7 @@ export function DashboardsIndexView({
           ))}
         </div>
 
-        <NextQuestions questions={withGeneralQuestions([], '#/dashboards')} />
+        <NextQuestions askAi={GENERAL_AI_QUESTIONS} questions={withGeneralQuestions([], '#/dashboards')} />
       </main>
     </div>
   );

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { GLOSSARY_ENTRIES } from '../data/glossaryTerms';
 import type { GlossaryEntry } from '../types/glossary';
 import type { NextQuestionLink } from '../types/entities';
+import { GENERAL_AI_QUESTIONS } from '../utils/aiQuestions';
 import { withGeneralQuestions } from '../utils/pageNextQuestions';
 import { PageToolbar, type PageSearchProps } from './PageToolbar';
 import { Breadcrumb } from './ui/Breadcrumb';
@@ -76,7 +77,7 @@ export function GlossaryView({ onGoHome, ...search }: PageSearchProps & { onGoHo
           </dl>
         </div>
 
-        <NextQuestions questions={withGeneralQuestions(NEXT_QUESTIONS, '#/glossary')} />
+        <NextQuestions askAi={GENERAL_AI_QUESTIONS} questions={withGeneralQuestions(NEXT_QUESTIONS, '#/glossary')} />
       </main>
     </div>
   );

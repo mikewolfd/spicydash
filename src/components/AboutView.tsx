@@ -8,6 +8,7 @@ import {
 } from '../data/siteName';
 import type { LiveDdkIndex } from '../types/catalog';
 import type { NextQuestionLink } from '../types/entities';
+import { GENERAL_AI_QUESTIONS } from '../utils/aiQuestions';
 import { DDK_CATALOG_WEB_URL } from '../utils/ddkBridge';
 import { EXPLAIN_PAGE_PROMPT } from '../utils/aiPromptBuilder';
 import { formatCatalogSize } from '../utils/formatters';
@@ -260,7 +261,7 @@ export function AboutView({
           <ExternalLink href={SITE_CODE_URL}>Code on GitHub</ExternalLink>
         </AboutSection>
 
-        <NextQuestions questions={withGeneralQuestions(NEXT_QUESTIONS, '#/about')} />
+        <NextQuestions askAi={GENERAL_AI_QUESTIONS} questions={withGeneralQuestions(NEXT_QUESTIONS, '#/about')} />
       </main>
     </div>
   );
