@@ -148,7 +148,7 @@ const FIGURE_OF_LABEL = new Map<string, YearlyFigure>(
   )
 );
 /** The report may still have the figure, under a label we do not read. */
-const NOT_LISTED = 'Not listed';
+const NOT_AVAILABLE = 'Not available';
 const DAY_MS = 86_400_000;
 
 /** A figure from a yearly report, in dollars, for a whole year or for the day the year ended. */
@@ -208,7 +208,7 @@ export function transformSecYearExplorerRows(
       const perShare = bestFact(facts, 'perShare');
       const source = netIncome ?? revenue ?? assets ?? perShare;
       const show = (r?: Record<string, unknown>) =>
-        r ? formatSecReportedValue(s(r.value_text), s(r.unit), formatUsdCompact) : NOT_LISTED;
+        r ? formatSecReportedValue(s(r.value_text), s(r.unit), formatUsdCompact) : NOT_AVAILABLE;
       const amount = (r?: Record<string, unknown>) => asOptionalNumber(r?.value_text);
       const url = s(source?.filing_url);
       const form = s(source?.form, 'Filing');
@@ -364,7 +364,7 @@ export async function loadCorporateDistressExplorer(
       sourceTotalRows: rows.length,
       scannedRows: rows.length,
       scopeNote:
-        'We do not check these figures. “Not listed” means we did not find the figure in the SEC’s data. The company’s report may still have it. Most foreign companies are missing, because they report under other accounting rules or in other currencies.',
+        'We do not check these figures. “Not available” means we did not find the figure in the SEC’s data. The company’s report may still have it. Most foreign companies are missing, because they report under other accounting rules or in other currencies.',
       columns: [
         { key: 'issuer', label: 'Company' },
         { key: 'end', label: 'Year ended', mono: true },

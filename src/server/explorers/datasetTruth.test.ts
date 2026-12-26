@@ -200,7 +200,7 @@ describe('SEC facts and bankruptcy', () => {
     assert.equal(describeSecCompanies(rows), 'Covers only Apple Inc.');
   });
 
-  it('reads the label each company uses, and says "Not listed" when there is none', () => {
+  it('reads the label each company uses, and says "Not available" when there is none', () => {
     const fact = (cik: string, concept: string, value_text: string) => ({
       cik, concept, value_text, unit: 'USD', form: '10-K', filed_date: '2026-02-20',
       period_start: '2025-01-01', period_end: '2025-12-31', filing_url: 'https://www.sec.gov/a',
@@ -213,7 +213,7 @@ describe('SEC facts and bankruptcy', () => {
     };
     // A bank, a utility whose sales to customers are only part of the total, and a food company.
     assert.deepEqual(shown(['RevenuesNetOfInterestExpense', '83699000000'], ['NetIncomeLoss', '21338000000'], ['ProfitLoss', '21358000000']), ['$83.70B', '$21.34B']);
-    assert.deepEqual(shown(['RevenueFromContractWithCustomerIncludingAssessedTax', '20000000000'], ['RegulatedAndUnregulatedOperatingRevenue', '27000000000']), ['$27B', 'Not listed']);
+    assert.deepEqual(shown(['RevenueFromContractWithCustomerIncludingAssessedTax', '20000000000'], ['RegulatedAndUnregulatedOperatingRevenue', '27000000000']), ['$27B', 'Not available']);
     assert.deepEqual(shown(['RevenueFromContractWithCustomerIncludingAssessedTax', '24942000000'], ['ProfitLoss', '-5848000000']), ['$24.94B', '-$5.85B']);
     // "Revenues" that hold only $0 or a small part give way to the real total; a somewhat smaller total stays.
     assert.equal(shown(['Revenues', '0'], ['RevenueFromContractWithCustomerExcludingAssessedTax', '4729260000'])[0], '$4.73B');
