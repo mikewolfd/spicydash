@@ -233,6 +233,18 @@ describe('App', () => {
     assert.ok(!document.querySelector('header [aria-current="page"]'));
   });
 
+  it('leads from About to the AI guide, which has its own address and title', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    const screen = await openApp('#/about');
+    const link = await screen.findByRole('link', { name: 'Read the AI guide' });
+    assert.equal(link.getAttribute('href'), '#/about/use-ai');
+    window.location.hash = '#/about/use-ai';
+    fireEvent(window, new window.Event('hashchange'));
+    await screen.findByRole('heading', { level: 2, name: 'Easiest: have AI explain a page' });
+    assert.ok(screen.getByRole('heading', { level: 1, name: `How to use AI with ${SITE_NAME}` }));
+    assert.equal(document.title, `How to use AI with ${SITE_NAME} · ${SITE_NAME}`);
+  });
+
   it('never shows the release hash, in text or in a tooltip', async () => {
     const screen = await openApp('#/');
     await screen.findByText('Health');

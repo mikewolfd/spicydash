@@ -4,6 +4,7 @@ import { getSourceGuide, SOURCE_GUIDES } from '../../data/sourceRegistry';
 import { useLazyResource } from '../../hooks/useLazyResource';
 import type { NextQuestionLink } from '../../types/entities';
 import type { SourcesPayload } from '../../types/sources';
+import { GENERAL_AI_QUESTIONS } from '../../utils/aiQuestions';
 import { formatReadableDate } from '../../utils/homepageFormatting';
 import { fetchSourcesIndex } from '../../utils/multiCatalogClient';
 import { withGeneralQuestions } from '../../utils/pageNextQuestions';
@@ -96,7 +97,7 @@ export function SourcesIndexView({
           </>
         )}
 
-        <NextQuestions questions={withGeneralQuestions(NEXT_QUESTIONS, '#/sources')} />
+        <NextQuestions askAi={GENERAL_AI_QUESTIONS} questions={withGeneralQuestions(NEXT_QUESTIONS, '#/sources')} />
       </main>
     </div>
   );

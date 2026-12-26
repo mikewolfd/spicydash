@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { AI_EXAMPLE_QUESTIONS, buildAskAiPrompt } from '../../utils/aiPromptBuilder';
-import type { AskAiStarter } from '../../utils/commentQuestions';
+import type { AskAiStarter } from '../../types/askAi';
 import { ChipRow } from '../ui/ChipRow';
 import { CopyButton } from '../ui/CopyButton';
 import { FilterChip } from '../ui/FilterChip';
@@ -36,7 +36,9 @@ export function AskAiPrompt({ starter }: { starter?: AskAiStarter }) {
           className={`${FIELD_CLASS} text-base sm:text-sm`}
         />
         {starter ? (
-          <p className="mt-2 text-sm leading-relaxed text-ink-secondary">{starter.note}</p>
+          <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
+            {starter.note ?? 'Change the question if you like. The extra sentences help your AI app find the right records.'}
+          </p>
         ) : (
           <>
             <p className="mt-2 text-xs text-ink-secondary">Or start with an example:</p>
