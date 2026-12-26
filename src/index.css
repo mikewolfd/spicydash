@@ -213,7 +213,7 @@ h1[tabindex="-1"]:focus {
   outline: none;
 }
 
-:where(button, a, input, textarea, select, summary) {
+:where(button, a, input, textarea, select, summary, main h2, [data-page-section]) {
   scroll-margin-block: 8rem 1rem;
 }
 

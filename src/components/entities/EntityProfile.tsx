@@ -29,6 +29,7 @@ import { currentPageHref } from '../blocks/statTileProps.ts';
 import { ChipRow } from '../ui/ChipRow.tsx';
 import { FilterChip } from '../ui/FilterChip.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { PageContents } from '../ui/PageContents.tsx';
 import { StatGrid } from '../ui/StatGrid.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { ConnectionBadges, ConnectionRow, LIST_ROW_CLASS } from './ConnectionRow.tsx';
@@ -243,6 +244,8 @@ export function EntityProfile({
           ))}
         </StatGrid>
       )}
+
+      <PageContents />
 
       {hasEnded && (
         <div className="space-y-1">
