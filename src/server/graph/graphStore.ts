@@ -60,6 +60,7 @@ import {
   readRecordConnections,
   type RecordConnections,
 } from './recordScope.ts';
+import { numbersOf, splitExternalId } from './recordDirectory.ts';
 import { RefreshingSnapshot } from './refreshingSnapshot.ts';
 
 async function fetchLiveFederationGraph(): Promise<FederationGraphPayload | null> {
@@ -234,24 +235,11 @@ async function scanOrganizationDirectoryTables(
   );
 
   for (const org of orgMetaById.values()) {
-    const { orgId, secCik, fecCommitteeId, uei, ein } = org;
-    org.committeeSystemCode = committeeCodeByOrgId.get(orgId);
-    if (secCik) {
-      orgIdByExternalId.set(`cik:${secCik.toLowerCase()}`, orgId);
-      orgIdByExternalId.set(secCik.toLowerCase(), orgId);
-      externalEntityIdMap.set(`sec:${secCik.toLowerCase()}`, orgId);
-      externalEntityIdMap.set(`sec:${secCik.toLowerCase().padStart(10, '0')}`, orgId);
-    }
-    if (fecCommitteeId) {
-      orgIdByExternalId.set(fecCommitteeId.toLowerCase(), orgId);
-      externalEntityIdMap.set(`fec_committee:${fecCommitteeId.toLowerCase()}`, orgId);
-    }
-    if (uei) {
-      orgIdByExternalId.set(uei.toLowerCase(), orgId);
-      externalEntityIdMap.set(`sam:${uei.toLowerCase()}`, orgId);
-    }
-    if (ein) {
-      externalEntityIdMap.set(`ein:${ein.replace(/\D/g, '')}`, orgId);
+    org.committeeSystemCode = committeeCodeByOrgId.get(org.orgId);
+    for (const externalId of numbersOf(org)) {
+      const [system, value] = splitExternalId(externalId);
+      if (system) externalEntityIdMap.set(externalId, org.orgId);
+      else orgIdByExternalId.set(value, org.orgId);
     }
   }
 
