@@ -4,6 +4,7 @@ import { clearTracerUrlState, hasTracerUrlState } from '../hooks/useConnectionTr
 import { useSearchResults } from '../hooks/useSearchResults';
 import type { EntityArchetypeId } from '../types/navigation';
 import type { InsightDashboard, TopicLens } from '../types/entities';
+import { aiQuestionsOfDashboard } from '../utils/aiQuestions';
 import { buildSearchNextQuestions } from '../utils/pageNextQuestions';
 import { SEARCH_COVERAGE_NOTE } from '../utils/siteSearch';
 import { SearchBar } from './SearchBar';
@@ -338,6 +339,7 @@ export function SearchResultsView({
       </div>
 
       <NextQuestions
+        askAi={aiQuestionsOfDashboard(matchingInsights[0]?.id)}
         className="mt-10"
         questions={buildSearchNextQuestions(
           matchingTopics,
