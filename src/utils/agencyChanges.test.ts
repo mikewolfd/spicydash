@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildAgencyHistory, type RecordedEvent } from './agencyChanges.ts';
+import { buildAgencyHistory, oneRowPerSuccessor, type RecordedEvent } from './agencyChanges.ts';
 
 const event = (event_id: string, effective_date: string, originals: string[], result: string): RecordedEvent => ({
   event_id, effective_date, originals, result, records: [{ citation: `Record of ${event_id}`, url: 'https://example.gov/' }],
@@ -42,5 +42,19 @@ describe('the history of an agency', () => {
   it('ends when the records go round in a circle', () => {
     const circle = [event('a', '2001-01-01', ['A'], 'B'), event('b', '2002-01-01', ['B'], 'A')];
     assert.equal(buildAgencyHistory('A', circle, (name) => ({ name }))?.changes.length, 2);
+  });
+});
+
+describe('the rows of the change table', () => {
+  it('names a merged agency once, however many agencies went into it', () => {
+    const [merger] = EVENTS;
+    assert.deepEqual(oneRowPerSuccessor([merger, merger]), [merger]);
+    assert.deepEqual(
+      oneRowPerSuccessor([event('m', '2026-07-10', ['BOEM'], 'MMA'), event('m', '2026-07-10', ['BSEE'], 'MMA')]),
+      [event('m', '2026-07-10', ['BOEM', 'BSEE'], 'MMA')]
+    );
+  });
+  it('keeps every agency that a split led to', () => {
+    assert.deepEqual(oneRowPerSuccessor(EVENTS), EVENTS);
   });
 });
