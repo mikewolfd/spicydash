@@ -305,6 +305,7 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
       'Only companies that filed a yearly or quarterly report since 2023 are here, with those reports and their major-event reports.',
       'Insider trades and other forms are left out. SEC.gov has them.',
       'The yearly figures are as each company reported them. Most foreign companies have none here.',
+      'Companies label their figures differently. Banks give revenue after interest costs, and some companies’ net income includes the share of other owners.',
     ],
     mainLimit: 'Reports since 2023 only, without insider trades.',
     dashboards: ['sec-corporate-reports'],

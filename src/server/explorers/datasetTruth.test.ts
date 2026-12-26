@@ -200,6 +200,26 @@ describe('SEC facts and bankruptcy', () => {
     assert.equal(describeSecCompanies(rows), 'Covers only Apple Inc.');
   });
 
+  it('reads the label each company uses, and says "Not available" when there is none', () => {
+    const fact = (cik: string, concept: string, value_text: string) => ({
+      cik, concept, value_text, unit: 'USD', form: '10-K', filed_date: '2026-02-20',
+      period_start: '2025-01-01', period_end: '2025-12-31', filing_url: 'https://www.sec.gov/a',
+    });
+    const shown = (...facts: [string, string][]) => {
+      const years = new Map();
+      collectNewestYears(years, facts.map(([concept, value]) => fact('0000000001', concept, value)));
+      const { revenue, netIncome } = transformSecYearExplorerRows(years, NO_ORGS)[0].cells;
+      return [revenue, netIncome];
+    };
+    // A bank, a utility whose sales to customers are only part of the total, and a food company.
+    assert.deepEqual(shown(['RevenuesNetOfInterestExpense', '83699000000'], ['NetIncomeLoss', '21338000000'], ['ProfitLoss', '21358000000']), ['$83.70B', '$21.34B']);
+    assert.deepEqual(shown(['RevenueFromContractWithCustomerIncludingAssessedTax', '20000000000'], ['RegulatedAndUnregulatedOperatingRevenue', '27000000000']), ['$27B', 'Not available']);
+    assert.deepEqual(shown(['RevenueFromContractWithCustomerIncludingAssessedTax', '24942000000'], ['ProfitLoss', '-5848000000']), ['$24.94B', '-$5.85B']);
+    // "Revenues" that hold only $0 or a small part give way to the real total; a somewhat smaller total stays.
+    assert.equal(shown(['Revenues', '0'], ['RevenueFromContractWithCustomerExcludingAssessedTax', '4729260000'])[0], '$4.73B');
+    assert.equal(shown(['Revenues', '11950000000'], ['RevenueFromContractWithCustomerExcludingAssessedTax', '14899000000'])[0], '$11.95B');
+  });
+
   it('finds a case by court code and does not call a case open because the archive has no end date', () => {
     const rows = transformBankruptcyDocketRows([
       { cl_docket_id: '1', court_id: 'nysb', case_name: 'Example Debtor, Inc.', date_filed: '2021-09-19' },

@@ -125,19 +125,35 @@ export function transformSecFilingExplorerRows(
 }
 
 const ANNUAL_FORM = /^(?:10-K|10-KT|20-F|40-F)(?:\/A)?$/;
-const YEARLY_FIGURES: Readonly<Record<string, 'revenue' | 'contractRevenue' | 'netIncome' | 'assets' | 'perShare'>> = {
-  Revenues: 'revenue',
-  RevenueFromContractWithCustomerExcludingAssessedTax: 'contractRevenue',
-  NetIncomeLoss: 'netIncome',
-  Assets: 'assets',
-  EarningsPerShareDiluted: 'perShare',
-};
-type YearlyFigure = (typeof YEARLY_FIGURES)[string];
+/**
+ * The SEC labels that hold each figure, best first. Companies choose their own label, so a bank's
+ * revenue is under another one than a utility's.
+ */
+const YEARLY_LABELS = {
+  revenue: [
+    'Revenues',
+    'RegulatedAndUnregulatedOperatingRevenue',
+    'RevenuesNetOfInterestExpense',
+    'RevenueFromContractWithCustomerExcludingAssessedTax',
+    'RevenueFromContractWithCustomerIncludingAssessedTax',
+  ],
+  netIncome: ['NetIncomeLoss', 'ProfitLoss', 'NetIncomeLossAvailableToCommonStockholdersBasic'],
+  assets: ['Assets'],
+  perShare: ['EarningsPerShareDiluted', 'EarningsPerShareBasic'],
+} as const;
+type YearlyFigure = keyof typeof YEARLY_LABELS;
+const FIGURE_OF_LABEL = new Map<string, YearlyFigure>(
+  (Object.keys(YEARLY_LABELS) as YearlyFigure[]).flatMap((figure) =>
+    YEARLY_LABELS[figure].map((label): [string, YearlyFigure] => [label, figure])
+  )
+);
+/** The report may still have the figure, under a label we do not read. */
+const NOT_AVAILABLE = 'Not available';
 const DAY_MS = 86_400_000;
 
 /** A figure from a yearly report, in dollars, for a whole year or for the day the year ended. */
 function yearlyFigureOf(r: Record<string, unknown>): YearlyFigure | undefined {
-  const figure = YEARLY_FIGURES[s(r.concept)];
+  const figure = FIGURE_OF_LABEL.get(s(r.concept));
   if (!figure || !ANNUAL_FORM.test(s(r.form)) || asOptionalNumber(r.value_text) == null) return undefined;
   if (s(r.unit) !== (figure === 'perShare' ? 'USD/shares' : 'USD')) return undefined;
   if (figure === 'assets') return figure;
@@ -147,21 +163,34 @@ function yearlyFigureOf(r: Record<string, unknown>): YearlyFigure | undefined {
 
 interface CompanyYear {
   end: string;
-  figures: Partial<Record<YearlyFigure, Record<string, unknown>>>;
+  /** The year's facts by SEC label. */
+  facts: Map<string, Record<string, unknown>>;
+}
+
+/**
+ * The fact under the best label. A few companies put only a small part of their sales, or $0, under
+ * "Revenues", so a total more than twice as large under another label is used instead.
+ */
+function bestFact(facts: CompanyYear['facts'], figure: YearlyFigure): Record<string, unknown> | undefined {
+  const found = [...YEARLY_LABELS[figure]].map((label) => facts.get(label)).filter((r) => r !== undefined);
+  if (figure !== 'revenue') return found[0];
+  const amount = (r: Record<string, unknown>) => asOptionalNumber(r.value_text) ?? 0;
+  const [first] = found;
+  return found.find((r) => amount(first) >= 0 && amount(r) > 2 * amount(first)) ?? first;
 }
 
 /** Keeps each company's newest year. The report filed last wins, because it can correct an earlier one. */
 export function collectNewestYears(years: Map<string, CompanyYear>, rows: Record<string, unknown>[]): void {
   for (const r of rows) {
-    const figure = yearlyFigureOf(r);
-    if (!figure) continue;
+    if (!yearlyFigureOf(r)) continue;
     const cik = paddedCik(r.cik);
     const end = s(r.period_end).slice(0, 10);
     let year = years.get(cik);
-    if (!year || end > year.end) years.set(cik, (year = { end, figures: {} }));
+    if (!year || end > year.end) years.set(cik, (year = { end, facts: new Map() }));
     if (end < year.end) continue;
-    const before = year.figures[figure];
-    if (!before || s(r.filed_date) >= s(before.filed_date)) year.figures[figure] = r;
+    const label = s(r.concept);
+    const before = year.facts.get(label);
+    if (!before || s(r.filed_date) >= s(before.filed_date)) year.facts.set(label, r);
   }
 }
 
@@ -171,13 +200,15 @@ export function transformSecYearExplorerRows(
   names: ReadonlyMap<string, string> = new Map()
 ): ExplorerRow[] {
   return [...years]
-    .map(([cik, { end, figures }]): ExplorerRow => {
+    .map(([cik, { end, facts }]): ExplorerRow => {
       const issuer = describeIssuer(cik, multi, names);
-      const revenue = figures.revenue ?? figures.contractRevenue;
-      const { netIncome, assets, perShare } = figures;
+      const revenue = bestFact(facts, 'revenue');
+      const netIncome = bestFact(facts, 'netIncome');
+      const assets = bestFact(facts, 'assets');
+      const perShare = bestFact(facts, 'perShare');
       const source = netIncome ?? revenue ?? assets ?? perShare;
       const show = (r?: Record<string, unknown>) =>
-        r ? formatSecReportedValue(s(r.value_text), s(r.unit), formatUsdCompact) : NOT_REPORTED;
+        r ? formatSecReportedValue(s(r.value_text), s(r.unit), formatUsdCompact) : NOT_AVAILABLE;
       const amount = (r?: Record<string, unknown>) => asOptionalNumber(r?.value_text);
       const url = s(source?.filing_url);
       const form = s(source?.form, 'Filing');
@@ -328,12 +359,12 @@ export async function loadCorporateDistressExplorer(
       sourceTable: 'sec_reported_facts',
       tabs: DISTRESS_TABS,
       activeTab,
-      filterLabel: 'Year ended in',
+      filterLabel: 'Year',
       filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
       sourceTotalRows: rows.length,
       scannedRows: rows.length,
       scopeNote:
-        'We do not check these figures. Most foreign companies are missing, because they report under other accounting rules or in other currencies.',
+        'We do not check these figures. “Not available” means we did not find the figure in the SEC’s data. The company’s report may still have it. Most foreign companies are missing, because they report under other accounting rules or in other currencies.',
       columns: [
         { key: 'issuer', label: 'Company' },
         { key: 'end', label: 'Year ended', mono: true },
