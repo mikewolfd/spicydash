@@ -10,6 +10,8 @@ interface NextQuestionsProps {
   heading?: string;
   /** Questions for the reader's own AI app, kept apart from the links. */
   askAi?: readonly AskAiStarter[];
+  /** Heading over those questions, for a page that already has a section with the usual name. */
+  askAiHeading?: string;
   className?: string;
   onSelectQuestion?: (item: NextQuestionLink) => boolean | void;
 }
@@ -19,6 +21,7 @@ export function NextQuestions({
   questions,
   heading = 'Already answered on SpicyGov',
   askAi = [],
+  askAiHeading = 'Ask your own questions',
   className = '',
   onSelectQuestion,
 }: NextQuestionsProps) {
@@ -27,7 +30,7 @@ export function NextQuestions({
 
   return (
     <div className={`space-y-6 border-t border-line pt-6 ${className}`.trim()}>
-      <AskAiQuestions id="ask-your-own-questions" heading="Ask your own questions" questions={askAi} />
+      <AskAiQuestions id="ask-your-own-questions" heading={askAiHeading} questions={askAi} />
       {items.length > 0 && (
         <section
           aria-label={heading}

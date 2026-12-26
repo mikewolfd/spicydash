@@ -89,7 +89,7 @@ const OTHER_PAGES: readonly WeightSample[] = [
   { hash: '#/activity', titleIncludes: 'Recent activity' },
   { hash: '#/sources', titleIncludes: 'Sources' },
   { hash: '#/search?q=clean water', titleIncludes: 'clean water' },
-  { hash: '#/entities', titleIncludes: 'Entities' },
+  { hash: '#/entities', titleIncludes: 'Company ownership' },
   // A company with many former names, official numbers and subsidiaries
   { hash: '#/entities/org%3A000336887e042109', titleIncludes: 'American Electric Power' },
 ].map((page) => ({ ...page, name: page.hash, limit: MOST_FOR_A_PAGE }));
