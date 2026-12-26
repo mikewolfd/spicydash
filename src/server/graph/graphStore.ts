@@ -24,6 +24,7 @@ import {
   isoDate,
   type CommitteeEntry,
 } from '../directory.ts';
+import { scanReleaseTable } from '../core/parquetSlice.ts';
 import { logDegradedRead, warnNull } from '../logger.ts';
 import { getTopicDirectory } from '../topicDirectory.ts';
 import { loadCommitteeTitles } from './committeeTitles.ts';
@@ -36,11 +37,6 @@ import {
   buildEnrichedWitnessDecisions,
   buildProjectedGraphEdges,
 } from './graphIndexBuilders.ts';
-import {
-  assertEveryLinkType,
-  isDirectoryOrganization,
-  isLoadedLink,
-} from './directoryScope.ts';
 import type {
   CongressionalChannelRow,
   MultiCatalogDataCache,
@@ -53,14 +49,18 @@ import {
   GRAPH_RETRY_MS,
   parseGraphBool,
   parseGraphStringArray,
-  readCatalogRows,
   readDefinitionExamples,
   readManifestParquet,
   readParquetFromUrl,
   readPublicRecords,
   safeFetchGraphJson,
-  scanCatalogTable,
 } from './parquetLoaders.ts';
+import {
+  isRecordOrganization,
+  readRecordConnections,
+  type RecordConnections,
+} from './recordScope.ts';
+import { numbersOf, splitExternalId } from './recordDirectory.ts';
 import { RefreshingSnapshot } from './refreshingSnapshot.ts';
 
 async function fetchLiveFederationGraph(): Promise<FederationGraphPayload | null> {
@@ -96,7 +96,8 @@ async function scanOrganizationDirectoryTables(
   asOf: string,
   edgeCountByEntityId: Map<string, number>,
   people: ReturnType<typeof indexPeople>,
-  names: DirectoryNames
+  names: DirectoryNames,
+  connections: RecordConnections
 ): Promise<{
   committeeOrgIdByCode: Map<string, string>;
   inactiveNames: Map<string, string>;
@@ -107,11 +108,11 @@ async function scanOrganizationDirectoryTables(
   agencyByOrg: Map<string, RefspecAgencyRow>;
 }> {
   const committeeOrgIdByCode = new Map<string, string>();
+  const committeeCodeByOrgId = new Map<string, string>();
   const inactiveNames = new Map<string, string>();
   const orgMetaById = new Map<string, OrgEntityMeta>();
   const orgIdByExternalId = new Map<string, string>();
   const externalEntityIdMap = new Map<string, string>();
-  const directoryIds = new Map<string, string>();
   const agencyOrg = new Map<string, string>();
   const agencyByOrg = new Map<string, RefspecAgencyRow>();
   const bySlug = new Map(agencies.map((agency) => [agency.slug, agency]));
@@ -139,7 +140,7 @@ async function scanOrganizationDirectoryTables(
     'opeid',
   ]);
 
-  await scanCatalogTable(
+  await scanReleaseTable(
     entitiesMan,
     'organization_crosswalk',
     [
@@ -161,18 +162,17 @@ async function scanOrganizationDirectoryTables(
     ],
     (rows) => {
       for (const o of rows) {
-        if (o.audience !== 'publishable') continue;
+        if (o.audience !== 'publishable' || !isRecordOrganization(o, connections)) continue;
         const orgId = str(o.org_id);
         // One source adds the word to names that already end in it
         const canonicalName = str(o.canonical_name).replace(/\bSubcommittee Subcommittee\b/i, 'Subcommittee');
         const orgKind = str(o.org_kind);
         if (!orgId || !canonicalName) continue;
-        const agency = bySlug.get(str(o.agency_id));
-        if (!agency && !isDirectoryOrganization(orgId, edgeCountByEntityId.has(orgId))) continue;
         if (o.status !== 'active') {
           inactiveNames.set(orgId, canonicalName);
           continue;
         }
+        const agency = bySlug.get(str(o.agency_id));
         if (agency) {
           agencyOrg.set(agency.resource_iri, orgId);
           agencyByOrg.set(orgId, agency);
@@ -196,31 +196,12 @@ async function scanOrganizationDirectoryTables(
           agencyCode: str(o.agency_code).trim(),
           state: str(o.state).trim(),
           edgeCount: edgeCountByEntityId.get(orgId) ?? 0,
-          committeeSystemCode: undefined,
         });
-
-        if (secCik) {
-          orgIdByExternalId.set(`cik:${secCik.toLowerCase()}`, orgId);
-          orgIdByExternalId.set(secCik.toLowerCase(), orgId);
-          directoryIds.set(`sec:${secCik.toLowerCase()}`, orgId);
-          directoryIds.set(`sec:${secCik.toLowerCase().padStart(10, '0')}`, orgId);
-        }
-        if (fecCommitteeId) {
-          orgIdByExternalId.set(fecCommitteeId.toLowerCase(), orgId);
-          directoryIds.set(`fec_committee:${fecCommitteeId.toLowerCase()}`, orgId);
-        }
-        if (uei) {
-          orgIdByExternalId.set(uei.toLowerCase(), orgId);
-          directoryIds.set(`sam:${uei.toLowerCase()}`, orgId);
-        }
-        if (ein) {
-          directoryIds.set(`ein:${ein.replace(/\D/g, '')}`, orgId);
-        }
       }
     }
   );
 
-  await scanCatalogTable(
+  await scanReleaseTable(
     entitiesMan,
     'entity_identifiers',
     ['entity_kind', 'source_system', 'source_identifier', 'person_id', 'org_id', 'valid_from', 'valid_through'],
@@ -234,26 +215,32 @@ async function scanOrganizationDirectoryTables(
         if (row.valid_through && isoDate(row.valid_through) < asOf) continue;
         if (kind === 'person' && CROSSWALK_PERSON_SYSTEMS.has(sys)) {
           const pid = str(row.person_id).trim();
-          if (pid) externalEntityIdMap.set(`${sys}:${rawId}`, pid);
+          if (people.byId.has(pid)) externalEntityIdMap.set(`${sys}:${rawId}`, pid);
           continue;
         }
         if (kind === 'organization') {
           const oid = str(row.org_id).trim();
-          if (!oid) continue;
-          if (CROSSWALK_ORG_SYSTEMS.has(sys) && (orgMetaById.has(oid) || inactiveNames.has(oid))) {
+          if (!orgMetaById.has(oid) && !inactiveNames.has(oid)) continue;
+          if (CROSSWALK_ORG_SYSTEMS.has(sys)) {
             externalEntityIdMap.set(`${sys}:${rawId}`, oid);
           }
           if (sys === 'house_committee') {
             committeeOrgIdByCode.set(rawId, oid);
-            const org = orgMetaById.get(oid);
-            if (org) org.committeeSystemCode = rawId;
+            committeeCodeByOrgId.set(oid, rawId);
           }
         }
       }
     }
   );
-  // The directory's own columns win over the list of identifiers.
-  for (const [externalId, orgId] of directoryIds) externalEntityIdMap.set(externalId, orgId);
+
+  for (const org of orgMetaById.values()) {
+    org.committeeSystemCode = committeeCodeByOrgId.get(org.orgId);
+    for (const externalId of numbersOf(org)) {
+      const [system, value] = splitExternalId(externalId);
+      if (system) externalEntityIdMap.set(externalId, org.orgId);
+      else orgIdByExternalId.set(value, org.orgId);
+    }
+  }
 
   for (const person of people.byId.values()) {
     if (person.bioguide) {
@@ -264,7 +251,7 @@ async function scanOrganizationDirectoryTables(
     }
   }
 
-  await scanCatalogTable(
+  await scanReleaseTable(
     entitiesMan,
     'entity_labels',
     ['entity_id', 'label', 'label_kind', 'valid_from', 'valid_through'],
@@ -460,7 +447,7 @@ async function loadMultiCatalogFresh(
     atlasSchemeRows,
     atlasConceptRows,
     atlasRelRows,
-    relRows,
+    connections,
     peopleRows,
     memberNames,
     witnessRows,
@@ -479,7 +466,7 @@ async function loadMultiCatalogFresh(
     readManifestParquet(refspecMan, 'atlas-schemes', ['scheme', 'name']),
     readManifestParquet(refspecMan, 'atlas-concepts', ['resource', 'pref_label', 'definition', 'scheme', 'notations_json']),
     readManifestParquet(refspecMan, 'atlas-relations', ['statement_id', 'subject', 'predicate', 'object']),
-    readCatalogRows(entitiesMan, 'projected_relationships', ['relationship_key', 'as_of', 'relationship_type', 'subject_kind', 'subject_system', 'subject_identifier', 'subject_entity_id', 'object_kind', 'object_system', 'object_identifier', 'object_entity_id', 'role_detail', 'valid_from', 'valid_through', 'date_precision', 'is_current', 'conflict', 'asserted_by'], isLoadedLink),
+    readRecordConnections(entitiesMan),
     readManifestParquet(entitiesMan, 'person_crosswalk', ['person_id', 'canonical_name', 'primary_role', 'bioguide_id', 'fec_candidate_id', 'as_of', 'status', 'audience']),
     spicygovMan ? readManifestParquet(spicygovMan, 'members', ['bioguide_id', 'name_first', 'name_last', 'name_nickname', 'name_official_full', 'other_names']) : [],
     readManifestParquet(entitiesMan, 'witness_appearance_decisions', ['decision_event_id', 'as_of', 'decision', 'rule', 'witness_key', 'witness_key_current', 'lda_lobbyist_id', 'occasion', 'chamber']),
@@ -497,10 +484,10 @@ async function loadMultiCatalogFresh(
     witnesses: ctWitnessRows,
   } = congressional;
 
+  const relRows = connections.rows;
   if (!agencyRows.length || !peopleRows.length || !atlasConceptRows.length || !relRows.length) {
     throw new Error('An essential catalog table could not be read. Please retry.');
   }
-  assertEveryLinkType(relRows);
   const unavailableCatalogs = [
     ...(congressional.available ? [] : [CONGRESSIONAL_CATALOG]),
     ...(spicygovMan ? [] : ['spicygov']),
@@ -571,7 +558,8 @@ async function loadMultiCatalogFresh(
     asOf,
     edgeCountByEntityId,
     people,
-    names
+    names,
+    connections
   );
 
   const { edges: loadedEdges, unlinkedWitnessIds, relationshipCounts, conflictEdgeCount, maxProjectedAsOfIso } =

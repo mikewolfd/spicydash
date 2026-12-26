@@ -6,6 +6,8 @@ import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
 import {
   findParentOrg,
   MAX_EDGES_IN_ENTRY,
+  numbersOf,
+  packOrg,
   termKeys,
   type DirectoryEntry,
   type Neighbor,
@@ -102,17 +104,20 @@ function recordEntry(
   externalIds: string[] | undefined,
   longLists: Map<string, GraphEdgeRecord[]>
 ): DirectoryEntry {
+  const org = data.orgMetaById.get(id);
+  const ownNumbers = new Set(org ? numbersOf(org) : []);
+  const otherIds = externalIds?.filter((externalId) => !ownNumbers.has(externalId));
   const entry: DirectoryEntry = {
     id,
-    org: data.orgMetaById.get(id),
+    org: org && packOrg(org),
     person: data.people.byId.get(id),
     names: data.names.byId.get(id),
-    externalIds,
+    externalIds: otherIds?.length ? otherIds : undefined,
   };
   const node = data.csrIndex.getNodeById(id);
   if (!node) return entry;
   const found = edgesOfRecord(data.edges, id);
-  const edges = entry.org?.committeeSystemCode ? describeCommitteeMembers(found, data.people.byId) : found;
+  const edges = org?.committeeSystemCode ? describeCommitteeMembers(found, data.people.byId) : found;
   entry.node = node;
   entry.neighbors = neighborsOf(data, id);
   entry.parent = findParentOrg(data, id);
