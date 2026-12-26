@@ -9,7 +9,7 @@ import {
   type ExplorerMultiCatalogData,
   type ExplorerRow,
 } from '../explorerCore.ts';
-import { readRelationshipField } from './relationshipSourceRows.ts';
+import { readRelationshipEpisodes, type RelationshipEpisode } from './relationshipSourceRows.ts';
 import { knownIsoDate } from '../../../utils/recordDates.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
@@ -30,34 +30,12 @@ function sourceName(id: string): string {
   return SOURCE_NAMES[id] ?? id.replace(/[:_-]+/g, ' ').trim();
 }
 
-interface SourceStatement {
-  source: string;
-  from: string;
-  through: string;
-}
-
-const EPISODE_SEPARATOR = '\x1e';
-const FIELD_SEPARATOR = '\x1f';
-
-/**
- * Reads what each source says about one relationship. The catalog stores one entry per
- * source and period: start, end, date precision, how the dates were seen, and the source.
- */
-export function parseSourceStatements(evidence: string): SourceStatement[] {
-  return evidence
-    .split(EPISODE_SEPARATOR)
-    .map((episode) => episode.split(FIELD_SEPARATOR))
-    .filter((fields) => fields.length >= 5 && fields[4])
-    .map(([from, through, precision, , source]) => ({
-      source: sourceName(source),
-      from: knownIsoDate(from, precision || 'exact_day'),
-      through: knownIsoDate(through, precision || 'exact_day'),
-    }));
-}
-
-function describeStatements(statements: SourceStatement[]): string {
-  return statements
-    .map(({ source, from, through }) => {
+function describeEpisodes(episodes: readonly RelationshipEpisode[]): string {
+  return episodes
+    .map((episode) => {
+      const source = sourceName(episode.source);
+      const from = knownIsoDate(episode.from, episode.precision || 'exact_day');
+      const through = knownIsoDate(episode.through, episode.precision || 'exact_day');
       if (!from && !through) return `${source}: no dates`;
       return `${source}: ${from === through || !through ? from : `${from || 'unknown'} to ${through}`}`;
     })
@@ -70,7 +48,7 @@ function subjectArchetype(edge: ExplorerMultiCatalogData['edges'][number]): Enti
 
 export function transformSourceConflictRows(
   edges: ExplorerMultiCatalogData['edges'],
-  evidenceByRelationship: ReadonlyMap<string, string>
+  episodesByRelationship: ReadonlyMap<string, readonly RelationshipEpisode[]>
 ): ExplorerRow[] {
   return edges
     .filter((e) => e.conflict)
@@ -83,7 +61,7 @@ export function transformSourceConflictRows(
           person: normalizeDisplayName(e.subjectLabel),
           relation,
           org: normalizeDisplayName(e.objectLabel),
-          sources: describeStatements(parseSourceStatements(evidenceByRelationship.get(e.key) ?? '')) || NOT_REPORTED,
+          sources: describeEpisodes(episodesByRelationship.get(e.key) ?? []) || NOT_REPORTED,
         },
         cellDestinations: {
           person: { kind: 'archetype', archetype: subjectArchetype(e), key: e.subjectId },
@@ -94,11 +72,11 @@ export function transformSourceConflictRows(
 }
 
 export async function loadPreFlaggedConflictsExplorer(): Promise<ExplorerDataset> {
-  const [multi, evidence] = await Promise.all([
-    getMultiCatalogData(),
-    readRelationshipField({ column: 'conflict', value: 'true' }, 'episode_evidence'),
-  ]);
-  const rows = transformSourceConflictRows(multi.edges, evidence);
+  const { edges } = await getMultiCatalogData();
+  const episodes = await readRelationshipEpisodes(edges.filter((e) => e.conflict).map((e) => e.key));
+  const rows = transformSourceConflictRows(edges, episodes);
+  const unread = rows.filter((r) => r.cells.sources === NOT_REPORTED).length;
+  if (rows.length > 0 && unread === rows.length) throw new Error('No source statements were found for the disputed links');
   return {
     title: 'Former officials, and facts sources disagree on',
     subtitle:

@@ -6,7 +6,8 @@ import type { RefspecAgencyRow } from '../../graph/graphTypes.ts';
 import { filterSortPaginateExplorerRows } from '../explorerCore.ts';
 import { createMemberSeatLookup } from '../../memberSeatLookup.ts';
 import { transformInsiderLinkRows } from './ownershipInterlocksExplorer.ts';
-import { parseSourceStatements, transformSourceConflictRows } from './preFlaggedConflictsExplorer.ts';
+import { transformSourceConflictRows } from './preFlaggedConflictsExplorer.ts';
+import { groupEpisodes } from './relationshipSourceRows.ts';
 import { transformRevolvingDoorExplorerRows } from './revolvingDoorExplorer.ts';
 import { resolveOiraAgency } from '../../oiraAgencies.ts';
 import { transformOiraReviewExplorerRows } from './rulemakingExplorer.ts';
@@ -162,11 +163,23 @@ describe('relationship tables', () => {
   });
 
   it('shows what each source says about a disputed link, and only disputed links', () => {
-    const evidence = ['2009-01-01\x1f2020-12-31\x1fyear\x1fcycle\x1ffec:committee-master\x1fx', '2009-01-01\x1f2024-12-31\x1fyear\x1fcycle\x1ffec:candidate-master\x1fy'].join('\x1e');
-    assert.equal(parseSourceStatements(evidence).length, 2);
     const disputed = edge({ relationshipType: 'principal_campaign_committee', conflict: true });
-    const rows = transformSourceConflictRows([disputed, edge({ relationshipType: 'former_official_of', subjectId: 'person:9' })], new Map([[disputed.key, evidence]]));
+    const episode = (asserted_by: string, episode_ordinal: bigint, from: string, through: string) => ({
+      relationship_key: disputed.key,
+      asserted_by,
+      episode_ordinal,
+      valid_from: new Date(from),
+      valid_through: new Date(through),
+      date_precision: 'year',
+    });
+    // The source with the earliest start comes first, and its later period stays next to it.
+    const episodes = groupEpisodes([
+      episode('fec:candidate-master', 1n, '2011-01-01', '2024-12-31'),
+      episode('fec:committee-master', 2n, '2013-01-01', '2020-12-31'),
+      episode('fec:committee-master', 1n, '2009-01-01', '2010-12-31'),
+    ]);
+    const rows = transformSourceConflictRows([disputed, edge({ relationshipType: 'former_official_of', subjectId: 'person:9' })], episodes);
     assert.equal(rows.length, 1);
-    assert.equal(rows[0].cells.sources, 'FEC committee file: 2009 to 2020; FEC candidate file: 2009 to 2024');
+    assert.equal(rows[0].cells.sources, 'FEC committee file: 2009 to 2010; FEC committee file: 2013 to 2020; FEC candidate file: 2011 to 2024');
   });
 });
