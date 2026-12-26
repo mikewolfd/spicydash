@@ -109,7 +109,7 @@ test('data gate: every record type has a case, a missing one is reported, and --
 
 test('data gate: a record type called empty fails as soon as the source has a record of it', async () => {
   const link = { relationship_type: 'director_of', subject_kind: 'organization' };
-  const withRows = (rows: Array<Record<string, unknown>>): SourceView => ({ ...NO_SOURCE, rows: async () => rows });
+  const withRows = (rows: Array<Record<string, unknown>>): SourceView => ({ ...NO_SOURCE, select: async () => rows });
   assert.deepEqual(await findWronglyEmptyTypes(withRows([link]), ['corporate-insider']), []);
   assert.match((await findWronglyEmptyTypes(withRows([{ ...link, subject_kind: 'person' }]), ['corporate-insider']))[0], /source has 1 records/);
   assert.match((await findWronglyEmptyTypes(NO_SOURCE, ['court']))[0], /uncounted/);
@@ -120,7 +120,7 @@ test('data gate: a real case fails when the page and the source disagree', async
   assert.ok(testimony);
   const { key } = sampleRecord('hospital-research');
   const edge = { relationship_type: 'testified_representing', subject_entity_id: 'person:1', object_entity_id: key, is_current: false };
-  const source: SourceView = { ...NO_SOURCE, rows: async () => [edge, edge, { ...edge, object_entity_id: 'org:other' }] };
+  const source: SourceView = { ...NO_SOURCE, select: async () => [edge, edge, { ...edge, object_entity_id: 'org:other' }] };
   const siteWith = (value: string): SiteView => ({
     ...NO_SITE,
     record: async () => ({ stats: [{ label: 'Congressional testimony', value, plainNote: '', stafferNote: '' }] }) as unknown as Awaited<ReturnType<SiteView['record']>>,

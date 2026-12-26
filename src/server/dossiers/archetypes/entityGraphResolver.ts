@@ -105,7 +105,7 @@ export function findEntitiesByPublishedName(
         formatOrgKindLabel(org.orgKind),
         org.state,
         org.edgeCount > 0
-          ? `${org.edgeCount.toLocaleString('en-US')} ${org.edgeCount === 1 ? 'connection' : 'connections'} on record`
+          ? `${org.edgeCount.toLocaleString('en-US')}+ connections`
           : '',
       ]
         .filter(Boolean)

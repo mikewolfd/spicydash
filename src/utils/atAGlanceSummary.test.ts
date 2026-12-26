@@ -207,7 +207,7 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
       archetypeLabel: 'Court',
       title: 'District Court, N.D. Illinois',
       subtitle: 'Court',
-      stats: [{ label: 'Connections', value: '30', plainNote: '', stafferNote: '' }],
+      stats: [{ label: 'Main connections', value: '30', plainNote: '', stafferNote: '' }],
       relationships: [{ ...epa.relationships[0], validFrom: '2024-11-12', validThrough: undefined }],
     };
     const ndText = buildProfileAtAGlance(ndIll);

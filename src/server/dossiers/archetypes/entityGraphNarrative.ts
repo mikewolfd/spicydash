@@ -173,7 +173,7 @@ export function describeEntity(resolved: ResolvedEntityGraphRecord): string {
     const listing = `${title}${kind ? ` (${kind})` : ''}`;
     facts.push(
       allEdges.length > 0
-        ? `${listing} has ${countOf(allEdges.length, 'connection', 'connections')} to other people or organizations on record.`
+        ? `${listing} has ${countOf(allEdges.length, 'main connection', 'main connections')} to other people or organizations on record.`
         : `${listing} is in a public registry. No other record we hold names it.`
     );
     if (allEdges.length === 0 && resolvedOrg) {

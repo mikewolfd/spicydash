@@ -215,13 +215,13 @@ export function buildEntityGraphSummaryAndStats(
     plainSummary,
     stats: [
       {
-        label: 'Connections',
+        label: 'Main connections',
         value: total.toLocaleString('en-US'),
         unit: total === 1 ? 'record' : 'records',
         scopeNote: projectedAsOfDate ? `As of ${projectedAsOfDate}` : undefined,
         targetSectionId: 'profile-relationships',
         filterRole: 'all',
-        plainNote: 'Direct relationship records tied to this record.',
+        plainNote: 'Jobs, seats, testimony, ownership and campaign ties. Grants, lobbying, subsidiaries and board seats have lists of their own.',
         stafferNote: `projected_relationships exact ID ${canonicalEntityId}`,
       },
       ...buildCommitteeSeatStat(resolved, asOfPhrase),

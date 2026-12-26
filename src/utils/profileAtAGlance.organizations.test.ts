@@ -48,7 +48,7 @@ test('P3 & P4 moved education/health orgs never claim Medicare-certified and emi
       { label: 'State', value: 'DC', system: 'plain' },
     ],
     stats: [
-      { label: 'Connections', value: '82', scopeNote: 'As of Nov 22, 2026', plainNote: '', stafferNote: '' },
+      { label: 'Main connections', value: '82', scopeNote: 'As of Nov 22, 2026', plainNote: '', stafferNote: '' },
       { label: 'Congressional testimony', value: '82', scopeNote: 'As of Nov 22, 2026', plainNote: '', stafferNote: '' },
     ],
     relationships: [
@@ -110,7 +110,7 @@ test('P3 & P4 moved education/health orgs never claim Medicare-certified and emi
     archetypeLabel: 'Court',
     title: 'Supreme Court of the United States',
     identifiers: [],
-    stats: [{ label: 'Connections', value: '141', scopeNote: 'As of Nov 22, 2026', plainNote: '', stafferNote: '' }],
+    stats: [{ label: 'Main connections', value: '141', scopeNote: 'As of Nov 22, 2026', plainNote: '', stafferNote: '' }],
     relationships: [
       {
         key: 'j1',

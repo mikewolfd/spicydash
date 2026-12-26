@@ -236,9 +236,8 @@ export function buildOrgSubtitle(org: OrgEntityMeta): string {
   else if (org.ein) parts.push(`EIN ${org.ein}`);
   if (org.state) parts.push(org.state);
   if (org.edgeCount > 0) {
-    parts.push(
-      `${org.edgeCount.toLocaleString('en-US')} ${org.edgeCount === 1 ? 'connection' : 'connections'} on record`
-    );
+    // Counts the kinds that the build loads. The entity files can hold more.
+    parts.push(`${org.edgeCount.toLocaleString('en-US')}+ connections`);
   }
   return parts.join(' · ');
 }
