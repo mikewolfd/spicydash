@@ -224,3 +224,102 @@ export async function postJsonToOwnService<T = unknown>(
   if (!res.ok) throw new Error(`HTTP ${res.status} from ${serviceUrl.pathname}`);
   return (await res.json()) as T;
 }
+
+export interface ProbeValidatedUrlOptions extends DdkFetchOptions {
+  /** Maximum response body bytes to buffer (default 8 MiB). */
+  maxBytes?: number;
+}
+
+async function readBoundedResponse(res: Response, guard: StallGuard, maxBytes: number, url: string): Promise<Response> {
+  if (!res.body) return res;
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      guard.touch();
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error(`Probe response exceeded ${maxBytes} byte limit at ${url}`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const chunk = chunks.shift();
+      if (chunk) controller.enqueue(chunk);
+      else controller.close();
+    },
+  });
+  return new Response(body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers: res.headers,
+  });
+}
+
+/**
+ * Bounded build-time probe fetch for URLs ALREADY validated by an explicit origin/host validator
+ * (e.g. `validateEntityShardsBaseUrl` for custom staging origins or `allowLocalHttp` tests).
+ * Enforces `User-Agent: SpicyGov/1.0`, `redirect: 'error'`, stall timeout, and body byte cap.
+ * Preserves caller `AbortError` while converting internal probe timeouts into plain timeout errors.
+ */
+export async function probePrevalidatedUrl(
+  validatedUrl: string,
+  init?: RequestInit,
+  options?: ProbeValidatedUrlOptions
+): Promise<Response> {
+  if (init?.signal?.aborted) {
+    const reason = init.signal.reason;
+    if (reason instanceof Error) throw reason;
+    const err = new Error('The probe was aborted');
+    err.name = 'AbortError';
+    throw err;
+  }
+  const retries = options?.retries ?? 1;
+  const timeoutMs = options?.timeoutMs ?? 15_000;
+  const maxBytes = options?.maxBytes ?? 8 * 1024 * 1024;
+  const fetchFn = options?.fetchImpl ?? fetch;
+  const headers = mergeRequestHeaders(validatedUrl, init);
+
+  for (let attempt = 0; ; attempt++) {
+    const guard = createStallGuard({
+      stallMs: timeoutMs,
+      maxMs: timeoutMs * MAX_ATTEMPT_TIMEOUTS,
+      outerSignal: init?.signal,
+    });
+    const canRetry = attempt < retries;
+    try {
+      const res = await fetchFn(validatedUrl, {
+        ...init,
+        headers,
+        redirect: 'error',
+        signal: guard.signal,
+      });
+      if (!canRetry || !isRetryableDdkStatus(res.status)) {
+        guard.touch();
+        return await readBoundedResponse(res, guard, maxBytes, validatedUrl);
+      }
+      await discardBody(res);
+    } catch (err) {
+      if (init?.signal?.aborted || (err instanceof Error && err.name === 'AbortError' && !guard.timedOut())) {
+        throw err;
+      }
+      if (!canRetry) {
+        if (guard.timedOut()) {
+          throw new Error(`Probe timed out after ${timeoutMs}ms at ${validatedUrl}`);
+        }
+        throw err;
+      }
+    } finally {
+      guard.dispose();
+    }
+    await waitBeforeRetry(attempt);
+  }
+}

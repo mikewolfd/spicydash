@@ -15,6 +15,7 @@ import {
   DEFAULT_CONNECTIONS_PREFIX,
   DEFAULT_NAMES_PREFIX,
   ENTITY_CONNECTION_FILES,
+  entityConnectionSubpathAt,
   loadEntityShardsConfig,
   resolveEntityConnectionBucketTarget,
   resolveEntityConnectionTarget,
@@ -22,7 +23,7 @@ import {
   type EntityShardTarget,
   type LiveManifestShardsSource,
 } from './shardConfig.ts';
-import { entityKindFromId, isTier2ReferenceId } from './transport.ts';
+import { entityKindFromId, isTier2ReferenceId, SpicyEntitiesClientError } from './transport.ts';
 
 /** Bits of a connection's state. */
 export const CURRENT = 1;
@@ -108,8 +109,8 @@ export interface EntityConnectionFile {
 
 const inFolder = (folder: string, shard: string): string => `${folder}/${shard.slice(0, 2)}/${shard}`;
 
-export const entityConnectionFileAt = (n: number): string =>
-  inFolder(DEFAULT_CONNECTIONS_PREFIX, n.toString(16).padStart(4, '0'));
+export const entityConnectionFileAt = (n: number, bucketCount = ENTITY_CONNECTION_FILES): string =>
+  `${DEFAULT_CONNECTIONS_PREFIX}/${entityConnectionSubpathAt(n, bucketCount)}`;
 export const entityConnectionFileOf = (
   entityId: string,
   bucketCount = ENTITY_CONNECTION_FILES
@@ -126,6 +127,8 @@ export const addressOf = (
 export interface LoadEntityShardOptions {
   /** Live `publication.v2.json` manifest when already loaded, so R2 release cutovers apply immediately. */
   manifest?: LiveManifestShardsSource;
+  /** Permit loopback `http://127.0.0.1` / `http://localhost` shard URLs for local test harnesses. */
+  allowLocalHttp?: boolean;
 }
 
 function loadTarget<T>(target: EntityShardTarget, signal?: AbortSignal): Promise<T> {
@@ -208,7 +211,9 @@ export async function loadFiledName(
   signal?: AbortSignal,
   options?: LoadEntityShardOptions
 ): Promise<string | undefined> {
-  const config = await loadEntityShardsConfig(signal, options?.manifest);
+  const config = await loadEntityShardsConfig(signal, options?.manifest, {
+    allowLocalHttp: options?.allowLocalHttp,
+  });
   const file = await loadConnectionForEntity(entityId, config, signal);
   return file.names[file.ids.indexOf(entityId)];
 }
@@ -227,6 +232,9 @@ async function completeConnection(
   signal?: AbortSignal
 ): Promise<FiledConnection> {
   if (found.at === undefined) return { otherId: found.id!, otherName: found.name!, ...found.facts! };
+  if (!Number.isInteger(found.at) || found.at < 0) {
+    throw new SpicyEntitiesClientError(`Invalid connection address ${String(found.at)}`, 'integrity');
+  }
   const buckets = connectionBucketCountOf(config);
   const file = await loadConnectionAtBucket(found.at % buckets, config, signal);
   const position = Math.floor(found.at / buckets);
@@ -240,7 +248,9 @@ export async function loadFiledEntity(
   signal?: AbortSignal,
   options?: LoadEntityShardOptions
 ): Promise<{ releaseId: string; entity: FiledEntity | undefined }> {
-  const config = await loadEntityShardsConfig(signal, options?.manifest);
+  const config = await loadEntityShardsConfig(signal, options?.manifest, {
+    allowLocalHttp: options?.allowLocalHttp,
+  });
   const file = await loadConnectionForEntity(entityId, config, signal);
   const { releaseId } = file;
   const position = file.ids.indexOf(entityId);
@@ -315,7 +325,9 @@ export async function loadExampleNames(
   signal?: AbortSignal,
   options?: LoadEntityShardOptions
 ): Promise<DirectoryEntityItem[]> {
-  const config = await loadEntityShardsConfig(signal, options?.manifest);
+  const config = await loadEntityShardsConfig(signal, options?.manifest, {
+    allowLocalHttp: options?.allowLocalHttp,
+  });
   const target = resolveEntityNameTarget(config, nameShardKeyOf(EXAMPLE_NAMES_FILE));
   return unpackNames(await loadTarget<FiledNames>(target, signal)).map(directoryItem);
 }
@@ -323,13 +335,23 @@ export async function loadExampleNames(
 /** Names in which every typed word begins a word. Exact names come first, then the most connected. */
 export async function searchEntityNames(
   query: string,
-  { limit = 8, signal, manifest }: { limit?: number; signal?: AbortSignal; manifest?: LiveManifestShardsSource } = {}
+  {
+    limit = 8,
+    signal,
+    manifest,
+    allowLocalHttp,
+  }: {
+    limit?: number;
+    signal?: AbortSignal;
+    manifest?: LiveManifestShardsSource;
+    allowLocalHttp?: boolean;
+  } = {}
 ): Promise<DirectoryEntityItem[]> {
   const typed = wordsOf(query);
   // Any one of the words finds the name. The longest leads to the shortest list.
   const files = nameFilesOf([...typed].sort((a, b) => b.length - a.length).join(' ')).slice(0, 2);
   if (files.length === 0) return [];
-  const config = await loadEntityShardsConfig(signal, manifest);
+  const config = await loadEntityShardsConfig(signal, manifest, { allowLocalHttp });
   const lists = await Promise.all(
     files.map((file) =>
       loadTarget<FiledNames>(resolveEntityNameTarget(config, nameShardKeyOf(file)), signal).then(

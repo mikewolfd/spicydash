@@ -19,6 +19,8 @@ import { parsePublicationV2 } from './manifest.ts';
 import {
   ENTITY_CONNECTION_FILES,
   ENTITY_SHARDS_CONFIG_FILE,
+  entityConnectionSubpathAt,
+  entityShardsConfigFromManifest,
   loadEntityShardsConfig,
   parseEntityShardsConfig,
   resolveEntityConnectionBucketTarget,
@@ -147,9 +149,10 @@ describe('SiteShardsConfig manifest parsing and host/protocol security', () => {
     assert.equal(overlapped.siteShards?.manifestPath, 'manifest.json');
   });
 
-  it('rejects non-HTTPS, untrusted hosts, credentials, query strings, path traversal, and private audience', () => {
+  it('rejects non-HTTPS, untrusted hosts, non-default ports, credentials, query strings, backslash/control-char/path traversal, manifest mismatches, releaseId drift, and private audience', () => {
     for (const badUrl of [
       'http://data.spicygov.ai/spicyentities/releases/seed-v73/site-shards',
+      'https://data.spicygov.ai:8443/spicyentities/releases/seed-v73/site-shards',
       'https://evil.example/spicyentities/releases/seed-v73/site-shards',
       'https://data.spicygov.ai.evil.example/site-shards',
       'https://user:pass@data.spicygov.ai/site-shards',
@@ -157,15 +160,177 @@ describe('SiteShardsConfig manifest parsing and host/protocol security', () => {
       'https://data.spicygov.ai/site-shards#frag',
       'https://data.spicygov.ai/spicyentities/../secret',
       'https://data.spicygov.ai/spicyentities/%2e%2e/secret',
+      'https://data.spicygov.ai/spicyentities\\..\\secret',
+      'https://data.spicygov.ai/spicyentities/.\n./secret',
+      'https://data.spicygov.ai/spicyentities/.\t./secret',
+      'https://data.spicygov.ai/spicyentities/.\r./secret',
+      'https://data.spicygov.ai/spicyentities/has space',
+      'https://data.spicygov.ai/spicyentities/\u0000bad',
       'javascript:alert(1)',
       '',
     ]) {
       assert.throws(
         () => validateEntityShardsBaseUrl(badUrl),
-        /HTTPS|untrusted|credentials|query|unsafe|malformed|missing/i,
-        `expected rejection for ${badUrl}`
+        /HTTPS|untrusted|port|credentials|query|unsafe|malformed|missing/i,
+        `expected rejection for ${JSON.stringify(badUrl)}`
       );
     }
+
+    // Default HTTPS port 443 normalizes cleanly, and loopback HTTP port is allowed only with allowLocalHttp
+    assert.equal(
+      validateEntityShardsBaseUrl('https://data.spicygov.ai:443/spicyentities/site-shards/'),
+      'https://data.spicygov.ai/spicyentities/site-shards'
+    );
+    assert.equal(
+      validateEntityShardsBaseUrl('http://127.0.0.1:8787/site-shards/', { allowLocalHttp: true }),
+      'http://127.0.0.1:8787/site-shards'
+    );
+
+    // manifestPath present does NOT bypass validation of raw.manifest (private audience, cross-origin url, path disagreement)
+    assert.throws(
+      () =>
+        parsePublicationV2(
+          minimalManifest({
+            siteShards: {
+              schemaVersion: SITE_SHARDS_SCHEMA_VERSION,
+              prefix: 'releases/seed-v73/site-shards',
+              connectionsPrefix: 'entity-connections',
+              namesPrefix: 'entity-names',
+              connectionBuckets: 8192,
+              manifestPath: 'manifest.json',
+              manifest: {
+                audience: 'internal_evidence_only',
+                path: 'manifest.json',
+              },
+            },
+          }),
+          MANIFEST_URL
+        ),
+      /privacy refusal/
+    );
+
+    assert.throws(
+      () =>
+        parsePublicationV2(
+          minimalManifest({
+            siteShards: {
+              schemaVersion: SITE_SHARDS_SCHEMA_VERSION,
+              prefix: 'releases/seed-v73/site-shards',
+              connectionsPrefix: 'entity-connections',
+              namesPrefix: 'entity-names',
+              connectionBuckets: 8192,
+              manifestPath: 'manifest.json',
+              manifest: {
+                audience: 'publishable',
+                path: 'manifest.json',
+                url: 'https://evil.example/manifest.json',
+              },
+            },
+          }),
+          MANIFEST_URL
+        ),
+      /cross-origin/
+    );
+
+    assert.throws(
+      () =>
+        parsePublicationV2(
+          minimalManifest({
+            siteShards: {
+              schemaVersion: SITE_SHARDS_SCHEMA_VERSION,
+              prefix: 'releases/seed-v73/site-shards',
+              connectionsPrefix: 'entity-connections',
+              namesPrefix: 'entity-names',
+              connectionBuckets: 8192,
+              manifestPath: 'manifest.json',
+              manifest: {
+                audience: 'publishable',
+                path: 'other-manifest.json',
+              },
+            },
+          }),
+          MANIFEST_URL
+        ),
+      /disagrees with siteShards\.manifest\.path/
+    );
+
+    // Matching manifestPath and normalized manifest.path succeed together
+    const bothMatching = parsePublicationV2(
+      minimalManifest({
+        siteShards: {
+          schemaVersion: SITE_SHARDS_SCHEMA_VERSION,
+          releaseId: 'seed-v73',
+          prefix: 'releases/seed-v73/site-shards',
+          connectionsPrefix: 'entity-connections',
+          namesPrefix: 'entity-names',
+          connectionBuckets: 8192,
+          manifestPath: 'manifest.json',
+          manifest: {
+            audience: 'publishable',
+            path: 'releases/seed-v73/site-shards/manifest.json',
+            url: `${REMOTE_BASE}/manifest.json`,
+          },
+        },
+      }),
+      MANIFEST_URL
+    );
+    assert.equal(bothMatching.siteShards?.manifestPath, 'manifest.json');
+    assert.equal(bothMatching.siteShards?.releaseId, 'seed-v73');
+
+    // siteShards.releaseId drift vs publication.v2.json releaseId fails closed
+    assert.throws(
+      () =>
+        parsePublicationV2(
+          minimalManifest({
+            siteShards: {
+              schemaVersion: SITE_SHARDS_SCHEMA_VERSION,
+              releaseId: 'seed-v72',
+              prefix: 'releases/seed-v73/site-shards',
+              connectionsPrefix: 'entity-connections',
+              namesPrefix: 'entity-names',
+              connectionBuckets: 8192,
+            },
+          }),
+          MANIFEST_URL
+        ),
+      /siteShards\.releaseId="seed-v72" !== publication releaseId "seed-v73"/
+    );
+    assert.throws(
+      () =>
+        entityShardsConfigFromManifest({
+          releaseId: 'seed-v73',
+          origin: ORIGIN,
+          siteShards: {
+            schemaVersion: SITE_SHARDS_SCHEMA_VERSION,
+            releaseId: 'seed-v72',
+            baseUrl: REMOTE_BASE,
+            prefix: 'releases/seed-v73/site-shards',
+            connectionsPrefix: 'entity-connections',
+            namesPrefix: 'entity-names',
+            connectionBuckets: 8192,
+          },
+        }),
+      /manifest\.siteShards\.releaseId="seed-v72" !== manifest\.releaseId "seed-v73"/
+    );
+
+    // Out-of-range / non-integer buckets fail closed
+    for (const badBucket of [-1, 8192, 9999, 1.5, Number.NaN]) {
+      assert.throws(() => entityConnectionSubpathAt(badBucket), /Invalid entity connection bucket/);
+      assert.throws(() => entityConnectionFileAt(badBucket), /Invalid entity connection bucket/);
+    }
+    const cfg4096 = parseEntityShardsConfig({
+      mode: 'remote',
+      schemaVersion: SITE_SHARDS_SCHEMA_VERSION,
+      baseUrl: REMOTE_BASE,
+      connectionsPrefix: 'entity-connections',
+      namesPrefix: 'entity-names',
+      connectionBuckets: 4096,
+    });
+    assert.throws(() => resolveEntityConnectionBucketTarget(cfg4096, 4096), /Invalid entity connection bucket/);
+    assert.equal(
+      resolveEntityConnectionBucketTarget(cfg4096, 4095).kind,
+      'remote'
+    );
 
     assert.throws(
       () =>
@@ -608,6 +773,81 @@ describe('client-side R2 and local entity shard resolution', () => {
       !fetchedUrls.some((u) => u.startsWith(REMOTE_BASE)),
       'must not use stale seed-v73 entity-shards-config when live manifest.siteShards is present'
     );
+  });
+
+  it('forwards allowLocalHttp through loadEntityDossier into manifest.siteShards for loopback test harnesses', async (t) => {
+    const localOrigin = 'http://127.0.0.1:8787';
+    const localBase = `${localOrigin}/spicyentities/releases/seed-v73/site-shards`;
+    const names = new Map<string, string>([
+      ['org:acme', 'Acme Energy Corp'],
+      ['org:parent', 'Beacon Holdings LLC'],
+    ]);
+    const table = createConnectionTable(names);
+    table.addConnection({
+      relationship_type: 'subsidiary_of',
+      subject_entity_id: 'org:acme',
+      object_entity_id: 'org:parent',
+      is_current: true,
+      audience: 'publishable',
+    });
+    const localShardFiles = new Map<string, unknown>(table.connectionFiles('seed-v73'));
+
+    mockGlobalFetch(t, (url) => {
+      if (url.startsWith(`${localBase}/`)) {
+        const key = url.slice(`${localBase}/`.length).replace(/\.json\.gz$/, '');
+        const content = localShardFiles.get(key);
+        return content ? Response.json(content) : new Response('', { status: 404 });
+      }
+      return new Response('', { status: 404 });
+    });
+
+    const localManifest = {
+      ...parsePublicationV2(
+        minimalManifest({
+          baseUrl: `${localOrigin}/spicyentities`,
+          tables: {
+            organizations: {
+              audience: 'publishable',
+              rows: 1,
+              bytes: 128,
+              partitionKeys: [],
+              parts: [
+                {
+                  partId: 'part-0',
+                  path: 'releases/seed-v73/tables/organizations/part-0.parquet',
+                  sha256: 'b'.repeat(64),
+                  bytes: 128,
+                  rows: 1,
+                  partitionValues: {},
+                },
+              ],
+            },
+          },
+          siteShards: {
+            schemaVersion: SITE_SHARDS_SCHEMA_VERSION,
+            audience: 'publishable',
+            baseUrl: localBase,
+            prefix: 'releases/seed-v73/site-shards',
+            connectionsPrefix: 'entity-connections',
+            namesPrefix: 'entity-names',
+            connectionBuckets: ENTITY_CONNECTION_FILES,
+          },
+        }),
+        `${localOrigin}/spicyentities/publication.v2.json`,
+        { allowLocalHttp: true }
+      ),
+      tables: {},
+      derivedTables: undefined,
+    };
+
+    // Without allowLocalHttp: true, HTTP loopback fails closed even in loadEntityDossier
+    await assert.rejects(loadEntityDossier(localManifest, 'org:acme', {}), /HTTPS/);
+
+    // With allowLocalHttp: true, loadEntityDossier forwards it cleanly and loads loopback shards
+    const dossier = await loadEntityDossier(localManifest, 'org:acme', { allowLocalHttp: true });
+    assert.equal(dossier.found, true);
+    assert.equal(dossier.canonicalName, 'Acme Energy Corp');
+    assert.equal(dossier.ownershipTree.parents[0].canonicalName, 'Beacon Holdings LLC');
   });
 
   it('refuses HTTP redirects on remote R2 shard fetches fail-closed', async (t) => {

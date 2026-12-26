@@ -16,7 +16,7 @@ import type {
   PublicationV2Manifest,
 } from '../../types/spicyEntities.ts';
 import { ALLOWED_JSON_CONTENT_TYPE_RE } from '../../utils/api.ts';
-import { ddkFetch, DdkRequestRefusedError, discardBody } from '../../utils/ddkFetch.ts';
+import { discardBody, probePrevalidatedUrl } from '../../utils/ddkFetch.ts';
 import {
   DEFAULT_CONNECTIONS_PREFIX,
   DEFAULT_NAMES_PREFIX,
@@ -103,15 +103,14 @@ async function probeManifestJson(
   expectedBuckets: number,
   options: ClientRequestOptions
 ): Promise<void> {
-  const res = await ddkFetch(
+  const res = await probePrevalidatedUrl(
     url,
     {
       method: 'GET',
-      redirect: 'error',
       signal: options.signal,
       headers: { Accept: 'application/json', Origin: SITE_PUBLIC_ORIGIN },
     },
-    { retries: PROBE_RETRIES, timeoutMs: PROBE_TIMEOUT_MS, fetchImpl: options.fetchImpl }
+    { retries: PROBE_RETRIES, timeoutMs: PROBE_TIMEOUT_MS, maxBytes: MAX_MANIFEST_BYTES, fetchImpl: options.fetchImpl }
   );
   if (res.redirected || (res.status >= 300 && res.status < 400)) {
     await discardBody(res);
@@ -126,14 +125,19 @@ async function probeManifestJson(
     url,
     'Remote site-shards manifest'
   );
-  if (parsed.schemaVersion !== undefined && parsed.schemaVersion !== SITE_SHARDS_SCHEMA_VERSION) {
+  if (parsed.schemaVersion !== SITE_SHARDS_SCHEMA_VERSION) {
     throw new Error(
       `Remote site-shards manifest schemaVersion="${String(parsed.schemaVersion)}" !== "${SITE_SHARDS_SCHEMA_VERSION}"`
     );
   }
-  if (parsed.releaseId !== undefined && parsed.releaseId !== expectedReleaseId) {
+  if (parsed.releaseId !== expectedReleaseId) {
     throw new Error(
       `Remote site-shards manifest releaseId="${String(parsed.releaseId)}" !== publication releaseId "${expectedReleaseId}"`
+    );
+  }
+  if (parsed.audience !== 'publishable') {
+    throw new Error(
+      `Fail-closed privacy refusal: remote site-shards manifest audience="${String(parsed.audience)}" at ${url}`
     );
   }
   if (parsed.connectionBuckets !== undefined && parsed.connectionBuckets !== expectedBuckets) {
@@ -144,15 +148,14 @@ async function probeManifestJson(
 }
 
 async function probeExamplesShard(url: string, options: ClientRequestOptions): Promise<void> {
-  const res = await ddkFetch(
+  const res = await probePrevalidatedUrl(
     url,
     {
       method: 'GET',
-      redirect: 'error',
       signal: options.signal,
       headers: { Origin: SITE_PUBLIC_ORIGIN },
     },
-    { retries: PROBE_RETRIES, timeoutMs: PROBE_TIMEOUT_MS, fetchImpl: options.fetchImpl }
+    { retries: PROBE_RETRIES, timeoutMs: PROBE_TIMEOUT_MS, maxBytes: MAX_MANIFEST_BYTES, fetchImpl: options.fetchImpl }
   );
   if (res.redirected || (res.status >= 300 && res.status < 400)) {
     await discardBody(res);
@@ -174,15 +177,14 @@ async function probeExamplesShard(url: string, options: ClientRequestOptions): P
 }
 
 async function probeSentinelShard(url: string, options: ClientRequestOptions): Promise<void> {
-  const headRes = await ddkFetch(
+  const headRes = await probePrevalidatedUrl(
     url,
     {
       method: 'HEAD',
-      redirect: 'error',
       signal: options.signal,
       headers: { Origin: SITE_PUBLIC_ORIGIN },
     },
-    { retries: PROBE_RETRIES, timeoutMs: PROBE_TIMEOUT_MS, fetchImpl: options.fetchImpl }
+    { retries: PROBE_RETRIES, timeoutMs: PROBE_TIMEOUT_MS, maxBytes: MAX_MANIFEST_BYTES, fetchImpl: options.fetchImpl }
   );
   if (headRes.status !== 405) {
     await discardBody(headRes);
@@ -197,15 +199,14 @@ async function probeSentinelShard(url: string, options: ClientRequestOptions): P
   }
   await discardBody(headRes);
 
-  const getRes = await ddkFetch(
+  const getRes = await probePrevalidatedUrl(
     url,
     {
       method: 'GET',
-      redirect: 'error',
       signal: options.signal,
       headers: { Origin: SITE_PUBLIC_ORIGIN, Range: 'bytes=0-1' },
     },
-    { retries: PROBE_RETRIES, timeoutMs: PROBE_TIMEOUT_MS, fetchImpl: options.fetchImpl }
+    { retries: PROBE_RETRIES, timeoutMs: PROBE_TIMEOUT_MS, maxBytes: MAX_MANIFEST_BYTES, fetchImpl: options.fetchImpl }
   );
   await discardBody(getRes);
   if (getRes.redirected || (getRes.status >= 300 && getRes.status < 400)) {
@@ -234,7 +235,7 @@ export async function verifyRemoteSiteShards(
   }
   await probeExamplesShard(`${config.baseUrl}/${config.namesPrefix}/examples.json.gz`, options);
   await probeSentinelShard(
-    `${config.baseUrl}/${config.connectionsPrefix}/${entityConnectionSubpathAt(0)}.json.gz`,
+    `${config.baseUrl}/${config.connectionsPrefix}/${entityConnectionSubpathAt(0, config.connectionBuckets)}.json.gz`,
     options
   );
 }
@@ -246,6 +247,14 @@ function buildRemoteCandidate(
   allowLocalHttp: boolean
 ): RemoteShardCandidate | null {
   const allowedHosts = getAllowedEntityShardHosts(manifest.origin);
+  if (manifest.siteShards && manifest.siteShards.schemaVersion !== SITE_SHARDS_SCHEMA_VERSION) {
+    const detail = `Unsupported siteShards.schemaVersion="${manifest.siteShards.schemaVersion}" (expected "${SITE_SHARDS_SCHEMA_VERSION}")`;
+    if (mode === 'remote' || baseUrlOverride) {
+      throw new SpicyEntitiesClientError(detail, 'integrity');
+    }
+    console.warn(`[publish] entities: ${detail}; falling back to local bundling`);
+    return null;
+  }
   if (baseUrlOverride) {
     const validated = validateEntityShardsBaseUrl(baseUrlOverride, {
       label: 'VITE_ENTITY_SHARDS_BASE_URL',
@@ -266,12 +275,6 @@ function buildRemoteCandidate(
     };
   }
   if (!manifest.siteShards) return null;
-  if (manifest.siteShards.schemaVersion !== SITE_SHARDS_SCHEMA_VERSION) {
-    const detail = `Unsupported siteShards.schemaVersion="${manifest.siteShards.schemaVersion}" (expected "${SITE_SHARDS_SCHEMA_VERSION}")`;
-    if (mode === 'remote') throw new Error(detail);
-    console.warn(`[publish] entities: ${detail}; falling back to local bundling`);
-    return null;
-  }
   const validated = validateEntityShardsBaseUrl(manifest.siteShards.baseUrl, {
     label: 'siteShards.baseUrl',
     expectedOrigin: manifest.origin,
@@ -328,7 +331,8 @@ export async function resolvePublishedEntityShards(
     return candidate.config;
   } catch (err) {
     if (
-      err instanceof DdkRequestRefusedError ||
+      options.signal?.aborted ||
+      (err instanceof Error && err.name === 'AbortError') ||
       (err instanceof SpicyEntitiesClientError && err.code === 'security')
     ) {
       throw err;

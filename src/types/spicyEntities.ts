@@ -144,6 +144,7 @@ export interface PublicationPowerDiffPointer {
 export interface SiteShardsConfig {
   schemaVersion: string;
   audience?: 'publishable';
+  releaseId?: string;
   baseUrl: string;
   prefix: string;
   connectionsPrefix: string;

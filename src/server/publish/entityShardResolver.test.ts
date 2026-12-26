@@ -170,6 +170,16 @@ const VALID_EXAMPLES_GZ = gzipSync(
   Buffer.from(JSON.stringify({ ids: ['org:acme'], names: ['Acme Corp'], connections: [12] }))
 );
 
+function validRemoteManifestBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    schemaVersion: SITE_SHARDS_SCHEMA_VERSION,
+    audience: 'publishable',
+    releaseId: RELEASE_ID,
+    connectionBuckets: ENTITY_CONNECTION_FILES,
+    ...overrides,
+  };
+}
+
 function validShardHeaders(contentType = 'application/gzip', acao = '*', contentLength?: number): Record<string, string> {
   return {
     'content-type': contentType,
@@ -179,7 +189,7 @@ function validShardHeaders(contentType = 'application/gzip', acao = '*', content
 }
 
 describe('build-time entity site-shards resolution (auto | remote | local)', () => {
-  it('auto mode with verified live siteShards writes only <1 KB config and emits 0 local connection/name shards', async () => {
+  it('auto mode with verified live siteShards writes only <1 KB config, cleans stale local shard folders, and emits 0 local shards', async () => {
     const { manifestJson, urlMap } = buildPublicationFixture({ siteShards: defaultSiteShards() });
     const probes: Array<{ url: string; method: string; userAgent: string | null; origin: string | null }> = [];
     const parquetUrlsFetched: string[] = [];
@@ -198,11 +208,7 @@ describe('build-time entity site-shards resolution (auto | remote | local)', () 
       }
       if (url === MANIFEST_JSON_URL) {
         probes.push({ url, method, userAgent, origin });
-        const body = JSON.stringify({
-          schemaVersion: SITE_SHARDS_SCHEMA_VERSION,
-          releaseId: RELEASE_ID,
-          connectionBuckets: ENTITY_CONNECTION_FILES,
-        });
+        const body = JSON.stringify(validRemoteManifestBody());
         return new Response(body, { status: 200, headers: validShardHeaders('application/json', '*') });
       }
       if (url === EXAMPLES_SENTINEL_URL) {
@@ -221,7 +227,15 @@ describe('build-time entity site-shards resolution (auto | remote | local)', () 
     }) as typeof fetch;
 
     const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'spicydash-r2-remote-'));
+    const symlinkTarget = fs.mkdtempSync(path.join(os.tmpdir(), 'spicydash-r2-symtarget-'));
     try {
+      // Pre-populate stale local shard folders (as during a targeted `npm run data -- entities` rebuild)
+      fs.mkdirSync(path.join(outDir, 'entity-connections', '00'), { recursive: true });
+      fs.writeFileSync(path.join(outDir, 'entity-connections', '00', '0000.json.gz'), 'stale-conn');
+      fs.mkdirSync(path.join(outDir, 'entity-names'), { recursive: true });
+      fs.writeFileSync(path.join(outDir, 'entity-names', 'examples.json.gz'), 'stale-names');
+      fs.writeFileSync(path.join(outDir, 'topics.json.gz'), 'keep-unrelated');
+
       const siteFiles = new SiteFiles(outDir);
       await buildEntityConnectionFiles(siteFiles, MANIFEST_URL, {
         fetchImpl,
@@ -237,8 +251,16 @@ describe('build-time entity site-shards resolution (auto | remote | local)', () 
         assert.equal(p.userAgent, SITE_USER_AGENT, `probe ${p.url} must send explicit User-Agent`);
         assert.equal(p.origin, SITE_PUBLIC_ORIGIN, `probe ${p.url} must send Origin: ${SITE_PUBLIC_ORIGIN}`);
       }
-      assert.equal(fs.existsSync(path.join(outDir, 'entity-connections')), false);
-      assert.equal(fs.existsSync(path.join(outDir, 'entity-names')), false);
+      assert.equal(fs.existsSync(path.join(outDir, 'entity-connections')), false, 'stale entity-connections/ must be removed');
+      assert.equal(fs.existsSync(path.join(outDir, 'entity-names')), false, 'stale entity-names/ must be removed');
+      assert.equal(fs.existsSync(path.join(outDir, 'topics.json.gz')), true, 'unrelated data files must stay intact');
+
+      // SiteFiles.removeFolder refuses traversal, nested paths, and symlinks
+      await assert.rejects(siteFiles.removeFolder('../outside'), /invalid folder name/);
+      await assert.rejects(siteFiles.removeFolder('entity-connections/00'), /invalid folder name/);
+      fs.symlinkSync(symlinkTarget, path.join(outDir, 'entity-symlink'));
+      await assert.rejects(siteFiles.removeFolder('entity-symlink'), /non-directory or symlink/);
+      assert.equal(fs.existsSync(symlinkTarget), true);
 
       const cfgFile = path.join(outDir, `${ENTITY_SHARDS_CONFIG_FILE}.json.gz`);
       assert.equal(fs.existsSync(cfgFile), true);
@@ -256,6 +278,7 @@ describe('build-time entity site-shards resolution (auto | remote | local)', () 
       assert.deepEqual(Object.keys(folders), [ENTITY_SHARDS_CONFIG_FILE]);
     } finally {
       fs.rmSync(outDir, { recursive: true, force: true });
+      fs.rmSync(symlinkTarget, { recursive: true, force: true });
     }
   });
 
@@ -307,17 +330,42 @@ describe('build-time entity site-shards resolution (auto | remote | local)', () 
             : new Response(new Uint8Array(VALID_EXAMPLES_GZ), { status: 200, headers: validShardHeaders() }),
       },
       {
+        name: 'manifest empty object {}',
+        respond: (url) =>
+          url === MANIFEST_JSON_URL
+            ? Response.json({})
+            : new Response(new Uint8Array(VALID_EXAMPLES_GZ), { status: 200, headers: validShardHeaders() }),
+      },
+      {
+        name: 'manifest non-publishable audience',
+        respond: (url) =>
+          url === MANIFEST_JSON_URL
+            ? Response.json(validRemoteManifestBody({ audience: 'internal_evidence_only' }))
+            : new Response(new Uint8Array(VALID_EXAMPLES_GZ), { status: 200, headers: validShardHeaders() }),
+      },
+      {
+        name: 'manifest missing audience',
+        respond: (url) =>
+          url === MANIFEST_JSON_URL
+            ? Response.json({
+                schemaVersion: SITE_SHARDS_SCHEMA_VERSION,
+                releaseId: RELEASE_ID,
+                connectionBuckets: ENTITY_CONNECTION_FILES,
+              })
+            : new Response(new Uint8Array(VALID_EXAMPLES_GZ), { status: 200, headers: validShardHeaders() }),
+      },
+      {
         name: 'manifest releaseId mismatch',
         respond: (url) =>
           url === MANIFEST_JSON_URL
-            ? Response.json({ schemaVersion: SITE_SHARDS_SCHEMA_VERSION, releaseId: 'seed-v72' })
+            ? Response.json(validRemoteManifestBody({ releaseId: 'seed-v72' }))
             : new Response(new Uint8Array(VALID_EXAMPLES_GZ), { status: 200, headers: validShardHeaders() }),
       },
       {
         name: 'sentinel 404',
         respond: (url) =>
           url === MANIFEST_JSON_URL
-            ? Response.json({ schemaVersion: SITE_SHARDS_SCHEMA_VERSION, releaseId: RELEASE_ID })
+            ? Response.json(validRemoteManifestBody())
             : url === EXAMPLES_SENTINEL_URL
               ? new Response(null, { status: 404 })
               : new Response(null, { status: 200, headers: validShardHeaders('application/gzip', '*', 100) }),
@@ -326,21 +374,21 @@ describe('build-time entity site-shards resolution (auto | remote | local)', () 
         name: 'sentinel empty 0 bytes',
         respond: (url) =>
           url === MANIFEST_JSON_URL
-            ? Response.json({ schemaVersion: SITE_SHARDS_SCHEMA_VERSION, releaseId: RELEASE_ID })
+            ? Response.json(validRemoteManifestBody())
             : new Response(null, { status: 200, headers: validShardHeaders('application/gzip', '*', 0) }),
       },
       {
         name: 'sentinel redirect 302',
         respond: (url) =>
           url === MANIFEST_JSON_URL
-            ? Response.json({ schemaVersion: SITE_SHARDS_SCHEMA_VERSION, releaseId: RELEASE_ID })
+            ? Response.json(validRemoteManifestBody())
             : new Response(null, { status: 302, headers: { location: 'https://evil.example/x' } }),
       },
       {
         name: 'missing CORS Access-Control-Allow-Origin',
         respond: (url) =>
           url === MANIFEST_JSON_URL
-            ? Response.json({ schemaVersion: SITE_SHARDS_SCHEMA_VERSION, releaseId: RELEASE_ID })
+            ? Response.json(validRemoteManifestBody())
             : new Response(new Uint8Array(VALID_EXAMPLES_GZ), {
                 status: 200,
                 headers: { 'content-type': 'application/gzip' },
@@ -350,7 +398,7 @@ describe('build-time entity site-shards resolution (auto | remote | local)', () 
         name: 'wrong CORS Access-Control-Allow-Origin',
         respond: (url) =>
           url === MANIFEST_JSON_URL
-            ? Response.json({ schemaVersion: SITE_SHARDS_SCHEMA_VERSION, releaseId: RELEASE_ID })
+            ? Response.json(validRemoteManifestBody())
             : new Response(new Uint8Array(VALID_EXAMPLES_GZ), {
                 status: 200,
                 headers: validShardHeaders('application/gzip', 'https://other.example'),
@@ -360,7 +408,7 @@ describe('build-time entity site-shards resolution (auto | remote | local)', () 
         name: 'bad Content-Type text/html',
         respond: (url) =>
           url === MANIFEST_JSON_URL
-            ? Response.json({ schemaVersion: SITE_SHARDS_SCHEMA_VERSION, releaseId: RELEASE_ID })
+            ? Response.json(validRemoteManifestBody())
             : new Response(new Uint8Array(VALID_EXAMPLES_GZ), {
                 status: 200,
                 headers: validShardHeaders('text/html', '*'),
@@ -370,7 +418,7 @@ describe('build-time entity site-shards resolution (auto | remote | local)', () 
         name: 'corrupt gzip bytes on examples.json.gz',
         respond: (url) =>
           url === MANIFEST_JSON_URL
-            ? Response.json({ schemaVersion: SITE_SHARDS_SCHEMA_VERSION, releaseId: RELEASE_ID })
+            ? Response.json(validRemoteManifestBody())
             : url === EXAMPLES_SENTINEL_URL
               ? new Response(new Uint8Array([0x1f, 0x8b, 0x00, 0xff, 0xde, 0xad]), {
                   status: 200,
@@ -382,7 +430,7 @@ describe('build-time entity site-shards resolution (auto | remote | local)', () 
         name: 'invalid JSON shape on examples.json.gz',
         respond: (url) =>
           url === MANIFEST_JSON_URL
-            ? Response.json({ schemaVersion: SITE_SHARDS_SCHEMA_VERSION, releaseId: RELEASE_ID })
+            ? Response.json(validRemoteManifestBody())
             : url === EXAMPLES_SENTINEL_URL
               ? new Response(JSON.stringify({ wrong: true }), {
                   status: 200,
@@ -439,15 +487,7 @@ describe('build-time entity site-shards resolution (auto | remote | local)', () 
         });
       }
       if (url === MANIFEST_JSON_URL) {
-        const gz = gzipSync(
-          Buffer.from(
-            JSON.stringify({
-              schemaVersion: SITE_SHARDS_SCHEMA_VERSION,
-              releaseId: RELEASE_ID,
-              connectionBuckets: ENTITY_CONNECTION_FILES,
-            })
-          )
-        );
+        const gz = gzipSync(Buffer.from(JSON.stringify(validRemoteManifestBody())));
         return new Response(new Uint8Array(gz), { status: 200, headers: { 'Content-Type': 'application/gzip' } });
       }
       if (url === EXAMPLES_SENTINEL_URL) {
@@ -608,7 +648,7 @@ describe('build-time entity site-shards resolution (auto | remote | local)', () 
       connectionBuckets: ENTITY_CONNECTION_FILES,
     });
 
-    // 6. Unsupported schemaVersion falls back to local in auto mode and throws in remote mode
+    // 6. Unsupported schemaVersion falls back to local in auto mode and throws in remote mode OR with VITE_ENTITY_SHARDS_BASE_URL
     const v2Manifest = parsePublicationV2(
       JSON.parse(
         buildPublicationFixture({
@@ -630,8 +670,109 @@ describe('build-time entity site-shards resolution (auto | remote | local)', () 
       resolvePublishedEntityShards(v2Manifest, { shardsMode: 'remote', shardsBaseUrl: '' }),
       /Unsupported siteShards\.schemaVersion/
     );
+    await assert.rejects(
+      resolvePublishedEntityShards(v2Manifest, { shardsMode: 'auto', shardsBaseUrl: SHARDS_BASE }),
+      /Unsupported siteShards\.schemaVersion/
+    );
 
-    // 7. Local bundling vs remote offload output comparison (8,192 + names vs 1 <1 KB config)
+    // 7. Caller AbortError is re-thrown in auto mode (never swallowed into Parquet downloads)
+    const ac = new AbortController();
+    const fetchedOnAbort: string[] = [];
+    const abortFetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      fetchedOnAbort.push(url);
+      if (url === MANIFEST_URL) {
+        return new Response(manifestJson, {
+          status: 200,
+          headers: { 'Content-Length': String(Buffer.byteLength(manifestJson)) },
+        });
+      }
+      ac.abort();
+      const abortErr = new Error('aborted by caller');
+      abortErr.name = 'AbortError';
+      throw abortErr;
+    }) as typeof fetch;
+    await assert.rejects(
+      buildEntityConnectionFiles({ addPage: async () => undefined }, MANIFEST_URL, {
+        fetchImpl: abortFetch,
+        signal: ac.signal,
+        shardsMode: 'auto',
+        shardsBaseUrl: '',
+      }),
+      (err: unknown) => err instanceof Error && err.name === 'AbortError'
+    );
+    assert.ok(
+      !fetchedOnAbort.some((u) => u.endsWith('.parquet')),
+      'AbortError must abort immediately without downloading Parquet tables'
+    );
+
+    // 8. Custom HTTPS staging origin and allowLocalHttp loopback both pass build-time probes
+    for (const scenario of [
+      {
+        name: 'custom staging HTTPS origin',
+        origin: 'https://staging-data.example.org',
+        allowLocalHttp: false,
+      },
+      {
+        name: 'loopback HTTP with allowLocalHttp',
+        origin: 'http://127.0.0.1:8787',
+        allowLocalHttp: true,
+      },
+    ]) {
+      const base = `${scenario.origin}/spicyentities/${SHARDS_PREFIX}`;
+      const manifestRaw = JSON.parse(
+        buildPublicationFixture({
+          siteShards: {
+            ...defaultSiteShards(),
+            baseUrl: base,
+          },
+        }).manifestJson
+      ) as Record<string, unknown>;
+      const rewritten = JSON.parse(
+        JSON.stringify(manifestRaw).replaceAll(ORIGIN, scenario.origin)
+      ) as Record<string, unknown>;
+      const parsedManifest = parsePublicationV2(
+        rewritten,
+        `${scenario.origin}/spicyentities/publication.v2.json`,
+        { allowLocalHttp: scenario.allowLocalHttp }
+      );
+      const probedOrigins: string[] = [];
+      const customFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        probedOrigins.push(new Headers(init?.headers).get('origin') ?? '');
+        if (url === `${base}/manifest.json`) {
+          return new Response(JSON.stringify(validRemoteManifestBody()), {
+            status: 200,
+            headers: validShardHeaders('application/json', '*'),
+          });
+        }
+        if (url === `${base}/entity-names/examples.json.gz`) {
+          return new Response(new Uint8Array(VALID_EXAMPLES_GZ), {
+            status: 200,
+            headers: validShardHeaders('application/gzip', '*', VALID_EXAMPLES_GZ.byteLength),
+          });
+        }
+        if (url === `${base}/entity-connections/00/0000.json.gz`) {
+          return new Response(null, {
+            status: 200,
+            headers: validShardHeaders('application/gzip', SITE_PUBLIC_ORIGIN, 256),
+          });
+        }
+        return new Response('404', { status: 404 });
+      }) as typeof fetch;
+
+      const resolved = await resolvePublishedEntityShards(parsedManifest, {
+        fetchImpl: customFetch,
+        allowLocalHttp: scenario.allowLocalHttp,
+        shardsMode: 'auto',
+        shardsBaseUrl: '',
+      });
+      assert.equal(resolved.mode, 'remote', `${scenario.name}: should resolve remote`);
+      assert.equal(resolved.baseUrl, base);
+      assert.deepEqual(probedOrigins, [SITE_PUBLIC_ORIGIN, SITE_PUBLIC_ORIGIN, SITE_PUBLIC_ORIGIN]);
+    }
+
+    // 9. Local bundling vs remote offload output comparison (8,192 + names vs 1 <1 KB config)
     const localManifest = parsePublicationV2(JSON.parse(noShardsManifest), MANIFEST_URL);
     const localResolved = await resolvePublishedEntityShards(localManifest, {
       shardsMode: 'auto',

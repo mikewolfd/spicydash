@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **871** (658 app/script, 213 tests) |
-| Total lines of code | **164,346** |
+| Total lines of code | **164,967** |
 | Total internal edges | **4858** (3816 runtime/side-effect/dynamic, 1042 type-only, 79 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
@@ -20,13 +20,13 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 ```mermaid
 flowchart TD
   L0_config["L0 config\n2 files · 94 lines"]
-  L1_types["L1 types\n12 files · 2,473 lines"]
+  L1_types["L1 types\n12 files · 2,474 lines"]
   L2_data["L2 data\n32 files · 5,179 lines"]
-  L3_utils["L3 utils\n187 files · 42,538 lines"]
+  L3_utils["L3 utils\n187 files · 42,969 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,553 lines"]
   L4_server_core["L4 server-core\n11 files · 1,965 lines"]
-  L5_server_domain["L5 server-domain\n352 files · 64,525 lines"]
+  L5_server_domain["L5 server-domain\n352 files · 64,714 lines"]
   L5_ui_components["L5 ui-components\n198 files · 31,182 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 381 lines"]
@@ -3567,19 +3567,19 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/publish/entityConnections.ts`, `src/utils/entities/standing.test.ts`
 
 ### `src/server/publish/entityConnections.ts`
-- **Layer:** L5 server-domain · **Lines:** 616 · **Fan-out:** 9 · **Fan-in:** 4
+- **Layer:** L5 server-domain · **Lines:** 622 · **Fan-out:** 9 · **Fan-in:** 4
 - **Imports (internal):** `src/server/publish/entityConnectionPacker.ts`, `src/server/publish/entityShardResolver.ts`, `src/server/publish/siteFiles.ts` *(type)*, `src/types/spicyEntities.ts` *(type)*, `src/utils/entities/connectionFiles.ts`, `src/utils/entities/dossierHelpers.ts`, `src/utils/entities/manifest.ts`, `src/utils/entities/shardConfig.ts`, `src/utils/entities/transport.ts`
 - **Imports (external):** `node:fs`, `node:os`, `node:path`, `node:readline`
 - **Imported by:** `src/server/publish/entityShardResolver.test.ts`, `src/server/publish/sitePages.ts`, `src/utils/entities/shardConfig.test.ts`, `src/utils/spicyEntitiesClient.test.ts`
 
 ### `src/server/publish/entityShardResolver.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 674 · **Fan-out:** 8 · **Fan-in:** 0
+- **Layer:** L5 server-domain · **Lines:** 815 · **Fan-out:** 8 · **Fan-in:** 0
 - **Imports (internal):** `src/config/catalogUrls.ts`, `src/server/publish/entityConnections.ts`, `src/server/publish/entityShardResolver.ts`, `src/server/publish/siteFiles.ts`, `src/utils/ddkFetch.ts`, `src/utils/entities/manifest.ts`, `src/utils/entities/shardConfig.ts`, `src/utils/entities/transport.ts`
 - **Imports (external):** `node:assert/strict`, `node:crypto`, `node:fs`, `node:os`, `node:path`, `node:test`, `node:zlib`
 - **Imported by:** *(none)*
 
 ### `src/server/publish/entityShardResolver.ts`
-- **Layer:** L5 server-domain · **Lines:** 342 · **Fan-out:** 6 · **Fan-in:** 2
+- **Layer:** L5 server-domain · **Lines:** 346 · **Fan-out:** 6 · **Fan-in:** 2
 - **Imports (internal):** `src/config/catalogUrls.ts`, `src/types/spicyEntities.ts` *(type)*, `src/utils/api.ts`, `src/utils/ddkFetch.ts`, `src/utils/entities/shardConfig.ts`, `src/utils/entities/transport.ts`
 - **Imports (external):** `node:zlib`
 - **Imported by:** `src/server/publish/entityConnections.ts`, `src/server/publish/entityShardResolver.test.ts`
@@ -3660,7 +3660,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/publish/recordLists.ts`, `src/server/publish/sitePages.ts`
 
 ### `src/server/publish/siteFiles.ts`
-- **Layer:** L5 server-domain · **Lines:** 47 · **Fan-out:** 0 · **Fan-in:** 12
+- **Layer:** L5 server-domain · **Lines:** 85 · **Fan-out:** 0 · **Fan-in:** 12
 - **Imports (internal):** *(none)*
 - **Imports (external):** `node:fs`, `node:path`, `node:util`, `node:zlib`
 - **Imported by:** `scripts/build-data.ts`, `src/server/publish/billPageFiles.test.ts`, `src/server/publish/companyLobbyingFiles.ts` *(type)*, `src/server/publish/directoryFiles.test.ts`, `src/server/publish/directoryFiles.ts` *(type)*, `src/server/publish/entityConnections.ts` *(type)*, `src/server/publish/entityShardResolver.test.ts`, `src/server/publish/lookupTables.ts` *(type)*, `src/server/publish/meetingVideos.ts` *(type)*, `src/server/publish/rowRuns.ts` *(type)*, `src/server/publish/sitePages.ts` *(type)*, `src/server/recordOpenings.test.ts`
@@ -3865,7 +3865,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-coverage.ts` *(type)*, `scripts/check-ia.ts` *(type)*, `src/components/sources/SourceCoverageMap.tsx` *(type)*, `src/components/sources/SourceDetailView.tsx` *(type)*, `src/components/sources/sourcePages.test.tsx` *(type)*, `src/components/sources/SourcesIndexView.tsx` *(type)*, `src/data/sourceRegistry.ts` *(type)*, `src/data/sources/agencyAndCourtSources.ts` *(type)*, `src/data/sources/congressSources.ts` *(type)*, `src/data/sources/moneySources.ts` *(type)*, `src/server/sources/sourceCoverageService.ts` *(type)*, `src/server/sources/yearTally.ts` *(type)*, `src/utils/multiCatalogClient.ts` *(type)*, `src/utils/sourceCoverage.test.ts` *(type)*, `src/utils/sourceCoverage.ts` *(type)*
 
 ### `src/types/spicyEntities.ts`
-- **Layer:** L1 types · **Lines:** 746 · **Fan-out:** 0 · **Fan-in:** 39
+- **Layer:** L1 types · **Lines:** 747 · **Fan-out:** 0 · **Fan-in:** 39
 - **Imports (internal):** *(none)*
 - **Imports (external):** `hyparquet`
 - **Imported by:** `src/components/entities/ConnectionRow.tsx` *(type)*, `src/components/entities/DerivedControllerCard.tsx` *(type)*, `src/components/entities/EgoNetworkPanel.tsx` *(type)*, `src/components/entities/EntitiesExplorerView.tsx` *(type)*, `src/components/entities/EntityDossierView.tsx` *(type)*, `src/components/entities/EntityNameBox.tsx` *(type)*, `src/components/entities/EntityProfile.tsx` *(type)*, `src/components/entities/EntityProfileHeader.tsx` *(type)*, `src/components/entities/EvidenceReceiptList.tsx` *(type)*, `src/components/entities/PowerDiffView.tsx` *(type)*, `src/components/entities/SixDegreesView.test.tsx` *(type)*, `src/components/entities/SixDegreesView.tsx` *(type)*, `src/components/entities/useEntitySearch.ts` *(type)*, `src/data/connectionGroups.ts` *(type)*, `src/data/spicyEntitiesMeta.ts` *(type)*, `src/hooks/useCivicRouter.ts` *(type)*, `src/server/publish/entityConnections.ts` *(type)*, `src/server/publish/entityShardResolver.ts` *(type)*, `src/utils/destinationModel.ts` *(type)*, `src/utils/entities/connectionFiles.ts` *(type)*, `src/utils/entities/connectionLists.ts` *(type)*, `src/utils/entities/dossier.ts` *(type)*, `src/utils/entities/dossierHelpers.ts` *(type)*, `src/utils/entities/dossierRelationships.ts` *(type)*, `src/utils/entities/evidenceSources.ts` *(type)*, `src/utils/entities/format.ts` *(type)*, `src/utils/entities/graphCore.ts` *(type)*, `src/utils/entities/graphEgo.ts` *(type)*, `src/utils/entities/graphPaths.ts` *(type)*, `src/utils/entities/graphSession.test.ts` *(type)*, `src/utils/entities/graphSession.ts` *(type)*, `src/utils/entities/manifest.ts` *(type)*, `src/utils/entities/powerDiff.ts` *(type)*, `src/utils/entities/shardConfig.ts` *(type)*, `src/utils/entities/tableReads.ts` *(type)*, `src/utils/entities/transport.ts` *(type)*, `src/utils/entities/worker.ts` *(type)*, `src/utils/spicyEntitiesClient.test.ts` *(type)*, `src/utils/spicyEntitiesGraph.test.ts` *(type)*
@@ -4112,7 +4112,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/utils/ddkFetch.ts`
-- **Layer:** L3 utils · **Lines:** 227 · **Fan-out:** 2 · **Fan-in:** 14
+- **Layer:** L3 utils · **Lines:** 326 · **Fan-out:** 2 · **Fan-in:** 14
 - **Imports (internal):** `src/config/catalogUrls.ts`, `src/utils/stallGuard.ts`
 - **Imported by:** `scripts/check-schemas.ts`, `scripts/sourceTables.ts`, `src/server/graph/agencyDescriptions.ts`, `src/server/graph/committeeTitles.ts`, `src/server/graph/congressRoster.ts`, `src/server/graph/parquetLoaders.ts`, `src/server/manifestService.ts`, `src/server/publish/aidDetails.ts`, `src/server/publish/entityShardResolver.test.ts`, `src/server/publish/entityShardResolver.ts`, `src/server/sources/catalogPublication.ts`, `src/utils/ddkFetch.test.ts`, `src/utils/entities/transport.ts`, `src/utils/parquetRangeReader.ts`
 
@@ -4197,7 +4197,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/publish/entityConnectionPacker.ts`, `src/utils/entities/connectionDetail.test.ts`, `src/utils/entities/dossierRelationships.ts`
 
 ### `src/utils/entities/connectionFiles.ts`
-- **Layer:** L3 utils · **Lines:** 363 · **Fan-out:** 4 · **Fan-in:** 10
+- **Layer:** L3 utils · **Lines:** 385 · **Fan-out:** 4 · **Fan-in:** 10
 - **Imports (internal):** `src/types/spicyEntities.ts` *(type)*, `src/utils/entities/shardConfig.ts`, `src/utils/entities/transport.ts`, `src/utils/siteData.ts`
 - **Imported by:** `src/components/entities/EntitiesExplorerView.tsx`, `src/components/entities/EntityDossierView.tsx`, `src/components/entities/EntityLink.tsx`, `src/components/entities/useEntitySearch.ts`, `src/server/publish/entityConnectionPacker.ts`, `src/server/publish/entityConnections.ts`, `src/utils/entities/dossier.ts`, `src/utils/entities/shardConfig.test.ts`, `src/utils/entities/standing.test.ts`, `src/utils/spicyEntitiesClient.test.ts`
 
@@ -4284,13 +4284,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/entities/PowerDiffView.tsx`, `src/utils/spicyEntitiesClient.test.ts`
 
 ### `src/utils/entities/shardConfig.test.ts`
-- **Layer:** L3 utils · **Lines:** 632 · **Fan-out:** 6 · **Fan-in:** 0
+- **Layer:** L3 utils · **Lines:** 872 · **Fan-out:** 6 · **Fan-in:** 0
 - **Imports (internal):** `src/server/publish/entityConnections.ts`, `src/utils/entities/connectionFiles.ts`, `src/utils/entities/dossier.ts`, `src/utils/entities/manifest.ts`, `src/utils/entities/shardConfig.ts`, `src/utils/siteData.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`, `node:zlib`
 - **Imported by:** *(none)*
 
 ### `src/utils/entities/shardConfig.ts`
-- **Layer:** L3 utils · **Lines:** 457 · **Fan-out:** 4 · **Fan-in:** 6
+- **Layer:** L3 utils · **Lines:** 527 · **Fan-out:** 4 · **Fan-in:** 6
 - **Imports (internal):** `src/config/catalogUrls.ts`, `src/types/spicyEntities.ts` *(type)*, `src/utils/entities/transport.ts`, `src/utils/siteData.ts`
 - **Imported by:** `src/server/publish/entityConnections.ts`, `src/server/publish/entityShardResolver.test.ts`, `src/server/publish/entityShardResolver.ts`, `src/utils/entities/connectionFiles.ts`, `src/utils/entities/manifest.ts`, `src/utils/entities/shardConfig.test.ts`
 

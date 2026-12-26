@@ -456,7 +456,7 @@ export function parsePublicationV2(
         : undefined,
     siteShards:
       raw.siteShards !== undefined
-        ? parseSiteShardsSection(raw.siteShards, baseUrl, origin, allowLocalHttp)
+        ? parseSiteShardsSection(raw.siteShards, baseUrl, origin, allowLocalHttp, raw.releaseId.trim())
         : undefined,
   };
 }

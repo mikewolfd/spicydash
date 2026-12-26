@@ -7,6 +7,7 @@ import { gzip } from 'node:zlib';
 const compress = promisify(gzip);
 /** Text waiting to be compressed. Past this many files, writing waits for the disk. */
 const MAX_WAITING_FILES = 64;
+const SAFE_FOLDER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 
 export class SiteFiles {
   private readonly writes = new Set<Promise<void>>();
@@ -21,6 +22,43 @@ export class SiteFiles {
     const write = this.write(name, JSON.stringify(content)).finally(() => this.writes.delete(write));
     this.writes.add(write);
     if (this.writes.size >= MAX_WAITING_FILES) await Promise.race(this.writes);
+  }
+
+  /**
+   * Safely removes a single-segment relative folder directly under `outDir` (e.g. stale
+   * local shard folders during targeted rebuilds). Refuses traversal, symlinks, and non-directories.
+   */
+  async removeFolder(folder: string): Promise<void> {
+    if (!SAFE_FOLDER_NAME_RE.test(folder)) {
+      throw new Error(`Refusing to remove invalid folder name "${folder}"`);
+    }
+    await Promise.all(this.writes);
+    const root = path.resolve(this.outDir);
+    const target = path.resolve(root, folder);
+    if (path.dirname(target) !== root || target === root) {
+      throw new Error(`Refusing to remove path outside output directory: "${folder}"`);
+    }
+    let stat: fs.Stats;
+    try {
+      stat = await fs.promises.lstat(target);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+      throw err;
+    }
+    if (stat.isSymbolicLink() || !stat.isDirectory()) {
+      throw new Error(`Refusing to remove non-directory or symlink "${folder}"`);
+    }
+    const [realRoot, realTarget] = await Promise.all([
+      fs.promises.realpath(root),
+      fs.promises.realpath(target),
+    ]);
+    if (path.dirname(realTarget) !== realRoot) {
+      throw new Error(`Refusing to remove folder resolving outside output directory: "${folder}"`);
+    }
+    await fs.promises.rm(target, { recursive: true, force: true });
+    for (const key of [...this.sizes.keys()]) {
+      if (key.startsWith(`${folder}/`)) this.sizes.delete(key);
+    }
   }
 
   private async write(name: string, text: string): Promise<void> {

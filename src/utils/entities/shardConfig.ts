@@ -87,19 +87,23 @@ export function getAllowedEntityShardHosts(extraOrigin?: string): ReadonlySet<st
   return hosts;
 }
 
+const UNSAFE_BASE_URL_CHAR_RE = /[\\\u0000-\u001f\u007f\s]/;
+
 function hasUnsafeRawPathSegments(rawUrl: string): boolean {
   const withoutScheme = rawUrl.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, '');
   const slashIdx = withoutScheme.indexOf('/');
   if (slashIdx < 0) return false;
   const rawPath = withoutScheme.slice(slashIdx).split(/[?#]/)[0];
-  if (rawPath.includes('\\') || /%(?:2e|2f|5c)/i.test(rawPath)) return true;
+  if (/%(?:2e|2f|5c)/i.test(rawPath)) return true;
   return rawPath.split('/').some((seg) => seg === '..' || seg === '.');
 }
 
 /**
  * Validates an entity site-shards base URL fail-closed:
+ * - No backslashes, ASCII control characters, or whitespace anywhere in the URL
  * - HTTPS required (unless `allowLocalHttp` is set for loopback test servers)
  * - No credentials, no query string, no fragment, no `.`/`..` path segments
+ * - No non-default port on default allowlisted HTTPS hosts when `expectedOrigin` is unset
  * - Hostname must be allowlisted (or match `expectedOrigin`)
  */
 export function validateEntityShardsBaseUrl(
@@ -112,7 +116,7 @@ export function validateEntityShardsBaseUrl(
     throw new SpicyEntitiesClientError(`${label}: missing URL`, 'security');
   }
   const trimmed = rawUrl.trim();
-  if (trimmed.includes('\0') || hasUnsafeRawPathSegments(trimmed)) {
+  if (UNSAFE_BASE_URL_CHAR_RE.test(trimmed) || hasUnsafeRawPathSegments(trimmed)) {
     throw new SpicyEntitiesClientError(`${label}: unsafe path in URL "${trimmed}"`, 'security');
   }
   let parsed: URL;
@@ -139,6 +143,12 @@ export function validateEntityShardsBaseUrl(
     parsed.protocol === 'http:' &&
     (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost');
   if (!isLoopbackHttp) {
+    if (!options.expectedOrigin && parsed.port !== '') {
+      throw new SpicyEntitiesClientError(
+        `${label}: non-default port "${parsed.port}" is forbidden for entity shard host "${parsed.hostname}"`,
+        'security'
+      );
+    }
     const allowedHosts = options.allowedHosts ?? getAllowedEntityShardHosts(options.expectedOrigin);
     if (!allowedHosts.has(parsed.hostname)) {
       throw new SpicyEntitiesClientError(
@@ -162,32 +172,53 @@ function extractSiteShardsManifestPath(
   origin: string,
   allowLocalHttp: boolean
 ): string | undefined {
-  if (raw.manifestPath !== undefined) {
-    return stripLeadingPrefixOverlap(
-      validateRelativePath(raw.manifestPath, 'siteShards.manifestPath'),
-      prefix,
-      'siteShards.manifestPath'
-    );
+  const fromManifestPath =
+    raw.manifestPath !== undefined
+      ? stripLeadingPrefixOverlap(
+          validateRelativePath(raw.manifestPath, 'siteShards.manifestPath'),
+          prefix,
+          'siteShards.manifestPath'
+        )
+      : undefined;
+
+  let fromManifestObject: string | undefined;
+  if (raw.manifest !== undefined) {
+    if (!isPlainRecord(raw.manifest)) {
+      throw new SpicyEntitiesClientError('siteShards.manifest must be an object');
+    }
+    if (raw.manifest.audience !== undefined && raw.manifest.audience !== 'publishable') {
+      throw new SpicyEntitiesClientError(
+        `Fail-closed privacy refusal: siteShards.manifest.audience=${String(raw.manifest.audience)}`,
+        'security'
+      );
+    }
+    if (raw.manifest.url !== undefined) {
+      validateEntityShardsBaseUrl(raw.manifest.url, {
+        label: 'siteShards.manifest.url',
+        expectedOrigin: origin,
+        allowLocalHttp,
+      });
+    }
+    if (raw.manifest.path !== undefined) {
+      fromManifestObject = stripLeadingPrefixOverlap(
+        validateRelativePath(raw.manifest.path, 'siteShards.manifest.path'),
+        prefix,
+        'siteShards.manifest.path'
+      );
+    }
   }
-  if (raw.manifest === undefined) return undefined;
-  if (!isPlainRecord(raw.manifest)) {
-    throw new SpicyEntitiesClientError('siteShards.manifest must be an object');
-  }
-  if (raw.manifest.audience !== undefined && raw.manifest.audience !== 'publishable') {
+
+  if (
+    fromManifestPath !== undefined &&
+    fromManifestObject !== undefined &&
+    fromManifestPath !== fromManifestObject
+  ) {
     throw new SpicyEntitiesClientError(
-      `Fail-closed privacy refusal: siteShards.manifest.audience=${String(raw.manifest.audience)}`,
-      'security'
+      `siteShards.manifestPath ("${fromManifestPath}") disagrees with siteShards.manifest.path ("${fromManifestObject}")`,
+      'integrity'
     );
   }
-  if (raw.manifest.url !== undefined) {
-    assertSameOriginUrl(raw.manifest.url, origin, 'siteShards.manifest.url', allowLocalHttp);
-  }
-  if (raw.manifest.path === undefined) return undefined;
-  return stripLeadingPrefixOverlap(
-    validateRelativePath(raw.manifest.path, 'siteShards.manifest.path'),
-    prefix,
-    'siteShards.manifest.path'
-  );
+  return fromManifestPath ?? fromManifestObject;
 }
 
 /** Parses and fail-closed validates the optional `siteShards` block in `publication.v2.json`. */
@@ -195,7 +226,8 @@ export function parseSiteShardsSection(
   raw: unknown,
   manifestBaseUrl: string,
   origin: string,
-  allowLocalHttp = false
+  allowLocalHttp = false,
+  expectedReleaseId?: string
 ): SiteShardsConfig {
   if (!isPlainRecord(raw)) {
     throw new SpicyEntitiesClientError('siteShards must be an object');
@@ -208,6 +240,19 @@ export function parseSiteShardsSection(
   }
   if (typeof raw.schemaVersion !== 'string' || !raw.schemaVersion.trim()) {
     throw new SpicyEntitiesClientError('siteShards.schemaVersion must be a non-empty string');
+  }
+  let releaseId: string | undefined;
+  if (raw.releaseId !== undefined) {
+    if (typeof raw.releaseId !== 'string' || !raw.releaseId.trim()) {
+      throw new SpicyEntitiesClientError('siteShards.releaseId must be a non-empty string', 'integrity');
+    }
+    releaseId = raw.releaseId.trim();
+    if (expectedReleaseId !== undefined && releaseId !== expectedReleaseId) {
+      throw new SpicyEntitiesClientError(
+        `siteShards.releaseId="${releaseId}" !== publication releaseId "${expectedReleaseId}"`,
+        'integrity'
+      );
+    }
   }
   const prefix = validateRelativePath(raw.prefix, 'siteShards.prefix');
   const connectionsPrefix = stripLeadingPrefixOverlap(
@@ -237,6 +282,7 @@ export function parseSiteShardsSection(
   return {
     schemaVersion: raw.schemaVersion.trim(),
     ...(raw.audience === 'publishable' ? { audience: 'publishable' } : {}),
+    ...(releaseId ? { releaseId } : {}),
     baseUrl: resolvedBaseUrl,
     prefix,
     connectionsPrefix,
@@ -319,13 +365,21 @@ export type LiveManifestShardsSource = Pick<PublicationV2Manifest, 'releaseId' |
 
 /** Converts a live `publication.v2.json` `siteShards` block into an active remote config, if supported. */
 export function entityShardsConfigFromManifest(
-  manifest?: LiveManifestShardsSource
+  manifest?: LiveManifestShardsSource,
+  options: { allowLocalHttp?: boolean } = {}
 ): EntityShardsRemoteConfig | undefined {
   const shards = manifest?.siteShards;
   if (!shards || shards.schemaVersion !== SITE_SHARDS_SCHEMA_VERSION) return undefined;
+  if (shards.releaseId !== undefined && shards.releaseId !== manifest.releaseId) {
+    throw new SpicyEntitiesClientError(
+      `manifest.siteShards.releaseId="${shards.releaseId}" !== manifest.releaseId "${manifest.releaseId}"`,
+      'integrity'
+    );
+  }
   const baseUrl = validateEntityShardsBaseUrl(shards.baseUrl, {
     label: 'manifest.siteShards.baseUrl',
     expectedOrigin: manifest.origin,
+    allowLocalHttp: options.allowLocalHttp,
   });
   return {
     mode: 'remote',
@@ -356,11 +410,14 @@ function withBaseUrlOverride(
   };
 }
 
-async function readPublishedShardsConfig(signal?: AbortSignal): Promise<EntityShardsConfig> {
+async function readPublishedShardsConfig(
+  signal?: AbortSignal,
+  options: { allowLocalHttp?: boolean } = {}
+): Promise<EntityShardsConfig> {
   try {
     return await loadOptionalSiteFile(
       ENTITY_SHARDS_CONFIG_FILE,
-      (raw) => parseEntityShardsConfig(raw),
+      (raw) => parseEntityShardsConfig(raw, { allowLocalHttp: options.allowLocalHttp }),
       () => LOCAL_ENTITY_SHARDS_CONFIG,
       signal
     );
@@ -381,18 +438,22 @@ async function readPublishedShardsConfig(signal?: AbortSignal): Promise<EntitySh
  */
 export async function loadEntityShardsConfig(
   signal?: AbortSignal,
-  manifest?: LiveManifestShardsSource
+  manifest?: LiveManifestShardsSource,
+  options: { allowLocalHttp?: boolean } = {}
 ): Promise<EntityShardsConfig> {
   signal?.throwIfAborted();
   const envBaseUrl = readConfiguredBaseUrlOverride();
   const validatedOverride = envBaseUrl
-    ? validateEntityShardsBaseUrl(envBaseUrl, { label: 'VITE_ENTITY_SHARDS_BASE_URL' })
+    ? validateEntityShardsBaseUrl(envBaseUrl, {
+        label: 'VITE_ENTITY_SHARDS_BASE_URL',
+        allowLocalHttp: options.allowLocalHttp,
+      })
     : undefined;
-  const liveRemote = entityShardsConfigFromManifest(manifest);
+  const liveRemote = entityShardsConfigFromManifest(manifest, options);
   if (liveRemote) {
     return validatedOverride ? withBaseUrlOverride(liveRemote, validatedOverride) : liveRemote;
   }
-  const published = await readPublishedShardsConfig(signal);
+  const published = await readPublishedShardsConfig(signal, options);
   return validatedOverride ? withBaseUrlOverride(published, validatedOverride) : published;
 }
 
@@ -400,7 +461,16 @@ export function connectionBucketCountOf(config: EntityShardsConfig): number {
   return config.mode === 'remote' ? config.connectionBuckets : ENTITY_CONNECTION_FILES;
 }
 
-export function entityConnectionSubpathAt(bucket: number): string {
+export function entityConnectionSubpathAt(
+  bucket: number,
+  buckets = ENTITY_CONNECTION_FILES
+): string {
+  if (!Number.isInteger(bucket) || bucket < 0 || bucket >= buckets) {
+    throw new SpicyEntitiesClientError(
+      `Invalid entity connection bucket ${String(bucket)} (expected integer in [0, ${buckets - 1}])`,
+      'integrity'
+    );
+  }
   const shard = bucket.toString(16).padStart(4, '0');
   return `${shard.slice(0, 2)}/${shard}`;
 }
@@ -417,7 +487,7 @@ export function resolveEntityConnectionBucketTarget(
   config: EntityShardsConfig,
   bucket: number
 ): EntityShardTarget {
-  const subpath = entityConnectionSubpathAt(bucket);
+  const subpath = entityConnectionSubpathAt(bucket, connectionBucketCountOf(config));
   if (config.mode === 'remote') {
     return {
       kind: 'remote',

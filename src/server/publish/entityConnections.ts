@@ -24,7 +24,11 @@ import {
 } from '../../utils/entities/connectionFiles.ts';
 import { trimmedText } from '../../utils/entities/dossierHelpers.ts';
 import { fetchPublicationV2 } from '../../utils/entities/manifest.ts';
-import { ENTITY_SHARDS_CONFIG_FILE } from '../../utils/entities/shardConfig.ts';
+import {
+  DEFAULT_CONNECTIONS_PREFIX,
+  DEFAULT_NAMES_PREFIX,
+  ENTITY_SHARDS_CONFIG_FILE,
+} from '../../utils/entities/shardConfig.ts';
 import {
   isValidEntityId,
   openRangeParquet,
@@ -585,7 +589,7 @@ export async function fileConnections(
  * When bundling locally, reads full `graphArtifacts.nodes` (never active-only) so historical names stay intact.
  */
 export async function buildEntityConnectionFiles(
-  files: Pick<SiteFiles, 'addPage'>,
+  files: Pick<SiteFiles, 'addPage'> & Partial<Pick<SiteFiles, 'removeFolder'>>,
   manifestUrl?: string,
   options: FileConnectionsOptions = {}
 ): Promise<void> {
@@ -594,6 +598,8 @@ export async function buildEntityConnectionFiles(
   const manifest = await fetchPublicationV2(effectiveManifestUrl, options);
   const shardsConfig = await resolvePublishedEntityShards(manifest, options);
   if (shardsConfig.mode === 'remote') {
+    await files.removeFolder?.(DEFAULT_CONNECTIONS_PREFIX);
+    await files.removeFolder?.(DEFAULT_NAMES_PREFIX);
     await files.addPage(ENTITY_SHARDS_CONFIG_FILE, shardsConfig);
     console.log(
       `[publish] entities: offloaded to remote R2 site-shards at ${shardsConfig.baseUrl} (release ${manifest.releaseId}; skipped local entity-connections/ and entity-names/)`
