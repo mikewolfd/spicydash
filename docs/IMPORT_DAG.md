@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **888** (671 app/script, 217 tests) |
-| Total lines of code | **166,544** |
+| Total lines of code | **166,547** |
 | Total internal edges | **4962** (3907 runtime/side-effect/dynamic, 1055 type-only, 81 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
@@ -27,7 +27,7 @@ flowchart TD
   L4_hooks["L4 hooks\n24 files · 4,666 lines"]
   L4_server_core["L4 server-core\n11 files · 1,978 lines"]
   L5_server_domain["L5 server-domain\n355 files · 65,053 lines"]
-  L5_ui_components["L5 ui-components\n205 files · 31,697 lines"]
+  L5_ui_components["L5 ui-components\n205 files · 31,700 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 381 lines"]
   L7_root_config["L7 root-config\n1 files · 26 lines"]
@@ -433,7 +433,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/AppMainRouter.tsx` *(dyn)*
 
 ### `src/components/AboutView.tsx`
-- **Layer:** L5 ui-components · **Lines:** 169 · **Fan-out:** 14 · **Fan-in:** 1
+- **Layer:** L5 ui-components · **Lines:** 171 · **Fan-out:** 14 · **Fan-in:** 1
 - **Imports (internal):** `src/components/about/AboutParts.tsx`, `src/components/PageToolbar.tsx` *(type)*, `src/components/ui/ExternalLink.tsx`, `src/components/ui/NextQuestions.tsx`, `src/components/ui/TermDef.tsx`, `src/config/siteLinks.ts`, `src/data/aboutPages.ts`, `src/data/siteName.ts`, `src/types/catalog.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/utils/aiQuestions.ts`, `src/utils/ddkBridge.ts`, `src/utils/formatters.ts`, `src/utils/pageNextQuestions.ts`
 - **Imported by:** `src/components/AppMainRouter.tsx` *(dyn)*
 
@@ -1122,7 +1122,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/home/homeSections.test.tsx`, `src/components/SearchHomeView.tsx`
 
 ### `src/components/home/HomeHeroSection.tsx`
-- **Layer:** L5 ui-components · **Lines:** 226 · **Fan-out:** 10 · **Fan-in:** 2
+- **Layer:** L5 ui-components · **Lines:** 227 · **Fan-out:** 10 · **Fan-in:** 2
 - **Imports (internal):** `src/components/ActionDestination.tsx`, `src/components/ai/AskAiButton.tsx`, `src/components/SearchBar.tsx`, `src/components/ui/TermDef.tsx`, `src/data/siteName.ts`, `src/hooks/useMediaQuery.ts`, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/dataTypeVisuals.ts`, `src/utils/destinationModel.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/components/home/homeSections.test.tsx`, `src/components/SearchHomeView.tsx`

@@ -187,9 +187,10 @@ export function HomeHeroSection({
         </div>
 
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-secondary">
-          Have a bigger question, or want to spot a pattern? Public records from across government are
-          connected here, in one place. Explore them yourself, or use your AI app to draw out insights.
-          We’ve written a few questions to get you started.
+          Have a bigger question, or want to spot a pattern? Public records from across government,
+          from Medicare drug spending to foreign aid, are connected here, in one place. Explore them
+          yourself, or use your AI app to draw out insights. We’ve written a few questions to get you
+          started.
         </p>
         <AskAiButton
           label="Ask with your AI app"
