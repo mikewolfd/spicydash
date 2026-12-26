@@ -43,7 +43,7 @@ export function ListedConnectionRow({
       badges={<ConnectionBadges assumedOpen={item.assumedOpen} conflict={item.conflict} />}
       meta={[
         item.roleDetail,
-        formatEntityDateSpan(item.validFrom, item.validThrough, item.isCurrent, item.datePrecision, item.assertedBy),
+        formatEntityDateSpan(item.validFrom, item.validThrough, item.isCurrent, item.datePrecision, item.assertedBy, item.assumedOpen),
         ...formatEntityEpisodeMeta({ episodeCount: item.episodeCount }),
         item.assertedBy && formatEntitySource(item.assertedBy),
       ]}
