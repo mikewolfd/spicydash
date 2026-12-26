@@ -1,117 +1,61 @@
 /**
  * Which part of the entities release record pages use. The release describes 21 million
  * organizations and 6 million connections, most of them state business registrations and grants.
- * The Entities pages show all of it from files of their own. Record pages, search and dashboards
- * are about the federal government, and the published directory has no room for the rest.
+ * The Entities pages show all of it from files of their own, and record pages list the other kinds
+ * of connection from the same files. Only what this module picks is held in memory and published in
+ * the directory, which has no room for the rest.
  */
+import { BOARD_LINK_TYPES, DIRECTORY_LINK_TYPES, isStateCommitteeSeat } from '../../data/connectionGroups.ts';
 import type { CatalogManifestCache } from '../manifestService.ts';
 import { asRawString as str } from '../../utils/civicPrimitives.ts';
+import { isTier2ReferenceId } from '../../utils/entities/transport.ts';
 import { scanReleaseTable } from '../core/parquetSlice.ts';
 
 type Row = Record<string, unknown>;
 
-const CONNECTION_TYPES: ReadonlySet<string> = new Set([
-  'appointed_by',
-  'appointed_to',
-  'authorized_committee',
-  'committee_member',
-  'connected_organization',
-  'director_of',
-  'former_official_of',
-  'joint_fundraising_participant',
-  'judge_of',
-  'leadership_pac_sponsor',
-  'linked_candidate_committee',
-  'officer_of',
-  'principal_campaign_committee',
-  'ten_percent_owner_of',
-  'testified_representing',
-  'ultimate_parent',
-]);
-
-const STATE_LEGISLATURES = 'openstates:committees';
-
-/** Company officers and directors by the ten thousand. Only the Entities pages list them. */
-const INSIDER_TYPES: ReadonlySet<string> = new Set(['director_of', 'officer_of']);
-
-const PERSON_ROLES: ReadonlySet<string> = new Set([
-  'executive_official',
-  'federal_candidate',
-  'hearing_witness',
-  'judge',
-  'legislator',
-  'lobbyist',
-  'non_article_iii_judge',
-]);
-
-const ORGANIZATION_KINDS: ReadonlySet<string> = new Set([
-  'congressional_committee',
-  'court',
-  'education_organization',
-  'fdic_insured_institution',
-  'fec_noncommittee_filer',
-  'federal_agency',
-  'federal_agency_registration',
-  'federal_agency_unit',
-  'federal_government_registration',
-  'irs_exempt_organization',
-  'political_committee',
-  'postsecondary_institution',
-  'postsecondary_system',
-  'sam_registrant',
-]);
-
 export function isRecordConnection(row: Row): boolean {
   const type = str(row.relationship_type);
-  if (!CONNECTION_TYPES.has(type) || str(row.asserted_by) === STATE_LEGISLATURES) return false;
-  return !(INSIDER_TYPES.has(type) && row.subject_kind === 'person');
+  return (DIRECTORY_LINK_TYPES.has(type) || BOARD_LINK_TYPES.has(type)) && !isStateCommitteeSeat(type, row.asserted_by);
+}
+
+/** A kind that is gone from the release was probably renamed, and its links would go missing unnoticed. */
+export function assertEveryLinkType(rows: readonly Row[]): void {
+  const found = new Set(rows.map((row) => str(row.relationship_type)));
+  const missing = [...DIRECTORY_LINK_TYPES, ...BOARD_LINK_TYPES].filter((type) => !found.has(type));
+  if (missing.length > 0) throw new Error(`The entities release has no ${missing.join(', ')} connections`);
 }
 
 export interface RecordConnections {
   rows: Row[];
   /** Every person and organization at an end of `rows`. */
   ends: ReadonlySet<string>;
-  /** Every organization that any connection of the release names. */
-  connectedOrganizations: ReadonlySet<string>;
 }
 
 /** Reads the connections that record pages show, without holding the others in memory. */
 export async function readRecordConnections(manifest: CatalogManifestCache): Promise<RecordConnections> {
   const rows: Row[] = [];
   const ends = new Set<string>();
-  const connectedOrganizations = new Set<string>();
   await scanReleaseTable(
     manifest,
     'projected_relationships',
     ['relationship_key', 'as_of', 'relationship_type', 'subject_kind', 'subject_system', 'subject_identifier', 'subject_entity_id', 'object_kind', 'object_system', 'object_identifier', 'object_entity_id', 'role_detail', 'valid_from', 'valid_through', 'date_precision', 'is_current', 'conflict', 'asserted_by'],
     (scanned) => {
       for (const row of scanned) {
-        const isShown = isRecordConnection(row);
-        if (isShown) rows.push(row);
-        for (const id of [str(row.subject_entity_id), str(row.object_entity_id)]) {
-          if (isShown && id) ends.add(id);
-          if (id.startsWith('org:')) connectedOrganizations.add(id);
-        }
+        if (!isRecordConnection(row)) continue;
+        rows.push(row);
+        for (const id of [str(row.subject_entity_id), str(row.object_entity_id)]) if (id) ends.add(id);
       }
     }
   );
-  return { rows, ends, connectedOrganizations };
-}
-
-export function isRecordPerson(row: Row, { ends }: Pick<RecordConnections, 'ends'>): boolean {
-  return PERSON_ROLES.has(str(row.primary_role)) || ends.has(str(row.person_id));
+  assertEveryLinkType(rows);
+  return { rows, ends };
 }
 
 /**
- * The SEC gives a number to everyone who ever filed, over 400,000 in all. One is listed when the
- * release knows more than that number: a connection, or a place in the registry of legal entities.
+ * The release marks the organizations that it takes from bulk lists, such as state business
+ * registrations, by their ID. One of those has a record page only when a loaded connection names it.
  */
-export function isRecordOrganization(
-  row: Row,
-  { ends, connectedOrganizations }: Pick<RecordConnections, 'ends' | 'connectedOrganizations'>
-): boolean {
+export function isRecordOrganization(row: Row, { ends }: Pick<RecordConnections, 'ends'>): boolean {
   const id = str(row.org_id);
-  const kind = str(row.org_kind);
-  if (ORGANIZATION_KINDS.has(kind) || ends.has(id)) return true;
-  return kind === 'sec_registrant' && (connectedOrganizations.has(id) || str(row.lei) !== '');
+  return ends.has(id) || !isTier2ReferenceId(id);
 }

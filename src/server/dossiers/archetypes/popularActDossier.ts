@@ -143,7 +143,6 @@ function baseRecord(
     rollupMode,
     supportsParentRollup: false,
     inConnectionGraph: false,
-    notableTwoHopPaths: [],
     conflictCount: 0,
     whyItMatters: '',
     relationships: [],

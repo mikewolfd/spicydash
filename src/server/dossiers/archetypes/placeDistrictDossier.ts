@@ -491,7 +491,6 @@ export function transformPlaceDistrictDossier(
     rollupMode,
     supportsParentRollup: false,
     inConnectionGraph: false,
-    notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
     plainSummary: describePlace({

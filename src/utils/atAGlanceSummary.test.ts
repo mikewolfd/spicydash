@@ -207,13 +207,20 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
       archetypeLabel: 'Court',
       title: 'District Court, N.D. Illinois',
       subtitle: 'Court',
-      stats: [{ label: 'Connections', value: '30', plainNote: '', stafferNote: '' }],
+      stats: [{ label: 'Main connections', value: '30', plainNote: '', stafferNote: '' }],
       relationships: [{ ...epa.relationships[0], validFrom: '2024-11-12', validThrough: undefined }],
     };
     const ndText = buildProfileAtAGlance(ndIll);
     // Only one of its 30 connections is loaded, so the page may not say that it has no judges
     assert.equal(ndText, 'District Court, N.D. Illinois is a federal district court for the Northern District of Illinois.');
     assert.doesNotMatch(ndText, /company/i);
+
+    // The lists of grants, lobbying and board seats load later, so the opening may not say that there is nothing more.
+    const person: LiveArchetypeDossier = { ...epa, key: 'person:1', title: 'Gorsky Alex', relationships: [], stats: [] };
+    const opening = (archetype: LiveArchetypeDossier['archetype'], archetypeLabel: string) =>
+      buildProfileAtAGlance({ ...person, archetype, archetypeLabel });
+    assert.equal(opening('lobbyist-witness', 'Lobbyist'), 'Gorsky Alex is listed as a lobbyist in public records.');
+    assert.match(opening('corporate-insider', 'Corporate insider'), /named in reports to the SEC .* The SEC puts surnames first\.$/);
   });
 });
 

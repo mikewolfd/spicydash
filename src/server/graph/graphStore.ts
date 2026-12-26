@@ -4,6 +4,7 @@ import {
   SPICYENTITIES_POINTER_URL,
   SPICYGOV_POINTER_URL,
 } from '../../config/catalogUrls.ts';
+import { BOARD_LINK_TYPES } from '../../data/connectionGroups.ts';
 import type { FederationGraphPayload } from '../../types/catalog.ts';
 import {
   asRawString as str,
@@ -56,7 +57,6 @@ import {
 } from './parquetLoaders.ts';
 import {
   isRecordOrganization,
-  isRecordPerson,
   readRecordConnections,
   type RecordConnections,
 } from './recordScope.ts';
@@ -152,7 +152,6 @@ async function scanOrganizationDirectoryTables(
       'uei',
       'ein',
       'fec_committee_id',
-      'lei',
       'lda_registrant_id',
       'lda_client_id',
       'agency_code',
@@ -449,7 +448,7 @@ async function loadMultiCatalogFresh(
     atlasConceptRows,
     atlasRelRows,
     connections,
-    allPeopleRows,
+    peopleRows,
     memberNames,
     witnessRows,
     lifecycleRows,
@@ -486,7 +485,6 @@ async function loadMultiCatalogFresh(
   } = congressional;
 
   const relRows = connections.rows;
-  const peopleRows = allPeopleRows.filter((row) => isRecordPerson(row, connections));
   if (!agencyRows.length || !peopleRows.length || !atlasConceptRows.length || !relRows.length) {
     throw new Error('An essential catalog table could not be read. Please retry.');
   }
@@ -564,8 +562,11 @@ async function loadMultiCatalogFresh(
     connections
   );
 
-  const { edges, unlinkedWitnessIds, relationshipCounts, conflictEdgeCount, maxProjectedAsOfIso } =
+  const { edges: loadedEdges, unlinkedWitnessIds, relationshipCounts, conflictEdgeCount, maxProjectedAsOfIso } =
     buildProjectedGraphEdges(relRows, people, orgMetaById, agencyNameByIri, committeeNameByCode, inactiveNames, committeeTitles);
+
+  const boardEdges = loadedEdges.filter((edge) => BOARD_LINK_TYPES.has(edge.relationshipType));
+  const edges = loadedEdges.filter((edge) => !BOARD_LINK_TYPES.has(edge.relationshipType));
 
   const { witnessDecisions, maxWitnessAsOfIso } = buildEnrichedWitnessDecisions(
     witnessRows,
@@ -615,6 +616,7 @@ async function loadMultiCatalogFresh(
     agencies,
     ...normalizedRef,
     edges,
+    boardEdges,
     csrIndex: buildCompiledCsrGraphIndex(edges, agencies, committeeNameByCode, people, orgMetaById, {
       agencies: agencyOrg,
       committees: committeeOrgIdByCode,

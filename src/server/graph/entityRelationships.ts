@@ -65,6 +65,6 @@ export async function getEntityRelationshipSet(
     entityTitle,
     edges,
     degrees: Object.fromEntries([...ids].map((id) => [id, data.csrIndex.getNodeById(id)?.degree ?? 0])),
-    destinations: profileDestinations(data, edges, []),
+    destinations: profileDestinations(data, edges),
   };
 }

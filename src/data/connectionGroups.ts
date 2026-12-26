@@ -295,3 +295,36 @@ export const relationshipGroupOf = (relType: string): RelationshipGroupMeta | un
 /** The types of a relationship family: those of its groups. */
 export const typesOfFamily = (family: RelationshipFamily): ReadonlySet<string> =>
   new Set(RELATIONSHIP_GROUPS.filter((group) => group.family === family).flatMap(({ types }) => types));
+
+/**
+ * Kinds that a record page lists whole, and that the connection finder and the dashboards use. A page
+ * lists every other kind from the entity files (see archetype/MoreConnectionsSection.tsx). To add one
+ * here, check first how many rows it has, how much memory `npm run data` then takes, and how large the
+ * site gets.
+ */
+export const DIRECTORY_LINK_TYPES: ReadonlySet<string> = new Set([
+  'appointed_by',
+  'appointed_to',
+  'authorized_committee',
+  'committee_member',
+  'connected_organization',
+  'former_official_of',
+  'joint_fundraising_participant',
+  'judge_of',
+  'leadership_pac_sponsor',
+  'linked_candidate_committee',
+  'principal_campaign_committee',
+  'ten_percent_owner_of',
+  'testified_representing',
+  'ultimate_parent',
+]);
+
+/** Loaded for the dashboard on board seats only. With their 76,000 links, the record files would not fit on the site. */
+export const BOARD_LINK_TYPES: ReadonlySet<string> = new Set(['director_of', 'officer_of']);
+
+/**
+ * A page's main list describes every committee seat as one from the rosters of the House and Senate,
+ * so it leaves out the seats of state legislators. They are listed with the kinds from the entity files.
+ */
+export const isStateCommitteeSeat = (type: string, assertedBy: unknown): boolean =>
+  type === 'committee_member' && JSON.stringify(assertedBy ?? '').includes('openstates:committees');

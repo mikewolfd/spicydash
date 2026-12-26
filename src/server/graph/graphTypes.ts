@@ -190,6 +190,8 @@ export interface MultiCatalogDataCache {
   atlasConcepts: RefspecAtlasConceptRow[];
   atlasRelations: RefspecAtlasRelationRow[];
   edges: GraphEdgeRecord[];
+  /** Directors and officers in SEC filings, which are not in `edges` or the graph. */
+  boardEdges: GraphEdgeRecord[];
   csrIndex: CsrGraphIndex;
   /** People who testified, but whose link to an organization is too doubtful to show. */
   unlinkedWitnessIds?: string[];

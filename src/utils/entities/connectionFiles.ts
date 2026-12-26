@@ -131,6 +131,11 @@ export interface LoadEntityShardOptions {
   allowLocalHttp?: boolean;
 }
 
+export interface LoadFiledEntityOptions extends LoadEntityShardOptions {
+  /** Kinds to leave out, with the other files that their connections lead to. */
+  skips?: (type: string) => boolean;
+}
+
 function loadTarget<T>(target: EntityShardTarget, signal?: AbortSignal): Promise<T> {
   return target.kind === 'remote' ? loadSiteUrl<T>(target.url, signal) : loadSiteFile<T>(target.path, signal);
 }
@@ -246,7 +251,7 @@ async function completeConnection(
 export async function loadFiledEntity(
   entityId: string,
   signal?: AbortSignal,
-  options?: LoadEntityShardOptions
+  options?: LoadFiledEntityOptions
 ): Promise<{ releaseId: string; entity: FiledEntity | undefined }> {
   const config = await loadEntityShardsConfig(signal, options?.manifest, {
     allowLocalHttp: options?.allowLocalHttp,
@@ -255,8 +260,9 @@ export async function loadFiledEntity(
   const { releaseId } = file;
   const position = file.ids.indexOf(entityId);
   if (position < 0) return { releaseId, entity: undefined };
+  const wanted = groupsAt(file, position).filter(({ type }) => !options?.skips?.(type));
   const groups = await Promise.all(
-    groupsAt(file, position).map(async ({ type, direction, counts, rows: found }): Promise<FiledConnectionGroup> => {
+    wanted.map(async ({ type, direction, counts, rows: found }): Promise<FiledConnectionGroup> => {
       const rows = await Promise.all(found.map((connection) => completeConnection(connection, config, signal)));
       return { type, direction, counts: counts ?? countByStanding(rows.map(({ state }) => state)), rows };
     })

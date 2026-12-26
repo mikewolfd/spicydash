@@ -116,7 +116,6 @@ export function transformDefinedRecord(
     rollupMode,
     supportsParentRollup: false,
     inConnectionGraph: false,
-    notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
     plainSummary: page.summary(record),

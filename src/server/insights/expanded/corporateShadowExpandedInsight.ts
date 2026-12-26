@@ -62,7 +62,8 @@ export function hydrateCorporateShadowInsight(
         label: p.name,
         primaryValue: p.linked.size,
         primaryLabel: `${p.linked.size.toLocaleString('en-US')} subsidiaries`,
-        meta: `${p.current.toLocaleString('en-US')} current`,
+        // Some releases do not say which parents are current. Then none counts as current, which is not a fact about them.
+        ...(parents.some((parent) => parent.current > 0) ? { meta: `${p.current.toLocaleString('en-US')} current` } : {}),
         destination: directoryDestination(data, p.id),
         tableFilter: isOneParent(p.label) ? { tab: 'ownership', filter: subsidiariesFilter(p.label) } : undefined,
       })),

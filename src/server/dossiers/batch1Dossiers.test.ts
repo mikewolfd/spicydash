@@ -46,7 +46,6 @@ describe('Batch 1 dossier correctness (H1, H3, H4, H8, H9, H10, H13)', () => {
       rollupMode: 'legal',
       supportsParentRollup: false,
       inConnectionGraph: false,
-      notableTwoHopPaths: [],
       conflictCount: 0,
       plainSummary: '',
       whyItMatters: '',

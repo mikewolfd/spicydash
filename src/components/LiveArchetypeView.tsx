@@ -22,6 +22,7 @@ import {
 import { formatReadableDate } from '../utils/homepageFormatting';
 import { buildRecordNextQuestions, shortRecordLabel } from '../utils/recordNextQuestions';
 import { findOfficialPage } from '../utils/officialRecordLinks';
+import { entityIdOf } from '../utils/entities/format';
 import { endSentence } from '../utils/readerText';
 import { isDefinedRecordType } from '../data/recordDefinitions';
 import { sisterLinkOfRecord } from '../utils/sisterLinks';
@@ -34,6 +35,7 @@ import { AgencyHistorySection } from './archetype/AgencyHistorySection';
 import { DossierLineageSection } from './archetype/DossierLineageAndPaths';
 import { DossierRelationshipsSection } from './archetype/DossierRelationshipsSection';
 import { DossierStatsStrip } from './archetype/DossierStatsStrip';
+import { MoreConnectionsSection } from './archetype/MoreConnectionsSection';
 import { RecordCharts } from './archetype/RecordCharts';
 import { RecordPassageSection } from './archetype/RecordPassageSection';
 import { RecordVideosSection } from './archetype/RecordVideosSection';
@@ -387,16 +389,13 @@ export function LiveArchetypeView({
               if (!next) clearTracerUrlState();
             }}
             onOpenTracer={() => setShowTracer(true)}
+            // The page of a defined type is whole without other records: its facts are the record.
+            emptyNotice={
+              !state.hasSupportingEvidence && !isDefinedRecordType(dossier.archetype) && (
+                <DossierEmptyNotice dossier={dossier} backLabel={backLabel} onBack={onBack} />
+              )
+            }
           />
-
-          {/* The page of a defined type is whole without other records: its facts are the record. */}
-          {!state.hasSupportingEvidence && !isDefinedRecordType(dossier.archetype) && (
-            <DossierEmptyNotice
-              dossier={dossier}
-              backLabel={backLabel}
-              onBack={onBack}
-            />
-          )}
 
           <ProfileAppearsInSection dossier={dossier} />
           <NextQuestions
@@ -497,6 +496,7 @@ function DossierEvidenceBlocks({
   state,
   onToggleAll,
   onOpenTracer,
+  emptyNotice,
 }: {
   dossier: LiveArchetypeDossier;
   primaryTables: LiveArchetypeDossier['tables'];
@@ -508,6 +508,8 @@ function DossierEvidenceBlocks({
   state: ReturnType<typeof useArchetypeDossier>;
   onToggleAll: () => void;
   onOpenTracer: () => void;
+  /** Shown when the record has nothing else to list. */
+  emptyNotice: React.ReactNode;
 }) {
   const savedDataLabel = dossier.staleData?.asOf
     ? `Saved data from ${formatUtcShortDate(dossier.staleData.asOf) || 'an earlier load'}`
@@ -523,6 +525,7 @@ function DossierEvidenceBlocks({
   };
   const fallbackSourceTable = dossier.ddkTables[0]?.tableName || dossier.servingTable;
   const votingRecordId = findVotingRecordId(dossier);
+  const entityId = dossier.notFound ? undefined : entityIdOf(dossier);
   const canToggleAll = collapsedCount > 1 || (openAllSections && collapsedCount > 0);
 
   return (
@@ -593,13 +596,23 @@ function DossierEvidenceBlocks({
         dataDateLabel={relationshipDateLabel}
       />
 
+      {entityId ? (
+        <MoreConnectionsSection
+          key={`more-${entityId}`}
+          entityId={entityId}
+          listsCongressSeats={dossier.relationships.some((edge) => edge.relationshipType === 'committee_member')}
+          whenNone={emptyNotice}
+        />
+      ) : (
+        emptyNotice
+      )}
+
       {dossier.inConnectionGraph &&
         (tracerExpanded ? (
           <ConnectionTracerBlock
             sectionId="dossier-connection-tracer"
             anchorKey={dossier.graphNodeId ?? dossier.key}
             anchorLabel={dossier.title}
-            suggestedTargets={dossier.notableTwoHopPaths?.map((p) => p.target)}
           />
         ) : (
           <CollapsedTracerCard

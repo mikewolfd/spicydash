@@ -1,11 +1,10 @@
 import { ArrowDown, GitBranch, Network } from 'lucide-react';
-import { ENTITY_ID_RE } from '../../data/spicyEntitiesMeta';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import type { EntityArchetypeId } from '../../types/navigation';
 import { buildProfileAtAGlance } from '../../utils/atAGlanceSummary';
 import { jumpToSectionById } from '../../utils/destinationModel';
 import { ASK_COMMENTS_LABEL, commentStarterOfRecord } from '../../utils/commentQuestions';
-import { entitiesRouteHref } from '../../utils/entities/format';
+import { entitiesRouteHref, entityIdOf } from '../../utils/entities/format';
 import { isSourceSearch } from '../../utils/officialUrlComposer';
 import { ActionDestination, SourceLink } from '../ActionDestination';
 import { AskAiButton } from '../ai/AskAiButton';
@@ -37,7 +36,7 @@ export function DossierLead({
   // Single filled primary button always acts inside the site (UX-28 / D3)
   const hasJumpPrimary = Boolean(primaryJumpTargetId && primaryJumpLabel);
   const hasGraphPrimary = !hasJumpPrimary && Boolean(dossier.inConnectionGraph);
-  const spicyEntityId = [dossier.graphNodeId, dossier.key].find((id) => id !== undefined && ENTITY_ID_RE.test(id));
+  const spicyEntityId = entityIdOf(dossier);
 
   const commentStarter = commentStarterOfRecord(dossier);
 

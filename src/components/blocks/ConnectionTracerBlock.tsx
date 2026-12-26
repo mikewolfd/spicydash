@@ -1,6 +1,5 @@
 import { GitBranch, Layers, Network } from 'lucide-react';
 import { useConnectionTracer } from '../../hooks/useConnectionTracer';
-import type { GraphNodeSummary } from '../../types/graph';
 import { Card } from '../ui/Card';
 import { FilterChip } from '../ui/FilterChip';
 import { TracerCorridorsTab } from './tracer/TracerCorridorsTab';
@@ -14,7 +13,6 @@ interface ConnectionTracerBlockProps {
   initialTo?: string;
   title?: string;
   subtitle?: string;
-  suggestedTargets?: GraphNodeSummary[];
   sectionId?: string;
 }
 
@@ -25,7 +23,6 @@ export function ConnectionTracerBlock({
   initialTo,
   title,
   subtitle,
-  suggestedTargets = [],
   sectionId,
 }: ConnectionTracerBlockProps) {
   const state = useConnectionTracer({
@@ -33,7 +30,6 @@ export function ConnectionTracerBlock({
     anchorLabel,
     initialFrom,
     initialTo,
-    suggestedTargets,
   });
 
   // The server's full count; the list below it holds only the strongest few.

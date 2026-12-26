@@ -3,7 +3,6 @@ import type { EntityArchetypeId } from '../../../types/navigation.ts';
 import type {
   GraphEdgeRecord,
   GraphNodeSummary,
-  NotableTwoHopPath,
 } from '../../../types/graph.ts';
 import {
   cleanRoleDetail,
@@ -69,7 +68,6 @@ export interface ResolvedEntityGraphRecord {
   nominationTitle: string | null;
   displayTitle: string;
   resolvedGraphNode: GraphNodeSummary | null;
-  notableTwoHopPaths: NotableTwoHopPath[];
   isUnresolvedEntity: boolean;
 }
 
@@ -107,8 +105,8 @@ export function findEntitiesByPublishedName(
         formatOrgKindLabel(org.orgKind),
         org.state,
         org.edgeCount > 0
-          ? `${org.edgeCount.toLocaleString('en-US')} ${org.edgeCount === 1 ? 'connection' : 'connections'} on record`
-          : 'No connections on record',
+          ? `${org.edgeCount.toLocaleString('en-US')}+ connections`
+          : '',
       ]
         .filter(Boolean)
         .join(' · '),
@@ -259,9 +257,6 @@ export function resolveEntityGraphRecord(
     nominationTitle,
     displayTitle,
     resolvedGraphNode,
-    notableTwoHopPaths: resolvedGraphNode
-      ? data.csrIndex.getNotableTwoHopConnections(resolvedGraphNode.id, 6)
-      : [],
     isUnresolvedEntity: !hasIdentity(identity),
   };
 }

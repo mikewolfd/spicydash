@@ -10,8 +10,8 @@
 import type { InsightDashboard, LiveArchetypeDossier } from '../src/types/entities.ts';
 import type { EntityArchetypeId } from '../src/types/navigation.ts';
 import type { KeyStat } from '../src/types/visualizations.ts';
+import { BOARD_LINK_TYPES, DIRECTORY_LINK_TYPES, isStateCommitteeSeat } from '../src/data/connectionGroups.ts';
 import { DASHBOARD_CATALOG_26 } from '../src/data/dashboardCatalog.ts';
-import { isRecordConnection } from '../src/server/graph/recordScope.ts';
 import { TOPIC_SUBJECTS } from '../src/server/topicSubjects.ts';
 import { isChamberOfCongress } from '../src/utils/organizationNames.ts';
 import type { Shown, Truth } from './dataTruth.ts';
@@ -123,18 +123,23 @@ const tableLinkKeys = (archetype: EntityArchetypeId, tableId: string, column: st
   };
 };
 
+const LINK_COLUMNS = ['relationship_type', 'subject_kind', 'subject_entity_id', 'object_entity_id', 'is_current', 'asserted_by'];
+
 const linksBySource = new WeakMap<SourceView, Promise<SourceRow[]>>();
 
-/** The connections that record pages use. The source has millions of others, so one read serves every case. */
-function connectionsInUse(source: SourceView): Promise<SourceRow[]> {
-  const known = linksBySource.get(source);
-  if (known) return known;
-  const links = source.select(
-    'projected_relationships',
-    ['relationship_type', 'subject_kind', 'subject_entity_id', 'object_entity_id', 'is_current', 'asserted_by'],
-    isRecordConnection,
-    'spicyentities'
-  );
+/** The kinds of connection that the site loads whole. The source has millions of other rows, so one read serves every case. */
+function loadedLinks(source: SourceView): Promise<SourceRow[]> {
+  const links =
+    linksBySource.get(source) ??
+    source.select(
+      'projected_relationships',
+      LINK_COLUMNS,
+      (r) => {
+        const type = asText(r.relationship_type);
+        return (DIRECTORY_LINK_TYPES.has(type) || BOARD_LINK_TYPES.has(type)) && !isStateCommitteeSeat(type, r.asserted_by);
+      },
+      'spicyentities'
+    );
   linksBySource.set(source, links);
   return links;
 }
@@ -143,24 +148,24 @@ const INSIDER_LINKS = new Set(['ten_percent_owner_of', 'director_of', 'officer_o
 
 /** Types listed as empty in scripts/sampleRecords.ts, with the number of records the source has now. */
 export async function countRecordsOfEmptyTypes(source: SourceView): Promise<Map<EntityArchetypeId, number>> {
-  const links = await connectionsInUse(source);
+  const links = await loadedLinks(source);
   const insiders = links.filter((r) => r.subject_kind === 'person' && INSIDER_LINKS.has(asText(r.relationship_type)));
   return new Map([['corporate-insider', insiders.length]]);
 }
 
-/** Relationship records of one person or organization, counted from the source list. */
+/** Relationship records in the main list of one person or organization, which leaves out directors and officers. */
 const edgeCount = (id: string, type?: string, onlyCurrent = false) => async (source: SourceView) =>
-  (await connectionsInUse(source)).filter(
+  (await loadedLinks(source)).filter(
     (r) =>
       (r.subject_entity_id === id || r.object_entity_id === id) &&
-      (!type || r.relationship_type === type) &&
+      (type ? r.relationship_type === type : DIRECTORY_LINK_TYPES.has(asText(r.relationship_type))) &&
       (!onlyCurrent || r.is_current === true)
   ).length;
 
 /** Different people or organizations that have a relationship of this type. */
 const distinctSubjects = (type: string) => async (source: SourceView) =>
   distinct(
-    (await connectionsInUse(source)).filter((r) => r.relationship_type === type).map((r) => asText(r.subject_entity_id))
+    (await loadedLinks(source)).filter((r) => r.relationship_type === type).map((r) => asText(r.subject_entity_id))
   );
 
 /** The newest year in which each of the four quarters has at least half as many reports as the busiest one. */
@@ -242,14 +247,14 @@ const RECORD_CASES: TruthCase[] = [
   },
   {
     covers: 'executive-official',
-    what: 'Connections',
-    shown: recordFigure('executive-official', /^connections$/i),
+    what: 'Main connections',
+    shown: recordFigure('executive-official', 'Main connections'),
     truth: edgeCount(sampleRecord('executive-official').key),
   },
   {
     covers: 'lobbyist-witness',
-    what: 'Connections',
-    shown: recordFigure('lobbyist-witness', /^connections$/i),
+    what: 'Main connections',
+    shown: recordFigure('lobbyist-witness', 'Main connections'),
     truth: edgeCount(sampleRecord('lobbyist-witness').key),
   },
   {
@@ -257,7 +262,7 @@ const RECORD_CASES: TruthCase[] = [
     what: 'rows in the table of owners, directors and officers',
     shown: (site) => site.recordTableTotal('company-ownership-and-boards', 'interlocks'),
     truth: async (source) =>
-      (await connectionsInUse(source)).filter((r) => INSIDER_LINKS.has(asText(r.relationship_type))).length,
+      (await loadedLinks(source)).filter((r) => INSIDER_LINKS.has(asText(r.relationship_type))).length,
   },
   {
     covers: 'healthcare-provider',
@@ -275,8 +280,8 @@ const RECORD_CASES: TruthCase[] = [
   },
   {
     covers: 'corporate-family',
-    what: 'Connections',
-    shown: recordFigure('corporate-family', /^connections$/i),
+    what: 'Main connections',
+    shown: recordFigure('corporate-family', 'Main connections'),
     truth: edgeCount(sampleRecord('corporate-family').key),
   },
   {
@@ -435,8 +440,8 @@ const RECORD_CASES: TruthCase[] = [
   },
   {
     covers: 'court',
-    what: 'Connections',
-    shown: recordFigure('court', 'Connections'),
+    what: 'Main connections',
+    shown: recordFigure('court', 'Main connections'),
     truth: edgeCount(sampleRecord('court').key),
   },
   {

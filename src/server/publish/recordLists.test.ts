@@ -57,7 +57,7 @@ test('a list says what tells records apart, not their type or their registry num
   data.orgMetaById.set('org:3', { ...orgOf('org:3', 'CENTER FOR STUDIES', 900), orgKind: 'sam_registrant', uei: 'ABC123DEF456', state: 'DC' });
   data.orgMetaById.set('org:2', { ...orgOf('org:2', 'Large Company', 60), secCik: '0000000060' });
   const lists = listDirectory(data);
-  assert.equal(lists.get('federal-judge')?.records[0].detail, '40 connections');
+  assert.equal(lists.get('federal-judge')?.records[0].detail, '40+ connections');
   const companies = lists.get('corporate-family')?.records ?? [];
   assert.deepEqual(companies.map(({ title }) => title).slice(0, 2), ['Large Company', 'Center for Studies'], 'companies that report to the SEC come first');
   for (const { detail } of companies) assert.doesNotMatch(detail, /CIK|UEI/);

@@ -7,7 +7,6 @@ import { DEFINED_RECORD_TYPES, type DefinedRecordType, type EntityArchetypeId } 
 import type { ListedRecord, RecordList, RecordNames } from '../../types/recordLists.ts';
 import { asString as s, billWithCongress, formatIsoDate } from '../../utils/civicPrimitives.ts';
 import { normalizeCaseName, normalizeDisplayName, normalizeHearingTitle } from '../../utils/displayNormalization.ts';
-import { countOf } from '../../utils/joinNames.ts';
 import { isChamberOfCongress } from '../../utils/organizationNames.ts';
 import { US_STATE_BY_ABBR } from '../../utils/districtParser.ts';
 import { readHearingDate } from '../../utils/hearingDate.ts';
@@ -239,7 +238,7 @@ const LIST_ID = /^(?:SEC CIK|FEC C?\d|UEI|EIN) ?/;
 /** What tells one listed record from the next. The heading of the list already names their type. */
 function directoryDetail(subtitle: string, archetypeLabel: string, links: number): string {
   const parts = subtitle.split(' · ').filter((part) => part && !LIST_ID.test(part) && part !== archetypeLabel);
-  return parts.length > 0 ? parts.join(' · ') : links > 0 ? countOf(links, 'connection', 'connections') : '';
+  return parts.length > 0 ? parts.join(' · ') : links > 0 ? `${links.toLocaleString('en-US')}+ connections` : '';
 }
 
 const listStates = (): RecordList => ({

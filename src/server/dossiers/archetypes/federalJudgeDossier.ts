@@ -105,7 +105,6 @@ export function transformCourtPeopleDossier(
     rollupMode,
     supportsParentRollup: false,
     inConnectionGraph: false,
-    notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
     plainSummary: disclosures
@@ -276,7 +275,6 @@ export function transformFjcJudgeDossier(
     rollupMode,
     supportsParentRollup: false,
     inConnectionGraph: false,
-    notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
     plainSummary: `${fullName} has held ${appts.length.toLocaleString('en-US')} federal judicial ${appts.length === 1 ? 'seat' : 'seats'}, according to the Federal Judicial Center.${disclosures ? ` The judge filed ${disclosures}.` : ''}`,

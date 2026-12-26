@@ -240,7 +240,6 @@ export function transformHospitalResearchDossier(
     rollupMode,
     supportsParentRollup: false,
     inConnectionGraph: false,
-    notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
     plainSummary: describeHospital(label, place, period, figures),

@@ -364,7 +364,6 @@ export async function buildPacCommitteeDossier(
     rollupMode,
     supportsParentRollup: false,
     inConnectionGraph: false,
-    notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
     plainSummary: `${displayName} is registered with the Federal Election Commission as a political committee${registration ? ` (${registration})` : ''}.`,

@@ -100,7 +100,7 @@ test('a parent company is described once, by the distinct companies under it', (
     title: 'Genuine Parts Company',
     identifiers: [{ label: 'State', value: 'GA' }],
     stats: [
-      makeStat('Connections', '8', { filterRole: 'all' }),
+      makeStat('Main connections', '8', { filterRole: 'all' }),
       makeStat('Corporate hierarchy', '8 linked', { filterRole: 'subsidiary_of' }),
     ],
     relationships: [
@@ -113,7 +113,7 @@ test('a parent company is described once, by the distinct companies under it', (
     'Genuine Parts Company is registered on SAM.gov to do business with the federal government. Its address is in Georgia. Federal records name the organization as the parent company of Genuine Cable Group, LLC and MOTION INDUSTRIES INC (8 ownership records).'
   );
 
-  const partial = { ...company, stats: [makeStat('Connections', '900', { filterRole: 'all' })] };
+  const partial = { ...company, stats: [makeStat('Main connections', '900', { filterRole: 'all' })] };
   assert.match(buildProfileAtAGlance(partial), /parent company of companies including Genuine Cable Group, LLC and/);
   assert.doesNotMatch(buildProfileAtAGlance(partial), /\d+ (?:companies|ownership records)/);
 });
@@ -213,7 +213,7 @@ test('judge counts from a cut-off list are scoped to that list', () => {
   const court = makeDossier({
     archetype: 'court',
     title: 'District Court, S.D. New York',
-    stats: [makeStat('Connections', '312', { filterRole: 'all' })],
+    stats: [makeStat('Main connections', '312', { filterRole: 'all' })],
     relationships: [makeLink({ relationshipType: 'judge_of', validFrom: '2020-01-02' })],
   });
   assert.match(buildProfileAtAGlance(court), /^Of the 1 newest records on District Court, S\.D\. New York, 1 names a judge\./);
@@ -314,7 +314,7 @@ test('a role count uses the server total when it is given', () => {
       archetype: 'congressional-committee',
       title: 'Commerce Committee',
       stats: [
-        makeStat('Connections', '240', { filterRole: 'all' }),
+        makeStat('Main connections', '240', { filterRole: 'all' }),
         makeStat('Former officials', '111', { filterRole: 'former_official_of' }),
       ],
       relationships: [

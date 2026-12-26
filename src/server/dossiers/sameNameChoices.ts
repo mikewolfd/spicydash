@@ -86,7 +86,6 @@ export function buildSameNameChoicesDossier(input: SameNameChoicesInput): LiveAr
     rollupMode,
     supportsParentRollup: false,
     inConnectionGraph: false,
-    notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
     plainSummary: summary,

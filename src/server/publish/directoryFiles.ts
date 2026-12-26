@@ -8,7 +8,6 @@ import {
   MAX_EDGES_IN_ENTRY,
   numbersOf,
   packOrg,
-  PATHS_PER_RECORD,
   termKeys,
   type DirectoryEntry,
   type Neighbor,
@@ -121,7 +120,6 @@ function recordEntry(
   const edges = org?.committeeSystemCode ? describeCommitteeMembers(found, data.people.byId) : found;
   entry.node = node;
   entry.neighbors = neighborsOf(data, id);
-  entry.paths = data.csrIndex.getNotableTwoHopConnections(id, PATHS_PER_RECORD);
   entry.parent = findParentOrg(data, id);
   if (edges.length > MAX_EDGES_IN_ENTRY) {
     entry.edgesFile = edgesFileOf(id);

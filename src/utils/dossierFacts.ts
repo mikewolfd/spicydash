@@ -82,7 +82,7 @@ export function tableTotal(tbl: DataTableSection): number | null {
 
 export function relationshipsAreComplete(dossier: LiveArchetypeDossier): boolean {
   const stated = dossier.stats.find(
-    (s) => s.filterRole === 'all' || /^connections$/i.test(s.label)
+    (s) => s.filterRole === 'all' || /^main connections$/i.test(s.label)
   );
   if (stated) {
     return stated.value.trim() === dossier.relationships.length.toLocaleString('en-US');

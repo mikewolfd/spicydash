@@ -62,9 +62,6 @@ const DEFENSE: [string, string, EdgeKind] = ['org:dod', 'Defense Department', 'o
 
 function buildSyntheticMultiCatalogData(): MultiCatalogDataCache {
   const edges: GraphEdgeRecord[] = [
-    // One fund reported as a director of two companies, and an affiliate with the same list.
-    link('director_of', ['org:fund', 'RA CAPITAL FUND', 'organization'], ['org:1', 'Apex Holdings', 'organization']),
-    link('director_of', ['org:fund', 'RA CAPITAL FUND', 'organization'], ['org:2', 'Beacon Systems', 'organization']),
     link('ten_percent_owner_of', ['org:fund', 'RA CAPITAL FUND', 'organization'], ['org:1', 'Apex Holdings', 'organization']),
     link('ten_percent_owner_of', ['org:fund2', 'RA CAPITAL NEXUS', 'organization'], ['org:1', 'Apex Holdings', 'organization']),
     // The same subsidiary listed twice must count once.
@@ -82,9 +79,20 @@ function buildSyntheticMultiCatalogData(): MultiCatalogDataCache {
     link('testified_representing', ['person:3', 'Lloyd Austin', 'person'], DEFENSE, { validFrom: '2023-01-01' }),
     link('testified_representing', ['person:4', 'Mark Milley', 'person'], DEFENSE),
   ];
+  // One fund reported as a director of two companies.
+  const boardEdges = [
+    link('director_of', ['org:fund', 'RA CAPITAL FUND', 'organization'], ['org:1', 'Apex Holdings', 'organization']),
+    link('director_of', ['org:fund', 'RA CAPITAL FUND', 'organization'], ['org:2', 'Beacon Systems', 'organization']),
+    // Two people on the same two boards.
+    ...['1', '2'].flatMap((n) => [
+      link('director_of', [`person:d${n}`, `Doe Jane ${n}`, 'person'], ['org:1', 'Apex Holdings', 'organization']),
+      link('director_of', [`person:d${n}`, `Doe Jane ${n}`, 'person'], ['org:3', 'Cedar Foods', 'organization']),
+    ]),
+  ];
   const names = new DirectoryNames();
 
   return {
+    boardEdges,
     loadedAt: Date.now(),
     statuses: [
       {
@@ -311,10 +319,11 @@ test('the joint fundraising finding says only that the source names a candidate'
 
 test('shared directors are found as pairs of companies, and identical filers share a row', () => {
   assert.equal(figure('insight-ownership-interlocks', 'owners'), '2');
-  assert.equal(figure('insight-ownership-interlocks', 'shared-director-companies'), '2');
-  const [owners] = dashboard('insight-ownership-interlocks').tables;
+  assert.equal(figure('insight-ownership-interlocks', 'shared-director-companies'), '3');
+  const [owners, directors] = dashboard('insight-ownership-interlocks').tables;
   assert.equal(owners.rows.length, 1);
   assert.match(owners.rows[0].cells.investor, /and 1 affiliate with the same list$/);
+  assert.ok(directors.rows.some((row) => /^Doe Jane 1 and 1 other on the same boards$/.test(row.cells.investor)));
   assert.match(dashboard('insight-ownership-interlocks').cardHeadline, /^.+ reported stakes above 10% in 1 compan.+ no other investor reported more$/);
 });
 

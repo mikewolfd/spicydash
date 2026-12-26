@@ -220,15 +220,10 @@ export function directoryDestination(
 
 export function profileDestinations(
   data: DestinationDirectory,
-  edges: GraphEdgeRecord[],
-  paths: LiveArchetypeDossier['notableTwoHopPaths']
+  edges: GraphEdgeRecord[]
 ): NonNullable<LiveArchetypeDossier['destinations']> {
   const result: NonNullable<LiveArchetypeDossier['destinations']> = {};
   const ids = new Set(edges.flatMap((edge) => [edge.subjectId, edge.objectId]));
-  for (const path of paths ?? []) {
-    ids.add(path.via.id);
-    ids.add(path.target.id);
-  }
   for (const key of ids) result[key] = directoryDestination(data, key);
   return result;
 }
@@ -241,11 +236,8 @@ export function buildOrgSubtitle(org: OrgEntityMeta): string {
   else if (org.ein) parts.push(`EIN ${org.ein}`);
   if (org.state) parts.push(org.state);
   if (org.edgeCount > 0) {
-    parts.push(
-      `${org.edgeCount.toLocaleString('en-US')} ${org.edgeCount === 1 ? 'connection' : 'connections'} on record`
-    );
-  } else {
-    parts.push('No connections on record');
+    // Counts the kinds that the build loads. The entity files can hold more.
+    parts.push(`${org.edgeCount.toLocaleString('en-US')}+ connections`);
   }
   return parts.join(' · ');
 }

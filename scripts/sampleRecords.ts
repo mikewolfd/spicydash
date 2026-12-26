@@ -24,8 +24,7 @@ const RECORDS: Record<EntityArchetypeId, Omit<SampleRecord, 'archetype'> | null>
   'federal-judge': { key: '3979311', label: 'Amy Coney Barrett', titleIncludes: 'Barrett' },
   'executive-official': { key: 'person:00fdd6c6396f258a', label: 'David Jolly', titleIncludes: 'Jolly' },
   'lobbyist-witness': { key: 'person:0035209c55964150', label: 'Paul L. Mimms', titleIncludes: 'Mimms' },
-  // The source lists directors, officers and 10% owners as organizations, never as people.
-  'corporate-insider': null,
+  'corporate-insider': { key: 'person:8a032aef0f303d9c', label: 'Alex Gorsky', titleIncludes: 'Gorsky' },
   'healthcare-provider': { key: '1003000126', label: 'Ardalan Enkeshafi', titleIncludes: 'Enkeshafi' },
   'corporate-family': { key: 'org:24d2f6d5d536fbb2', label: 'Eli Lilly & Co.', titleIncludes: 'Eli Lilly' },
   'nonprofit-527': { key: '382232417', label: 'Michigan Grocers Association PAC', titleIncludes: 'Michigan Grocers' },
