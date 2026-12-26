@@ -5,6 +5,7 @@ import type {
   InsightDashboard,
   TopicLens,
 } from '../types/entities';
+import { GENERAL_AI_QUESTIONS } from '../utils/aiQuestions';
 import { buildHomeNextQuestions } from '../utils/pageNextQuestions';
 import { HomeCatalogAccessStrip } from './home/HomeCatalogAccessStrip';
 import { HomeDashboardsSection } from './home/HomeDashboardsSection';
@@ -12,6 +13,7 @@ import { HomeHeroSection } from './home/HomeHeroSection';
 import { HomeOnePlaceExample } from './home/HomeOnePlaceExample';
 import { HomeTopicsSection } from './home/HomeTopicsSection';
 import { NextQuestions } from './ui/NextQuestions';
+import { PageContents } from './ui/PageContents';
 
 interface SearchHomeViewProps {
   query: string;
@@ -77,6 +79,8 @@ export function SearchHomeView({
         topics={topics}
       />
 
+      <PageContents />
+
       <HomeOnePlaceExample />
 
       <HomeDashboardsSection
@@ -101,7 +105,7 @@ export function SearchHomeView({
         onRetry={onRetryTopics}
       />
 
-      <NextQuestions questions={buildHomeNextQuestions(insights, topicsIndex)} className="mt-12" />
+      <NextQuestions askAi={GENERAL_AI_QUESTIONS} questions={buildHomeNextQuestions(insights, topicsIndex)} className="mt-12" />
     </main>
   );
 }

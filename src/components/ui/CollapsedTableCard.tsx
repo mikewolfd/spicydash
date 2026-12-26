@@ -33,6 +33,7 @@ export function CollapsedTableCard({
           </p>
         </div>
         <Button
+          data-opens-section="true"
           onClick={() => {
             flushSync(onOpen);
             jumpToSectionById(table.id);

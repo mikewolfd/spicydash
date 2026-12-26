@@ -62,7 +62,6 @@ const READ_HELPERS: Record<string, ReadSignature> = {
   readExplorerSliceRows: { manifest: 0, table: 1, columns: 2 },
   readParquetTable: { manifest: 0, table: 1, columns: 2 },
   readManifestParquet: { manifest: 0, table: 1, columns: 2 },
-  scanCatalogTable: { manifest: 0, table: 1, columns: 2 },
   scanReleaseTable: { manifest: 0, table: 1, columns: 2 },
   readCachedDossierSlice: { manifest: null, table: 0, columns: 1 },
   readTableRows: { manifest: 0, table: 1, columns: 2 },

@@ -2,10 +2,12 @@ import { useMemo, useState } from 'react';
 import { GLOSSARY_ENTRIES } from '../data/glossaryTerms';
 import type { GlossaryEntry } from '../types/glossary';
 import type { NextQuestionLink } from '../types/entities';
+import { GENERAL_AI_QUESTIONS } from '../utils/aiQuestions';
 import { withGeneralQuestions } from '../utils/pageNextQuestions';
 import { PageToolbar, type PageSearchProps } from './PageToolbar';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { NextQuestions } from './ui/NextQuestions';
+import { PageContents } from './ui/PageContents';
 
 const NEXT_QUESTIONS: NextQuestionLink[] = [
   {
@@ -21,6 +23,16 @@ const ENTRIES_BY_NAME = [...GLOSSARY_ENTRIES].sort((a, b) =>
 
 function matchesFilter({ term, expansion, definition, forms }: GlossaryEntry, filter: string): boolean {
   return [term, expansion, definition, ...(forms ?? [])].some((text) => text?.toLowerCase().includes(filter));
+}
+
+function groupByLetter(entries: readonly GlossaryEntry[]): [letter: string, entries: GlossaryEntry[]][] {
+  const groups = new Map<string, GlossaryEntry[]>();
+  for (const entry of entries) {
+    const first = entry.term.charAt(0).toUpperCase();
+    const letter = /[A-Z]/.test(first) ? first : '0–9';
+    groups.set(letter, [...(groups.get(letter) ?? []), entry]);
+  }
+  return [...groups];
 }
 
 /** Every term the site explains in place, on one page. */
@@ -64,19 +76,27 @@ export function GlossaryView({ onGoHome, ...search }: PageSearchProps & { onGoHo
               ? 'No term matches. Try a shorter word.'
               : `${shown.length} ${shown.length === 1 ? 'term' : 'terms'}`}
           </p>
-          <dl className="mt-4 divide-y divide-line-subtle border-t border-line-subtle">
-            {shown.map((entry) => (
-              <div key={entry.term} className="py-3">
-                <dt className="text-sm sm:text-base font-semibold text-ink">
-                  {entry.expansion ? `${entry.term}: ${entry.expansion}` : entry.term}
-                </dt>
-                <dd className="mt-1 text-sm leading-relaxed text-ink-secondary">{entry.definition}</dd>
-              </div>
+          <div className="mt-4 space-y-6">
+            <PageContents />
+            {groupByLetter(shown).map(([letter, entries]) => (
+              <section key={letter} aria-label={`Terms under ${letter}`}>
+                <h2 className="font-editorial font-normal text-xl text-ink">{letter}</h2>
+                <dl className="mt-2 divide-y divide-line-subtle border-t border-line-subtle">
+                  {entries.map((entry) => (
+                    <div key={entry.term} className="py-3">
+                      <dt className="text-sm sm:text-base font-semibold text-ink">
+                        {entry.expansion ? `${entry.term}: ${entry.expansion}` : entry.term}
+                      </dt>
+                      <dd className="mt-1 text-sm leading-relaxed text-ink-secondary">{entry.definition}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
             ))}
-          </dl>
+          </div>
         </div>
 
-        <NextQuestions questions={withGeneralQuestions(NEXT_QUESTIONS, '#/glossary')} />
+        <NextQuestions askAi={GENERAL_AI_QUESTIONS} questions={withGeneralQuestions(NEXT_QUESTIONS, '#/glossary')} />
       </main>
     </div>
   );

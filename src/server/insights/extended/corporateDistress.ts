@@ -155,7 +155,7 @@ export function transformCorporateDistress(
           ]),
       {
         key: 'bankruptcy-snapshot',
-        label: 'Snapshot date',
+        label: 'Date copied',
         value: copied,
         unitKind: 'date' as const,
         asOfDate: bankruptcy.date,

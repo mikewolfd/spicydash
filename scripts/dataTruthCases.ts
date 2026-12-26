@@ -11,6 +11,7 @@ import type { InsightDashboard, LiveArchetypeDossier } from '../src/types/entiti
 import type { EntityArchetypeId } from '../src/types/navigation.ts';
 import type { KeyStat } from '../src/types/visualizations.ts';
 import { DASHBOARD_CATALOG_26 } from '../src/data/dashboardCatalog.ts';
+import { isRecordConnection } from '../src/server/graph/recordScope.ts';
 import { TOPIC_SUBJECTS } from '../src/server/topicSubjects.ts';
 import { isChamberOfCongress } from '../src/utils/organizationNames.ts';
 import type { Shown, Truth } from './dataTruth.ts';
@@ -122,20 +123,34 @@ const tableLinkKeys = (archetype: EntityArchetypeId, tableId: string, column: st
   };
 };
 
-const EDGE_COLUMNS = ['relationship_type', 'subject_kind', 'subject_entity_id', 'object_entity_id', 'is_current'];
+const linksBySource = new WeakMap<SourceView, Promise<SourceRow[]>>();
+
+/** The connections that record pages use. The source has millions of others, so one read serves every case. */
+function connectionsInUse(source: SourceView): Promise<SourceRow[]> {
+  const known = linksBySource.get(source);
+  if (known) return known;
+  const links = source.select(
+    'projected_relationships',
+    ['relationship_type', 'subject_kind', 'subject_entity_id', 'object_entity_id', 'is_current', 'asserted_by'],
+    isRecordConnection,
+    'spicyentities'
+  );
+  linksBySource.set(source, links);
+  return links;
+}
 
 const INSIDER_LINKS = new Set(['ten_percent_owner_of', 'director_of', 'officer_of']);
 
 /** Types listed as empty in scripts/sampleRecords.ts, with the number of records the source has now. */
 export async function countRecordsOfEmptyTypes(source: SourceView): Promise<Map<EntityArchetypeId, number>> {
-  const links = await source.rows('projected_relationships', EDGE_COLUMNS, 'spicyentities');
+  const links = await connectionsInUse(source);
   const insiders = links.filter((r) => r.subject_kind === 'person' && INSIDER_LINKS.has(asText(r.relationship_type)));
   return new Map([['corporate-insider', insiders.length]]);
 }
 
 /** Relationship records of one person or organization, counted from the source list. */
 const edgeCount = (id: string, type?: string, onlyCurrent = false) => async (source: SourceView) =>
-  (await source.rows('projected_relationships', EDGE_COLUMNS, 'spicyentities')).filter(
+  (await connectionsInUse(source)).filter(
     (r) =>
       (r.subject_entity_id === id || r.object_entity_id === id) &&
       (!type || r.relationship_type === type) &&
@@ -145,7 +160,7 @@ const edgeCount = (id: string, type?: string, onlyCurrent = false) => async (sou
 /** Different people or organizations that have a relationship of this type. */
 const distinctSubjects = (type: string) => async (source: SourceView) =>
   distinct(
-    (await source.rows('projected_relationships', EDGE_COLUMNS, 'spicyentities')).filter((r) => r.relationship_type === type).map((r) => asText(r.subject_entity_id))
+    (await connectionsInUse(source)).filter((r) => r.relationship_type === type).map((r) => asText(r.subject_entity_id))
   );
 
 /** The newest year in which each of the four quarters has at least half as many reports as the busiest one. */
@@ -242,7 +257,7 @@ const RECORD_CASES: TruthCase[] = [
     what: 'rows in the table of owners, directors and officers',
     shown: (site) => site.recordTableTotal('company-ownership-and-boards', 'interlocks'),
     truth: async (source) =>
-      (await source.rows('projected_relationships', EDGE_COLUMNS, 'spicyentities')).filter((r) => INSIDER_LINKS.has(asText(r.relationship_type))).length,
+      (await connectionsInUse(source)).filter((r) => INSIDER_LINKS.has(asText(r.relationship_type))).length,
   },
   {
     covers: 'healthcare-provider',
