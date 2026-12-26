@@ -953,7 +953,7 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
       onOpenSixDegrees: () => undefined,
     })
   );
-  assert.match(profileHtml, /See who owns a company/);
+  assert.match(profileHtml, /Each page shows ownership, management and lobbying/);
   assert.match(profileHtml.replace(/<[^>]+>/g, ''), /with the filing behind each one/);
 
   const diffHtml = renderToStaticMarkup(

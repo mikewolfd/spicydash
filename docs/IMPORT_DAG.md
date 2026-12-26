@@ -7,8 +7,8 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **881** (666 app/script, 215 tests) |
-| Total lines of code | **166,030** |
-| Total internal edges | **4920** (3871 runtime/side-effect/dynamic, 1049 type-only, 79 dynamic) |
+| Total lines of code | **166,036** |
+| Total internal edges | **4921** (3872 runtime/side-effect/dynamic, 1049 type-only, 79 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -21,13 +21,13 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 flowchart TD
   L0_config["L0 config\n3 files · 101 lines"]
   L1_types["L1 types\n13 files · 2,486 lines"]
-  L2_data["L2 data\n32 files · 5,186 lines"]
+  L2_data["L2 data\n32 files · 5,187 lines"]
   L3_utils["L3 utils\n189 files · 43,466 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n24 files · 4,665 lines"]
   L4_server_core["L4 server-core\n11 files · 1,978 lines"]
-  L5_server_domain["L5 server-domain\n352 files · 64,730 lines"]
-  L5_ui_components["L5 ui-components\n202 files · 31,548 lines"]
+  L5_server_domain["L5 server-domain\n352 files · 64,731 lines"]
+  L5_ui_components["L5 ui-components\n202 files · 31,552 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 381 lines"]
   L7_root_config["L7 root-config\n1 files · 26 lines"]
@@ -52,7 +52,7 @@ flowchart TD
   L4_server_core -->|14| L3_utils
   L5_server_domain -->|19| L0_config
   L5_server_domain -->|370| L1_types
-  L5_server_domain -->|89| L2_data
+  L5_server_domain -->|90| L2_data
   L5_server_domain -->|579| L3_utils
   L5_server_domain -->|189| L4_server_core
   L5_ui_components -->|6| L0_config
@@ -989,7 +989,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/entities/EntityProfile.tsx`, `src/utils/spicyEntitiesClient.test.ts`
 
 ### `src/components/entities/EntitiesExplorerView.tsx`
-- **Layer:** L5 ui-components · **Lines:** 284 · **Fan-out:** 18 · **Fan-in:** 1
+- **Layer:** L5 ui-components · **Lines:** 287 · **Fan-out:** 18 · **Fan-in:** 1
 - **Imports (internal):** `src/components/CopyCitation.tsx`, `src/components/entities/EntityDossierView.tsx`, `src/components/entities/PowerDiffView.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/components/PageToolbar.tsx`, `src/components/ui/AsyncState.tsx`, `src/components/ui/Breadcrumb.tsx`, `src/components/ui/ControlRow.tsx`, `src/components/ui/NextQuestions.tsx`, `src/config/catalogUrls.ts`, `src/types/spicyEntities.ts` *(type)*, `src/utils/aiQuestions.ts`, `src/utils/entities/connectionFiles.ts`, `src/utils/entities/format.ts`, `src/utils/entities/manifest.ts`, `src/utils/joinNames.ts`, `src/utils/pageNextQuestions.ts`, `src/utils/recordDates.ts`
 - **Imports (external):** `lucide-react`, `react`
 - **Imported by:** `src/components/AppMainRouter.tsx` *(dyn)*
@@ -1113,7 +1113,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/home/homeSections.test.tsx`, `src/components/SearchHomeView.tsx`
 
 ### `src/components/home/HomeOnePlaceExample.tsx`
-- **Layer:** L5 ui-components · **Lines:** 55 · **Fan-out:** 3 · **Fan-in:** 2
+- **Layer:** L5 ui-components · **Lines:** 56 · **Fan-out:** 3 · **Fan-in:** 2
 - **Imports (internal):** `src/components/ui/Card.tsx`, `src/components/ui/TermDef.tsx`, `src/utils/destinationModel.ts`
 - **Imported by:** `src/components/home/homeSections.test.tsx`, `src/components/SearchHomeView.tsx`
 
@@ -1726,9 +1726,9 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/data/siteName.ts`
-- **Layer:** L2 data · **Lines:** 34 · **Fan-out:** 0 · **Fan-in:** 17
+- **Layer:** L2 data · **Lines:** 34 · **Fan-out:** 0 · **Fan-in:** 18
 - **Imports (internal):** *(none)*
-- **Imported by:** `scripts/build-share-pages.ts`, `scripts/iaDomChecks.ts`, `src/App.tsx`, `src/components/AboutView.tsx`, `src/components/App.test.tsx`, `src/components/CustomAnalysisNote.tsx`, `src/components/Header.tsx`, `src/components/home/HomeHeroSection.tsx`, `src/components/home/homeSections.test.tsx`, `src/data/sisterSites.ts`, `src/data/siteName.test.ts`, `src/hooks/routeLabels.ts`, `src/hooks/useArchetypeDossier.ts`, `src/utils/citation.ts`, `src/utils/sharePages.test.ts`, `src/utils/sharePages.ts`, `src/utils/sourceTableNames.ts`
+- **Imported by:** `scripts/build-share-pages.ts`, `scripts/iaDomChecks.ts`, `src/App.tsx`, `src/components/AboutView.tsx`, `src/components/App.test.tsx`, `src/components/CustomAnalysisNote.tsx`, `src/components/Header.tsx`, `src/components/home/HomeHeroSection.tsx`, `src/components/home/homeSections.test.tsx`, `src/data/sisterSites.ts`, `src/data/siteName.test.ts`, `src/hooks/routeLabels.ts`, `src/hooks/useArchetypeDossier.ts`, `src/server/insights/expanded/hearingIntelligenceExpandedInsight.ts`, `src/utils/citation.ts`, `src/utils/sharePages.test.ts`, `src/utils/sharePages.ts`, `src/utils/sourceTableNames.ts`
 
 ### `src/data/sourceRegistry.ts`
 - **Layer:** L2 data · **Lines:** 39 · **Fan-out:** 4 · **Fan-in:** 14
@@ -1746,7 +1746,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/data/sourceRegistry.ts`
 
 ### `src/data/sources/moneySources.ts`
-- **Layer:** L2 data · **Lines:** 334 · **Fan-out:** 1 · **Fan-in:** 1
+- **Layer:** L2 data · **Lines:** 335 · **Fan-out:** 1 · **Fan-in:** 1
 - **Imports (internal):** `src/types/sources.ts` *(type)*
 - **Imported by:** `src/data/sourceRegistry.ts`
 
@@ -1930,13 +1930,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/activity/activityTransforms.test.ts`, `src/server/activity/feedAssembly.ts`, `src/server/activity/feedService.ts` *(type)*, `src/server/activity/registry.ts` *(type)*, `src/server/activity/streams/committeeReportsStream.ts`, `src/server/activity/streams/courtDocketsStream.ts`, `src/server/activity/streams/crsReportsStream.ts`, `src/server/activity/streams/executiveOrdersStream.ts`, `src/server/activity/streams/faraPrincipalsStream.ts`, `src/server/activity/streams/fccStream.ts`, `src/server/activity/streams/gaoRecommendationsStream.ts`, `src/server/activity/streams/newLawsStream.ts`, `src/server/activity/streams/oiraStream.ts`, `src/server/activity/streams/policyStatementsStream.ts`, `src/server/activity/streams/rollCallVotesStream.ts`, `src/server/activity/streams/scdbCasesStream.ts`, `src/server/activity/streams/senateDisclosuresStream.ts`
 
 ### `src/server/activity/activityTransforms.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 492 · **Fan-out:** 19 · **Fan-in:** 0
+- **Layer:** L5 server-domain · **Lines:** 493 · **Fan-out:** 19 · **Fan-in:** 0
 - **Imports (internal):** `src/server/activity/activityHelpers.ts`, `src/server/activity/feedAssembly.ts`, `src/server/activity/registry.ts`, `src/server/activity/streams/committeeReportsStream.ts`, `src/server/activity/streams/courtDocketsStream.ts`, `src/server/activity/streams/crsReportsStream.ts`, `src/server/activity/streams/executiveOrdersStream.ts`, `src/server/activity/streams/faraPrincipalsStream.ts`, `src/server/activity/streams/fccStream.ts`, `src/server/activity/streams/gaoRecommendationsStream.ts`, `src/server/activity/streams/newLawsStream.ts`, `src/server/activity/streams/oiraStream.ts`, `src/server/activity/streams/policyStatementsStream.ts`, `src/server/activity/streams/rollCallVotesStream.ts`, `src/server/activity/streams/scdbCasesStream.ts`, `src/server/activity/streams/senateDisclosuresStream.ts`, `src/server/fecMatters.ts`, `src/types/entities.ts` *(type)*, `src/utils/civicLabelFormatters.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/server/activity/feedAssembly.ts`
-- **Layer:** L5 server-domain · **Lines:** 104 · **Fan-out:** 3 · **Fan-in:** 2
+- **Layer:** L5 server-domain · **Lines:** 103 · **Fan-out:** 3 · **Fan-in:** 2
 - **Imports (internal):** `src/server/activity/activityHelpers.ts`, `src/types/entities.ts` *(type)*, `src/utils/joinNames.ts`
 - **Imported by:** `src/server/activity/activityTransforms.test.ts`, `src/server/activity/feedService.ts`
 
@@ -3262,8 +3262,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/server/insights/expanded/hearingIntelligenceExpandedInsight.ts`
-- **Layer:** L5 server-domain · **Lines:** 199 · **Fan-out:** 9 · **Fan-in:** 2
-- **Imports (internal):** `src/server/dashboardSources.ts`, `src/server/graph/graphIndexBuilders.ts`, `src/server/insights/expanded/expandedGraphHelpers.ts` *(type)*, `src/server/insights/insightStats.ts`, `src/server/insights/witnessMatches.ts`, `src/server/tableFilterNames.ts`, `src/types/entities.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/displayNormalization.ts`
+- **Layer:** L5 server-domain · **Lines:** 200 · **Fan-out:** 10 · **Fan-in:** 2
+- **Imports (internal):** `src/data/siteName.ts`, `src/server/dashboardSources.ts`, `src/server/graph/graphIndexBuilders.ts`, `src/server/insights/expanded/expandedGraphHelpers.ts` *(type)*, `src/server/insights/insightStats.ts`, `src/server/insights/witnessMatches.ts`, `src/server/tableFilterNames.ts`, `src/types/entities.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/displayNormalization.ts`
 - **Imported by:** `src/server/insights/expanded/expandedTransforms.test.ts`, `src/server/insights/expanded/registry.ts`
 
 ### `src/server/insights/expanded/jfcCoalitionsExpandedInsight.ts`

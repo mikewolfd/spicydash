@@ -118,7 +118,7 @@ describe('Home sections', () => {
   it('keeps the chosen dashboard group in the URL and restores it', async () => {
     const { cleanup, fireEvent, screen } = await import('@testing-library/react');
     await renderDashboards([]);
-    const group = screen.getByRole('group', { name: 'Filter dashboards by group' });
+    const group = screen.getByRole('group', { name: 'Filter dashboards by category' });
     const chip = group.querySelectorAll('button')[1];
     const label = chip.textContent ?? '';
     fireEvent.click(chip);

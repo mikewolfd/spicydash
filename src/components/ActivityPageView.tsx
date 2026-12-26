@@ -144,7 +144,7 @@ function ActivityLead({
         ? `Records below are dated ${formatReadableDate(oldest)} to ${formatReadableDate(newest)}. Each source publishes on its own schedule, so dates can be months apart. `
         : ''}
       <GlossaryText
-        text={feed.sampledScopeNote || 'A selection of the latest records from federal sources, not all of them.'}
+        text={feed.sampledScopeNote || 'We’ve included the newest records from a sampling of sources, not all of them.'}
       />
     </p>
   );
