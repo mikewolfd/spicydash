@@ -272,6 +272,7 @@ export function formatLifecycleEventKind(raw: string | null | undefined): string
 }
 
 const TOPIC_RELATION_LABELS: Record<string, string> = {
+  hasindexedsubject: 'Official subject',
   exactmatch: 'Exact match',
   closematch: 'Close match',
   broadmatch: 'Broader topic',

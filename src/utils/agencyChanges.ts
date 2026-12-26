@@ -20,6 +20,14 @@ export interface RecordedEvent {
   records: { citation: string; url: string }[];
 }
 
+/** One row for each change and the agency that it led to. The catalog repeats a merger's row for every former agency. */
+export function oneRowPerSuccessor<T extends RecordedEvent>(events: readonly T[]): T[] {
+  const rowsOf = groupBy(events, ({ event_id, effective_date, originals, result }) =>
+    JSON.stringify([event_id || [effective_date, originals], result])
+  );
+  return [...rowsOf.values()].map((rows) => ({ ...rows[0], originals: [...new Set(rows.flatMap((row) => row.originals))] }));
+}
+
 /** One change. The table has a row for each agency that it led to. Agencies are given by ID. */
 export interface RecordedChange {
   date: string;
