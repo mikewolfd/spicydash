@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **880** (665 app/script, 215 tests) |
-| Total lines of code | **165,737** |
+| Total lines of code | **165,734** |
 | Total internal edges | **4887** (3845 runtime/side-effect/dynamic, 1042 type-only, 80 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
@@ -19,7 +19,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 
 ```mermaid
 flowchart TD
-  L0_config["L0 config\n3 files · 110 lines"]
+  L0_config["L0 config\n3 files · 107 lines"]
   L1_types["L1 types\n12 files · 2,474 lines"]
   L2_data["L2 data\n33 files · 5,219 lines"]
   L3_utils["L3 utils\n187 files · 43,072 lines"]
@@ -1603,7 +1603,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/publish/nameAnswers.ts`
 
 ### `src/config/reportForm.ts`
-- **Layer:** L0 config · **Lines:** 12 · **Fan-out:** 0 · **Fan-in:** 2
+- **Layer:** L0 config · **Lines:** 9 · **Fan-out:** 0 · **Fan-in:** 2
 - **Imports (internal):** *(none)*
 - **Imported by:** `src/components/report/ReportForm.tsx`, `src/hooks/useBotCheck.ts`
 

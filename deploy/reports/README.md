@@ -13,7 +13,9 @@ The form is a [Formspec](https://formspec.org) definition, `src/data/reportForm.
 
 ## Setting it up
 
-1. In Cloudflare, create a Turnstile widget for `spicygov.ai`, `www.spicygov.ai` and `mikewolfd.github.io`. Put its site key in `src/config/reportForm.ts`.
+The Worker and its Turnstile widget ("SpicyGov report form") have been live since December 26, 2026. To set them up again:
+
+1. In Cloudflare, create a Turnstile widget for `spicygov.ai` (which covers www) and `mikewolfd.github.io`. Put its site key in `src/config/reportForm.ts`.
 2. On GitHub, create a fine-grained token that can reach only this repository, with one permission: Issues, read and write.
 3. From the top of this repository:
 
