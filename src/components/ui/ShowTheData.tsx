@@ -26,11 +26,12 @@ export function ShowTheData({
       <button
         type="button"
         aria-expanded={open}
+        data-opens-section={open ? undefined : 'true'}
         onClick={() => setOpen((prev) => !prev)}
         className="flex w-full min-h-12 items-center justify-between gap-3 px-4 sm:px-5 py-3 text-left cursor-pointer hover:bg-subtle transition-colors rounded-lg"
       >
         <span className="min-w-0">
-          <span className="block text-sm font-semibold text-ink">{label}</span>
+          <span data-page-section="true" className="block text-sm font-semibold text-ink">{label}</span>
           {description && (
             <span className="block text-xs text-ink-secondary mt-0.5">{description}</span>
           )}
