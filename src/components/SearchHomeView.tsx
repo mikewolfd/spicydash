@@ -9,6 +9,7 @@ import { buildHomeNextQuestions } from '../utils/pageNextQuestions';
 import { HomeCatalogAccessStrip } from './home/HomeCatalogAccessStrip';
 import { HomeDashboardsSection } from './home/HomeDashboardsSection';
 import { HomeHeroSection } from './home/HomeHeroSection';
+import { HomeOnePlaceExample } from './home/HomeOnePlaceExample';
 import { HomeTopicsSection } from './home/HomeTopicsSection';
 import { NextQuestions } from './ui/NextQuestions';
 
@@ -75,6 +76,8 @@ export function SearchHomeView({
         insights={insights}
         topics={topics}
       />
+
+      <HomeOnePlaceExample />
 
       <HomeDashboardsSection
         insights={insights}

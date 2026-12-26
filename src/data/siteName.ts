@@ -11,6 +11,12 @@ export const SITE_INDEPENDENCE_NOTE =
 /** What the site is for. The About page and its link preview both open with it. */
 export const SITE_PURPOSE = `${SITE_NAME} makes public federal records easier to find and understand. See how members of Congress voted and what bills they introduced, explore federal spending, and follow the agency rules and programs that affect you.`;
 
+/** Why one site: Home shows it under the headline. */
+export const SITE_PROMISE = `${SITE_NAME} puts public records on votes, spending, lobbying, rules and court cases in one place, so you can find the answer yourself.`;
+
+/** The words under the title when someone shares the home page. `index.html` repeats them. */
+export const SITE_SUMMARY = 'Public records on Congress, spending, lobbying and the courts, in one place.';
+
 /** Who takes on paid questions and analysis. Shown through CustomAnalysisNote. */
 export const CONSULTING_NAME = 'TealWolf Consulting';
 export const CONSULTING_CONTACT_URL = 'https://tealwolf.consulting/contact';
