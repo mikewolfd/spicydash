@@ -103,6 +103,7 @@ export const LOOKUP_TABLES: readonly LookupTable[] = [
   { table: 'cbo_cost_estimates', keyColumn: 'bill_id', columns: BILL_COST_ESTIMATE_COLUMNS },
   { table: 'administration_policy_bill_links', keyColumn: 'bill_id', columns: BILL_POLICY_LINK_COLUMNS },
   { table: 'administration_policy_statements', keyColumn: 'statement_id', columns: POLICY_STATEMENT_COLUMNS },
+  SEC_FILINGS,
   { table: 'members', keyColumn: 'bioguide_id', columns: MEMBER_COLUMNS },
   { table: 'member_terms', keyColumn: 'bioguide_id', columns: MEMBER_TERM_COLUMNS },
   { table: 'fec_candidate_history', keyColumn: 'candidate_id', columns: CANDIDATE_COLUMNS },
@@ -153,7 +154,6 @@ export const FILED_TABLES: readonly FiledTable<unknown>[] = [
   FEC_COMMITTEES,
   HOSPITAL_REPORTS,
   HOSPITAL_MEASURES,
-  SEC_FILINGS,
   DRUG_SPENDING,
   ...DEFINED_FILED_TABLES,
 ];

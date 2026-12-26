@@ -23,7 +23,7 @@ const FINDINGS: readonly { source: string; finding: string }[] = [
 /** One question answered from four official sources, to show what having them in one place is for. */
 export function HomeOnePlaceExample() {
   return (
-    <section aria-labelledby="one-place-heading">
+    <section aria-labelledby="one-place-heading" className="mt-8">
       <Card>
         <p className="text-sm text-ink-secondary">For example</p>
         <h2 id="one-place-heading" className="mt-1 font-editorial font-normal text-xl sm:text-2xl text-ink text-balance">

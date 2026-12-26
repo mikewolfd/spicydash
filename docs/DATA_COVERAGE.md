@@ -34,7 +34,7 @@ Record pages read the data in the reader's browser, so every visitor downloads w
 ## Reads that can return part of a table
 
 <!-- generated: capped reads -->
-36 different reads in the code can return part of a table. Written by `npx tsx scripts/generate-data-coverage.ts`; do not edit by hand.
+34 different reads in the code can return part of a table. Written by `npx tsx scripts/generate-data-coverage.ts`; do not edit by hand.
 
 | File | Helper | Table | Row limit |
 | --- | --- | --- | ---: |
@@ -51,8 +51,6 @@ Record pages read the data in the reader's browser, so every visitor downloads w
 | `src/server/explorers/datasets/contractingAtlasExplorer.ts` | `readExplorerSliceRows` | `usaspending_recipients` | 1,500 |
 | `src/server/explorers/datasets/contractingAtlasExplorer.ts` | `readExplorerSliceRows` | `usaspending_transactions` | 1,500 |
 | `src/server/explorers/datasets/corporateDistressExplorer.ts` | `readExplorerSliceRows` | `courtlistener_bankruptcy_dockets` | (BANKRUPTCY_ROWS_READ), (BANKRUPTCY_ROWS_READ) |
-| `src/server/explorers/datasets/corporateDistressExplorer.ts` | `readExplorerSliceRows` | `sec_filings` | 600 |
-| `src/server/explorers/datasets/corporateDistressExplorer.ts` | `readExplorerSliceRows` | `sec_reported_facts` | 200 |
 | `src/server/explorers/datasets/execLegFrictionExplorer.ts` | `readExplorerSliceRows` | `administration_policy_statements` | 2,000 |
 | `src/server/explorers/datasets/execLegFrictionExplorer.ts` | `readExplorerSliceRows` | `executive_order_observations` | 1,600 |
 | `src/server/explorers/datasets/fecFaraEnforcementExplorer.ts` | `readExplorerSliceRows` | `fec_legal_matters` | 300 |
