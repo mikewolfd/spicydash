@@ -105,7 +105,12 @@ export function SearchHomeView({
         onRetry={onRetryTopics}
       />
 
-      <NextQuestions askAi={GENERAL_AI_QUESTIONS} questions={buildHomeNextQuestions(insights, topicsIndex)} className="mt-12" />
+      <NextQuestions
+        askAi={GENERAL_AI_QUESTIONS}
+        askAiHeading="Questions to try with your AI app"
+        questions={buildHomeNextQuestions(insights, topicsIndex)}
+        className="mt-12"
+      />
     </main>
   );
 }
