@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **888** (671 app/script, 217 tests) |
-| Total lines of code | **166,535** |
+| Total lines of code | **166,544** |
 | Total internal edges | **4962** (3907 runtime/side-effect/dynamic, 1055 type-only, 81 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
@@ -27,7 +27,7 @@ flowchart TD
   L4_hooks["L4 hooks\n24 files · 4,666 lines"]
   L4_server_core["L4 server-core\n11 files · 1,978 lines"]
   L5_server_domain["L5 server-domain\n355 files · 65,053 lines"]
-  L5_ui_components["L5 ui-components\n205 files · 31,688 lines"]
+  L5_ui_components["L5 ui-components\n205 files · 31,697 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 381 lines"]
   L7_root_config["L7 root-config\n1 files · 26 lines"]
@@ -497,7 +497,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/TopicLensView.tsx`, `src/components/ui/NextQuestions.tsx`
 
 ### `src/components/App.test.tsx`
-- **Layer:** L5 ui-components · **Lines:** 256 · **Fan-out:** 5 · **Fan-in:** 0
+- **Layer:** L5 ui-components · **Lines:** 257 · **Fan-out:** 5 · **Fan-in:** 0
 - **Imports (internal):** `src/App.tsx` *(dyn)*, `src/data/dashboardDirectory.ts`, `src/data/siteName.ts`, `src/test/domSetup.ts`, `src/types/navigation.ts` *(type)*
 - **Imports (external):** `@testing-library/react`, `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
@@ -1264,7 +1264,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/home/HomeHeroSection.tsx`, `src/components/NotFoundView.tsx`, `src/components/PageToolbar.tsx`, `src/components/SearchBar.test.tsx` *(dyn)*, `src/components/SearchResultsView.tsx`
 
 ### `src/components/SearchHomeView.tsx`
-- **Layer:** L5 ui-components · **Lines:** 112 · **Fan-out:** 12 · **Fan-in:** 1
+- **Layer:** L5 ui-components · **Lines:** 117 · **Fan-out:** 12 · **Fan-in:** 1
 - **Imports (internal):** `src/components/home/HomeCatalogAccessStrip.tsx`, `src/components/home/HomeDashboardsSection.tsx`, `src/components/home/HomeHeroSection.tsx`, `src/components/home/HomeOnePlaceExample.tsx`, `src/components/home/HomeTopicsSection.tsx`, `src/components/ui/NextQuestions.tsx`, `src/components/ui/PageContents.tsx`, `src/types/catalog.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/aiQuestions.ts`, `src/utils/pageNextQuestions.ts`
 - **Imported by:** `src/components/AppMainRouter.tsx`
 
@@ -1472,7 +1472,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/ui/AsyncState.test.tsx`, `src/components/ui/AsyncState.tsx`, `src/components/ui/LoadingState.test.tsx`
 
 ### `src/components/ui/NextQuestions.tsx`
-- **Layer:** L5 ui-components · **Lines:** 79 · **Fan-out:** 3 · **Fan-in:** 18
+- **Layer:** L5 ui-components · **Lines:** 82 · **Fan-out:** 3 · **Fan-in:** 18
 - **Imports (internal):** `src/components/ai/AskAiQuestions.tsx`, `src/types/askAi.ts` *(type)*, `src/types/entities.ts` *(type)*
 - **Imports (external):** `lucide-react`
 - **Imported by:** `src/components/about/AiGuideView.tsx`, `src/components/about/MoreHelpView.tsx`, `src/components/AboutView.tsx`, `src/components/ActivityPageView.tsx`, `src/components/ai/AskAiButton.test.tsx`, `src/components/AppMainRouter.tsx`, `src/components/DashboardsIndexView.tsx`, `src/components/entities/EntitiesExplorerView.tsx`, `src/components/GlossaryView.tsx`, `src/components/LiveArchetypeView.tsx`, `src/components/NotFoundView.tsx`, `src/components/records/RecordTypeView.tsx`, `src/components/SearchHomeView.tsx`, `src/components/SearchResultsView.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/sources/SourcesIndexView.tsx`, `src/components/TopicLensView.tsx`, `src/components/TopicsIndexView.tsx`
