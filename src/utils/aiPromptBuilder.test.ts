@@ -20,6 +20,13 @@ test('the prompt holds for later questions, and explains the comments table only
   assert.match(comments, /Don't name private people/);
 });
 
+test('the prompt asks for claims to be checked with queries, and says what may be worked out', () => {
+  const prompt = buildAskAiPrompt('Who runs the FCC?');
+  assert.match(prompt, /Match each one to a query result from this question/);
+  assert.match(prompt, /You can add up, compare and group/);
+  assert.match(prompt, /projections/);
+});
+
 test('buildProposeDashboardGithubUrl generates a valid static GitHub issue draft URL', () => {
   const url = buildProposeDashboardGithubUrl();
   assert.ok(url.startsWith('https://github.com/mikewolfd/spicygov/issues/new?'));
