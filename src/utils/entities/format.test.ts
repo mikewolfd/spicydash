@@ -31,6 +31,10 @@ test('dates and what is known about them are in words', () => {
   assert.equal(formatEntityDateSpan('2025-09-30', null, true, 'exact_day'), 'Since Sep 30, 2025');
   assert.equal(formatEntityDateSpan('2024-02-01', '2025-03-02', false), 'Feb 1, 2024 to Mar 2, 2025');
   assert.equal(formatEntityDateSpan(null, null, false), 'Past');
+  assert.equal(
+    formatEntityDateSpan('2025-11-10', '2026-02-09', true, 'exact_day', 'sec:forms345', true),
+    'Last reported Feb 9, 2026'
+  );
   assert.deepEqual(
     formatEntityEpisodeMeta({ episodeCount: 1, datePrecision: 'exact_day', dateBasis: 'observed_span', endKind: 'open_as_of', observedAt: '2026-07-01' }),
     ['Dates are of the first and last filing we have', 'No end reported', 'Last seen Jul 1, 2026']

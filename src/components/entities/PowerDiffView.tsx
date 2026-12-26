@@ -108,7 +108,8 @@ function EdgeChangeRow({ change }: { change: PowerDiffEdgeChange }) {
                 change.valid_through ?? null,
                 change.is_current ?? false,
                 null,
-                change.asserted_by
+                change.asserted_by,
+                Boolean(change.assumed_open)
               ),
             change.asserted_by && formatEntitySource(change.asserted_by),
           ]}

@@ -406,9 +406,12 @@ export function formatEntityDateSpan(
   through: string | null,
   isCurrent: boolean,
   precision?: string | null,
-  assertedBy?: string | null
+  assertedBy?: string | null,
+  assumedOpen = false
 ): string {
   const known = precision ?? undefined;
+  // SEC insider reports with no stated end: the last date is that of the newest report, not of the end.
+  if (through && assumedOpen) return `Last reported ${formatRecordDate(through, known)}`;
   if (from && through) return formatRecordDateRange(from, through, known);
   if (from) return `${startOnlyWord(assertedBy) ?? (isCurrent ? 'Since' : 'From')} ${formatRecordDate(from, known)}`;
   if (through) return `Through ${formatRecordDate(through, known)}`;
