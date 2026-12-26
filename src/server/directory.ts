@@ -118,6 +118,7 @@ const roles: Record<string, [EntityArchetypeId, string]> = {
   executive_official: ['executive-official', 'Executive official'],
   lobbyist: ['lobbyist-witness', 'Lobbyist'],
   sec_insider: ['corporate-insider', 'Corporate insider'],
+  state_legislator: ['lobbyist-witness', 'State legislator'],
 };
 
 export type Term = { chamber: string; state: string; district: number | null; party: string; start: string; end: string };
