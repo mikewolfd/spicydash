@@ -1,4 +1,4 @@
-import { REPORT_MISTAKE_URL, SITE_INDEPENDENCE_NOTE, SITE_NAME } from './data/siteName';
+import { REPORT_MISTAKE_URL, SITE_INDEPENDENCE_NOTE } from './data/siteName';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { Header, type HeaderSection, type NavigableHeaderSection } from './components/Header';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -271,7 +271,7 @@ function AppFooter({
             ✳
           </span>
           <span>
-            <strong className="font-semibold text-ink">{SITE_NAME}</strong>. {SITE_INDEPENDENCE_NOTE}{' '}
+            {SITE_INDEPENDENCE_NOTE}{' '}
             <ExternalLink href={REPORT_MISTAKE_URL} className="font-medium">
               Report a mistake
             </ExternalLink>
