@@ -1,6 +1,7 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import type { EntityArchetypeId } from '../../../types/navigation.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
+import { asString, formatIsoDate } from '../../../utils/civicPrimitives.ts';
 import { formatRelationshipLabel } from '../../../utils/formatters.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import {
@@ -9,7 +10,7 @@ import {
   type ExplorerMultiCatalogData,
   type ExplorerRow,
 } from '../explorerCore.ts';
-import { readRelationshipField } from './relationshipSourceRows.ts';
+import { readSourcePeriods } from './relationshipSourceRows.ts';
 import { knownIsoDate } from '../../../utils/recordDates.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
@@ -36,23 +37,28 @@ interface SourceStatement {
   through: string;
 }
 
-const EPISODE_SEPARATOR = '\x1e';
-const FIELD_SEPARATOR = '\x1f';
-
-/**
- * Reads what each source says about one relationship. The catalog stores one entry per
- * source and period: start, end, date precision, how the dates were seen, and the source.
- */
-export function parseSourceStatements(evidence: string): SourceStatement[] {
-  return evidence
-    .split(EPISODE_SEPARATOR)
-    .map((episode) => episode.split(FIELD_SEPARATOR))
-    .filter((fields) => fields.length >= 5 && fields[4])
-    .map(([from, through, precision, , source]) => ({
+/** Reads what each source says about each relationship, by relationship. */
+export function groupSourceStatements(periods: Record<string, unknown>[]): Map<string, SourceStatement[]> {
+  const byRelationship = new Map<string, SourceStatement[]>();
+  const inOrder = [...periods].sort(
+    (a, b) =>
+      asString(a.asserted_by).localeCompare(asString(b.asserted_by)) ||
+      Number(a.episode_ordinal) - Number(b.episode_ordinal)
+  );
+  for (const period of inOrder) {
+    const source = asString(period.asserted_by);
+    if (!source) continue;
+    const precision = asString(period.date_precision, 'exact_day');
+    const key = asString(period.relationship_key);
+    const statements = byRelationship.get(key) ?? [];
+    byRelationship.set(key, statements);
+    statements.push({
       source: sourceName(source),
-      from: knownIsoDate(from, precision || 'exact_day'),
-      through: knownIsoDate(through, precision || 'exact_day'),
-    }));
+      from: knownIsoDate(formatIsoDate(period.valid_from), precision),
+      through: knownIsoDate(formatIsoDate(period.valid_through), precision),
+    });
+  }
+  return byRelationship;
 }
 
 function describeStatements(statements: SourceStatement[]): string {
@@ -70,7 +76,7 @@ function subjectArchetype(edge: ExplorerMultiCatalogData['edges'][number]): Enti
 
 export function transformSourceConflictRows(
   edges: ExplorerMultiCatalogData['edges'],
-  evidenceByRelationship: ReadonlyMap<string, string>
+  statementsByRelationship: ReadonlyMap<string, SourceStatement[]>
 ): ExplorerRow[] {
   return edges
     .filter((e) => e.conflict)
@@ -83,7 +89,7 @@ export function transformSourceConflictRows(
           person: normalizeDisplayName(e.subjectLabel),
           relation,
           org: normalizeDisplayName(e.objectLabel),
-          sources: describeStatements(parseSourceStatements(evidenceByRelationship.get(e.key) ?? '')) || NOT_REPORTED,
+          sources: describeStatements(statementsByRelationship.get(e.key) ?? []) || NOT_REPORTED,
         },
         cellDestinations: {
           person: { kind: 'archetype', archetype: subjectArchetype(e), key: e.subjectId },
@@ -94,11 +100,9 @@ export function transformSourceConflictRows(
 }
 
 export async function loadPreFlaggedConflictsExplorer(): Promise<ExplorerDataset> {
-  const [multi, evidence] = await Promise.all([
-    getMultiCatalogData(),
-    readRelationshipField({ column: 'conflict', value: 'true' }, 'episode_evidence'),
-  ]);
-  const rows = transformSourceConflictRows(multi.edges, evidence);
+  const { edges } = await getMultiCatalogData();
+  const periods = await readSourcePeriods(edges.filter((edge) => edge.conflict).map((edge) => edge.key));
+  const rows = transformSourceConflictRows(edges, groupSourceStatements(periods));
   return {
     title: 'Former officials, and facts sources disagree on',
     subtitle:

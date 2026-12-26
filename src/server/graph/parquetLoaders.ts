@@ -1,4 +1,4 @@
-import { parquetMetadataAsync, parquetReadObjects } from 'hyparquet';
+import { parquetReadObjects } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
 import { asRawString as str } from '../../utils/civicPrimitives.ts';
 import { ddkFetchArrayBuffer, ddkFetchJsonWithMeta } from '../../utils/ddkFetch.ts';
@@ -118,34 +118,4 @@ export async function readManifestParquet(
   const rows = parts.length === 1 ? parts[0] : parts.flat();
   if (rows.length !== entry.rowCount) throw new Error('Incomplete release table ' + tableName);
   return rows;
-}
-
-/**
- * Process large identity tables a row group at a time without retaining all
- * decoded row objects alongside the built index.
- */
-export async function scanCatalogTable(
-  manifest: CatalogManifestCache,
-  table: string,
-  columns: string[],
-  visit: (rows: Record<string, unknown>[]) => void
-): Promise<void> {
-  const entry = manifest.byTableName[table];
-  if (!entry?.url) throw new Error('Missing identity table ' + table);
-  let scannedRows = 0;
-  for (const url of sourcesOf(entry)) {
-    assertAllowedParquetUrl(url);
-    await withParquetSlot(async () => {
-      const file = await ddkFetchArrayBuffer(url, { timeoutMs: PARQUET_FETCH_TIMEOUT_MS, retries: 2 });
-      const metadata = await parquetMetadataAsync(file);
-      let rowStart = 0;
-      for (const group of metadata.row_groups) {
-        const rowEnd = rowStart + Number(group.num_rows);
-        visit(await parquetReadObjects({ file, metadata, compressors, columns, rowStart, rowEnd }));
-        rowStart = rowEnd;
-      }
-      scannedRows += rowStart;
-    });
-  }
-  if (scannedRows !== entry.rowCount) throw new Error('Incomplete ' + table);
 }
