@@ -6,7 +6,7 @@ export const SITE_NAME = 'SpicyGov';
 
 /** What the site is and is not. The footer and the About page both show these words. */
 export const SITE_INDEPENDENCE_NOTE =
-  'An independent site built from public federal records. It is not run by the U.S. government.';
+  `${SITE_NAME} is an independent site built from public federal records. It is not run by the U.S. government.`;
 
 /** What the site is for. The About page and its link preview both open with it. */
 export const SITE_PURPOSE = `${SITE_NAME} makes public federal records easier to find and understand. See how members of Congress voted and what bills they introduced, explore federal spending, and follow the agency rules and programs that affect you.`;

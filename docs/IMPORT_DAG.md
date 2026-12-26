@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **880** (665 app/script, 215 tests) |
-| Total lines of code | **165,726** |
+| Total lines of code | **165,737** |
 | Total internal edges | **4887** (3845 runtime/side-effect/dynamic, 1042 type-only, 80 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
@@ -24,10 +24,10 @@ flowchart TD
   L2_data["L2 data\n33 files · 5,219 lines"]
   L3_utils["L3 utils\n187 files · 43,072 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
-  L4_hooks["L4 hooks\n24 files · 4,650 lines"]
+  L4_hooks["L4 hooks\n24 files · 4,653 lines"]
   L4_server_core["L4 server-core\n11 files · 1,978 lines"]
   L5_server_domain["L5 server-domain\n352 files · 64,730 lines"]
-  L5_ui_components["L5 ui-components\n202 files · 31,512 lines"]
+  L5_ui_components["L5 ui-components\n202 files · 31,520 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 393 lines"]
   L7_root_config["L7 root-config\n1 files · 38 lines"]
@@ -424,7 +424,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/App.test.tsx` *(dyn)*, `src/main.tsx`
 
 ### `src/components/AboutView.tsx`
-- **Layer:** L5 ui-components · **Lines:** 267 · **Fan-out:** 19 · **Fan-in:** 1
+- **Layer:** L5 ui-components · **Lines:** 271 · **Fan-out:** 19 · **Fan-in:** 1
 - **Imports (internal):** `src/components/ai/AiAppGuide.tsx`, `src/components/ai/AskAiPrompt.tsx`, `src/components/CustomAnalysisNote.tsx`, `src/components/PageToolbar.tsx`, `src/components/ShareButton.tsx`, `src/components/SisterSites.tsx`, `src/components/ui/Breadcrumb.tsx`, `src/components/ui/Card.tsx`, `src/components/ui/CopyButton.tsx`, `src/components/ui/ExternalLink.tsx`, `src/components/ui/NextQuestions.tsx`, `src/components/ui/TermDef.tsx`, `src/data/siteName.ts`, `src/types/catalog.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/utils/aiPromptBuilder.ts`, `src/utils/ddkBridge.ts`, `src/utils/formatters.ts`, `src/utils/pageNextQuestions.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/components/AppMainRouter.tsx` *(dyn)*
@@ -477,7 +477,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/ai/AskAiButton.tsx` *(dyn)*
 
 ### `src/components/ai/AskAiPrompt.tsx`
-- **Layer:** L5 ui-components · **Lines:** 108 · **Fan-out:** 5 · **Fan-in:** 2
+- **Layer:** L5 ui-components · **Lines:** 109 · **Fan-out:** 5 · **Fan-in:** 2
 - **Imports (internal):** `src/components/ui/ChipRow.tsx`, `src/components/ui/CopyButton.tsx`, `src/components/ui/FilterChip.tsx`, `src/utils/aiPromptBuilder.ts`, `src/utils/commentQuestions.ts` *(type)*
 - **Imports (external):** `react`
 - **Imported by:** `src/components/AboutView.tsx`, `src/components/ai/AskAiDialog.tsx`
@@ -1203,7 +1203,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/report/ReportView.tsx`
 
 ### `src/components/report/ReportView.tsx`
-- **Layer:** L5 ui-components · **Lines:** 81 · **Fan-out:** 6 · **Fan-in:** 1
+- **Layer:** L5 ui-components · **Lines:** 84 · **Fan-out:** 6 · **Fan-in:** 1
 - **Imports (internal):** `src/components/PageToolbar.tsx`, `src/components/report/ReportForm.tsx`, `src/components/ui/AsyncState.tsx`, `src/components/ui/Breadcrumb.tsx`, `src/components/ui/Card.tsx`, `src/data/siteName.ts`
 - **Imports (external):** `@formspec-org/engine/init-formspec-engine`, `react`
 - **Imported by:** `src/components/AppMainRouter.tsx` *(dyn)*
@@ -1812,7 +1812,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/archetype/DossierRelationshipsSection.tsx` *(type)*, `src/components/LiveArchetypeView.tsx`
 
 ### `src/hooks/useBotCheck.ts`
-- **Layer:** L4 hooks · **Lines:** 92 · **Fan-out:** 1 · **Fan-in:** 1
+- **Layer:** L4 hooks · **Lines:** 95 · **Fan-out:** 1 · **Fan-in:** 1
 - **Imports (internal):** `src/config/reportForm.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/components/report/ReportForm.tsx`

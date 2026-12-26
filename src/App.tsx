@@ -1,4 +1,4 @@
-import { SITE_INDEPENDENCE_NOTE, SITE_NAME } from './data/siteName';
+import { SITE_INDEPENDENCE_NOTE } from './data/siteName';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { Header, type HeaderSection, type NavigableHeaderSection } from './components/Header';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -280,7 +280,7 @@ function AppFooter({
             ✳
           </span>
           <span>
-            <strong className="font-semibold text-ink">{SITE_NAME}</strong>. {SITE_INDEPENDENCE_NOTE}{' '}
+            {SITE_INDEPENDENCE_NOTE}{' '}
             <a
               href={reportPage}
               className="inline-flex min-h-11 sm:min-h-7 items-center text-sm font-medium text-link underline underline-offset-2 decoration-line hover:decoration-accent-line"

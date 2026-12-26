@@ -29,7 +29,7 @@ const ON_THIS_PAGE = [
   { id: 'data', label: 'What the data covers' },
   { id: 'who-for', label: 'Who it’s for' },
   { id: 'how-to-use', label: 'How to use it' },
-  { id: 'use-ai', label: 'How to use AI with it' },
+  { id: 'use-ai', label: `How to use AI with ${SITE_NAME}` },
   { id: 'sister-projects', label: 'Sister projects' },
   { id: 'contact', label: 'Data questions' },
 ] as const;
@@ -74,11 +74,16 @@ function Steps({ children }: { children: ReactNode }) {
 
 function UseAiSection() {
   return (
-    <AboutSection id="use-ai" title="How to use AI with it">
+    <AboutSection id="use-ai" title={`How to use AI with ${SITE_NAME}`}>
       <p>
         ChatGPT, Claude and Gemini are AI apps. You type a question in everyday words and they write
-        an answer. They are good at explaining things. They can also be wrong and still sound sure,
-        so give them the records to work from.
+        an answer. That answer is only as good as the data behind it, and an app can be wrong and
+        still sound sure.
+      </p>
+      <p>
+        Use one with {SITE_NAME} and it can work from public records from across government, already
+        connected to each other. That gives you a clearer view of how the government is working, and
+        records to check the answer against.
       </p>
 
       <h3 className="pt-2 text-base font-semibold text-ink">Easiest: have AI explain a page</h3>
@@ -114,7 +119,6 @@ function UseAiSection() {
         <li>Ask “Which records did you use, and what dates do they cover?”</li>
         <li>Look up the main names and numbers on this site. If they differ, trust the record.</li>
         <li>If it says it couldn’t open the records, don’t trust any figures it gives you.</li>
-        <li>Don’t paste private details, such as your address or health, into an AI app.</li>
       </ul>
 
       <ConnectAiSteps />
@@ -168,13 +172,13 @@ export function AboutView({
 
         <AboutSection id="why" title="Why it exists">
           <p>
-            Answering one question about government can mean searching a dozen websites, each with
-            its own terms. {SITE_NAME} brings them together, so you can look for yourself.
+            Answering one question about the government can mean searching dozens of websites. Each
+            has its own terms and its own way of sorting its records. Votes are in one place and
+            spending is in another. Lobbying reports, agency rules and court cases each have their own.
           </p>
           <p>
-            Votes are in one place and spending is in another. Lobbying reports, agency rules and
-            court cases each have their own. Here they are linked to each other and explained in plain
-            words.
+            {SITE_NAME} brings those records together, links them to each other and explains them in
+            plain words, so you can easily dig in and see for yourself.
           </p>
         </AboutSection>
 
