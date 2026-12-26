@@ -50,8 +50,12 @@ export function listMoreConnections(entity: FiledEntity | undefined): MoreConnec
     lists.set(list, known);
   }
   const latest = ({ validThrough, validFrom }: MoreConnection): string => validThrough ?? validFrom ?? '';
-  for (const { items } of lists.values()) {
+  for (const known of lists.values()) {
+    const { items } = known;
     items.sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent) || latest(b).localeCompare(latest(a)));
+    // A group that lobbies for itself is filed twice, as the client and as the firm, with the same words.
+    known.items = [...new Map(items.map((item) => [JSON.stringify(item), item])).values()];
+    known.total -= items.length - known.items.length;
   }
   return RELATIONSHIP_LISTS.flatMap((list) => lists.get(list) ?? []);
 }

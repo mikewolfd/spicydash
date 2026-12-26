@@ -15,19 +15,28 @@ import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
 
 const MAX_ROWS = 10;
 
-function groupName(group: InvestorGroup): string {
-  const [first, ...others] = group.names.map(titleCaseOrg);
-  return others.length === 0
-    ? first
-    : `${first} and ${others.length} ${others.length === 1 ? 'affiliate' : 'affiliates'} with the same list`;
+function groupName({ names }: InvestorGroup): string {
+  const others = names.length - 1;
+  const first = titleCaseOrg(names[0]);
+  return others === 0 ? first : `${first} and ${countOf(others, 'affiliate', 'affiliates')} with the same list`;
 }
 
-function investorTable(params: {
+/** People on the same boards need not have anything else in common. */
+function directorGroupName({ names }: InvestorGroup): string {
+  const others = names.length - 1;
+  const first = titleCaseOrg(names[0]);
+  return others === 0 ? first : `${first} and ${countOf(others, 'other', 'others')} on the same boards`;
+}
+
+function rankingTable(params: {
   id: string;
   title: string;
   subtitle: string;
   sourceTable: string;
   groups: InvestorGroup[];
+  /** What the first column names. */
+  who: string;
+  nameOf: (group: InvestorGroup) => string;
 }): DataTableSection {
   const top = params.groups.slice(0, MAX_ROWS);
   return {
@@ -36,14 +45,14 @@ function investorTable(params: {
     subtitle: params.subtitle,
     sourceTable: params.sourceTable,
     columns: [
-      { key: 'investor', label: 'Investor' },
+      { key: 'investor', label: params.who },
       { key: 'companies', label: 'Companies', align: 'right', mono: true },
       { key: 'latest', label: 'Newest company' },
     ],
     rows: top.map((group) => ({
       id: group.id,
       cells: {
-        investor: groupName(group),
+        investor: params.nameOf(group),
         companies: group.companies.length.toLocaleString('en-US'),
         latest: titleCaseOrg(group.latestCompany),
       },
@@ -53,7 +62,7 @@ function investorTable(params: {
       'Companies',
       top.map((group) => ({
         id: group.id,
-        label: truncateText(groupName(group), 60, '…'),
+        label: truncateText(params.nameOf(group), 60, '…'),
         sublabel: `Newest: ${titleCaseOrg(group.latestCompany)}`,
         value: group.companies.length,
         valueLabel: `${group.companies.length.toLocaleString('en-US')} companies`,
@@ -78,7 +87,7 @@ export function hydrateOwnershipInterlocksInsight(
   const ownerGroups = groupByIdenticalCompanies(owners);
   const topOwner = ownerGroups[0];
   const isOneOwner = namesOfOneEntity(owners.map((o) => o.label));
-  const summary = `${shared.companies.toLocaleString('en-US')} companies share a director firm with at least one other company, forming ${shared.companyPairs.toLocaleString('en-US')} pairs. ${owners.length.toLocaleString('en-US')} investors report owning more than 10% of a company${nowSuffix}.`;
+  const summary = `${shared.companies.toLocaleString('en-US')} companies share a director with at least one other company, forming ${shared.companyPairs.toLocaleString('en-US')} pairs. ${owners.length.toLocaleString('en-US')} investors report owning more than 10% of a company${nowSuffix}.`;
 
   return {
     ...base,
@@ -88,7 +97,7 @@ export function hydrateOwnershipInterlocksInsight(
     updatedDate: entitiesDate,
     cardHeadline: topOwner
       ? `${groupName(topOwner)} reported stakes above 10% in ${countOf(topOwner.companies.length, 'company', 'companies')}, and no other investor reported more`
-      : `${shared.companies.toLocaleString('en-US')} companies share a director firm with at least one other company`,
+      : `${shared.companies.toLocaleString('en-US')} companies share a director with at least one other company`,
     cardSummary: summary,
     plainSummary: summary,
     ddkTables: relationshipSources,
@@ -105,10 +114,10 @@ export function hydrateOwnershipInterlocksInsight(
         key: 'shared-director-companies',
         label: 'Companies sharing a director',
         value: shared.companies,
-        plainNote: `${shared.companyPairs.toLocaleString('en-US')} pairs of companies report the same firm as a director`,
-        scopeNote: 'Counts firms that report board seats to the SEC, not individual people',
+        plainNote: `${shared.companyPairs.toLocaleString('en-US')} pairs of companies report the same person or firm as a director`,
+        scopeNote: 'Counts board seats that people and firms report to the SEC',
         stafferNote: `${relationshipsTable} · director_of, shared by two or more companies`,
-        targetSectionId: 'shared-director-firms',
+        targetSectionId: 'shared-directors-table',
       }),
     ],
     comparisonChart: {
@@ -130,22 +139,26 @@ export function hydrateOwnershipInterlocksInsight(
     },
     takeaways: [],
     tables: [
-      investorTable({
+      rankingTable({
         id: base.tables[0]?.id ?? 'ownership-hubs-table',
         title: 'Investors with stakes above 10% in the most companies',
         subtitle: 'Filers that report exactly the same companies are shown on one row.',
         sourceTable: relationshipsTable,
         groups: ownerGroups,
+        who: 'Investor',
+        nameOf: groupName,
       }),
       ...(directorGroups.length > 0
         ? [
-            investorTable({
-              id: 'shared-director-firms',
-              title: 'Firms reported as a director of several companies',
+            rankingTable({
+              id: 'shared-directors-table',
+              title: 'People and firms on the boards of the most companies',
               subtitle:
-                'An investment firm files as a director when one of its people sits on the board. Filers that report exactly the same companies are shown on one row.',
+                'An investment firm files as a director when one of its people sits on the board. Those who report exactly the same companies are shown on one row. The SEC puts surnames first.',
               sourceTable: relationshipsTable,
               groups: directorGroups,
+              who: 'Director',
+              nameOf: directorGroupName,
             }),
           ]
         : []),

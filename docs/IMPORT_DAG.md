@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **878** (662 app/script, 216 tests) |
-| Total lines of code | **165,365** |
+| Total lines of code | **165,389** |
 | Total internal edges | **4888** (3844 runtime/side-effect/dynamic, 1044 type-only, 80 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
@@ -22,11 +22,11 @@ flowchart TD
   L0_config["L0 config\n2 files · 94 lines"]
   L1_types["L1 types\n12 files · 2,474 lines"]
   L2_data["L2 data\n32 files · 5,212 lines"]
-  L3_utils["L3 utils\n189 files · 43,107 lines"]
+  L3_utils["L3 utils\n189 files · 43,111 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,543 lines"]
   L4_server_core["L4 server-core\n11 files · 1,965 lines"]
-  L5_server_domain["L5 server-domain\n354 files · 64,810 lines"]
+  L5_server_domain["L5 server-domain\n354 files · 64,830 lines"]
   L5_ui_components["L5 ui-components\n201 files · 31,303 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 381 lines"]
@@ -3230,7 +3230,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/insights/expanded/registry.ts`
 
 ### `src/server/insights/expanded/corporateShadowExpandedInsight.ts`
-- **Layer:** L5 server-domain · **Lines:** 105 · **Fan-out:** 7 · **Fan-in:** 1
+- **Layer:** L5 server-domain · **Lines:** 106 · **Fan-out:** 7 · **Fan-in:** 1
 - **Imports (internal):** `src/server/graph/graphIndexBuilders.ts`, `src/server/insights/core/coreTypes.ts`, `src/server/insights/expanded/entityLinkRankings.ts`, `src/server/insights/expanded/expandedGraphHelpers.ts` *(type)*, `src/server/insights/insightStats.ts`, `src/server/tableFilterNames.ts`, `src/types/entities.ts` *(type)*
 - **Imported by:** `src/server/insights/expanded/registry.ts`
 
@@ -3245,7 +3245,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/insights/expanded/agencyLineageExpandedInsight.ts` *(type)*, `src/server/insights/expanded/catalogIntegrityExpandedInsight.ts` *(type)*, `src/server/insights/expanded/corporateShadowExpandedInsight.ts` *(type)*, `src/server/insights/expanded/expandedTransforms.test.ts`, `src/server/insights/expanded/hearingIntelligenceExpandedInsight.ts` *(type)*, `src/server/insights/expanded/jfcCoalitionsExpandedInsight.ts` *(type)*, `src/server/insights/expanded/ownershipInterlocksExpandedInsight.ts` *(type)*, `src/server/insights/expanded/popularActChurnExpandedInsight.ts` *(type)*, `src/server/insights/expanded/preFlaggedConflictsExpandedInsight.ts` *(type)*, `src/server/insights/expanded/registry.ts`, `src/server/insights/expanded/topicAtlasExpandedInsight.ts` *(type)*
 
 ### `src/server/insights/expanded/expandedTransforms.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 413 · **Fan-out:** 16 · **Fan-in:** 0
+- **Layer:** L5 server-domain · **Lines:** 419 · **Fan-out:** 16 · **Fan-in:** 0
 - **Imports (internal):** `src/server/directory.ts`, `src/server/explorers/canonicalExplorerRegistry.ts`, `src/server/explorers/datasets/ownershipInterlocksExplorer.ts`, `src/server/explorers/datasets/popularActChurnExplorer.ts`, `src/server/explorers/datasets/revolvingDoorExplorer.ts`, `src/server/explorers/explorerCore.ts`, `src/server/explorers/lifecycleExplorer.ts`, `src/server/graph/graphTypes.ts` *(type)*, `src/server/insights/expanded/expandedGraphHelpers.ts`, `src/server/insights/expanded/hearingIntelligenceExpandedInsight.ts`, `src/server/insights/expanded/registry.ts`, `src/server/insights/insightStats.ts`, `src/types/entities.ts` *(type)*, `src/types/graph.ts` *(type)*, `src/utils/csrGraphIndex.ts`, `src/utils/graphKernel.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
@@ -3261,7 +3261,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/insights/expanded/registry.ts`
 
 ### `src/server/insights/expanded/ownershipInterlocksExpandedInsight.ts`
-- **Layer:** L5 server-domain · **Lines:** 155 · **Fan-out:** 9 · **Fan-in:** 1
+- **Layer:** L5 server-domain · **Lines:** 168 · **Fan-out:** 9 · **Fan-in:** 1
 - **Imports (internal):** `src/server/insights/core/coreTypes.ts`, `src/server/insights/expanded/entityLinkRankings.ts`, `src/server/insights/expanded/expandedGraphHelpers.ts` *(type)*, `src/server/insights/insightStats.ts`, `src/server/tableFilterNames.ts`, `src/types/entities.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/joinNames.ts`
 - **Imported by:** `src/server/insights/expanded/registry.ts`
 
@@ -4313,7 +4313,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/utils/entities/moreConnections.ts`
-- **Layer:** L3 utils · **Lines:** 61 · **Fan-out:** 3 · **Fan-in:** 2
+- **Layer:** L3 utils · **Lines:** 65 · **Fan-out:** 3 · **Fan-in:** 2
 - **Imports (internal):** `src/data/connectionGroups.ts`, `src/types/spicyEntities.ts` *(type)*, `src/utils/entities/connectionFiles.ts`
 - **Imported by:** `src/components/archetype/MoreConnectionsSection.tsx`, `src/utils/entities/moreConnections.test.ts`
 

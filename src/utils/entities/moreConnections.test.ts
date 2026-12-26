@@ -13,7 +13,7 @@ test('lists the kinds that the main list leaves out, with how many there are in 
     groups: [
       { type: 'ultimate_parent', direction: 'outgoing', counts: [0, 1, 0, 0], rows: [row('org:parent', CURRENT)] },
       { type: 'granted_to', direction: 'incoming', counts: [900, 5, 0, 0], rows: [row('org:a', 0, '2019-01-01'), row('org:b', 0, '2023-01-01'), row('org:c', CURRENT)] },
-      { type: 'lobbied_agency', direction: 'outgoing', counts: [2, 0, 0, 0], rows: [row('org:d', 0), row('org:e', 0)] },
+      { type: 'lobbied_agency', direction: 'outgoing', counts: [3, 0, 0, 0], rows: [row('org:d', 0), row('org:e', 0), row('org:e', 0)] },
       { type: 'a_new_kind', direction: 'outgoing', counts: [1, 0, 0, 0], rows: [row('org:f', 0)] },
     ],
   });

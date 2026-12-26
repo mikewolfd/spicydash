@@ -91,7 +91,7 @@ export function groupByIdenticalCompanies(ranking: LinkRanking[]): InvestorGroup
 }
 
 export interface SharedDirectors {
-  /** Pairs of companies that report the same firm as a director. */
+  /** Pairs of companies that report the same person or firm as a director. */
   companyPairs: number;
   /** Companies in at least one such pair. */
   companies: number;
