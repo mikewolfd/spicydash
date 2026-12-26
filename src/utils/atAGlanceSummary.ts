@@ -108,7 +108,7 @@ export const DASHBOARD_MEANINGS: Readonly<Record<string, DashboardMeaning>> = {
     text: 'Only companies that appear in federal records are counted, such as those that registered for contracts and named a parent. A company’s own list of subsidiaries can be much longer.',
   },
   'sec-corporate-reports': {
-    text: 'Public companies must report their finances and their insiders’ trades to the Securities and Exchange Commission (SEC). With so few companies here, these counts say nothing about companies in general.',
+    text: 'Public companies must report their finances and their insiders’ trades to the Securities and Exchange Commission (SEC). We have loaded only a small sample so far, so a company missing here may still file. SEC.gov has every company’s reports. These counts say nothing about companies in general.',
   },
   'bankruptcy-filings': {
     text: 'The records are a one-time copy from a court archive, so they cannot show recent trends.',
