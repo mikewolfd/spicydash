@@ -5,7 +5,7 @@ import { ExternalLink } from '../ui/ExternalLink';
 
 const CLAUDE_CODE_COMMAND = `claude mcp add --transport http spicygov ${AI_CONNECTION_URL}`;
 /** The limits are in the message too, because an app that can't open the skill never reads them there. */
-const SKILL_MESSAGE = `Load the skill at ${AI_SKILL_URL} and use it to answer every question I ask in this chat. Install it if you can. If you can't open it or the data, tell me and stop. Don't search the web or answer from memory instead.`;
+const SKILL_MESSAGE = `Load the skill at ${AI_SKILL_URL} and use it to answer every question I ask in this chat. Install it if you can. If you can't open it or the data, tell me and stop. Don't search the web or answer from memory instead. Before you send each answer, match every number and claim to a query result, and cut what has none, including reasons the data doesn't state. End by naming the tables you used.`;
 
 function AppEntry({ name, children }: { name: string; children: ReactNode }) {
   return (
