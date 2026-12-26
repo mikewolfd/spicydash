@@ -4,7 +4,8 @@ import { CopyButton } from '../ui/CopyButton';
 import { ExternalLink } from '../ui/ExternalLink';
 
 const CLAUDE_CODE_COMMAND = `claude mcp add --transport http spicygov ${AI_CONNECTION_URL}`;
-const SKILL_MESSAGE = `Load the skill at ${AI_SKILL_URL} and use it to answer my questions. Install it if you can.`;
+/** The limits are in the message too, because an app that can't open the skill never reads them there. */
+const SKILL_MESSAGE = `Load the skill at ${AI_SKILL_URL} and use it to answer every question I ask in this chat. Install it if you can. If you can't open it or the data, tell me and stop. Don't search the web or answer from memory instead.`;
 
 function AppEntry({ name, children }: { name: string; children: ReactNode }) {
   return (
