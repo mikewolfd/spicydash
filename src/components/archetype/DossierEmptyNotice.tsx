@@ -26,7 +26,7 @@ export function DossierEmptyNotice({
         Nothing else found about this record
       </h2>
       <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary max-w-2xl">
-        It is listed in a public registry, but no other record we hold names it. Search its name to check for similar ones.
+        It is listed in a public registry, but no other record on SpicyGov names it. Search its name to check for similar ones.
       </p>
       <ControlRow className="mt-4">
         <ActionDestination

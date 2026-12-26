@@ -83,7 +83,7 @@ export function TopicsIndexView({
             Topics
           </h1>
           <p className="mt-2 max-w-3xl text-sm sm:text-base text-ink-secondary leading-relaxed">
-            The Congressional Research Service assigns bills one main policy area each. Open a topic
+            The Congressional Research Service assigns each bill to one main policy area. Open a topic
             for its bill trends, busiest committees, top sponsors, agencies and lobbying.
           </p>
         </div>

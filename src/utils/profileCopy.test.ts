@@ -186,7 +186,7 @@ test('a judge appointed twice is not said to have taken both seats in one year',
   assert.equal(
     buildProfileAtAGlance(roberts),
     'John Glover Roberts Jr. is a Supreme Court justice appointed by George W. Bush. ' +
-      'The financial reports we hold list 42 trips paid for by others.'
+      'The financial reports on SpicyGov list 42 trips paid for by others.'
   );
 });
 
