@@ -7,8 +7,8 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **895** (676 app/script, 219 tests) |
-| Total lines of code | **166,940** |
-| Total internal edges | **4975** (3920 runtime/side-effect/dynamic, 1055 type-only, 82 dynamic) |
+| Total lines of code | **166,954** |
+| Total internal edges | **4976** (3921 runtime/side-effect/dynamic, 1055 type-only, 82 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -19,9 +19,9 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 
 ```mermaid
 flowchart TD
-  L0_config["L0 config\n4 files · 110 lines"]
+  L0_config["L0 config\n4 files · 117 lines"]
   L1_types["L1 types\n13 files · 2,486 lines"]
-  L2_data["L2 data\n34 files · 5,238 lines"]
+  L2_data["L2 data\n34 files · 5,245 lines"]
   L3_utils["L3 utils\n189 files · 43,499 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n25 files · 4,766 lines"]
@@ -33,6 +33,7 @@ flowchart TD
   L7_root_config["L7 root-config\n1 files · 38 lines"]
   L7_test_helper["L7 test-helper\n4 files · 243 lines"]
   L7_tooling_script["L7 tooling/script\n46 files · 11,036 lines"]
+  L2_data -->|1| L0_config
   L2_data -->|19| L1_types
   L3_utils -->|10| L0_config
   L3_utils -->|144| L1_types
@@ -1636,9 +1637,9 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/publish/nameAnswers.ts`
 
 ### `src/config/reportForm.ts`
-- **Layer:** L0 config · **Lines:** 9 · **Fan-out:** 0 · **Fan-in:** 2
+- **Layer:** L0 config · **Lines:** 16 · **Fan-out:** 0 · **Fan-in:** 3
 - **Imports (internal):** *(none)*
-- **Imported by:** `src/components/report/ReportForm.tsx`, `src/hooks/useBotCheck.ts`
+- **Imported by:** `src/components/report/ReportForm.tsx`, `src/data/reportForm.test.ts`, `src/hooks/useBotCheck.ts`
 
 ### `src/config/siteLinks.ts`
 - **Layer:** L0 config · **Lines:** 3 · **Fan-out:** 0 · **Fan-in:** 5
@@ -1755,8 +1756,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/AppMainRouter.tsx`, `src/components/archetype/DossierHeader.tsx`, `src/components/LiveArchetypeView.tsx`, `src/components/records/RecordTypeView.tsx`, `src/hooks/routeLabels.ts`, `src/server/dossiers/dossierContext.ts`, `src/utils/aiQuestions.ts`, `src/utils/atAGlanceSummary.test.ts`, `src/utils/profileAtAGlance.ts`, `src/utils/recordNextQuestions.ts`
 
 ### `src/data/reportForm.test.ts`
-- **Layer:** L2 data · **Lines:** 33 · **Fan-out:** 1 · **Fan-in:** 0
-- **Imports (internal):** `src/data/reportForm.json`
+- **Layer:** L2 data · **Lines:** 40 · **Fan-out:** 2 · **Fan-in:** 0
+- **Imports (internal):** `src/config/reportForm.ts`, `src/data/reportForm.json`
 - **Imports (external):** `@formspec-org/engine/init-formspec-engine`, `@formspec-org/engine/render`, `@formspec-org/types`, `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 

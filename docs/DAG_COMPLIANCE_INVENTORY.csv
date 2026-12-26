@@ -1,7 +1,7 @@
 order,file,layer,lines,fan_in,fan_out,imports,status,axiom_ii_issues,axiom_iii_oversized,axiom_iv_silent_catches,axiom_v_raw_caches,axiom_vii_casts_or_any,layer_violations,cycles,reviewed,reviewed_by,reviewed_sha256,notes,visual_status,visual_reviewed,visual_reviewed_by,visual_reviewed_sha256,visual_notes,ux_status,ux_reviewed,ux_reviewed_by,ux_reviewed_sha256,ux_notes,ia_status,ia_reviewed,ia_reviewed_by,ia_reviewed_sha256,ia_notes
 1,src/config/catalogUrls.ts,L0 config,87,39,0,,compliant,,ok,0,0,,,,no,,,"Reviewed: L0 single source of truth for DDK catalog, federation, and SpicyEntities pointer URLs",not_reviewed,no,,,"Checked DDK_CATALOG_WEB_URL, SPICYGOV_POINTER_URL, and ALLOWED_DDK_HOSTS constants; pure endpoint config with no UI copy.",not_reviewed,no,,,Pure URL constant module for DDK catalog pointers (no rendered UI or external anchor markup); UX-55 checked—no third-party font/tracker hosts referenced.,not_reviewed,no,,,"Config constants only (DDK_CATALOG_WEB_URL, DDK_DATA_ORIGIN, SPICYGOV_POINTER_URL); no rendered UI copy, routes, or links."
 2,src/config/nameLookup.ts,L0 config,11,1,0,,compliant,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
-3,src/config/reportForm.ts,L0 config,9,2,0,,compliant,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
+3,src/config/reportForm.ts,L0 config,16,3,0,,compliant,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
 4,src/config/siteLinks.ts,L0 config,3,5,0,,compliant,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
 5,src/types/agencyHistory.ts,L1 types,24,3,0,,compliant,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
 6,src/types/askAi.ts,L1 types,12,7,0,,compliant,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
@@ -47,7 +47,7 @@ order,file,layer,lines,fan_in,fan_out,imports,status,axiom_ii_issues,axiom_iii_o
 46,src/data/usCodeTitles.ts,L2 data,57,1,0,,compliant,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
 47,src/data/cfrCitations.test.ts,L2 data,21,0,1,src/data/cfrCitations.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
 48,src/data/countries.test.ts,L2 data,14,0,1,src/data/countries.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
-49,src/data/reportForm.test.ts,L2 data,33,0,1,src/data/reportForm.json,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
+49,src/data/reportForm.test.ts,L2 data,40,0,2,src/config/reportForm.ts; src/data/reportForm.json,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
 50,src/data/siteName.test.ts,L2 data,14,0,1,src/data/siteName.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
 51,src/data/usCodeCitations.test.ts,L2 data,28,0,1,src/data/usCodeCitations.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
 52,src/utils/agencyChanges.ts,L3 utils,115,6,4,src/types/agencyHistory.ts[type]; src/utils/civicPrimitives.ts; src/utils/groupBy.ts; src/utils/joinNames.ts,compliant,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,

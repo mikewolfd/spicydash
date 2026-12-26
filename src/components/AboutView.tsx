@@ -153,7 +153,7 @@ export function AboutView({
           Tell us which page is wrong and what it should say. You don’t need an account.
           Reports are public, so leave out private details.
         </p>
-        <a href="#/report" className={LINK_CLASS}>Report a mistake</a>
+        <a href="#/report" className={`inline-flex min-h-11 sm:min-h-7 items-center ${LINK_CLASS}`}>Report a mistake</a>
       </AboutSection>
 
       <AboutSection title="The code is public">

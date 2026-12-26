@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BOT_CHECK_SCRIPT_URL, BOT_CHECK_SITE_KEY } from '../config/reportForm';
+import { BOT_CHECK_SCRIPT_URL, botCheckKeyFor } from '../config/reportForm';
 
 interface Turnstile {
   render(container: HTMLElement, options: Record<string, unknown>): string | undefined;
@@ -57,7 +57,7 @@ export function useBotCheck() {
     loadTurnstile().then((api) => {
       if (left || !containerRef.current) return;
       const id = api.render(containerRef.current, {
-        sitekey: BOT_CHECK_SITE_KEY,
+        sitekey: botCheckKeyFor(window.location.hostname),
         appearance: 'interaction-only',
         size: 'flexible',
         theme: 'light',

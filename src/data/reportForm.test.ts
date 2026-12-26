@@ -3,6 +3,7 @@ import test from 'node:test';
 import { initFormspecEngine } from '@formspec-org/engine/init-formspec-engine';
 import { createFormEngine } from '@formspec-org/engine/render';
 import type { FormDefinition } from '@formspec-org/types';
+import { botCheckKeyFor } from '../config/reportForm';
 import reportForm from './reportForm.json' with { type: 'json' };
 
 await initFormspecEngine();
@@ -29,4 +30,10 @@ test('an answer that is too long is refused with a reason', () => {
   const engine = openForm();
   engine.setValue('details', 'x'.repeat(4001));
   assert.deepEqual(problems(engine), ['details']);
+});
+
+test('the practice spam check is used only on a developer’s own machine', () => {
+  assert.equal(botCheckKeyFor('localhost'), botCheckKeyFor('127.0.0.1'));
+  assert.notEqual(botCheckKeyFor('spicygov.ai'), botCheckKeyFor('localhost'));
+  assert.equal(botCheckKeyFor('mikewolfd.github.io'), botCheckKeyFor('spicygov.ai'));
 });

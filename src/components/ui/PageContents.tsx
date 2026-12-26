@@ -166,7 +166,7 @@ export function PageContents({ action, children }: { action?: ReactNode; childre
                     key={`${i}-${section.label}`}
                     type="button"
                     onClick={() => goToSection(section)}
-                    className="inline-flex min-h-7 items-center text-left text-link underline-offset-2 hover:underline cursor-pointer"
+                    className="inline-flex min-h-7 min-w-6 items-center text-left text-link underline-offset-2 hover:underline cursor-pointer"
                   >
                     {section.label}
                   </button>
