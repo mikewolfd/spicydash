@@ -86,7 +86,8 @@ export function AskAiPrompt({ starter }: { starter?: AskAiStarter }) {
 
       <p className="text-sm leading-relaxed text-ink-secondary">
         You can ask follow-up questions in the same chat. For a new subject, or if the app starts
-        using other websites, start a new chat with a new prompt from here.
+        using other websites, start a new chat with a new prompt from here. Leave out private details,
+        such as your address or health.
       </p>
 
       {showPrompt && (
