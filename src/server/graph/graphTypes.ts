@@ -18,6 +18,8 @@ export interface RefspecIdentifierRow {
   description: string;
   pattern: string | null;
   multiplicity: string;
+  /** Values that the definition gives as examples. */
+  examples: string[];
 }
 
 export interface RefspecAgencyRow {

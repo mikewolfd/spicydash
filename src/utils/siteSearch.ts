@@ -33,6 +33,7 @@ import {
   type RankableSearchMatch,
 } from './searchRanking.ts';
 import { billWithCongress } from './civicPrimitives.ts';
+import { findNameAnswers } from './nameLookup.ts';
 import { loadSiteFile } from './siteData.ts';
 import { matchState, parseStateSearch } from './stateSearch.ts';
 
@@ -303,15 +304,20 @@ export const siteSearch: SearchEngine = {
     const query = rawQuery.trim();
     const empty: MultiCatalogSearchResponse = { query, matches: [], topics: [], dashboards: [] };
     if (query.length < MIN_QUERY_CHARS) return empty;
+    const answering = findNameAnswers(query);
     const guidanceMessage = buildUnsupportedQueryMessage(parseStructuredQuery(query));
     if (guidanceMessage) {
+      const nameAnswers = await answering;
+      // "01001" has the form of a ZIP code, which search does not cover, but it is also a known code.
+      if (nameAnswers.length > 0) return { ...empty, nameAnswers };
       return { ...empty, guidanceMessage, suggestedExamples: [...VERIFIED_SEARCH_EXAMPLES] };
     }
-    const [listed, filed, records, topicsIndex] = await Promise.all([
+    const [listed, filed, records, topicsIndex, nameAnswers] = await Promise.all([
       loadSiteFile<SearchName[]>('names'),
       loadNamesByWord(query),
       loadSiteFile<RecordNames>('record-names'),
       loadSiteFile<CrsTopicsIndexPayload>('topics'),
+      answering,
     ]);
     const names = [...listed, ...filed, ...namesOfRecords(records)];
     const topics = topicsIndex.topics.map((t) => ({
@@ -324,7 +330,7 @@ export const siteSearch: SearchEngine = {
     let pages = matchSitePages(query, topics);
     const recognizedFormat = describeQueryFormat(query);
     let correction: MultiCatalogSearchResponse['correction'];
-    if (matches.length + pages.topics.length + pages.dashboards.length === 0 && !exact && !recognizedFormat) {
+    if (matches.length + pages.topics.length + pages.dashboards.length + nameAnswers.length === 0 && !exact && !recognizedFormat) {
       const suggestion = suggestTypoCorrection(query, false, names.filter((n) => n.match.archetype === 'federal-agency').map((n) => n.match.title));
       const corrected = suggestion ? answer(suggestion.corrected, names) : [];
       if (suggestion && corrected.length > 0) {
@@ -337,9 +343,11 @@ export const siteSearch: SearchEngine = {
       query,
       matches: matches.map(toPublicSearchMatch),
       ...pages,
+      ...(nameAnswers.length > 0 ? { nameAnswers } : {}),
       ...(recognizedFormat ? { recognizedFormat } : {}),
       ...(correction ? { correction } : {}),
-      ...(correction ? {} : { aliasNote: SEARCH_COVERAGE_NOTE }),
+      // An answer has already shown the reader that the search understood.
+      ...(correction || nameAnswers.length > 0 ? {} : { aliasNote: SEARCH_COVERAGE_NOTE }),
       suggestedExamples: [...VERIFIED_SEARCH_EXAMPLES],
     };
   },

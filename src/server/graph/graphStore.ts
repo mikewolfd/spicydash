@@ -46,6 +46,7 @@ import {
   GRAPH_RETRY_MS,
   parseGraphBool,
   parseGraphStringArray,
+  readDefinitionExamples,
   readManifestParquet,
   readParquetFromUrl,
   safeFetchGraphJson,
@@ -313,6 +314,7 @@ function normalizeCatalogReferenceRows(raw: {
       description: str(r.description),
       pattern: r.pattern ? str(r.pattern) : null,
       multiplicity: str(r.multiplicity),
+      examples: readDefinitionExamples(str(r.definition_json)),
     })),
     agencyAliases: raw.aliasRows.map((r) => ({
       alias_id: str(r.alias_id),
@@ -454,7 +456,7 @@ async function loadMultiCatalogFresh(
     roster,
     committeeTitles,
   ] = await Promise.all([
-    readManifestParquet(refspecMan, 'identifier-definitions', ['name', 'concept', 'description', 'pattern', 'multiplicity']),
+    readManifestParquet(refspecMan, 'identifier-definitions', ['name', 'concept', 'description', 'pattern', 'multiplicity', 'definition_json']),
     readManifestParquet(refspecMan, 'agency-registry-organizations', ['resource_iri', 'fr_id', 'slug', 'name', 'short_name', 'parent', 'regulations_gov_codes', 'current_successors']),
     readManifestParquet(refspecMan, 'agency-registry-aliases', ['alias_id', 'name_key', 'fr_resource', 'fr_publisher_name', 'fr_relation', 'reasoning']),
     readManifestParquet(refspecMan, 'agency-registry-current-successors', ['original', 'successor']),

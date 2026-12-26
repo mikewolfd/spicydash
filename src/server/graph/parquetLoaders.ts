@@ -58,6 +58,13 @@ export function parseGraphStringArray(v: unknown): string[] {
   return [];
 }
 
+/** The example values in a column definition, which is stored as JSON text. */
+export function readDefinitionExamples(definitionJson: string): string[] {
+  if (!definitionJson) return [];
+  const { examples }: { examples?: unknown } = JSON.parse(definitionJson);
+  return Array.isArray(examples) ? examples.filter((value): value is string => typeof value === 'string') : [];
+}
+
 export function parseGraphBool(v: unknown): boolean {
   return v === true || v === 'true' || v === 1;
 }
