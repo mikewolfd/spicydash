@@ -17,6 +17,7 @@ import {
 import { AsyncState } from './ui/AsyncState';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { NextQuestions } from './ui/NextQuestions';
+import { PageContents } from './ui/PageContents';
 import { ShowTheData } from './ui/ShowTheData';
 import { StatGrid } from './ui/StatGrid';
 import { StatTile } from './ui/StatTile';
@@ -73,6 +74,7 @@ function TopicBriefingBody({ briefing }: { briefing: TopicBriefingPayload }) {
           </StatGrid>
         </section>
       )}
+      <PageContents />
       <TopicRules briefing={briefing} />
       <TopicBills briefing={briefing} />
       <TopicReports briefing={briefing} />

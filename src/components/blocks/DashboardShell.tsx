@@ -5,6 +5,7 @@ import { isPlainLeftClick, jumpToSectionById } from '../../utils/destinationMode
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { ControlRow } from '../ui/ControlRow';
+import { PageContents } from '../ui/PageContents';
 import { StatGrid } from '../ui/StatGrid';
 import { StatTile } from '../ui/StatTile';
 import { GlossaryText } from '../ui/TermDef';
@@ -143,6 +144,8 @@ export function DashboardShell({
         defaultSourceTable={defaultSourceTable}
         dataAsOfLabel={dataAsOfLabel}
       />
+
+      <PageContents />
 
       {/* Adaptive Editorial Dashboard Grid */}
       {layoutMode === 'full-width' ? (

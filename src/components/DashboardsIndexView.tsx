@@ -15,6 +15,7 @@ import { CustomAnalysisNote } from './CustomAnalysisNote';
 import { PageToolbar, type PageSearchProps } from './PageToolbar';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { NextQuestions } from './ui/NextQuestions';
+import { PageContents } from './ui/PageContents';
 import { GlossaryText } from './ui/TermDef';
 
 interface DashboardsIndexViewProps extends PageSearchProps {
@@ -69,39 +70,36 @@ export function DashboardsIndexView({
             .
           </p>
           <CustomAnalysisNote className="mt-2 max-w-3xl text-sm sm:text-base text-ink-secondary leading-relaxed" />
-
-          <nav
-            aria-label="Dashboard groups"
-            className="mt-5 flex flex-wrap gap-2"
-          >
-            {DASHBOARD_GROUPS.map((group) => {
-              const isSelected = selectedGroupId === group.id;
-              return (
-                <a
-                  key={group.id}
-                  href={`#/dashboards?group=${encodeURIComponent(group.id)}`}
-                  aria-current={isSelected ? 'location' : undefined}
-                  onClick={(e) => {
-                    if (!isPlainLeftClick(e)) return;
-                    e.preventDefault();
-                    onSelectGroup(group.id);
-                    jumpToSectionById(dashboardGroupSectionId(group.id));
-                  }}
-                  className={`inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-md border px-3 text-xs sm:text-sm font-medium transition-colors ${
-                    isSelected
-                      ? 'border-accent-line bg-tint text-link'
-                      : 'border-line bg-card text-ink-secondary hover:border-accent-line hover:text-link'
-                  }`}
-                >
-                  <span>{group.shortTitle}</span>
-                  <span className="text-xs text-ink-muted tabular-nums">
-                    ({group.dashboardSlugs.length})
-                  </span>
-                </a>
-              );
-            })}
-          </nav>
         </div>
+
+        <PageContents>
+          {DASHBOARD_GROUPS.map((group) => {
+            const isSelected = selectedGroupId === group.id;
+            return (
+              <a
+                key={group.id}
+                href={`#/dashboards?group=${encodeURIComponent(group.id)}`}
+                aria-current={isSelected ? 'location' : undefined}
+                onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
+                  e.preventDefault();
+                  onSelectGroup(group.id);
+                  jumpToSectionById(dashboardGroupSectionId(group.id));
+                }}
+                className={`inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-md border px-3 text-xs sm:text-sm font-medium transition-colors ${
+                  isSelected
+                    ? 'border-accent-line bg-tint text-link'
+                    : 'border-line bg-card text-ink-secondary hover:border-accent-line hover:text-link'
+                }`}
+              >
+                <span>{group.shortTitle}</span>
+                <span className="text-xs text-ink-muted tabular-nums">
+                  ({group.dashboardSlugs.length})
+                </span>
+              </a>
+            );
+          })}
+        </PageContents>
 
         <div className="space-y-10">
           {DASHBOARD_GROUPS.map((group) => (

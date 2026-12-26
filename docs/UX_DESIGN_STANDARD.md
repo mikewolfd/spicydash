@@ -240,9 +240,10 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
   3. **What can I do next?** (1 primary in-site action, e.g., jump to records or compare/filter inside the dashboard.)
 - **`UX-27` `[REVIEW]` — Insight First, Tables One Click Down:** Under rule 0.4 of `docs/IA_STANDARD.md`, full tables on a profile sit behind `Show the data` or a similar control. None is open by default, including the most relevant ones. Every profile SHALL:
   - Start with a **Summary ("At a glance")** paragraph (2–3 sentences of the top facts), then highlighted figures or a chart.
-  - Show a compact **Jump to section** table of contents on desktop and collapsible list on phone.
+  - Show the shared **On this page** list (`UX-60`) under its headline figures.
   - Keep **all full tables** and **relationship lists beyond 10 rows** in collapsed panels labeled with what they hold and how many rows (e.g., `"Show 54 more related organizations"`).
   - Keep **default visible word count ≤ 1,200 words** and **default visible external links ≤ 15** before expanding disclosures (all records remain reachable in 1 click).
+- **`UX-60` `[REVIEW]` — One List of Contents:** Every page long enough to scroll puts `PageContents` (`src/components/ui/PageContents.tsx`) under its title or headline figures. It reads the page's own `h2` headings, shows only with four or more, and leaves an **On this page** button in the corner once it scrolls away. A page SHALL NOT keep a list of its own sections. A part with a title but no `h2` carries `data-page-section`; the button that opens a closed part carries `data-opens-section`.
 - **`UX-28` `[REVIEW]` — Primary Action Stays On Site:** The single primary filled button (`bg-accent`) on any profile, topic, or dashboard MUST perform the core **in-site** action (e.g., `"Explore EPA records"`, `"Search this dashboard"`). Links leaving SpicyGov (Federal Register, Congress.gov, FEC.gov) MUST use **secondary or link styling**, never the primary CTA slot.
 - **`UX-29` `[REVIEW]` — No Repeated Tile Boilerplate:** Remove repeated `"Jump to records"` labels from every `StatTile`. A stat tile is either purely informational or a clean interactive tile with a concise accessible label (`aria-label="4,569 federal rules — jump to rules table"`) and subtle visual cue.
 

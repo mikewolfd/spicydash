@@ -291,7 +291,7 @@ describe('LiveArchetypeView states', () => {
   });
 
   it('opens only the section chosen in the section list', async () => {
-    const { fireEvent } = await import('@testing-library/react');
+    const { fireEvent, within } = await import('@testing-library/react');
     const screen = await renderProfile(
       makeSampleDossier({
         tables: ['Rules', 'Audits', 'Leases', 'Meetings', 'Awards'].map((title) =>
@@ -300,7 +300,8 @@ describe('LiveArchetypeView states', () => {
       })
     );
     assert.ok(screen.queryByText('Leases row') === null);
-    fireEvent.click(screen.getByRole('link', { name: 'Leases' }));
+    const contents = screen.getByRole('navigation', { name: 'On this page' });
+    fireEvent.click(within(contents).getByRole('button', { name: 'Leases' }));
     assert.ok(screen.getByText('Leases row'));
     assert.ok(screen.queryByText('Meetings row') === null);
   });
