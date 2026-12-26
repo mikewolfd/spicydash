@@ -8,6 +8,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { EgoNetworkPanel } from '../components/entities/EgoNetworkPanel.tsx';
 import { EntityDossierView } from '../components/entities/EntityDossierView.tsx';
+import { currentGroupsOf } from '../components/entities/EntityProfile.tsx';
 import { EvidenceReceiptList } from '../components/entities/EvidenceReceiptList.tsx';
 import { PowerDiffView } from '../components/entities/PowerDiffView.tsx';
 import { SixDegreesView } from '../components/entities/SixDegreesView.tsx';
@@ -483,6 +484,18 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
   });
   assert.deepEqual([openDossier.totals.boards, openDossier.totals.staff], [1, 1]);
   assert.ok(openDossier.relationships.staff?.some((r) => r.relationshipType === 'officer_of' && r.assumedOpen));
+
+  // Shared connections open on the kind that this name has the most of.
+  const [grant] = strictDossier.relationships.grants ?? openDossier.relationships.staff!;
+  const role = (relationshipType: string) => ({ ...grant, relationshipType, isCurrent: true, assumedOpen: false, conflict: false });
+  assert.deepEqual(
+    currentGroupsOf({
+      ...strictDossier,
+      ownershipTree: { parents: [], subsidiaries: [] },
+      relationships: { staff: [role('officer_of')], boards: [role('director_of'), role('director_of')] },
+    }),
+    ['boards', 'staff']
+  );
 
   const populatedHtml = renderToStaticMarkup(
     React.createElement(EntityDossierView, {
