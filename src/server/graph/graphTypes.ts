@@ -53,6 +53,8 @@ export interface RefspecAgencyEventRow {
   date_basis: string;
   originals: string[];
   result: string;
+  /** The laws, orders and notices behind the change, the main one first. */
+  records: { citation: string; url: string }[];
 }
 
 export interface RefspecPopularActRow {

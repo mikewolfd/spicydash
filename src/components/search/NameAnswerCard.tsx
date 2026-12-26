@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import type { AgencyAnswer, CodeAnswer, LawAnswer, NameAnswer, RegulationAnswer } from '../../types/nameLookup';
+import { describeAgencyChange } from '../../utils/agencyChanges';
 import { withoutThe } from '../../utils/civicPrimitives';
-import { joinNames } from '../../utils/joinNames';
 import { EVIDENCE_LABELS, lookupKeyOf } from '../../utils/nameLookup';
 import { formatRecordDate } from '../../utils/recordDates';
 import { ActionDestination } from '../ActionDestination';
@@ -12,8 +12,6 @@ import { GlossaryText } from '../ui/TermDef';
 
 const NAMES_SHOWN = 6;
 const SUBJECTS_SHOWN = 8;
-
-const nameAgencies = (names: readonly string[]): string => joinNames(names.map((name) => `the ${withoutThe(name)}`));
 
 function AnswerHeading({ children }: { children: ReactNode }) {
   return (
@@ -56,7 +54,7 @@ function AgencyChanges({ answer }: { answer: AgencyAnswer }) {
         <li key={`${date}|${to.join('|')}`} className="grid gap-x-6 gap-y-0.5 py-2.5 sm:grid-cols-4">
           <time dateTime={date} className="text-sm text-ink-muted">{formatRecordDate(date)}</time>
           <p className="text-base text-ink sm:col-span-3">
-            {`The work of ${nameAgencies(from)} passed to ${nameAgencies(to)}`}
+            {describeAgencyChange({ from, to })}
           </p>
         </li>
       ))}

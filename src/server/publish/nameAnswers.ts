@@ -2,6 +2,7 @@
 import { NAME_LOOKUP_GROUPS } from '../../config/nameLookup.ts';
 import { LAWS_BY_ACRONYM } from '../../data/lawAcronyms.ts';
 import type { AgencyChange, CodeAnswer, NameAnswer, NameAnswerFile } from '../../types/nameLookup.ts';
+import { AGENCY_CHANGES_NOTE, changesAround, indexChanges } from '../../utils/agencyChanges.ts';
 import { groupBy } from '../../utils/groupBy.ts';
 import { answerFileOf, lookupKeyOf, NAME_ANSWER_FILES } from '../../utils/nameLookup.ts';
 import { citeUsCode, formatStatutesAtLarge } from '../graph/graphIndexBuilders.ts';
@@ -87,34 +88,6 @@ export function answerLaws(acts: readonly RefspecPopularActRow[]): WrittenAnswer
 
 // ---- Agencies
 
-interface RecordedChange {
-  date: string;
-  from: string[];
-  to: string[];
-}
-
-/** Every agency that this one leads to, one change after another, or that led to it. */
-function changesFrom(agency: string, next: ReadonlyMap<string, RecordedChange[]>, endsOf: (change: RecordedChange) => string[]) {
-  const found = new Set<RecordedChange>();
-  const seen = new Set([agency]);
-  // A set also visits what is added to it on the way.
-  for (const iri of seen) {
-    for (const change of next.get(iri) ?? []) {
-      found.add(change);
-      for (const end of endsOf(change)) seen.add(end);
-    }
-  }
-  return found;
-}
-
-function byAgency(changes: readonly RecordedChange[], agenciesOf: (change: RecordedChange) => string[]) {
-  const index = new Map<string, RecordedChange[]>();
-  for (const change of changes) {
-    for (const iri of agenciesOf(change)) index.set(iri, [...(index.get(iri) ?? []), change]);
-  }
-  return index;
-}
-
 export function answerAgencies(
   agencies: readonly RefspecAgencyRow[],
   events: readonly RefspecAgencyEventRow[]
@@ -122,26 +95,18 @@ export function answerAgencies(
   const byIri = new Map(agencies.map((agency) => [agency.resource_iri, agency]));
   const nameOf = (iri: string): string | undefined => byIri.get(iri)?.name;
   const byShortName = groupBy(agencies.filter((a) => a.short_name), (a) => lookupKeyOf(a.short_name));
-  // The table has a row for each agency that a change led to.
-  const recorded = [...groupBy(events, (event) => event.event_id).values()].map((rows): RecordedChange => ({
-    date: rows[0].effective_date,
-    from: unique(rows.flatMap((row) => row.originals)),
-    to: unique(rows.map((row) => row.result)),
-  }));
-  const later = byAgency(recorded, (change) => change.from);
-  const earlier = byAgency(recorded, (change) => change.to);
+  const index = indexChanges(events);
   return agencies.flatMap((agency): WrittenAnswer[] => {
     const iri = agency.resource_iri;
     // An agency that only took on work still goes by its own name.
-    if (!later.has(iri)) return [];
-    const changes = unique([...changesFrom(iri, earlier, (c) => c.from), ...changesFrom(iri, later, (c) => c.to)])
+    if (!index.later.has(iri)) return [];
+    const changes = changesAround(iri, index)
       .map(({ date, from, to }): AgencyChange => ({
         date,
         from: from.flatMap((id) => nameOf(id) ?? []),
         to: to.flatMap((id) => nameOf(id) ?? []),
       }))
-      .filter(({ date, from, to }) => date && from.length > 0 && to.length > 0)
-      .sort((x, y) => x.date.localeCompare(y.date));
+      .filter(({ from, to }) => from.length > 0 && to.length > 0);
     if (changes.length === 0) return [];
     const shortName = agency.short_name;
     // Initials that several agencies use do not say which one is meant.
@@ -156,7 +121,7 @@ export function answerAgencies(
         changes,
         evidence: {
           basis: 'reviewed',
-          detail: 'Each change is dated from a public record. Older or smaller changes may be missing.',
+          detail: AGENCY_CHANGES_NOTE,
           sourceTable: 'refspec.agency-registry-events',
         },
         page: { kind: 'archetype', archetype: 'federal-agency', key: iri },

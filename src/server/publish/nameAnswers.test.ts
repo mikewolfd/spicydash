@@ -61,7 +61,7 @@ describe('what became of an agency', () => {
     resource_iri: id, fr_id: id, slug: id, name, short_name, parent: '', regulations_gov_codes: [], current_successors: [],
   });
   const event = (event_id: string, effective_date: string, originals: string[], result: string) => ({
-    event_id, effective_date, date_basis: '', originals, result,
+    event_id, effective_date, date_basis: '', originals, result, records: [],
   });
   const agencies = answerAgencies(
     [

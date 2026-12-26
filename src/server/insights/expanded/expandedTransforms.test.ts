@@ -153,6 +153,7 @@ function buildSyntheticMultiCatalogData(): MultiCatalogDataCache {
         date_basis: 'Reorganization Plan No. 3 of 1970; the EPA site refused the fetch (HTTP 403) and was not read',
         originals: ['urn:ref:federal-register-agency:1'],
         result: 'urn:ref:federal-register-agency:145',
+        records: [],
       },
     ],
     popularActs: [

@@ -1,3 +1,4 @@
+import type { AgencyHistory } from './agencyHistory.ts';
 import type { NameAnswer } from './nameLookup.ts';
 import type { PrecomputedTrail } from './catalog.ts';
 import type { GraphEdgeRecord, NotableTwoHopPath } from './graph.ts';
@@ -247,6 +248,7 @@ export interface LiveArchetypeDossier {
   documentContent?: ExecutiveOrderDocumentContent;
   stats: KeyStat[];
   lineageStages?: LifecycleStage[];
+  agencyHistory?: AgencyHistory;
   relationships: GraphEdgeRecord[];
   tables: DataTableSection[];
   ddkTables: DdkTableRef[];

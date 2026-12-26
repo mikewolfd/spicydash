@@ -29,6 +29,7 @@ import { DossierEvidenceTable } from './archetype/DossierEvidenceTable';
 import { DossierHeader, DossierLeadPlaceholder } from './archetype/DossierHeader';
 import { DossierLead } from './archetype/DossierLead';
 import { DossierSources } from './archetype/DossierSources';
+import { AgencyHistorySection } from './archetype/AgencyHistorySection';
 import { DossierLineageSection } from './archetype/DossierLineageAndPaths';
 import { DossierRelationshipsSection } from './archetype/DossierRelationshipsSection';
 import { DossierStatsStrip } from './archetype/DossierStatsStrip';
@@ -659,8 +660,10 @@ function DossierEvidenceBlocks({
           />
         ))}
 
-      {dossier.lineageStages && dossier.lineageStages.length > 0 && (
-        <DossierLineageSection stages={dossier.lineageStages} />
+      {dossier.agencyHistory ? (
+        <AgencyHistorySection history={dossier.agencyHistory} agencyKey={dossier.key} />
+      ) : (
+        <DossierLineageSection stages={dossier.lineageStages ?? []} />
       )}
 
       <DossierRelationshipsSection

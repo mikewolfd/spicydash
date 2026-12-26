@@ -9,7 +9,8 @@ import {
   buildFederalAgencySummary,
 } from '../../../utils/federalAgencyProfile.ts';
 import { edgesOfRecord } from '../../../utils/edgeLookup.ts';
-import { buildAgencyLineageStages } from '../../../utils/graphKernel.ts';
+import { buildAgencyHistory } from '../../../utils/agencyChanges.ts';
+import { buildAgencyLineageStages, UNLISTED_AGENCY } from '../../../utils/graphKernel.ts';
 import {
   agencyOfRecordsFilter,
   agencyRecordMatcher,
@@ -179,6 +180,12 @@ export async function buildFederalAgencyDossier(
     data.agencySuccessors,
     data.agencyEvents
   );
+
+  const agencyHistory = buildAgencyHistory(agency.resource_iri, data.agencyEvents, (iri) => {
+    const listed = data.agencies.find((a) => a.resource_iri === iri);
+    if (!listed) return { name: UNLISTED_AGENCY };
+    return { name: listed.name, key: iri, ...(listed.short_name ? { shortName: listed.short_name } : {}) };
+  });
 
   const registryNames = data.agencyAliases.filter((a) => a.fr_resource === agency.resource_iri);
   const aliases = registryNames.filter((a) => a.fr_relation === 'same');
@@ -370,6 +377,7 @@ export async function buildFederalAgencyDossier(
     identifiers,
     stats,
     lineageStages,
+    ...(agencyHistory ? { agencyHistory } : {}),
     relationships: relatedEdges,
     destinations: profileDestinations(data, relatedEdges, agencyNotablePaths),
     tables,
