@@ -100,7 +100,7 @@ export function HomeHeroSection({
     <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center pt-6 sm:pt-9 pb-8 sm:pb-10">
       <div className="lg:col-span-7 min-w-0">
         <h1 className="font-editorial font-normal text-3xl sm:text-hero text-ink text-balance">
-          One question shouldn’t take{' '}
+          Answering one question shouldn’t take{' '}
           <em className="italic text-link whitespace-nowrap">50 websites.</em>
         </h1>
 
@@ -187,14 +187,14 @@ export function HomeHeroSection({
         </div>
 
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-secondary">
-          Search finds a particular record. For a question that takes many records to answer, such as
-          who spent the most on lobbying,{' '}
-          <AskAiButton
-            label="ask with your AI app"
-            className="inline-flex min-h-11 sm:min-h-6 items-center font-medium text-link underline-offset-2 hover:underline cursor-pointer"
-          />
-          .
+          Have a bigger question, or want to spot a pattern? Public records from across government are
+          connected here, in one place. Explore them yourself, or use your AI app to draw out insights.
+          We’ve written a few questions to get you started.
         </p>
+        <AskAiButton
+          label="Ask with your AI app"
+          className="inline-flex min-h-11 sm:min-h-8 items-center text-sm font-medium text-link underline-offset-2 hover:underline cursor-pointer"
+        />
       </div>
 
       <div className="hidden lg:flex lg:col-span-5 items-center justify-end">

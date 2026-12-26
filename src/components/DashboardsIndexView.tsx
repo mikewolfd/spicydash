@@ -71,7 +71,7 @@ export function DashboardsIndexView({
           <CustomAnalysisNote className="mt-2 max-w-3xl text-sm sm:text-base text-ink-secondary leading-relaxed" />
 
           <nav
-            aria-label="Dashboard groups"
+            aria-label="Dashboard categories"
             className="mt-5 flex flex-wrap gap-2"
           >
             {DASHBOARD_GROUPS.map((group) => {

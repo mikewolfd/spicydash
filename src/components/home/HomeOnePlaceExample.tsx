@@ -30,7 +30,8 @@ export function HomeOnePlaceExample() {
           How does {COMPANY} make its case in Washington?
         </h2>
         <p className="mt-1 text-sm leading-relaxed text-ink-secondary">
-          The answer is spread over four official sources. Here they share one page.
+          The answer is spread over four official sources. We’ve brought them together
+          below.
         </p>
         <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
           {FINDINGS.map(({ source, finding }) => (
