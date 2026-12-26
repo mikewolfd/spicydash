@@ -7,8 +7,8 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **876** (661 app/script, 215 tests) |
-| Total lines of code | **165,357** |
-| Total internal edges | **4880** (3836 runtime/side-effect/dynamic, 1044 type-only, 79 dynamic) |
+| Total lines of code | **165,372** |
+| Total internal edges | **4881** (3837 runtime/side-effect/dynamic, 1044 type-only, 79 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -32,7 +32,7 @@ flowchart TD
   L6_composition_root["L6 composition-root\n3 files · 381 lines"]
   L7_root_config["L7 root-config\n1 files · 26 lines"]
   L7_test_helper["L7 test-helper\n4 files · 243 lines"]
-  L7_tooling_script["L7 tooling/script\n45 files · 10,926 lines"]
+  L7_tooling_script["L7 tooling/script\n45 files · 10,941 lines"]
   L2_data -->|19| L1_types
   L3_utils -->|10| L0_config
   L3_utils -->|139| L1_types
@@ -78,7 +78,7 @@ flowchart TD
   L7_tooling_script -->|16| L2_data
   L7_tooling_script -->|25| L3_utils
   L7_tooling_script -->|5| L4_server_core
-  L7_tooling_script -->|7| L5_server_domain
+  L7_tooling_script -->|8| L5_server_domain
 ```
 
 ## Dependency Cycles (Tarjan SCC)
@@ -311,8 +311,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-data.ts`, `scripts/dataTruthCases.ts` *(type)*, `scripts/liveGates.test.ts`
 
 ### `scripts/dataTruthCases.ts`
-- **Layer:** L7 tooling/script · **Lines:** 747 · **Fan-out:** 9 · **Fan-in:** 2
-- **Imports (internal):** `scripts/dataTruth.ts` *(type)*, `scripts/sampleRecords.ts`, `scripts/sourceTables.ts` *(type)*, `src/data/dashboardCatalog.ts`, `src/server/topicSubjects.ts`, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/organizationNames.ts`
+- **Layer:** L7 tooling/script · **Lines:** 762 · **Fan-out:** 10 · **Fan-in:** 2
+- **Imports (internal):** `scripts/dataTruth.ts` *(type)*, `scripts/sampleRecords.ts`, `scripts/sourceTables.ts` *(type)*, `src/data/dashboardCatalog.ts`, `src/server/graph/recordScope.ts`, `src/server/topicSubjects.ts`, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/organizationNames.ts`
 - **Imported by:** `scripts/check-data.ts`, `scripts/liveGates.test.ts`
 
 ### `scripts/docs.test.ts`
@@ -3126,9 +3126,9 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/server/graph/recordScope.ts`
-- **Layer:** L5 server-domain · **Lines:** 118 · **Fan-out:** 3 · **Fan-in:** 2
+- **Layer:** L5 server-domain · **Lines:** 118 · **Fan-out:** 3 · **Fan-in:** 3
 - **Imports (internal):** `src/server/core/parquetSlice.ts`, `src/server/manifestService.ts` *(type)*, `src/utils/civicPrimitives.ts`
-- **Imported by:** `src/server/graph/graphStore.ts`, `src/server/graph/recordScope.test.ts`
+- **Imported by:** `scripts/dataTruthCases.ts`, `src/server/graph/graphStore.ts`, `src/server/graph/recordScope.test.ts`
 
 ### `src/server/graph/refreshingSnapshot.test.ts`
 - **Layer:** L5 server-domain · **Lines:** 104 · **Fan-out:** 1 · **Fan-in:** 0
