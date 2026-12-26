@@ -83,6 +83,8 @@ export function buildRouteMatrix(): RouteAuditTarget[] {
     { label: 'Topics index', hash: '#/topics' },
     { label: 'Recent activity page', hash: '#/activity' },
     { label: 'About page', hash: '#/about' },
+    { label: 'About: use-ai', hash: '#/about/use-ai' },
+    { label: 'About: more-help', hash: '#/about/more-help' },
     { label: 'Glossary page', hash: '#/glossary' },
     { label: 'Sources index', hash: '#/sources' },
     { label: 'Source: federal-register', hash: '#/source/federal-register' },

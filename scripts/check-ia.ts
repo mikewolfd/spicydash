@@ -93,6 +93,8 @@ export function buildIaRoutes(topicSlugs: readonly string[]): IaRoute[] {
     ...SAMPLE_RECORDS.map((r): IaRoute => ({ id: `record-${r.archetype}`, label: `Record ${r.archetype}`, hash: recordHash(r), expectedNav: 'none' })),
     ...LISTED_TYPES.map((type): IaRoute => ({ id: `records-${type}`, label: `Records ${type}`, hash: recordTypeHref(type), expectedNav: 'none', checkTitle: true })),
     { id: 'about', label: 'About page', hash: '#/about', expectedNav: 'none', checkTitle: true },
+    { id: 'about-use-ai', label: 'AI guide page', hash: '#/about/use-ai', expectedNav: 'none', checkTitle: true },
+    { id: 'about-more-help', label: 'More help page', hash: '#/about/more-help', expectedNav: 'none', checkTitle: true },
     { id: 'glossary', label: 'Glossary page', hash: '#/glossary', expectedNav: 'none', checkTitle: true },
     { id: 'sources', label: 'Sources index', hash: '#/sources', expectedNav: 'none', checkTitle: true },
     ...SAMPLE_SOURCE_IDS.map((id): IaRoute => ({ id: `source-${id}`, label: `Source ${id}`, hash: `#/source/${id}`, expectedNav: 'none', checkTitle: true })),
