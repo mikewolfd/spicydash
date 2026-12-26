@@ -1,7 +1,5 @@
 import { AI_CATALOG_URL, AI_SKILL_URL, DDK_DATA_ORIGIN } from '../config/catalogUrls.ts';
 
-const PROPOSE_DASHBOARD_GITHUB_BASE =
-  'https://github.com/mikewolfd/spicygov/issues/new';
 
 /** Questions the public tables can answer, for people who are not sure what to ask. */
 export const AI_EXAMPLE_QUESTIONS: readonly { label: string; question: string }[] = [
@@ -122,25 +120,4 @@ Before you send each answer, check your draft against the files:
 Answer in plain words, with the finding first. Then give the dates the tables cover, whether amounts are final, estimated or projected, and what is left out. Link to the official record, such as a bill or a rule, where a table has one.
 
 My first question: ${question.trim()}`;
-}
-
-/**
- * Builds a static GitHub new-issue URL for proposing a dashboard idea.
- * Does not transmit any user input or submit anything automatically.
- */
-export function buildProposeDashboardGithubUrl(): string {
-  const params = new URLSearchParams({
-    title: 'Dashboard idea',
-    body: [
-      '### What question should this dashboard answer?',
-      '',
-      '',
-      '### Which public records or datasets would it use?',
-      '',
-      '',
-      '### Who would use it?',
-      '',
-    ].join('\n'),
-  });
-  return `${PROPOSE_DASHBOARD_GITHUB_BASE}?${params.toString()}`;
 }

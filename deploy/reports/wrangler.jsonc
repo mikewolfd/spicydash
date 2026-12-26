@@ -1,0 +1,19 @@
+{
+  "name": "spicygov-reports",
+  "account_id": "174055408ff1560e60601c4d12c561c4",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-24",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "spicygov.ai/api/report", "zone_name": "spicygov.ai" }],
+  "vars": {
+    "REPOSITORY": "mikewolfd/spicydash",
+    "ALLOWED_ORIGINS": "https://spicygov.ai https://www.spicygov.ai https://mikewolfd.github.io"
+  },
+  // Cloudflare counts these at each of its locations, so they are rough limits.
+  "ratelimits": [
+    { "name": "READER_LIMIT", "namespace_id": "7301", "simple": { "limit": 3, "period": 60 } },
+    { "name": "TOTAL_LIMIT", "namespace_id": "7302", "simple": { "limit": 20, "period": 60 } }
+  ],
+  "observability": { "enabled": true }
+}

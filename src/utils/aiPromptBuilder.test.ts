@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AI_CATALOG_URL } from '../config/catalogUrls.ts';
-import { AI_SKILL_MESSAGE, buildAskAiPrompt, buildProposeDashboardGithubUrl } from './aiPromptBuilder.ts';
+import { AI_SKILL_MESSAGE, buildAskAiPrompt } from './aiPromptBuilder.ts';
 
 test('the prompt names the list of tables and DuckDB, and leaves room for a question typed after pasting', () => {
   const blank = buildAskAiPrompt('  ');
@@ -32,12 +32,4 @@ test('the prompt and the skill message both say where to look before calling som
     for (const table of ['congress-bills', 'cbo-spending-detail', 'hearing-transcripts']) assert.ok(text.includes(`"${table}"`));
     assert.match(text, /search the list again with other words/);
   }
-});
-
-test('buildProposeDashboardGithubUrl generates a valid static GitHub issue draft URL', () => {
-  const url = buildProposeDashboardGithubUrl();
-  assert.ok(url.startsWith('https://github.com/mikewolfd/spicygov/issues/new?'));
-  const parsed = new URL(url);
-  assert.equal(parsed.searchParams.get('title'), 'Dashboard idea');
-  assert.ok(parsed.searchParams.get('body')?.includes('What question should this dashboard answer?'));
 });

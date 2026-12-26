@@ -1,7 +1,6 @@
 import { AI_GUIDE_HREF } from '../config/siteLinks';
 import { ABOUT_PAGES } from '../data/aboutPages';
 import {
-  REPORT_MISTAKE_URL,
   SITE_CODE_URL,
   SITE_INDEPENDENCE_NOTE,
   SITE_NAME,
@@ -153,10 +152,10 @@ export function AboutView({
 
       <AboutSection title="Report a mistake">
         <p>
-          Tell us which page is wrong and what it should say. Reports are kept on GitHub, where
-          you need an account and anyone can read what you post.
+          Tell us which page is wrong and what it should say. You don’t need an account.
+          Reports are public, so leave out private details.
         </p>
-        <ExternalLink href={REPORT_MISTAKE_URL}>Report a mistake</ExternalLink>
+        <a href="#/report" className={`inline-flex min-h-11 sm:min-h-7 items-center ${LINK_CLASS}`}>Report a mistake</a>
       </AboutSection>
 
       <AboutSection title="The code is public">
