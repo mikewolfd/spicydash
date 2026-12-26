@@ -64,7 +64,7 @@ export function DashboardsIndexView({
             {liveDdkIndex ? `: it has ${formatCatalogSize(liveDdkIndex)}` : ''}.{' '}
             <AskAiButton
               label="Ask your own with your AI app"
-              className="font-semibold text-link hover:underline underline-offset-2 cursor-pointer"
+              className="inline-flex min-h-11 sm:min-h-6 items-center font-semibold text-link hover:underline underline-offset-2 cursor-pointer"
             />
             .
           </p>
