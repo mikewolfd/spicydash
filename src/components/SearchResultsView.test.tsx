@@ -209,6 +209,20 @@ describe('SearchResultsView', () => {
     assert.deepEqual(requests, ['/test/search?q=20001']);
   });
 
+  it('answers what a code can mean even when no record matches it', async () => {
+    respondWith(() => searchAnswer({
+      query: '01001',
+      nameAnswers: [{
+        kind: 'code', name: '01001',
+        meanings: [{ title: 'A county, 2020 Census', detail: '' }, { title: 'A ZIP Code area', detail: '' }],
+        evidence: { basis: 'publisher', detail: '', sourceTable: 'refspec.identifier-definitions' },
+      }],
+    }));
+    const screen = await renderResults('01001');
+    await screen.findByText('01001 can mean 2 different things');
+    assert.doesNotMatch(document.body.textContent ?? '', /no matches|nothing/i);
+  });
+
   it('says what search leaves out when nothing is found', async () => {
     respondWith(() => searchAnswer({ query: 'zzzz' }));
     const screen = await renderResults('zzzz');

@@ -58,6 +58,21 @@ export function parseGraphStringArray(v: unknown): string[] {
   return [];
 }
 
+/** The example values in a column definition, which is stored as JSON text. */
+export function readDefinitionExamples(definitionJson: string): string[] {
+  if (!definitionJson) return [];
+  const { examples }: { examples?: unknown } = JSON.parse(definitionJson);
+  return Array.isArray(examples) ? examples.filter((value): value is string => typeof value === 'string') : [];
+}
+
+/** The cited records of a change. A record without a web address cannot be checked, so it is left out. */
+export function readPublicRecords(value: unknown): { citation: string; url: string }[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((record: Record<string, unknown> | null) => ({ citation: str(record?.citation), url: str(record?.url) }))
+    .filter(({ citation, url }) => citation && url.startsWith('https://'));
+}
+
 export function parseGraphBool(v: unknown): boolean {
   return v === true || v === 'true' || v === 1;
 }

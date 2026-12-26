@@ -18,6 +18,8 @@ export interface RefspecIdentifierRow {
   description: string;
   pattern: string | null;
   multiplicity: string;
+  /** Values that the definition gives as examples. */
+  examples: string[];
 }
 
 export interface RefspecAgencyRow {
@@ -51,6 +53,8 @@ export interface RefspecAgencyEventRow {
   date_basis: string;
   originals: string[];
   result: string;
+  /** The laws, orders and notices behind the change, the main one first. */
+  records: { citation: string; url: string }[];
 }
 
 export interface RefspecPopularActRow {

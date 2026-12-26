@@ -46,8 +46,10 @@ import {
   GRAPH_RETRY_MS,
   parseGraphBool,
   parseGraphStringArray,
+  readDefinitionExamples,
   readManifestParquet,
   readParquetFromUrl,
+  readPublicRecords,
   safeFetchGraphJson,
   scanCatalogTable,
 } from './parquetLoaders.ts';
@@ -313,6 +315,7 @@ function normalizeCatalogReferenceRows(raw: {
       description: str(r.description),
       pattern: r.pattern ? str(r.pattern) : null,
       multiplicity: str(r.multiplicity),
+      examples: readDefinitionExamples(str(r.definition_json)),
     })),
     agencyAliases: raw.aliasRows.map((r) => ({
       alias_id: str(r.alias_id),
@@ -332,6 +335,7 @@ function normalizeCatalogReferenceRows(raw: {
       date_basis: str(r.date_basis),
       originals: parseGraphStringArray(r.originals),
       result: str(r.result),
+      records: readPublicRecords(r.public_records),
     })),
     popularActs: raw.popularActRows.map((r) => ({
       // The U.S. Code index still has typewriter quotes: ``Six Triple Eight''
@@ -454,11 +458,11 @@ async function loadMultiCatalogFresh(
     roster,
     committeeTitles,
   ] = await Promise.all([
-    readManifestParquet(refspecMan, 'identifier-definitions', ['name', 'concept', 'description', 'pattern', 'multiplicity']),
+    readManifestParquet(refspecMan, 'identifier-definitions', ['name', 'concept', 'description', 'pattern', 'multiplicity', 'definition_json']),
     readManifestParquet(refspecMan, 'agency-registry-organizations', ['resource_iri', 'fr_id', 'slug', 'name', 'short_name', 'parent', 'regulations_gov_codes', 'current_successors']),
     readManifestParquet(refspecMan, 'agency-registry-aliases', ['alias_id', 'name_key', 'fr_resource', 'fr_publisher_name', 'fr_relation', 'reasoning']),
     readManifestParquet(refspecMan, 'agency-registry-current-successors', ['original', 'successor']),
-    readManifestParquet(refspecMan, 'agency-registry-events', ['event_id', 'effective_date', 'date_basis', 'originals', 'result']),
+    readManifestParquet(refspecMan, 'agency-registry-events', ['event_id', 'effective_date', 'date_basis', 'originals', 'result', 'public_records']),
     readManifestParquet(refspecMan, 'usc-popular-names', ['name', 'name_key', 'content_type', 'table3_key', 'usc_title', 'usc_section', 'see_also', 'see_also_key', 'release_point', 'statutes_at_large_volume', 'statutes_at_large_page']),
     readManifestParquet(refspecMan, 'atlas-schemes', ['scheme', 'name']),
     readManifestParquet(refspecMan, 'atlas-concepts', ['resource', 'pref_label', 'definition', 'scheme', 'notations_json']),

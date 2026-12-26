@@ -1,3 +1,5 @@
+import type { AgencyHistory } from './agencyHistory.ts';
+import type { NameAnswer } from './nameLookup.ts';
 import type { PrecomputedTrail } from './catalog.ts';
 import type { GraphEdgeRecord, NotableTwoHopPath } from './graph.ts';
 import type {
@@ -132,6 +134,8 @@ export interface MultiCatalogSearchResponse {
   guidanceMessage?: string;
   suggestedExamples?: string[];
   aliasNote?: string;
+  /** What the words stand for, when they are a known name, code or citation. */
+  nameAnswers?: NameAnswer[];
   intentNote?: { modifier: string; label: string; href: string };
 }
 
@@ -244,6 +248,7 @@ export interface LiveArchetypeDossier {
   documentContent?: ExecutiveOrderDocumentContent;
   stats: KeyStat[];
   lineageStages?: LifecycleStage[];
+  agencyHistory?: AgencyHistory;
   relationships: GraphEdgeRecord[];
   tables: DataTableSection[];
   ddkTables: DdkTableRef[];

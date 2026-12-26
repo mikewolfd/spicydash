@@ -7,6 +7,7 @@ import type { InsightDashboard, TopicLens } from '../types/entities';
 import { buildSearchNextQuestions } from '../utils/pageNextQuestions';
 import { SEARCH_COVERAGE_NOTE } from '../utils/siteSearch';
 import { SearchBar } from './SearchBar';
+import { NameAnswerCards } from './search/NameAnswerCard';
 import { SearchDashboardsSection } from './search/SearchDashboardsSection';
 import { SearchDirectoryMatchesSection } from './search/SearchDirectoryMatchesSection';
 import { SearchStart } from './search/SearchStart';
@@ -288,6 +289,10 @@ export function SearchResultsView({
       )}
 
       {!trimmedQuery && <SearchStart dashboardCount={insights.length} />}
+
+      {!searchError && activeTypeFilter === 'all' && (
+        <NameAnswerCards answers={results.nameAnswers} query={trimmedQuery} />
+      )}
 
       {prioritizeTopics && dashboardsSection}
 

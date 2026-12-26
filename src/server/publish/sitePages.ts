@@ -46,6 +46,7 @@ import { buildLookupFiles } from './lookupTables.ts';
 import { buildHearingMeetingFiles, readMeetingVideos, type VideoIndex } from './meetingVideos.ts';
 import { buildRecordLists } from './recordLists.ts';
 import { loadPublicLaws } from './publicLaws.ts';
+import { fileNameAnswers, listNameAnswers } from './nameAnswers.ts';
 import { listSearchNames } from './searchNames.ts';
 import type { SiteFiles } from './siteFiles.ts';
 import { listTopicNames, readBillSubjects } from './topicNames.ts';
@@ -200,6 +201,7 @@ export async function buildSitePages(
         const { always, byWord } = fileSearchNames(listSearchNames(data));
         await page('names', async () => always);
         for (const [name, content] of byWord) await files.addPage(name, content);
+        for (const [name, content] of fileNameAnswers(listNameAnswers(data))) await files.addPage(name, content);
         await page('public-laws', async () => loadPublicLaws(await getLiveManifest()));
         await page('open-dockets', async () => loadOpenDockets(await getLiveManifest()));
       },

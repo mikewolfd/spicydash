@@ -6,6 +6,7 @@ import type {
   SearchCorrectionMeta,
   TopicLens,
 } from '../types/entities';
+import type { NameAnswer } from '../types/nameLookup';
 import { VERIFIED_SEARCH_EXAMPLES } from '../data/searchAliases';
 import { groupDirectoryMatches } from '../utils/searchMatching';
 import { findSitePages } from '../utils/sitePages';
@@ -51,6 +52,7 @@ function buildSearchHeadingText(args: {
 
 interface SearchMeta {
   liveMatches: LiveSearchMatch[];
+  nameAnswers: NameAnswer[];
   identifierNote: string | null;
   correction: SearchCorrectionMeta | null;
   guidanceMessage: string | null;
@@ -63,6 +65,7 @@ interface SearchMeta {
 function mapResponseToMeta(res: MultiCatalogSearchResponse | undefined): SearchMeta {
   return {
     liveMatches: res?.matches ?? [],
+    nameAnswers: res?.nameAnswers ?? [],
     identifierNote: res?.identifierNote ?? null,
     correction: res?.correction ?? null,
     guidanceMessage: res?.guidanceMessage ?? null,
@@ -167,7 +170,8 @@ export function useSearchResults(
     () => (trimmedQuery ? findSitePages(response?.dashboards, insights) : insights),
     [trimmedQuery, response, insights]
   );
-  const hasResults = matchingTopics.length + matchingInsights.length + liveMatches.length > 0;
+  const hasResults =
+    matchingTopics.length + matchingInsights.length + liveMatches.length + meta.nameAnswers.length > 0;
 
   const headingText = buildSearchHeadingText({
     trimmedQuery,

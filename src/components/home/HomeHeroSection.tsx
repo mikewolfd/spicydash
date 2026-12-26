@@ -190,7 +190,7 @@ export function HomeHeroSection({
           who spent the most on lobbying,{' '}
           <AskAiButton
             label="ask with your AI app"
-            className="font-medium text-link underline-offset-2 hover:underline cursor-pointer"
+            className="inline-flex min-h-11 sm:min-h-6 items-center font-medium text-link underline-offset-2 hover:underline cursor-pointer"
           />
           .
         </p>

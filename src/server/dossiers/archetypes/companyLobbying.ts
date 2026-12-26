@@ -8,6 +8,7 @@ import type { DataTableSection, KeyStat } from '../../../types/visualizations.ts
 import { asOptionalNumber, asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
+import { groupBy } from '../../../utils/groupBy.ts';
 import { countOf } from '../../../utils/joinNames.ts';
 import { loadSiteFile, shardOf } from '../../../utils/siteData.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
@@ -84,16 +85,6 @@ interface Client {
   reports: Report[];
 }
 
-function groupReports<K>(reports: Iterable<Report>, keyOf: (report: Report) => K): Map<K, Report[]> {
-  const groups = new Map<K, Report[]>();
-  for (const report of reports) {
-    const group = groups.get(keyOf(report));
-    if (group) group.push(report);
-    else groups.set(keyOf(report), [report]);
-  }
-  return groups;
-}
-
 /** Registrations and their amendments ("RR", "RA") say who will lobby, not what was spent. */
 const isRegistration = (row: Row): boolean => /^R/i.test(s(row.filing_type).trim());
 
@@ -166,7 +157,7 @@ export function createLobbyingTally(concerns: (normalizedName: string) => boolea
     },
     finish(): Map<string, Client> {
       return new Map(
-        [...groupReports(latest.values(), (report) => report.client)].map(([key, reports]) => [
+        [...groupBy(latest.values(), (report) => report.client)].map(([key, reports]) => [
           key,
           { name: names.get(key) ?? key, reports },
         ])
@@ -181,7 +172,7 @@ const sumAmounts = (amounts: (number | null)[]): number | null => {
 };
 
 function addUpYears(reports: Report[], ownNames: readonly string[]): LobbyingYear[] {
-  const byYear = groupReports(reports, (report) => report.year);
+  const byYear = groupBy(reports, (report) => report.year);
   return [...byYear]
     .map(([year, own]) => ({
       year,
