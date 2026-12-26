@@ -6,6 +6,7 @@ import { forgetSiteFiles } from '../utils/siteData.ts';
 import { useLookupFiles } from './core/lookupFiles.ts';
 import {
   getCatalogManifest,
+  holdCatalogReleases,
   readParquetTable,
   type CatalogManifestCache,
 } from './manifestService.ts';
@@ -145,4 +146,18 @@ describe('readParquetTable', () => {
       /Incomplete release table house_disbursements/
     );
   });
+});
+
+it('reads a held catalog at its fixed release, without asking for the newest', async () => {
+  const url = 'https://data.spicygov.ai/ddk-catalogs/held/current.json';
+  const asked: string[] = [];
+  const fetchImpl: typeof fetch = async (input) => {
+    asked.push(String(input));
+    return new Response(JSON.stringify({ logical_tables: RELEASE.logical_tables }), { status: 200 });
+  };
+  holdCatalogReleases({ [url]: 'older-release' });
+  const manifest = await getCatalogManifest(url, false, { fetchImpl, retries: 0 });
+  assert.equal(manifest.releaseId, 'older-release');
+  assert.equal(manifest.byTableName.house_disbursements.rowCount, 5);
+  assert.deepEqual(asked, ['https://data.spicygov.ai/ddk-catalogs/held/releases/older-release/catalog/release.manifest.json']);
 });

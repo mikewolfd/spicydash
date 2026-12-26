@@ -11,12 +11,14 @@ import { asyncBufferFromUrl, parquetMetadataAsync, parquetReadObjects } from 'hy
 import { compressors } from 'hyparquet-compressors';
 import {
   DDK_ALLOWED_CATALOG_HOST,
+  releaseManifestKey,
   REFSPEC_POINTER_URL,
   SPICYENTITIES_POINTER_URL,
   SPICYGOV_POINTER_URL,
 } from '../src/config/catalogUrls.ts';
 import { ddkFetchJson } from '../src/utils/ddkFetch.ts';
 import { resilientParquetFetch } from '../src/utils/parquetRangeReader.ts';
+import { heldReleaseOf } from './heldReleases.ts';
 
 export type SourceCatalogName = 'spicygov' | 'spicyentities' | 'refspec';
 export type SourceRow = Record<string, unknown>;
@@ -54,7 +56,8 @@ export async function openSourceTables(catalog: SourceCatalogName = 'spicygov'):
     POINTERS[catalog],
     FETCH_OPTIONS
   );
-  const key = pointer.release_manifest?.remote_key;
+  const held = heldReleaseOf(POINTERS[catalog]);
+  const key = held ? releaseManifestKey(POINTERS[catalog], held) : pointer.release_manifest?.remote_key;
   if (!key) throw new Error(`The ${catalog} pointer names no release manifest`);
   const manifest = await ddkFetchJson<{
     logical_tables?: Array<{ table_name: string; members?: Array<{ url: string; rows?: number; size?: number }> }>;
@@ -95,7 +98,7 @@ export async function openSourceTables(catalog: SourceCatalogName = 'spicygov'):
   };
 
   return {
-    releaseId: pointer.release_id ?? '',
+    releaseId: held ?? pointer.release_id ?? '',
     rowCount,
     scan,
     select: async (table, columns, keep) => {
