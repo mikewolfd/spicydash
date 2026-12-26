@@ -81,12 +81,36 @@ interface PublishedTerm {
   topicSlugs?: Record<string, string>;
 }
 
+/** An organization without its ID, which the entry has, and without the fields that are empty. */
+export type PublishedOrg = Partial<Omit<OrgEntityMeta, 'orgId'>>;
+
+const EMPTY_ORG: Omit<OrgEntityMeta, 'orgId'> = {
+  canonicalName: '', orgKind: '', parentOrgId: '', secCik: '', uei: '', ein: '', fecCommitteeId: '',
+  ldaRegistrantId: '', ldaClientId: '', agencyCode: '', state: '', edgeCount: 0,
+};
+
+/** Most of the directory is organizations with a name and one number, so their empty fields add up to megabytes. */
+export function packOrg(org: OrgEntityMeta): PublishedOrg {
+  return Object.fromEntries(Object.entries(org).filter(([field, value]) => field !== 'orgId' && value));
+}
+
+/** The official numbers in an organization's own fields, written the way `externalIds` lists them. */
+export function numbersOf({ secCik, fecCommitteeId, uei, ein }: OrgEntityMeta): string[] {
+  const [cik, committee, sam] = [secCik, fecCommitteeId, uei].map((number) => number.toLowerCase());
+  return [
+    ...(cik ? [`:cik:${cik}`, `:${cik}`, ...new Set([`sec:${cik}`, `sec:${cik.padStart(10, '0')}`])] : []),
+    ...(committee ? [`:${committee}`, `fec_committee:${committee}`] : []),
+    ...(sam ? [`:${sam}`, `sam:${sam}`] : []),
+    ...(ein ? [`ein:${ein.replace(/\D/g, '')}`] : []),
+  ];
+}
+
 export interface DirectoryEntry {
   id: string;
-  org?: OrgEntityMeta;
+  org?: PublishedOrg;
   person?: Person;
   names?: Name[];
-  /** Official numbers, as "system:value". */
+  /** Official numbers that `org` does not already give, as "system:value". */
   externalIds?: string[];
   node?: GraphNodeSummary;
   edges?: GraphEdgeRecord[];
@@ -107,11 +131,7 @@ function stubPerson(id: string, name: string, role: string, bioguide = ''): Pers
 }
 
 function stubOrg(id: string, name: string, { orgKind = '', committeeSystemCode, degree }: Neighbor): OrgEntityMeta {
-  return {
-    orgId: id, canonicalName: name, orgKind, committeeSystemCode, edgeCount: degree,
-    parentOrgId: '', secCik: '', uei: '', ein: '', fecCommitteeId: '',
-    ldaRegistrantId: '', ldaClientId: '', agencyCode: '', state: '',
-  };
+  return { ...EMPTY_ORG, orgId: id, canonicalName: name, orgKind, committeeSystemCode, edgeCount: degree };
 }
 
 /** Puts published entries back into the shape of the full directory. */
@@ -145,14 +165,15 @@ export function assembleDirectory(
     }
   }
   // After the stubs, so that a full entry replaces them.
-  for (const { id, org, person, externalIds, node, ...entry } of entries) {
+  for (const { id, org: packed, person, externalIds, node, ...entry } of entries) {
+    const org = packed && { ...EMPTY_ORG, ...packed, orgId: id };
     if (org) orgMetaById.set(id, org);
     if (person) {
       people.byId.set(id, person);
       for (const code of [person.bioguide, person.candidate]) if (code) people.byExternal.set(code.toLowerCase(), person);
     }
     if (entry.names) names.byId.set(id, entry.names);
-    for (const externalId of externalIds ?? []) {
+    for (const externalId of [...(externalIds ?? []), ...(org ? numbersOf(org) : [])]) {
       const [system, value] = splitExternalId(externalId);
       if (system) externalEntityIdMap.set(externalId, id);
       else orgIdByExternalId.set(value, id);
@@ -210,7 +231,7 @@ export function termKeys(listings: readonly AtlasConceptHit[]): string[] {
 }
 
 /** "sam:ABC" has a system. A bare number is listed without one, as ":ABC". */
-function splitExternalId(externalId: string): [system: string, value: string] {
+export function splitExternalId(externalId: string): [system: string, value: string] {
   const at = externalId.indexOf(':');
   return [externalId.slice(0, at), externalId.slice(at + 1)];
 }
