@@ -53,16 +53,21 @@ const isAboutComments = (question: string): boolean => /\bcomment(?:s|ed|ers?|in
  * it to Claude Code with the example questions above. The rules come first because apps drifted to
  * other websites after their first answer. On 2026-12-26 it stayed on these files through follow-up
  * questions in Claude Code, but took a bill's status and an agency's spending from the wrong table,
- * so the prompt names the right ones.
+ * so the prompt names the right ones. It also explained numbers beyond the data and searched for too
+ * few words. Asking a model to look over its own answer doesn't fix that (arXiv 2310.01798), but
+ * checking each claim against new evidence does (arXiv 2608.27768), so the last list asks for queries.
+ * "Don't guess" rules alone can make an app refuse what the data does answer (arXiv 2601.02023), so
+ * the prompt also says what it may work out. Keep it short: apps skip rules as a list grows.
  * The question comes last, so that a reader who left it blank can type it after pasting.
  */
 export function buildAskAiPrompt(question: string): string {
   return `Use SpicyGov's public data to answer my question about the U.S. government, and every question I ask after it in this chat. My first question is at the end.
 
 These rules hold for the whole chat, not only for your first answer:
-- Take facts and figures from SpicyGov's files. For each new question, go back to the list of tables and query the files again. Don't switch to web search, other websites or your memory.
-- You can link to official records, such as a bill or a rule, so that I can check them. The answer itself still comes from the files.
-- If the files can't answer a question, say so and say what is missing. Then ask me before you look anywhere else, and mark whatever comes from there.
+- Take every fact and figure from SpicyGov's files. For each new question, go back to the list of tables and query the files again. Don't switch to web search, other websites or your memory.
+- If you can't open the list or a file, say so and stop.
+- If the files can't answer a question, say what is missing. Then ask me before you look anywhere else, and mark whatever comes from there.
+- You can add up, compare and group what you find. Don't add background, or a reason for a number, unless a table states it. "The tables don't say why" is a good answer.
 - Before each new question, open ${AI_SKILL_URL} again. It is a skill, a short file on how to read these tables. If you can't open it, keep to the rules here.
 - End each answer with a line that starts "From SpicyGov:" and names the tables you used.
 
@@ -72,23 +77,28 @@ ${AI_CATALOG_URL}
 - catalog.datasets describes each table. Read "description", "rowMeaning" and, where a table has them, "usage" and "limitations" under contract.description before you choose one.
 - catalog.representations has the address of each table's Parquet file in "location", its size in "byteSize" and its rows in "rowCount". The table's alias is the part of "id" after "external:". If "location" doesn't end in .parquet, that table has no file to open.
 - catalog.relationships lists columns that join one table to another.
-- Before you say that no table covers something, search the names and descriptions for several words that could describe it.
+- Search the names and descriptions for several words that could describe the subject before you choose. If nothing fits, say that you didn't find a table on it, not that the information doesn't exist.
 - For where a bill stands now, use "congress-bills". Lists of recent events can miss its latest votes.
-- For spending by agency, use "cbo-spending-detail". They are projections by the Congressional Budget Office, not final amounts, so say so.
+- For spending by agency, use "cbo-spending-detail". These are projections by the Congressional Budget Office, not final amounts.
 
 Query the files where they are with DuckDB, instead of downloading them whole. Some are many gigabytes. For example, in Python after "pip install duckdb":
 duckdb.sql("DESCRIBE SELECT * FROM '${DDK_DATA_ORIGIN}….parquet'")
-Run DESCRIBE first, then look at a few rows of only the columns you need. Avoid SELECT *, which can be slow. If DuckDB can't open an address, download that file with curl, unless it is very large. These sites refuse downloads made with Python's urllib.
+Run DESCRIBE first, then look at a few rows of only the columns you need. Avoid SELECT *. If DuckDB can't open an address, download that file with curl, unless it is very large. These sites refuse downloads made with Python's urllib.
 ${isAboutComments(question) ? COMMENTS_GUIDE : ''}
-Before each answer:
-- Check the newest date in a table before you use it, and say what it is. If another table on the same subject is newer, use that one.
+Before you count or add anything up:
+- Find out what one row stands for, the newest date, and whether the figures are final amounts, estimates or projections. If another table on the same subject is newer, use that one.
 - Check whether a table repeats a record, for example once for each day it was saved. Count records, not rows. If a record was corrected or amended, use the latest version.
 - Check whether a table mixes totals with the parts that make them up. Use one or the other.
-- If the answer depends on how you group or define something, say which way you chose.
 - Treat a blank as not reported, never as zero.
-- If you can't open the list or a file, say so and stop. Don't answer from memory or guess.
+- If you search text for words, try other wordings too, and read some of the rows that didn't match. Tell me which words you used.
 
-Answer in plain words, with the finding first. Then give the dates the tables cover and what they leave out. Link to the official record where a table has one.
+Before you send each answer, check your draft against the files:
+- Go through every number, date and name, and every claim that uses a word like "most", "all", "only" or "because".
+- Match each one to a query result from this question. If it has none, run a query for it. Reading the draft again is not a check.
+- Correct or cut whatever the results don't show. If groups overlap, don't subtract one from another.
+- If the answer depends on how you group or define something, say which way you chose.
+
+Answer in plain words, with the finding first. Then give the dates the tables cover, whether amounts are final, estimated or projected, and what is left out. Link to the official record, such as a bill or a rule, where a table has one.
 
 My first question: ${question.trim()}`;
 }
