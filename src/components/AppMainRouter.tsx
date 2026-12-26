@@ -3,6 +3,7 @@ import { ABOUT_PAGES } from '../data/aboutPages';
 import { getCanonicalDashboardSlug } from '../data/dashboardCatalog';
 import { getDashboardGroupForEntry, getStableDashboardTitle, isKnownDashboardId } from '../data/dashboardDirectory';
 import { getCapitalizedRecordTypeLabel, getRecordTypeLabel } from '../data/recordTypeLabels';
+import { aiQuestionsOfDashboard } from '../utils/aiQuestions';
 import { sisterLinkOfDashboard } from '../utils/sisterLinks';
 import { getSourceGuide } from '../data/sourceRegistry';
 import type { CivicAppData } from '../hooks/useCivicAppBootstrap';
@@ -486,7 +487,7 @@ function DashboardRoute({
           )}
         </div>
 
-        <NextQuestions questions={getDashboardNextQuestions(insightId)} className="mt-10" />
+        <NextQuestions askAi={aiQuestionsOfDashboard(insightId)} questions={getDashboardNextQuestions(insightId)} className="mt-10" />
         <SisterSiteNote link={sisterLinkOfDashboard(getCanonicalDashboardSlug(insightId))} className="mt-6" />
       </main>
     </div>

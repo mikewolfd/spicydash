@@ -1,7 +1,7 @@
 import { AI_GUIDE_HREF } from '../../config/siteLinks';
 import { useId } from 'react';
 import { X } from 'lucide-react';
-import type { AskAiStarter } from '../../utils/commentQuestions';
+import type { AskAiStarter } from '../../types/askAi';
 import { Modal } from '../Modal';
 import { AiAppList, ConnectAiSteps } from './AiAppGuide';
 import { AskAiPrompt } from './AskAiPrompt';

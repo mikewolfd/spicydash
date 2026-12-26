@@ -1,5 +1,6 @@
 import { ABOUT_PAGES } from '../../data/aboutPages';
 import { SITE_NAME } from '../../data/siteName';
+import { GENERAL_AI_QUESTIONS } from '../../utils/aiQuestions';
 import { withGeneralQuestions } from '../../utils/pageNextQuestions';
 import { CustomAnalysisNote } from '../CustomAnalysisNote';
 import type { PageSearchProps } from '../PageToolbar';
@@ -31,7 +32,7 @@ export function MoreHelpView({ onGoHome, ...search }: PageSearchProps & { onGoHo
         <SisterSitesList />
       </AboutSection>
 
-      <NextQuestions questions={withGeneralQuestions([], '#/about/more-help')} />
+      <NextQuestions askAi={GENERAL_AI_QUESTIONS} questions={withGeneralQuestions([], '#/about/more-help')} />
     </AboutFrame>
   );
 }

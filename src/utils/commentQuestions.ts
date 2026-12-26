@@ -1,12 +1,6 @@
 import type { LiveArchetypeDossier } from '../types/entities.ts';
+import type { AskAiStarter } from '../types/askAi.ts';
 import { truncateText } from './civicPrimitives.ts';
-
-/** A question written for the reader, with what heads the window and what the records leave out. */
-export interface AskAiStarter {
-  heading: string;
-  question: string;
-  note: string;
-}
 
 export const ASK_COMMENTS_LABEL = 'Ask AI who commented';
 
@@ -21,8 +15,9 @@ const RIN = /^\d{4}-[A-Z]{2}\d{2}$/i;
 /** For a policy topic, where the reader may not have a rule in mind yet. */
 export function commentStarterOfTopic(name: string): AskAiStarter {
   return {
+    label: `Who commented on a rule about “${name}”, and which themes keep coming up?`,
     heading: HEADING,
-    question: `Which federal rules on the subject “${name}” drew the most public comments in the past 12 months? Take the one with the most. ${WHAT_TO_FIND}`,
+    question: `Which federal rules on the subject “${name}” drew the most public comments in the past 12 months? Take the one with the most. ${WHAT_TO_FIND} Which themes come up again and again, and do they differ between companies, advocacy groups and the public?`,
     note: `Have one rule in mind? Put its name in the question instead. ${LIMITS}`,
   };
 }
@@ -41,5 +36,5 @@ export function commentStarterOfRecord({ archetype, key, title, stats }: Comment
   } else {
     return undefined;
   }
-  return { heading: HEADING, question: `Who commented on ${record}? ${WHAT_TO_FIND}`, note: LIMITS };
+  return { label: ASK_COMMENTS_LABEL, heading: HEADING, question: `Who commented on ${record}? ${WHAT_TO_FIND}`, note: LIMITS };
 }
