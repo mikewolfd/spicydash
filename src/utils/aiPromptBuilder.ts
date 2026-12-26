@@ -45,6 +45,29 @@ My question is about public comments on federal rules. For those:
 - Some agencies, such as the FCC and the SEC, take comments on their own sites. If you find none, say that this data has none, not that nobody commented.
 `;
 
+/**
+ * Shared by the full prompt and the skill message. In the test on 2026-12-26 the skill message alone
+ * said that no table had spending by agency and missed a bill's latest votes, while the prompt that
+ * names these tables found both. Neither found what an official had told Congress.
+ */
+const FIND_TABLES_GUIDE = `- Search the names and descriptions for several words that could describe the subject before you choose a table.
+- Before you say that the data doesn't have something, search the list again with other words and open the closest tables. Then say that you didn't find it and which tables you checked, not that it doesn't exist.
+- For where a bill stands now, use "congress-bills". Lists of recent events can miss its latest votes.
+- For spending by agency, use "cbo-spending-detail". These are projections by the Congressional Budget Office, not final amounts.
+- For what officials told Congress, search "hearing-transcripts". It doesn't have every hearing.
+- For what is new on a subject, check more than one table, such as "congress-bills", "gao-reports", "federal-register-documents" and "press-releases".`;
+
+/**
+ * For apps that can load a skill. The limits are in the message too, because an app that can't open
+ * the skill never reads them there.
+ */
+export const AI_SKILL_MESSAGE = `Load the skill at ${AI_SKILL_URL} and use it to answer every question I ask in this chat. Install it if you can. If you can't open it or the data, tell me and stop. Don't search the web or answer from memory instead.
+
+To find the right tables:
+${FIND_TABLES_GUIDE}
+
+Before you send each answer, match every number and claim to a query result, and cut what has none, including reasons the data doesn't state. End by naming the tables you used.`;
+
 const isAboutComments = (question: string): boolean => /\bcomment(?:s|ed|ers?|ing)?\b/i.test(question);
 
 /**
@@ -77,9 +100,7 @@ ${AI_CATALOG_URL}
 - catalog.datasets describes each table. Read "description", "rowMeaning" and, where a table has them, "usage" and "limitations" under contract.description before you choose one.
 - catalog.representations has the address of each table's Parquet file in "location", its size in "byteSize" and its rows in "rowCount". The table's alias is the part of "id" after "external:". If "location" doesn't end in .parquet, that table has no file to open.
 - catalog.relationships lists columns that join one table to another.
-- Search the names and descriptions for several words that could describe the subject before you choose. If nothing fits, say that you didn't find a table on it, not that the information doesn't exist.
-- For where a bill stands now, use "congress-bills". Lists of recent events can miss its latest votes.
-- For spending by agency, use "cbo-spending-detail". These are projections by the Congressional Budget Office, not final amounts.
+${FIND_TABLES_GUIDE}
 
 Query the files where they are with DuckDB, instead of downloading them whole. Some are many gigabytes. For example, in Python after "pip install duckdb":
 duckdb.sql("DESCRIBE SELECT * FROM '${DDK_DATA_ORIGIN}….parquet'")

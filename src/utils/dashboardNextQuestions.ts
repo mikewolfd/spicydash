@@ -26,7 +26,7 @@ const QUESTIONS = {
   fundraising: dashboard('campaign-committees-and-groups', 'Which candidates raise money together?', 'Joint fundraising committees, leadership PACs, and political groups that file with the IRS.'),
   foreignAgents: dashboard('foreign-agent-registrations', 'Which foreign governments and companies have agents in the United States?', 'Registrations filed with the Justice Department.'),
   ownership: dashboard('company-ownership-and-boards', 'Which companies share a parent, an owner, or a board member?', 'Parent companies, major shareholders, and directors.'),
-  secReports: dashboard('sec-corporate-reports', 'What do public companies report to the SEC?', 'Filings and reported figures for a small set of companies.'),
+  secReports: dashboard('sec-corporate-reports', 'What have Apple and Microsoft reported to the SEC?', 'Filings and reported figures. No other company is loaded yet.'),
   bankruptcy: dashboard('bankruptcy-filings', 'Which companies filed for bankruptcy in federal court?', 'Company cases from an older court archive.'),
   trades: dashboard('official-financial-disclosures', 'What stock trades do lawmakers and senior officials report?', 'Trades reported in Congress and the executive branch.'),
   judgeGifts: dashboard('official-financial-disclosures', 'What gifts do federal judges report?', 'Gifts listed in judges’ yearly financial reports.', 'gifts'),

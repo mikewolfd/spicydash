@@ -1,11 +1,10 @@
 import type { ReactNode } from 'react';
-import { AI_CONNECTION_URL, AI_DATA_SITES, AI_SKILL_URL } from '../../config/catalogUrls';
+import { AI_CONNECTION_URL, AI_DATA_SITES } from '../../config/catalogUrls';
+import { AI_SKILL_MESSAGE } from '../../utils/aiPromptBuilder';
 import { CopyButton } from '../ui/CopyButton';
 import { ExternalLink } from '../ui/ExternalLink';
 
 const CLAUDE_CODE_COMMAND = `claude mcp add --transport http spicygov ${AI_CONNECTION_URL}`;
-/** The limits are in the message too, because an app that can't open the skill never reads them there. */
-const SKILL_MESSAGE = `Load the skill at ${AI_SKILL_URL} and use it to answer every question I ask in this chat. Install it if you can. If you can't open it or the data, tell me and stop. Don't search the web or answer from memory instead. Before you send each answer, match every number and claim to a query result, and cut what has none, including reasons the data doesn't state. End by naming the tables you used.`;
 
 function AppEntry({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -23,7 +22,7 @@ function AppList({ children }: { children: ReactNode }) {
 function CopyRow({ value, copyLabel }: { value: string; copyLabel: string }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-subtle px-3 py-2">
-      <code className="min-w-0 font-mono text-xs text-ink civic-id-wrap">{value}</code>
+      <code className="min-w-0 font-mono text-xs text-ink civic-id-wrap whitespace-pre-line">{value}</code>
       <CopyButton text={value} label={copyLabel} size="compact" />
     </div>
   );
@@ -117,7 +116,7 @@ export function ConnectAiSteps() {
               A skill is a file of instructions. Send your app this message instead of the full prompt.
               If it starts using other websites, ask it to load the skill again.
             </p>
-            <CopyRow value={SKILL_MESSAGE} copyLabel="Copy message" />
+            <CopyRow value={AI_SKILL_MESSAGE} copyLabel="Copy message" />
           </AppEntry>
         </AppList>
       </div>
