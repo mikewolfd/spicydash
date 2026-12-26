@@ -76,7 +76,7 @@ const MORE_RECORDS: readonly RecordSample[] = [
 ];
 
 const OTHER_PAGES: readonly WeightSample[] = [
-  { hash: '#/', titleIncludes: 'Search across' },
+  { hash: '#/', titleIncludes: 'One question' },
   { hash: '#/dashboards', titleIncludes: 'Dashboards' },
   { hash: '#/dashboard/federal-budget', titleIncludes: 'Federal budget' },
   // Large records tables: a search, a filter, an order and a later page
