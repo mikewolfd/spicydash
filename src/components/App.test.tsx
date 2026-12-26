@@ -167,11 +167,11 @@ describe('App', () => {
     });
   });
 
-  it('leads the home page with search, dashboards and own questions, and leaves recent activity to its page', async () => {
+  it('leads the home page with search, an example, dashboards and own questions, and leaves recent activity to its page', async () => {
     const screen = await openApp('#/');
     await screen.findByText('Health');
     const headings = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
-    assert.deepEqual(headings.slice(0, 3), ['Example dashboards', 'Ask your own questions', 'Most active policy areas']);
+    assert.deepEqual(headings.slice(0, 4), ['How does Eli Lilly make its case in Washington?', 'Example dashboards', 'Ask your own questions', 'Most active policy areas']);
     assert.ok(!headings.includes('Recent activity'));
     assert.ok(screen.getAllByRole('link', { name: 'Recent activity' }).length > 0);
   });

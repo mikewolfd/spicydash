@@ -12,6 +12,7 @@ import { installTestDom, uninstallTestDom } from '../../test/domSetup';
 import { HomeCatalogAccessStrip } from './HomeCatalogAccessStrip';
 import { HomeDashboardsSection } from './HomeDashboardsSection';
 import { HomeHeroSection } from './HomeHeroSection';
+import { HomeOnePlaceExample } from './HomeOnePlaceExample';
 import { HomeTopicsSection } from './HomeTopicsSection';
 
 const noop = () => undefined;
@@ -218,5 +219,13 @@ describe('Home sections', () => {
     const text = container.textContent ?? '';
     assert.match(text, /Ask your own questions/);
     assert.doesNotMatch(text, /pointer|Iceberg|\bMCP\b|Catalog JSON/);
+  });
+
+  it('answers one question from four sources and links to the page that holds them all', async () => {
+    const { render, screen } = await import('@testing-library/react');
+    const { container } = render(<HomeOnePlaceExample />);
+    assert.equal(container.querySelectorAll('dt').length, 4);
+    const href = screen.getByRole('link', { name: /Eli Lilly’s page/ }).getAttribute('href') ?? '';
+    assert.equal(decodeURIComponent(href), '#/entity/corporate-family/cik:0000059478');
   });
 });

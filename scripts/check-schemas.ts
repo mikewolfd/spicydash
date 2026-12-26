@@ -34,6 +34,7 @@ import {
   resilientParquetFetch,
 } from '../src/utils/parquetRangeReader.ts';
 import { buildRepoGraph, isCodeFile, isTestFile } from './dagShared.ts';
+import { holdReleases } from './heldReleases.ts';
 import { countReadCalls, scanColumnSites, type ColumnSite } from './schemaCallSites.ts';
 
 export type CatalogName = 'spicygov' | 'spicyentities' | 'refspec' | 'congressional-tech';
@@ -145,6 +146,7 @@ async function loadCongressionalTechTables(): Promise<Map<string, CatalogTableEn
 }
 
 async function loadTableIndex(): Promise<Map<string, CatalogTableEntry[]>> {
+  holdReleases();
   const pointers: Array<[CatalogName, string]> = [
     ['spicygov', SPICYGOV_POINTER_URL],
     ['spicyentities', SPICYENTITIES_POINTER_URL],

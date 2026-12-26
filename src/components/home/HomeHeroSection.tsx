@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SITE_PROMISE } from '../../data/siteName';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import type { EntityArchetypeId } from '../../types/navigation';
 import type {
@@ -99,12 +100,12 @@ export function HomeHeroSection({
     <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center pt-6 sm:pt-9 pb-8 sm:pb-10">
       <div className="lg:col-span-7 min-w-0">
         <h1 className="font-editorial font-normal text-3xl sm:text-hero text-ink text-balance">
-          Search across
-          <em className="italic text-link block">government.</em>
+          One question shouldn’t take{' '}
+          <em className="italic text-link whitespace-nowrap">50 websites.</em>
         </h1>
 
         <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-secondary">
-          <GlossaryText text="Search federal agencies, lawmakers, judges, bills, rules, court cases, lobbying, and public spending." />
+          <GlossaryText text={SITE_PROMISE} />
         </p>
         <a
           href="#/about"

@@ -80,3 +80,7 @@ export const ALLOWED_DDK_HOSTS: ReadonlySet<string> = new Set([
   'www.federalregister.gov',
 ]);
 
+/** Where a catalog keeps the manifest of one of its releases. */
+export function releaseManifestKey(pointerUrl: string, releaseId: string): string {
+  return new URL(`releases/${releaseId}/catalog/release.manifest.json`, pointerUrl).pathname.slice(1);
+}

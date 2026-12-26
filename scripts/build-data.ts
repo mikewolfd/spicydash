@@ -13,12 +13,14 @@ import { countDegradedReads } from '../src/server/logger.ts';
 import { SiteFiles } from '../src/server/publish/siteFiles.ts';
 import { buildSitePages, createPageBuilder } from '../src/server/publish/sitePages.ts';
 import { TtlCache } from '../src/utils/ttlCache.ts';
+import { holdReleases } from './heldReleases.ts';
 
 const OUT_DIR = path.resolve('public/data');
 const only = new Set(process.argv.slice(2));
 
 if (only.size === 0) fs.rmSync(OUT_DIR, { recursive: true, force: true });
 TtlCache.keepForWholeRun();
+holdReleases();
 const startedAt = Date.now();
 const failures: string[] = [];
 const files = new SiteFiles(OUT_DIR);

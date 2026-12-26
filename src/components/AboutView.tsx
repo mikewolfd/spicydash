@@ -169,13 +169,13 @@ export function AboutView({
 
         <AboutSection id="why" title="Why it exists">
           <p>
-            Federal records are public, but they are spread across many websites. Votes are in one
-            place and spending is in another. Lobbying reports, agency rules and court cases each have
-            their own. Every site has its own search and its own terms.
+            Answering one question about government can mean searching a dozen websites, each with
+            its own terms. {SITE_NAME} brings them together, so you can look for yourself.
           </p>
           <p>
-            {SITE_NAME} brings records from Congress, federal agencies and the courts together in one
-            place and explains them in plain words.
+            Votes are in one place and spending is in another. Lobbying reports, agency rules and
+            court cases each have their own. Here they are linked to each other and explained in plain
+            words.
           </p>
         </AboutSection>
 
