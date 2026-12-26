@@ -239,8 +239,6 @@ export function buildOrgSubtitle(org: OrgEntityMeta): string {
     parts.push(
       `${org.edgeCount.toLocaleString('en-US')} ${org.edgeCount === 1 ? 'connection' : 'connections'} on record`
     );
-  } else {
-    parts.push('No connections on record');
   }
   return parts.join(' · ');
 }

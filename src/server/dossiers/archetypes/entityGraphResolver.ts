@@ -106,7 +106,7 @@ export function findEntitiesByPublishedName(
         org.state,
         org.edgeCount > 0
           ? `${org.edgeCount.toLocaleString('en-US')} ${org.edgeCount === 1 ? 'connection' : 'connections'} on record`
-          : 'No connections on record',
+          : '',
       ]
         .filter(Boolean)
         .join(' · '),

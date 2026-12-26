@@ -110,8 +110,8 @@ test('data gate: every record type has a case, a missing one is reported, and --
 test('data gate: a record type called empty fails as soon as the source has a record of it', async () => {
   const link = { relationship_type: 'director_of', subject_kind: 'organization' };
   const withRows = (rows: Array<Record<string, unknown>>): SourceView => ({ ...NO_SOURCE, rows: async () => rows });
-  assert.deepEqual(await findWronglyEmptyTypes(withRows([link])), []);
-  assert.match((await findWronglyEmptyTypes(withRows([{ ...link, subject_kind: 'person' }])))[0], /source has 1 records/);
+  assert.deepEqual(await findWronglyEmptyTypes(withRows([link]), ['corporate-insider']), []);
+  assert.match((await findWronglyEmptyTypes(withRows([{ ...link, subject_kind: 'person' }]), ['corporate-insider']))[0], /source has 1 records/);
   assert.match((await findWronglyEmptyTypes(NO_SOURCE, ['court']))[0], /uncounted/);
 });
 

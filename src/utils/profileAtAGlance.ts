@@ -294,8 +294,11 @@ function buildOfficialAtAGlance(d: LiveArchetypeDossier): string {
 function buildPersonAtAGlance(d: LiveArchetypeDossier): string {
   const facts = relationshipSentences(d);
   if (facts.length > 0) return facts.join(' ');
+  if (d.archetype === 'corporate-insider') {
+    return `${d.title.trim()} is named in reports to the SEC as a company insider, such as a director or officer. The SEC puts surnames first.`;
+  }
   const label = stripProfileWord(d.archetypeLabel || '').toLowerCase();
-  return `${d.title.trim()} is listed${label ? ` as ${/^[aeiou]/.test(label) ? 'an' : 'a'} ${label}` : ''} in public records. We found nothing more about this person.`;
+  return `${d.title.trim()} is listed${label ? ` as ${/^[aeiou]/.test(label) ? 'an' : 'a'} ${label}` : ''} in public records.`;
 }
 
 function buildMemberAtAGlance(d: LiveArchetypeDossier): string {

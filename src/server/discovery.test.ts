@@ -30,6 +30,12 @@ test('Distinguish published member names from possible given-name matches and re
   assert.equal(byId.size, 2);
 });
 
+test('A director or officer in SEC filings has the page of a corporate insider, not of a witness', () => {
+  const { byId } = indexPeople([{ ...base, primary_role: 'sec_insider', person_id: 'person:1', canonical_name: 'Gorsky Alex' }], [], new DirectoryNames());
+  const { archetype, archetypeLabel } = personMatch(byId.get('person:1')!);
+  assert.deepEqual([archetype, archetypeLabel], ['corporate-insider', 'Corporate insider']);
+});
+
 test('Common short names missing from the shared list still suggest the formal name', () => {
   const names = new DirectoryNames();
   indexPeople(
