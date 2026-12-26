@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **873** (660 app/script, 213 tests) |
-| Total lines of code | **165,133** |
+| Total lines of code | **165,138** |
 | Total internal edges | **4870** (3828 runtime/side-effect/dynamic, 1042 type-only, 79 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
@@ -22,7 +22,7 @@ flowchart TD
   L0_config["L0 config\n2 files · 98 lines"]
   L1_types["L1 types\n12 files · 2,474 lines"]
   L2_data["L2 data\n32 files · 5,186 lines"]
-  L3_utils["L3 utils\n187 files · 42,993 lines"]
+  L3_utils["L3 utils\n187 files · 42,998 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,553 lines"]
   L4_server_core["L4 server-core\n11 files · 1,978 lines"]
@@ -3903,7 +3903,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/utils/aiPromptBuilder.ts`
-- **Layer:** L3 utils · **Lines:** 111 · **Fan-out:** 1 · **Fan-in:** 6
+- **Layer:** L3 utils · **Lines:** 116 · **Fan-out:** 1 · **Fan-in:** 6
 - **Imports (internal):** `src/config/catalogUrls.ts`
 - **Imported by:** `src/components/AboutView.tsx`, `src/components/ai/AskAiButton.test.tsx`, `src/components/ai/AskAiPrompt.tsx`, `src/components/home/HomeDashboardsSection.tsx`, `src/utils/aiPromptBuilder.test.ts`, `src/utils/commentQuestions.test.ts`
 

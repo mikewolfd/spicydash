@@ -51,7 +51,9 @@ const isAboutComments = (question: string): boolean => /\bcomment(?:s|ed|ers?|in
  * The prompt people copy into their own AI app. It has to be true for the catalog as published:
  * the field names, the address and the tables without a file were checked on 2026-12-25, by giving
  * it to Claude Code with the example questions above. The rules come first because apps drifted to
- * other websites after their first answer.
+ * other websites after their first answer. On 2026-12-26 it stayed on these files through follow-up
+ * questions in Claude Code, but took a bill's status and an agency's spending from the wrong table,
+ * so the prompt names the right ones.
  * The question comes last, so that a reader who left it blank can type it after pasting.
  */
 export function buildAskAiPrompt(question: string): string {
@@ -70,10 +72,13 @@ ${AI_CATALOG_URL}
 - catalog.datasets describes each table. Read "description", "rowMeaning" and, where a table has them, "usage" and "limitations" under contract.description before you choose one.
 - catalog.representations has the address of each table's Parquet file in "location", its size in "byteSize" and its rows in "rowCount". The table's alias is the part of "id" after "external:". If "location" doesn't end in .parquet, that table has no file to open.
 - catalog.relationships lists columns that join one table to another.
+- Before you say that no table covers something, search the names and descriptions for several words that could describe it.
+- For where a bill stands now, use "congress-bills". Lists of recent events can miss its latest votes.
+- For spending by agency, use "cbo-spending-detail". They are projections by the Congressional Budget Office, not final amounts, so say so.
 
 Query the files where they are with DuckDB, instead of downloading them whole. Some are many gigabytes. For example, in Python after "pip install duckdb":
 duckdb.sql("DESCRIBE SELECT * FROM '${DDK_DATA_ORIGIN}….parquet'")
-Run DESCRIBE first, then look at a few rows of only the columns you need. Avoid SELECT *, which can be slow. If DuckDB can't open an address, download that file with curl, unless it is very large.
+Run DESCRIBE first, then look at a few rows of only the columns you need. Avoid SELECT *, which can be slow. If DuckDB can't open an address, download that file with curl, unless it is very large. These sites refuse downloads made with Python's urllib.
 ${isAboutComments(question) ? COMMENTS_GUIDE : ''}
 Before each answer:
 - Check the newest date in a table before you use it, and say what it is. If another table on the same subject is newer, use that one.
