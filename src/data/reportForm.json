@@ -1,0 +1,30 @@
+{
+  "$formspec": "1.0",
+  "url": "https://spicygov.ai/forms/report",
+  "version": "1.0.0",
+  "status": "active",
+  "name": "spicygov-report",
+  "title": "Report a mistake",
+  "description": "Tell SpicyGov about a mistake, something missing or an idea.",
+  "optionSets": {
+    "kinds": {
+      "options": [
+        { "value": "mistake", "label": "A mistake" },
+        { "value": "missing", "label": "Something missing or broken" },
+        { "value": "idea", "label": "An idea, such as a new dashboard" }
+      ]
+    }
+  },
+  "items": [
+    { "key": "kind", "type": "field", "dataType": "choice", "label": "What is this about?", "optionSet": "kinds", "initialValue": "mistake" },
+    { "key": "page", "type": "field", "dataType": "string", "label": "Which page?", "hint": "Paste its address, or describe it." },
+    { "key": "details", "type": "field", "dataType": "text", "label": "What should we know?", "hint": "Say what the page shows and why it’s wrong, or describe your idea." },
+    { "key": "correction", "type": "field", "dataType": "text", "label": "What should it say?", "hint": "If you know. A link to an official record helps." }
+  ],
+  "binds": [
+    { "path": "kind", "required": "true" },
+    { "path": "page", "constraint": "length($) <= 500", "constraintMessage": "Keep this under 500 characters." },
+    { "path": "details", "required": "true", "constraint": "length($) <= 4000", "constraintMessage": "Keep this under 4,000 characters." },
+    { "path": "correction", "relevant": "$kind = 'mistake'", "constraint": "length($) <= 2000", "constraintMessage": "Keep this under 2,000 characters." }
+  ]
+}

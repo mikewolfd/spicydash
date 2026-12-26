@@ -125,8 +125,8 @@ async function loadCompanyOwnershipExplorer(
 }
 
 export const SEC_CORPORATE_TABS: DashboardExplorerTab[] = [
-  { id: 'sec', label: 'SEC corporate filings', sourceTable: 'sec_filings' },
-  { id: 'facts', label: 'SEC financial facts', sourceTable: 'sec_reported_facts' },
+  { id: 'sec', label: 'Newest reports', sourceTable: 'sec_filings' },
+  { id: 'facts', label: 'Yearly results', sourceTable: 'sec_reported_facts' },
 ];
 
 async function loadSecCorporateReportsExplorer(

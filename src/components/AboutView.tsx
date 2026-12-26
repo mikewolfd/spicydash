@@ -1,7 +1,6 @@
 import { AI_GUIDE_HREF } from '../config/siteLinks';
 import { ABOUT_PAGES } from '../data/aboutPages';
 import {
-  REPORT_MISTAKE_URL,
   SITE_CODE_URL,
   SITE_INDEPENDENCE_NOTE,
   SITE_NAME,
@@ -34,12 +33,14 @@ const NEXT_QUESTIONS: NextQuestionLink[] = [
 
 /** What the records cover, by the part of government or public life they come from. */
 const COVERAGE: readonly { subject: string; records: string }[] = [
-  { subject: 'Congress', records: 'members, votes, bills, hearings and nominations' },
-  { subject: 'Federal agencies', records: 'rules and public comments, contracts and grants, and watchdog reports' },
-  { subject: 'The White House', records: 'executive orders and reviews of agency rules' },
-  { subject: 'Courts', records: 'Supreme Court decisions, federal judges and lawsuits against agencies' },
+  { subject: 'Congress', records: 'members, votes, bills, laws, hearings, nominations and research reports' },
+  { subject: 'Federal agencies', records: 'rules and public comments, FCC filings and watchdog reports' },
+  { subject: 'The White House', records: 'executive orders, positions on bills and reviews of agency rules' },
+  { subject: 'Courts', records: 'Supreme Court decisions, federal judges, lawsuits against agencies and bankruptcy cases up to 2022' },
+  { subject: 'Budget and spending', records: 'budget estimates, contracts, grants, foreign aid and what Congress spends on its own offices' },
+  { subject: 'Health care', records: 'what Medicare and Medicaid pay for drugs and care, and what drug makers pay clinicians' },
   { subject: 'Money and influence', records: 'lobbying, election spending, foreign agents and officials’ financial disclosures' },
-  { subject: 'Companies and nonprofits', records: 'ownership and management' },
+  { subject: 'Companies and nonprofits', records: 'ownership, management, nonprofit tax returns and sanctions' },
 ];
 
 /** What the site is, what its data covers, who it is for and how to use it. */
@@ -151,10 +152,10 @@ export function AboutView({
 
       <AboutSection title="Report a mistake">
         <p>
-          Tell us which page is wrong and what it should say. Reports are kept on GitHub, where
-          you need an account and anyone can read what you post.
+          Tell us which page is wrong and what it should say. You don’t need an account.
+          Reports are public, so leave out private details.
         </p>
-        <ExternalLink href={REPORT_MISTAKE_URL}>Report a mistake</ExternalLink>
+        <a href="#/report" className={`inline-flex min-h-11 sm:min-h-7 items-center ${LINK_CLASS}`}>Report a mistake</a>
       </AboutSection>
 
       <AboutSection title="The code is public">

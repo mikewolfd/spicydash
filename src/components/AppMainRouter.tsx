@@ -5,6 +5,7 @@ import { getDashboardGroupForEntry, getStableDashboardTitle, isKnownDashboardId 
 import { getCapitalizedRecordTypeLabel, getRecordTypeLabel } from '../data/recordTypeLabels';
 import { aiQuestionsOfDashboard } from '../utils/aiQuestions';
 import { sisterLinkOfDashboard } from '../utils/sisterLinks';
+import { REPORT_PAGE_TITLE } from '../data/siteName';
 import { getSourceGuide } from '../data/sourceRegistry';
 import type { CivicAppData } from '../hooks/useCivicAppBootstrap';
 import type { AppViewState, useCivicRouter } from '../hooks/useCivicRouter';
@@ -46,6 +47,9 @@ const ActivityPageView = lazy(() =>
 );
 const AboutView = lazy(() =>
   import('./AboutView').then((module) => ({ default: module.AboutView }))
+);
+const ReportView = lazy(() =>
+  import('./report/ReportView').then((module) => ({ default: module.ReportView }))
 );
 const AiGuideView = lazy(() =>
   import('./about/AiGuideView').then((module) => ({ default: module.AiGuideView }))
@@ -257,6 +261,22 @@ export function AppMainRouter(props: AppMainRouterProps) {
           }
         >
           <GlossaryView {...search} onGoHome={router.handleGoHome} />
+        </Suspense>
+      );
+    case 'report':
+      return (
+        <Suspense
+          fallback={
+            <PageLoadingShell title={REPORT_PAGE_TITLE} subject="the form" onGoHome={router.handleGoHome} />
+          }
+        >
+          <ReportView
+            key={`${view.idea ?? false}:${view.from ?? ''}`}
+            {...search}
+            from={view.from}
+            idea={view.idea}
+            onGoHome={router.handleGoHome}
+          />
         </Suspense>
       );
     case 'sources':

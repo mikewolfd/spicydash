@@ -177,7 +177,7 @@ export const DASHBOARD_CATALOG_26: readonly DashboardCatalogEntry[] = [
     slug: 'sec-corporate-reports',
     groupId: 'companies-and-ownership',
     title: 'Company reports to the SEC',
-    cardSummary: 'What did Apple and Microsoft, the only companies loaded so far, report to the Securities and Exchange Commission?',
+    cardSummary: 'What are public companies reporting to the Securities and Exchange Commission, and how did their last year go?',
     primaryLegacyId: 'insight-corporate-distress',
     legacyIds: ['insight-corporate-distress'],
     relatedSlugs: ['bankruptcy-filings', 'company-ownership-and-boards', 'official-financial-disclosures'],

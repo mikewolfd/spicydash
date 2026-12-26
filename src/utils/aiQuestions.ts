@@ -126,7 +126,7 @@ const CANDIDATE_MONEY = ask(
   'Use "fec-financial-profiles". Count each candidate once, and give the party, the state and the date the figures run to.'
 );
 const APPLE_RESULTS = ask(
-  'How have Apple’s sales and profit changed over the past five years?',
+  'How have Apple’s sales and profit changed since 2023?',
   'Use "sec-reported-facts", take full fiscal years only, and use the latest report where a figure was restated.'
 );
 const FCC_FILERS = ask(

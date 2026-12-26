@@ -86,6 +86,24 @@ test('the SEC page says in its headline that it covers two companies', () => {
   assert.deepEqual(page.stats.map((s) => s.label), ['SEC filings', 'SEC financial facts']);
 });
 
+test('with many companies the SEC page counts them and says which forms are left out', () => {
+  const filings = Array.from({ length: 8 }, (_, i) => ({
+    form: i < 5 ? '8-K' : '10-K', filing_date: `2025-0${i + 1}-03`, cik: String(i), is_amendment: false,
+  }));
+  const wide = transformCorporateDistress(
+    seed('insight-corporate-distress'),
+    'r1',
+    'Dec 26, 2026',
+    { rows: filings, totalRows: 8, sampled: false },
+    { docketsCount: 1, date: '2022-09-19', missing: 0, laterDate: false },
+    9,
+    filings.map((_, i) => `Company ${i}`)
+  );
+  const page = merge('sec-corporate-reports', [wide]);
+  assert.equal(page.cardHeadline, '8 companies filed 8 reports with the SEC, 2025. 5 of them are major events (Form 8-K)');
+  assert.match(page.plainSummary ?? '', /^Covers 8 companies that file annual or quarterly reports, .*Insider trades and other forms are not in this data\.$/);
+});
+
 test('figures are chosen by key, whatever their order or wording', () => {
   const jfc = part('insight-jfc-coalitions', {
     stats: [count('leadership-pacs', 'Leadership PACs', 1045), count('joint-committees', 'Joint committees', 2200)],
