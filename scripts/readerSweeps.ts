@@ -1,6 +1,7 @@
 /** The ways that a reader takes through the site: from a bar to its records, from a name to its page, from a link to its target. */
 import type { DashboardExploreResponse, InsightDashboard, LiveArchetypeDossier, MultiCatalogSearchResponse } from '../src/types/entities.ts';
 import type { ComparisonPoint } from '../src/types/visualizations.ts';
+import { pageOfFact } from '../src/utils/officialRecordLinks.ts';
 import type { SiteGet } from './checkSite.ts';
 import { forEachOf, spread, type Sweep, type SweepResult } from './sweep.ts';
 import { asText } from './truthCase.ts';
@@ -116,7 +117,8 @@ const docketRules: Sweep = {
       const fact = page?.identifiers.find((i) => i.label === 'Rule number (RIN)');
       result.checked += 1;
       if (fact?.value !== rin) result.problems.push(`${id} shows ${fact?.value ?? 'no rule number'}, the source gives ${rin}`);
-      const target = fact?.destination;
+      // The page guesses a link where the data states none, so ask for the link that a reader gets.
+      const target = fact && pageOfFact(fact, 'docket');
       if (target?.kind !== 'archetype') return;
       const rule = (await ask<LiveArchetypeDossier>(`/entities/${target.archetype}/${encodeURIComponent(target.key)}`)).body;
       if (!rule) result.problems.push(`${id} links to ${target.archetype} ${target.key}, which has no page`);

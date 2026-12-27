@@ -4,6 +4,7 @@
  */
 import { asText, day, distinct, listed, type SourceView, type TruthCase } from './truthCase.ts';
 import type { SourceRow } from './sourceTables.ts';
+import { pageOfFact } from '../src/utils/officialRecordLinks.ts';
 
 /** A Coast Guard docket. Its rule number, 1625-AA00, stands for thousands of safety zones. */
 const SHARED_NUMBER_DOCKET = 'USCG-2024-0318';
@@ -55,7 +56,7 @@ export const REPAIRED_CASES: TruthCase[] = [
     what: 'a rule number that many rules share is not a link',
     shown: async (site) => {
       const fact = (await site.record('docket', SHARED_NUMBER_DOCKET))?.identifiers.find((i) => i.label === 'Rule number (RIN)');
-      return fact ? { kind: 'text', text: `${fact.value} ${fact.destination ? 'linked' : 'not linked'}` } : null;
+      return fact ? { kind: 'text', text: `${fact.value} ${(pageOfFact(fact, 'docket')?.kind ?? 'none') === 'none' ? 'not linked' : 'linked'}` } : null;
     },
     truth: async (source) => {
       const [docket] = await source.select('dockets', ['docket_id', 'rin'], (r) => r.docket_id === SHARED_NUMBER_DOCKET);
