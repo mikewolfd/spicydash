@@ -100,6 +100,14 @@ describe('federal rule pages', () => {
     assert.equal(open('0938-AU50')?.tables.length, 2);
   });
 
+  it('does not take the reviews of a shared number for one rule', () => {
+    const none = { rows: [], coverage: { state: 'confirmed_empty' as const } };
+    const page = transformFederalRuleDossier(specOf('federal-rule'), '0938-AV11', 'legal', reviews, log, undefined, undefined, { agenda: none, gaoReports: none, isSharedNumber: true });
+    assert.equal(page?.title, 'Rule number 0938-AV11, used for many rules');
+    assert.match(page?.plainSummary ?? '', /^The Centers for Medicare & Medicaid Services uses this number for many separate rules\./);
+    assert.equal(page?.identifiers.some(({ label }) => label === 'Latest stage'), false);
+  });
+
   it('opens by rule number only', () => {
     assert.equal(open('medicare'), null);
     assert.equal(open('0938-av11')?.key, '0938-AV11');

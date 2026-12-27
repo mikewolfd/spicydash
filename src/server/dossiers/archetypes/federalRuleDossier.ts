@@ -190,7 +190,7 @@ export function transformFederalRuleDossier(
   openDocket?: OpenDocket,
   meetingSpan: MeetingLogSpan | null = findMeetingLogSpan(meetingRows)
 ): LiveArchetypeDossier | null {
-  const { document, history = [] } = background ?? {};
+  const { document, history = [], isSharedNumber = false } = background ?? {};
   const rin = document ? (document.rins[0] ?? '').toUpperCase() : key.trim().toUpperCase();
   if (!document && isPlaceholderEntityKey(rin)) return null;
   const matchedReviews = reviewRows
@@ -220,7 +220,7 @@ export function transformFederalRuleDossier(
   const notCovered = effMeetingsCoverage.state === 'not_covered';
 
   const agencyName = document?.agency || s(latest?.agency_name) || newest?.agency || '';
-  const stage = document ? '' : s(latest?.stage);
+  const stage = document || isSharedNumber ? '' : s(latest?.stage);
   // Searches the Federal Register by rule number, so it works for a rule of any year.
   const registerLink = rin ? composeOfficialSourceLink(rin, 'rin') : null;
   const reviewPhrase = countOf(
@@ -245,14 +245,16 @@ export function transformFederalRuleDossier(
   const documents = countOf(history.length, 'document', 'documents');
   const summary = document
     ? summarizeRuleDocument(document, new Date().toISOString().slice(0, 10))
-    : `This federal rule${agencyName ? ` from the ${agencyName.replace(/^the\s+/i, '')}` : ''} has ${hasReviews ? `${reviewPhrase} on record` : `${documents} in the Federal Register`}.${meetingPhrase}${openDocket ? ` You can comment on it until ${formatUtcShortDate(openDocket.closes)}.` : ''}`;
+    : isSharedNumber
+      ? `${agencyName ? `The ${agencyName.replace(/^the\s+/i, '')}` : 'An agency'} uses this number for many separate rules. The ${reviewPhrase} listed here can each be of a different one.`
+      : `This federal rule${agencyName ? ` from the ${agencyName.replace(/^the\s+/i, '')}` : ''} has ${hasReviews ? `${reviewPhrase} on record` : `${documents} in the Federal Register`}.${meetingPhrase}${openDocket ? ` You can comment on it until ${formatUtcShortDate(openDocket.closes)}.` : ''}`;
 
   return {
     key: document?.number ?? rin,
     archetype: 'federal-rule',
     archetypeLabel: spec.label,
     engineGroup: spec.engineGroup,
-    title: document?.title || s(latest?.title) || newest?.title || `Federal rule ${rin || key}`,
+    title: isSharedNumber ? `Rule number ${rin}, used for many rules` : document?.title || s(latest?.title) || newest?.title || `Federal rule ${rin || key}`,
     subtitle: [agencyName, document ? `Document ${document.number}` : `RIN ${rin}`, stage].filter(Boolean).join(' · '),
     catalogSources: ['spicygov'],
     servingTable: hasReviews && !document ? 'oira_reviews' : 'federal_register_documents',
@@ -280,6 +282,7 @@ export function transformFederalRuleDossier(
         : []),
       ...(rin ? [{ label: 'Rule RIN', value: rin, system: 'federal_register', href: registerLink?.url }] : []),
       ...(agencyName ? [{ label: 'Agency', value: agencyName, system: 'plain', destination: linkTo('federal-agency', agencyName) }] : []),
+      ...(isSharedNumber ? [{ label: 'Used for', value: 'Many separate rules', system: 'plain' }] : []),
       ...(stage ? [{ label: 'Latest stage', value: stage, system: 'plain' }] : []),
     ],
     stats: [
@@ -303,7 +306,7 @@ export function transformFederalRuleDossier(
               scopeNote: reviewsFmt.scopeNote,
               coverage: effReviewsCoverage,
               targetSectionId: 'rule-oira-reviews',
-              plainNote: 'Times the White House regulatory office (OIRA) received a draft of this rule.',
+              plainNote: `Times the White House regulatory office (OIRA) received a draft ${isSharedNumber ? 'under this rule number' : 'of this rule'}.`,
               stafferNote: 'oira_reviews by rin (full table read).',
             },
             {
@@ -409,13 +412,15 @@ export async function buildFederalRuleDossier(
   const rin = document ? (document.rins[0] ?? '') : wanted;
   const reading = readKeyedRows(RULE_HISTORY, [rin]);
   // What is on file under a number that many rules share is not about this document.
-  const keys = document && !readRuleHistory((await reading).rows) ? [] : [rin];
+  const isSharedNumber = !readRuleHistory((await reading).rows);
+  const keys = document && isSharedNumber ? [] : [rin];
+  const keysOfOneRule = isSharedNumber ? [] : [rin];
   const [published, reviewsSlice, meetingsSlice, agenda, gaoReports, dockets] = await Promise.all([
     reading,
     readFiledRows(OIRA_REVIEWS, keys),
     readFiledRows(OIRA_MEETINGS, keys),
-    readKeyedRows(RULE_AGENDA, keys),
-    readFiledRows(MAJOR_RULE_REPORTS, keys),
+    readKeyedRows(RULE_AGENDA, keysOfOneRule),
+    readFiledRows(MAJOR_RULE_REPORTS, keysOfOneRule),
     loadPublishedOpenDockets().catch(warnEmpty('federalRuleDossier', 'comment_periods')),
   ]);
   if (!document) requireReadableSource(reviewsSlice, 'White House rule reviews');
@@ -428,10 +433,10 @@ export async function buildFederalRuleDossier(
     meetingsSlice.rows,
     reviewsSlice.coverage,
     meetingsSlice.coverage,
-    { agenda, gaoReports, document, history: readRuleHistory(published.rows) },
+    { agenda, gaoReports, document, history: readRuleHistory(published.rows), isSharedNumber: !document && isSharedNumber },
     document
       ? openDocketOfDocument(dockets, document, new Date().toISOString().slice(0, 10))
-      : openDocketOfRule(dockets, rin),
+      : isSharedNumber ? undefined : openDocketOfRule(dockets, rin),
     meetingsSlice.summary
   );
 }

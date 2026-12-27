@@ -463,8 +463,8 @@ function buildExecutiveOrderAtAGlance(d: LiveArchetypeDossier): string {
 const shortMonth = (date: string): string => date.replace(/^([A-Z][a-z]{2})[a-z]+/, '$1');
 
 function buildRuleAtAGlance(d: LiveArchetypeDossier): string {
-  // A page about one published document already opens with its kind and dates.
-  if (findIdentifier(d, /^document number$/i)) return d.plainSummary;
+  // A page about one published document, or about a number that many rules share, already says what it is.
+  if (findIdentifier(d, /^(?:document number|used for)$/i)) return d.plainSummary;
   const parts = splitSubtitle(d);
   const agency = findIdentifier(d, /^agency$/i) || parts[0];
   const review = firstRow(d, 'rule-oira-reviews');
