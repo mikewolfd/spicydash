@@ -28,27 +28,19 @@ const unique = <T>(values: readonly T[]): T[] => [...new Set(values)];
 
 // ---- Laws
 
-const yearIn = (name: string): string | undefined => /\b(?:1[789]|20)\d\d\b/.exec(name)?.[0];
-
 /**
  * Where a "see ..." entry leads. An entry can point to another such entry, or to a name that is not listed.
- * The index also sends the name of an act to a later act: "Atomic Energy Act of 1946" to that of 1954. Some
- * were renamed and some replaced, and the index does not say which, so names of two years are not called one law.
+ * Most give another name of the law, but some lead to a later law that replaced it: "Atomic Energy Act of 1946"
+ * to that of 1954. The index does not say which, so an answer says only that it lists one under the other.
  */
-function followPointers(
-  byKey: ReadonlyMap<string, RefspecPopularActRow[]>,
-  start: string
-): { key: string; sameLaw: boolean } | undefined {
+function followPointers(byKey: ReadonlyMap<string, RefspecPopularActRow[]>, start: string): string | undefined {
   const seen = new Set<string>();
-  const years = new Set<string>();
   for (let key = start; !seen.has(key); ) {
     seen.add(key);
     const rows = byKey.get(key);
     if (!rows) return undefined;
-    const year = yearIn(rows[0].name);
-    if (year) years.add(year);
     const next = rows.find((row) => row.see_also_key)?.see_also_key;
-    if (!next || rows.some((row) => row.table3_key || row.usc_title)) return { key, sameLaw: years.size < 2 };
+    if (!next || rows.some((row) => row.table3_key || row.usc_title)) return key;
     key = next;
   }
   return undefined;
@@ -57,12 +49,10 @@ function followPointers(
 export function answerLaws(acts: readonly RefspecPopularActRow[]): WrittenAnswer[] {
   const byKey = groupBy(acts, (act) => act.name_key);
   const otherNames = new Map<string, string[]>();
-  const listedUnder = new Map<string, string[]>();
   for (const [key, rows] of byKey) {
     const target = followPointers(byKey, key);
-    if (!target || target.key === key) continue;
-    const names = target.sameLaw ? otherNames : listedUnder;
-    names.set(target.key, [...(names.get(target.key) ?? []), rows[0].name]);
+    if (!target || target === key) continue;
+    otherNames.set(target, [...(otherNames.get(target) ?? []), rows[0].name]);
   }
   return [...byKey].flatMap(([key, rows]) => {
     const laws = unique(rows.map((row) => row.table3_key).filter(Boolean));
@@ -70,7 +60,6 @@ export function answerLaws(acts: readonly RefspecPopularActRow[]): WrittenAnswer
     if (laws.length + usCode.length === 0) return [];
     const name = rows[0].name;
     const others = otherNames.get(key) ?? [];
-    const listed = listedUnder.get(key) ?? [];
     const acronyms = Object.entries(LAWS_BY_ACRONYM).flatMap(([acronym, names]) =>
       names.some((n) => [name, ...others].includes(n)) ? [acronym] : []
     );
@@ -81,12 +70,11 @@ export function answerLaws(acts: readonly RefspecPopularActRow[]): WrittenAnswer
       const publicLaw = PUBLIC_LAW_NUMBER.test(law) ? law : undefined;
       return {
         id: `law:${key}:${law}`,
-        writtenAs: [name, ...others, ...listed, ...acronyms],
+        writtenAs: [name, ...others, ...acronyms],
         answer: {
           kind: 'law',
           name,
           otherNames: others,
-          ...(listed.length > 0 ? { listedUnder: listed } : {}),
           ...(publicLaw ? { publicLaw } : {}),
           // The index does not say which of several laws, or which of several places, is meant.
           ...(usCode.length === 1 && laws.length <= 1 ? { usCode: usCode[0] } : {}),

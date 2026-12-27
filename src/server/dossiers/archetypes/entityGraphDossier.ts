@@ -23,7 +23,7 @@ import {
 } from '../dossierContext.ts';
 import { loadCommitteeActivity } from './committeeActivity.ts';
 import { COMPANY_KINDS, enrichCorporateFamilyDossier } from './corporateFamilyEnricher.ts';
-import { loadCourtTerms, reconcileCourtJudgeEdges } from './courtJudgeStatus.ts';
+import { withJudgeStatus } from './courtJudgeStatus.ts';
 import {
   buildEntityGraphDdkTables,
   buildEntityGraphLinksAndIdentifiers,
@@ -163,19 +163,6 @@ function buildNameTables(
   ];
 }
 
-async function resolveRelationships(
-  resolved: ResolvedEntityGraphRecord,
-  archetype: EntityArchetypeId
-): Promise<LiveArchetypeDossier['relationships']> {
-  if (archetype !== 'court') return resolved.matchedEdges;
-  try {
-    return reconcileCourtJudgeEdges(resolved.matchedEdges, await loadCourtTerms(resolved.matchedEdges));
-  } catch (err) {
-    logDegradedRead('multiCatalog', 'reconcileCourtJudgeEdges', err);
-    return resolved.matchedEdges;
-  }
-}
-
 function recordTypeLabel(resolved: ResolvedEntityGraphRecord, fallback: string): string {
   if (resolved.nominationTitle) return 'Presidential nomination';
   if (resolved.resolvedOrg) return formatOrgKindLabel(resolved.resolvedOrg.orgKind);
@@ -241,7 +228,7 @@ export async function buildEntityGraphDossier(
   ctx.showOpening?.(opening);
   const [enrichment, relationships, finances] = await Promise.all([
     loadEnrichment(ctx, resolved, resolvedArchetype),
-    resolveRelationships(resolved, resolvedArchetype),
+    withJudgeStatus(resolved.matchedEdges),
     readFinances(resolved),
   ]);
   const extraLinks = (enrichment.externalLinks ?? []).filter(

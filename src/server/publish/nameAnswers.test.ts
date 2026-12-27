@@ -54,8 +54,7 @@ describe('what a name of a law stands for', () => {
       const [law, ...others] = look(acts, query);
       assert.equal(others.length, 0, query);
       assert.ok(law.kind === 'law', query);
-      assert.deepEqual(law.otherNames, ['Atomic Act']);
-      assert.deepEqual(law.listedUnder, ['Atomic Energy Act of 1946', 'McMahon Atomic Energy Act']);
+      assert.deepEqual(law.otherNames, ['Atomic Energy Act of 1946', 'McMahon Atomic Energy Act', 'Atomic Act']);
     }
   });
 

@@ -7,58 +7,27 @@
  * server's code. When a definition changes on the site, change the `truth` here only
  * after checking the new definition against the source.
  */
-import type { InsightDashboard, LiveArchetypeDossier } from '../src/types/entities.ts';
 import type { EntityArchetypeId } from '../src/types/navigation.ts';
 import type { KeyStat } from '../src/types/visualizations.ts';
 import { BOARD_LINK_TYPES, DIRECTORY_LINK_TYPES, isStateCommitteeSeat } from '../src/data/connectionGroups.ts';
 import { DASHBOARD_CATALOG } from '../src/data/dashboardCatalog.ts';
 import { TOPIC_SUBJECTS } from '../src/server/topicSubjects.ts';
 import { isChamberOfCongress } from '../src/utils/organizationNames.ts';
-import type { Shown, Truth } from './dataTruth.ts';
+import type { Shown } from './dataTruth.ts';
+import { REPAIRED_CASES } from './dataTruthRepairs.ts';
 import { sampleRecord } from './sampleRecords.ts';
 import type { SourceCatalogName, SourceRow } from './sourceTables.ts';
+import { asText, day, distinct, listed, type SiteView, type SourceView, type TruthCase } from './truthCase.ts';
 
-/** The server's answers, one per page however many cases use it. */
-export interface SiteView {
-  record(archetype: EntityArchetypeId, key: string): Promise<LiveArchetypeDossier | null>;
-  dashboard(slug: string): Promise<InsightDashboard>;
-  /** Every dashboard of the combined list, and those that failed to build. */
-  allDashboards(): Promise<string[]>;
-  billSummary(key: string): Promise<string>;
-  topicFigure(slug: string, label: RegExp): Promise<Shown | null>;
-  recordTableTotal(slug: string, tab?: string): Promise<Shown | null>;
-}
+export type { SiteView, SourceView, TruthCase } from './truthCase.ts';
 
-/** The source, read without the server's helpers. */
-export interface SourceView {
-  rows(table: string, columns: string[], catalog?: SourceCatalogName): Promise<SourceRow[]>;
-  /** For tables too long to keep: only the rows that `keep` accepts. */
-  select(table: string, columns: string[], keep: (row: SourceRow) => boolean, catalog?: SourceCatalogName): Promise<SourceRow[]>;
-}
-
-export interface TruthCase {
-  /** A record type, or a dashboard slug. */
-  covers: string;
-  what: string;
-  shown(site: SiteView): Promise<Shown | null>;
-  truth(source: SourceView): Promise<Truth>;
-}
-
-const asText = (v: unknown): string => (v == null ? '' : String(v).trim());
-const day = (v: unknown): string => (v instanceof Date ? v.toISOString() : asText(v)).slice(0, 10);
 /** A date as the site prints it ("Dec 21, 2026" or "2026-12-21"), as YYYY-MM-DD; other text stays as it is. */
 export function printedDay(shown: string): string {
   const time = Date.parse(`${shown} UTC`);
   return Number.isNaN(time) ? shown : new Date(time).toISOString().slice(0, 10);
 }
 const latest = (days: string[]): string => days.filter(Boolean).sort().at(-1) ?? '';
-const distinct = (values: string[]): number => new Set(values.filter(Boolean)).size;
 
-/** A list column in lower case; the files store plain values or `{ element }` items. */
-const listed = (v: unknown): string[] =>
-  (Array.isArray(v) ? v : []).map((item: unknown) =>
-    asText(item && typeof item === 'object' && 'element' in item ? item.element : item).toLowerCase()
-  );
 /** The subjects named in topicSubjects.ts, in lower case. */
 const chosenSubjects = (list: 'register' | 'gao'): string[] => [
   ...new Set(Object.values(TOPIC_SUBJECTS).flatMap((s) => s[list].map((name) => name.toLowerCase()))),
@@ -793,4 +762,4 @@ const DASHBOARD_CASES: TruthCase[] = [
   },
 ];
 
-export const TRUTH_CASES: TruthCase[] = [...RECORD_CASES, ...DASHBOARD_CASES];
+export const TRUTH_CASES: TruthCase[] = [...RECORD_CASES, ...DASHBOARD_CASES, ...REPAIRED_CASES];

@@ -27,17 +27,21 @@ describe('NameAnswerCards', () => {
 
   it('says which law a nickname or initials stand for, and links to it', async () => {
     const { screen, headings, text } = await show([LAW], 'obamacare');
-    assert.deepEqual(headings, ['Obamacare is the Patient Protection and Affordable Care Act']);
+    assert.deepEqual(headings, ['The U.S. Code index lists “Obamacare” under the Patient Protection and Affordable Care Act']);
     for (const form of ['111-148', '42 U.S.C. § 18001', '124 Stat. 119', 'Stated by the publisher']) assert.ok(text.includes(form), form);
     const link = screen.getByRole('link', { name: /everything about this law/ });
     assert.match(link.getAttribute('href') ?? '', /popular-act/);
   });
 
-  it('does not say that an act of another year is the same law', async () => {
+  it('does not say that an older act is the same law, from either name', async () => {
     const name = 'Atomic Energy Act of 1954';
-    const { headings, text } = await show([{ ...LAW, name, otherNames: [], listedUnder: ['Atomic Energy Act of 1946'] }], 'atomic energy act of 1946');
-    assert.deepEqual(headings, ['The U.S. Code index lists the Atomic Energy Act of 1946 under the Atomic Energy Act of 1954']);
-    assert.doesNotMatch(text, /means the same law/);
+    const law = { ...LAW, name, otherNames: ['Atomic Energy Act of 1946'] };
+    const older = await show([law], 'atomic energy act of 1946');
+    assert.deepEqual(older.headings, ['The U.S. Code index lists “Atomic Energy Act of 1946” under the Atomic Energy Act of 1954']);
+    assert.match(older.text, /an older law that this one replaced/);
+    const { cleanup } = await import('@testing-library/react');
+    cleanup();
+    assert.match((await show([law], name)).text, /older laws that it replaced/);
   });
 
   it('writes initials in capitals, and does not explain a full name with itself', async () => {

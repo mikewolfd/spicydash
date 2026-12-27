@@ -34,6 +34,7 @@ const REGULATIONS_URL = 'https://www.regulations.gov/';
 const OPENSTATES_URL = 'https://open.pluralpolicy.com/';
 const USAC_URL = 'https://opendata.usac.org/';
 const GAO_PROTESTS_URL = 'https://www.gao.gov/legal/bid-protests';
+const GAO_VACANCIES_URL = 'https://www.gao.gov/legal/other-legal-work/federal-vacancies-reform-act';
 const CISA_GOV_URL = 'https://get.gov/';
 const FDIC_URL = 'https://banks.data.fdic.gov/bankfind-suite/bankfind';
 const ROR_URL = 'https://ror.org/';
@@ -105,8 +106,10 @@ const SOURCES: Readonly<Record<string, RecordSource>> = {
   gao_bid_protests: { sourceTag: 'GAO', what: 'Federal contract protest decision', href: GAO_PROTESTS_URL },
   fcc_filings: { sourceTag: 'FCC', what: 'Federal Communications Commission filing', href: FCC_ECFS_URL },
   fcc_ecfs_filings: { sourceTag: 'FCC', what: 'Federal Communications Commission filing', href: FCC_ECFS_URL },
+  // A nomination is named by its number (see nominationReceipt). Rows with any other key are GAO's.
+  nominations: { sourceTag: 'GAO', what: 'Record of a nominee for a vacant federal post', href: GAO_VACANCIES_URL },
   opm_plum_positions: { sourceTag: 'OPM', what: 'Federal appointee directory', href: OPM_PLUM_URL },
-  openstates_organizations: { sourceTag: 'Open States', what: 'List of state legislatures', href: OPENSTATES_URL },
+  openstates_organizations: { sourceTag: 'Open States', what: 'List of legislative bodies and committees', href: OPENSTATES_URL },
   openstates_roles: { sourceTag: 'Open States', what: 'State legislature roster', href: OPENSTATES_URL },
   openstates_people: { sourceTag: 'Open States', what: 'State legislature roster', href: OPENSTATES_URL },
   state_corporate_managers: { sourceTag: 'State registry', what: 'Company registration that names its managers' },
@@ -237,24 +240,58 @@ function resolveFallbackTableSource(table: string): RecordSource {
   return { sourceTag: 'Public record', what: sentenceOf(table) };
 }
 
+const NOMINATION_KEY_RE = /^(\d+)-pn-(.+)$/i;
+
+/** "Nomination PN12-1, 119th Congress" */
+function nominationNameOf(key: string): string | undefined {
+  const [, congress, number] = NOMINATION_KEY_RE.exec(key) ?? [];
+  return number && `Nomination PN${number}, ${formatCongressSession(Number(congress))}`;
+}
+
+const ENDED_BY = ';ended-by=';
+
+/**
+ * How we know that a Senate-confirmed appointment ended. The nomination itself never says so, and the
+ * end is the day by which the person had left, so the note names the record that shows it.
+ */
+const END_NOTES: Readonly<Record<string, (record: string) => string>> = {
+  'named-departed': (record) => `Had left by the day the Senate received ${record}, which says so.`,
+  'named-replaced': (record) => `Had left by the day the Senate confirmed a successor, in ${record}.`,
+  'next-holder': (record) => `Had left by the day the Senate confirmed the next holder, in ${record}.`,
+  'fjc-service': () => 'The end is from the judge’s service record at the Federal Judicial Center.',
+};
+
+function describeEnd(ending: string): string {
+  const [, rule, record] = /^([^:]*):?(.*)$/s.exec(ending) ?? [];
+  const name = nominationNameOf(record)?.replace(/^N/, 'n') ?? 'a later nomination';
+  return Object.hasOwn(END_NOTES, rule) ? END_NOTES[rule](name) : 'The end is from a later record.';
+}
+
 /** The receipt for a row of a source table, or nothing when the text points at something else. */
 export function receiptOfTableRow(rawLocator: string): EvidenceReceipt | null {
+  const endAt = rawLocator.lastIndexOf(ENDED_BY);
+  if (endAt >= 0) {
+    const start = receiptOfTableRow(rawLocator.slice(0, endAt));
+    return start && { ...start, rawLocator, label: `${start.label}. ${describeEnd(rawLocator.slice(endAt + ENDED_BY.length))}` };
+  }
   const match = TABLE_ROW_RE.exec(rawLocator);
   if (!match) return null;
   const [, table, keyText = ''] = match;
-  const nomination = table === 'nominations' ? /^(\d+)-pn-(.+)$/i.exec(keyText) : null;
+  const nomination = table === 'nominations' ? nominationNameOf(keyText) : undefined;
   if (nomination) {
-    const [, congress, number] = nomination;
     return {
       rawLocator,
       isTableRow: true,
       sourceTag: 'Congress.gov',
-      label: `Nomination PN${number}, ${formatCongressSession(Number(congress))}`,
+      label: nomination,
       href: RECORD_DEFINITIONS.nomination.officialPage?.(keyText)?.url,
     };
   }
-  const source: RecordSource = SOURCES[table] ?? resolveFallbackTableSource(table);
   const key = parseKey(keyText);
+  if (key.jurisdiction === 'CA-FED') {
+    return { rawLocator, isTableRow: true, sourceTag: 'Canadian lobbying', label: 'Registry of Lobbyists of the Government of Canada' };
+  }
+  const source: RecordSource = SOURCES[table] ?? resolveFallbackTableSource(table);
   const filing = secFiling(key);
   if (filing) {
     return {

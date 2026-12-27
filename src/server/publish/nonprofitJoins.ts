@@ -13,6 +13,8 @@ type Row = Record<string, unknown>;
 
 interface Return {
   id: string;
+  /** The filer marked it as a correction of an earlier return. */
+  isAmended: boolean;
   name: string;
   /** The last day of the year that it covers. */
   end: string;
@@ -45,17 +47,28 @@ const monthsBetween = (begin: string, end: string): number =>
 /** The newest return for a whole year, or the newest of all. */
 export const headlineOf = (own: Return[]): Return => own.find(({ months }) => months === 12) ?? own[0];
 
+/**
+ * When the IRS took a return in, for comparing. The number of a filing is the year, one digit that
+ * says nothing about time, the day of the year, and a number within the day.
+ */
+const receivedOrder = (id: string): string => id.slice(0, 4) + id.slice(5);
+
+const AMENDED = /^(?:x|1|true)$/i;
+
+/** Whether a return takes the place of another for the same year. A correction outranks what it corrects. */
+const replaces = (one: Return, other: Return): boolean =>
+  one.isAmended === other.isAmended ? receivedOrder(one.id) > receivedOrder(other.id) : one.isAmended;
+
 /** The returns of each filer, newest first. An amended return takes the place of the one it corrects. */
 export function newestReturns(rows: Iterable<Row>, byEin = new Map<string, Return[]>()): Map<string, Return[]> {
   for (const row of rows) {
     const [ein, id, end] = [s(row.ein), s(row.filing_id), formatIsoDate(row.tax_period_end)];
     if (!isRealEin(ein) || !end) continue;
     const own = byEin.get(ein) ?? [];
-    const filed = { id, name: s(row.organization_name), end, months: monthsBetween(formatIsoDate(row.tax_period_begin), end), revenue: n(row.revenue_usd), expenses: n(row.expenses_usd), grants: n(row.grants_paid_usd) };
+    const filed: Return = { id, isAmended: AMENDED.test(s(row.amended_raw)), name: s(row.organization_name), end, months: monthsBetween(formatIsoDate(row.tax_period_begin), end), revenue: n(row.revenue_usd), expenses: n(row.expenses_usd), grants: n(row.grants_paid_usd) };
     const same = own.findIndex((known) => known.end === end);
-    // The number of a filing starts with the date on which the IRS took it in.
     if (same < 0) own.push(filed);
-    else if (id > own[same].id) own[same] = filed;
+    else if (replaces(filed, own[same])) own[same] = filed;
     byEin.set(ein, own.sort((a, b) => b.end.localeCompare(a.end)));
   }
   return byEin;
@@ -66,7 +79,7 @@ async function readReturns(manifest: CatalogManifestCache): Promise<Map<string, 
   await scanReleaseTable(
     manifest,
     'irs990_filings',
-    ['ein', 'filing_id', 'organization_name', 'tax_period_begin', 'tax_period_end', 'revenue_usd', 'expenses_usd', 'grants_paid_usd'],
+    ['ein', 'filing_id', 'amended_raw', 'organization_name', 'tax_period_begin', 'tax_period_end', 'revenue_usd', 'expenses_usd', 'grants_paid_usd'],
     (rows) => void newestReturns(rows, byEin)
   );
   return byEin;

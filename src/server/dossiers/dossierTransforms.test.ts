@@ -318,6 +318,9 @@ test('assemblePopularActDossier resolves see_also cross-references and statutory
   assert.equal(dossier.notFound, undefined);
   assert.equal(dossier.tables[0]?.rows.length, 1);
   assert.ok(dossier.plainSummary.includes('Federal Water Pollution Control Act'));
+  // The number and the place are of the law it is listed under, which can be a later one.
+  assert.equal(dossier.subtitle, 'Listed under the Federal Water Pollution Control Act');
+  assert.equal(dossier.identifiersHeading, 'Statutory record of the Federal Water Pollution Control Act');
 });
 
 test('matchExecutiveOrderByKey and assembleExecutiveOrderDossier preserve stale status and identifiers', () => {

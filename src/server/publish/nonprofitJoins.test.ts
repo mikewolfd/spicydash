@@ -9,6 +9,17 @@ test('an amended return takes the place of the one it corrects', () => {
   assert.deepEqual(returns.get('131788491')?.map(({ end, revenue }) => [end, revenue]), [['2021-12-31', 9], ['2020-12-31', 7]]);
 });
 
+test('the day a return came in counts, and not the digit before it', () => {
+  const [march, november] = [filed('202230759349300001', '2021-12-31', 0), filed('202203199349300001', '2021-12-31', 26)];
+  for (const rows of [[march, november], [november, march]]) assert.equal(newestReturns(rows).get('131788491')?.[0].revenue, 26);
+});
+
+test('a return marked as amended outranks one that is not', () => {
+  const amended = { ...filed('202203199349300001', '2021-12-31', 26), amended_raw: 'X' };
+  const original = { ...filed('202300159349300001', '2021-12-31', 0), amended_raw: null };
+  for (const rows of [[amended, original], [original, amended]]) assert.equal(newestReturns(rows).get('131788491')?.[0].revenue, 26);
+});
+
 test('grants are added up over the years, and only from returns that count', () => {
   const returns = newestReturns([filed('202100000000000001', '2020-12-31', 5), filed('202200000000000009', '2021-12-31', 9)]);
   const grant = (id: string, taker: string, name: string, cash: number) => ({ ein: '131788491', filing_id: id, recipient_ein: taker, recipient_name: name, cash_usd: cash });
