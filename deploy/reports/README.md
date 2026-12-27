@@ -7,7 +7,7 @@ The form is a [Formspec](https://formspec.org) definition, `src/data/reportForm.
 ## What keeps spam out
 
 - Cloudflare Turnstile checks that a person is sending the form.
-- Each reader can send about 3 reports a minute, and everyone together about 20.
+- Each reader can send about 3 reports a minute, and everyone together about 20. Only a report that passes the other checks counts toward the 20.
 - Only pages on spicygov.ai and the preview may send.
 - A reader's words go inside a code block, so they can't notify anyone, show a picture or make a link.
 

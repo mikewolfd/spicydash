@@ -1,6 +1,7 @@
 /** The names that the search box knows, each with the result it gives. */
 import { listCountries, type Country } from '../../data/countries.ts';
 import { RECORD_DEFINITIONS } from '../../data/recordDefinitions.ts';
+import { groupBy } from '../../utils/groupBy.ts';
 import type { SearchName } from '../../utils/siteSearch.ts';
 import type { RankableSearchMatch } from '../../utils/searchRanking.ts';
 import { getAgencyNameVariants } from '../../utils/federalAgencyMatching.ts';
@@ -113,39 +114,29 @@ export function listedPerson(data: MultiCatalogDataCache, person: Person): Searc
 const PUBLIC_LAW_NUMBER = /^\d{2,3}-\d+$/;
 
 /**
- * The names with one public law. The index lists a law in several rows, one with the law number and others
- * with its places in the U.S. Code, so the number is taken from any of them. An entry that only says "see ..."
- * is listed without a number when it points to such a name, because that can be a later law that replaced its own.
+ * Every name in the index, also of laws from before 1957, which are cited by chapter and have no public law number.
+ * The index lists a law in several rows, one with the law number and others with its places in the U.S. Code, so
+ * the number is taken from any row of the name. A name that more than one public law uses gets none, and so does an
+ * entry that only says "see ...", because it can lead to a later law that replaced its own.
  */
 function lawNames(acts: RefspecPopularActRow[]): SearchName[] {
-  const laws = new Map<string, Set<string>>();
-  const pointsTo = new Map<string, string>();
-  const byName = new Map<string, RefspecPopularActRow>();
-  for (const act of acts) {
-    const { name, table3_key, usc_title, see_also } = act;
-    if (!byName.has(name)) byName.set(name, act);
-    if (PUBLIC_LAW_NUMBER.test(table3_key)) laws.set(name, (laws.get(name) ?? new Set()).add(table3_key));
-    if (!usc_title && see_also) pointsTo.set(name, see_also);
-  }
-  const lawOf = (name = ''): string | undefined => {
-    const [law, ...others] = laws.get(name) ?? [];
-    return others.length === 0 ? law : undefined;
-  };
-  return [...byName.values()].flatMap((act) => {
-    const publicLaw = lawOf(act.name);
-    if (!publicLaw && (laws.has(act.name) || !lawOf(pointsTo.get(act.name)))) return [];
-    return [{
+  const byName = groupBy(acts, (act) => act.name);
+  return [...byName].map(([name, rows]) => {
+    const [act] = rows;
+    const numbers = new Set(rows.map((row) => row.table3_key).filter((key) => PUBLIC_LAW_NUMBER.test(key)));
+    const [publicLaw] = numbers.size === 1 ? numbers : [];
+    return {
       match: {
-        key: act.name,
+        key: name,
         archetype: 'popular-act',
         archetypeLabel: 'Federal law',
         engineGroup: 'legal-policy',
-        title: act.name,
+        title: name,
         subtitle: formatPopularActSubtitle(act),
         catalog: 'refspec',
-        rank: { hasCitation: true, ...(publicLaw ? { publicLaw } : {}) },
+        rank: { hasCitation: Boolean(publicLaw || act.table3_key || act.usc_title || act.see_also), publicLaw },
       },
-    }];
+    };
   });
 }
 

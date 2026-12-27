@@ -66,6 +66,7 @@ GitHub runs `npm run check` on every pull request and on `main`. The checks that
 | `npm run check:visual` | Layout, text size, contrast and touch size on phone, tablet and desktop. |
 | `npm run check:schemas` | Do the columns the site asks for still exist in the live tables? |
 | `npm run check:data` | Do about 50 figures and links on the site match the source tables? |
+| `npm run check:values` | Do whole tables match the source, and do bars, names and links lead where they say? |
 | `npm run check:links` | Do our links to official sites still open? Run it on a schedule: it asks other sites. `check:all` leaves it out. |
 | `npm run check:coverage` | Do sample profiles load, and do they avoid showing 0 for data that was not read? |
 

@@ -120,16 +120,17 @@ export async function receiveReport(request, env, fetchImpl = fetch) {
   if (request.method !== 'POST') return answer(405, { error: 'not-allowed' }, origin);
 
   const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
-  const [perReader, everyone] = await Promise.all([
-    env.READER_LIMIT.limit({ key: ip }),
-    env.TOTAL_LIMIT.limit({ key: 'all' }),
-  ]);
-  if (!perReader.success || !everyone.success) return answer(429, { error: 'too-many' }, origin);
+  const perReader = await env.READER_LIMIT.limit({ key: ip });
+  if (!perReader.success) return answer(429, { error: 'too-many' }, origin);
 
   const body = await readBody(request);
   const report = readReport(body?.response);
   if (!report || typeof body.check !== 'string') return answer(400, { error: 'unreadable' }, origin);
   if (!(await isPerson(body.check, ip, env, fetchImpl))) return answer(403, { error: 'check-failed' }, origin);
+
+  // Counted last: a broken or automatic report must not use up what all readers share.
+  const everyone = await env.TOTAL_LIMIT.limit({ key: 'all' });
+  if (!everyone.success) return answer(429, { error: 'too-many' }, origin);
 
   const url = await fileIssue(report, env, fetchImpl);
   return url ? answer(201, { url }, origin) : answer(502, { error: 'not-filed' }, origin);

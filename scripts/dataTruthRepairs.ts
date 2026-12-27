@@ -2,15 +2,41 @@
  * Cases on the very records where a page once disagreed with the source. The sample records of
  * dataTruthCases.ts did not have these faults, so only these records can show that they came back.
  */
-import { asText, day, distinct, listed, type TruthCase } from './truthCase.ts';
+import { asText, day, distinct, listed, type SourceView, type TruthCase } from './truthCase.ts';
 import type { SourceRow } from './sourceTables.ts';
 import { pageOfFact } from '../src/utils/officialRecordLinks.ts';
 
-/** A Coast Guard docket. Its rule number, 1625-AA00, stands for thousands of safety zones. */
+/** A Coast Guard docket that once linked to a missing page. Its rule number, 1625-AA00, stands for thousands of safety zones. */
 const SHARED_NUMBER_DOCKET = 'USCG-2024-0318';
 
 /** Peoria Citizens Committee for Economic Opportunity, which corrected a return that said $0. */
 const AMENDING_NONPROFIT = '376058636';
+
+/** The judges in active service on each court, by the name of the court, from the history of their service. */
+export async function listJudgesInService(source: SourceView): Promise<Map<string, Set<string>>> {
+  // The entities release is older than the court history, so it can lack the newest judge.
+  const listedJudges = await source.select(
+    'projected_relationships',
+    ['relationship_key', 'relationship_type', 'is_current'],
+    (r) => r.relationship_type === 'judge_of' && r.is_current === true,
+    'spicyentities'
+  );
+  const benches = new Set(listedJudges.map((r) => asText(r.relationship_key)));
+  const last = new Map<string, SourceRow>();
+  for (const r of await source.rows('fjc_service_terms', ['nid', 'service_ordinal', 'court_label_id', 'senior_status_date', 'termination_date'])) {
+    const seat = `fjc:${asText(r.nid)}|judge_of|fjc_court_label:${asText(r.court_label_id).split(':').at(-1)}`;
+    const known = last.get(seat);
+    if (benches.has(seat) && (!known || Number(r.service_ordinal) >= Number(known.service_ordinal))) last.set(seat, r);
+  }
+  const names = new Map((await source.rows('fjc_courts', ['court_label_id', 'court_name_raw'])).map((r) => [asText(r.court_label_id), asText(r.court_name_raw)]));
+  const inService = new Map<string, Set<string>>();
+  for (const r of last.values()) {
+    if (r.senior_status_date || r.termination_date) continue;
+    const court = names.get(asText(r.court_label_id)) ?? '';
+    inService.set(court, (inService.get(court) ?? new Set()).add(asText(r.nid)));
+  }
+  return inService;
+}
 
 export const REPAIRED_CASES: TruthCase[] = [
   {
@@ -21,23 +47,8 @@ export const REPAIRED_CASES: TruthCase[] = [
       return judges && { kind: 'figure', text: String(distinct(judges.filter((e) => e.isCurrent).map((e) => e.subjectId))) };
     },
     truth: async (source) => {
-      const court = (await source.rows('fjc_courts', ['court_label_id', 'court_name_raw'])).find((r) => /court of appeals.*\bninth circuit/i.test(asText(r.court_name_raw)));
-      const last = new Map<string, SourceRow>();
-      for (const r of await source.rows('fjc_service_terms', ['nid', 'service_ordinal', 'court_label_id', 'senior_status_date', 'termination_date'])) {
-        if (r.court_label_id !== court?.court_label_id) continue;
-        const known = last.get(asText(r.nid));
-        if (!known || Number(r.service_ordinal) >= Number(known.service_ordinal)) last.set(asText(r.nid), r);
-      }
-      const inService = new Set([...last.values()].filter((r) => !r.senior_status_date && !r.termination_date).map((r) => asText(r.nid)));
-      // The entities release is older than the court history, so it can lack the newest judge.
-      const bench = `|judge_of|fjc_court_label:${asText(court?.court_label_id).split(':').at(-1)}`;
-      const listedJudges = await source.select(
-        'projected_relationships',
-        ['relationship_key', 'relationship_type', 'is_current'],
-        (r) => r.relationship_type === 'judge_of' && r.is_current === true && asText(r.relationship_key).endsWith(bench),
-        'spicyentities'
-      );
-      return distinct(listedJudges.map((r) => asText(r.relationship_key).replace(/^fjc:|\|.*$/g, '')).filter((nid) => inService.has(nid)));
+      const judges = await listJudgesInService(source);
+      return [...judges].find(([court]) => /court of appeals.*\bninth circuit/i.test(court))?.[1].size ?? NaN;
     },
   },
   {

@@ -8,6 +8,7 @@ import { ALL_ARCHETYPES } from '../data/archetypeRegistry.ts';
 import { PUBLISHED_DASHBOARDS } from '../data/dashboardDirectory.ts';
 import { RECORD_DEFINITIONS } from '../data/recordDefinitions.ts';
 import { DEFINED_RECORD_TYPES, type EntityArchetypeId } from '../types/navigation.ts';
+import type { NameAnswer } from '../types/nameLookup.ts';
 import type { RecordNames } from '../types/recordLists.ts';
 import type {
   CrsTopicsIndexPayload,
@@ -91,8 +92,8 @@ export function wordFilesFor(query: string): string[] {
   return [...new Set(longest.map(wordFileOf))];
 }
 
-async function loadNamesByWord(query: string): Promise<SearchName[]> {
-  const lists = await Promise.all(wordFilesFor(query).map((file) => loadSiteFile<SearchName[]>(file)));
+async function loadNamesIn(files: readonly string[]): Promise<SearchName[]> {
+  const lists = await Promise.all(files.map((file) => loadSiteFile<SearchName[]>(file)));
   return [...new Map(lists.flat().map((name) => [searchRecordKey(name.match), name])).values()];
 }
 
@@ -299,46 +300,70 @@ export function answer(query: string, names: readonly SearchName[]): RankableSea
   return joinMatches(matchOfficialId(query, names), matchAliasTargets(names, query), ranked).slice(0, RESULT_LIMIT);
 }
 
+/** Everything that search loads whatever the query is. */
+async function loadCommonLists(): Promise<{ names: SearchName[]; topics: TopicLens[] }> {
+  const [listed, records, { topics }] = await Promise.all([
+    loadSiteFile<SearchName[]>('names'),
+    loadSiteFile<RecordNames>('record-names'),
+    loadSiteFile<CrsTopicsIndexPayload>('topics'),
+  ]);
+  return {
+    names: [...listed, ...namesOfRecords(records)],
+    topics: topics.map((t) => ({ id: t.slug, name: t.name, subtitle: t.definition ?? '', keywords: t.keywords })),
+  };
+}
+
+type Answers = SitePages & { matches: RankableSearchMatch[]; nameAnswers: NameAnswer[] };
+
+/** All that the site has for a query as it is written. A corrected query goes the same way. */
+async function findAnswers(query: string, common: ReturnType<typeof loadCommonLists>): Promise<Answers> {
+  const [{ names, topics }, filed, nameAnswers, laws] = await Promise.all([common, loadNamesIn(wordFilesFor(query)), findNameAnswers(query), matchPublicLaw(query)]);
+  return { matches: joinMatches(laws, answer(query, [...names, ...filed])), nameAnswers, ...matchSitePages(query, topics) };
+}
+
+const hasAnswers = ({ matches, topics, dashboards, nameAnswers }: Answers): boolean =>
+  [matches, topics, dashboards, nameAnswers].some((list) => list.length > 0);
+
+/** Names that a misspelled query is compared with. People are left out: a guess could name somebody else. */
+const isCorrectable = ({ match }: SearchName): boolean => match.archetype === 'federal-agency' || match.archetype === 'popular-act';
+
+/** The files of every long word, since any one of them can be the misspelled one. Short ones, such as "act", are in thousands of names. */
+export const wordFilesOfAll = (query: string): string[] => [...new Set(wordsOfNames([query]).filter((word) => word.length > 3).map(wordFileOf))];
+
+/** "Voting Rights Act of 1965" is searched for as "voting rights act", and few people name the amendments. */
+const withoutYear = (name: string): string => name.replace(/(?: amendments)? of \d{4}$/i, '');
+
+/** The closest name to a query that found nothing. */
+export function correctQuery(query: string, names: readonly SearchName[]): string | undefined {
+  const known = names.filter(isCorrectable).flatMap(({ match, also = [] }) => [match.title, ...also].flatMap((name) => [name, withoutYear(name)]));
+  return suggestTypoCorrection(query, false, known)?.corrected;
+}
+
 export const siteSearch: SearchEngine = {
   async search(rawQuery, { exact }) {
     const query = rawQuery.trim();
     const empty: MultiCatalogSearchResponse = { query, matches: [], topics: [], dashboards: [] };
     if (query.length < MIN_QUERY_CHARS) return empty;
-    const answering = findNameAnswers(query);
     const guidanceMessage = buildUnsupportedQueryMessage(parseStructuredQuery(query));
     if (guidanceMessage) {
-      const nameAnswers = await answering;
+      const nameAnswers = await findNameAnswers(query);
       // "01001" has the form of a ZIP code, which search does not cover, but it is also a known code.
       if (nameAnswers.length > 0) return { ...empty, nameAnswers };
       return { ...empty, guidanceMessage, suggestedExamples: [...VERIFIED_SEARCH_EXAMPLES] };
     }
-    const [listed, filed, records, topicsIndex, nameAnswers] = await Promise.all([
-      loadSiteFile<SearchName[]>('names'),
-      loadNamesByWord(query),
-      loadSiteFile<RecordNames>('record-names'),
-      loadSiteFile<CrsTopicsIndexPayload>('topics'),
-      answering,
-    ]);
-    const names = [...listed, ...filed, ...namesOfRecords(records)];
-    const topics = topicsIndex.topics.map((t) => ({
-      id: t.slug,
-      name: t.name,
-      subtitle: t.definition ?? '',
-      keywords: t.keywords,
-    }));
-    let matches = joinMatches(await matchPublicLaw(query), answer(query, names));
-    let pages = matchSitePages(query, topics);
+    const common = loadCommonLists();
     const recognizedFormat = describeQueryFormat(query);
+    let found = await findAnswers(query, common);
     let correction: MultiCatalogSearchResponse['correction'];
-    if (matches.length + pages.topics.length + pages.dashboards.length + nameAnswers.length === 0 && !exact && !recognizedFormat) {
-      const suggestion = suggestTypoCorrection(query, false, names.filter((n) => n.match.archetype === 'federal-agency').map((n) => n.match.title));
-      const corrected = suggestion ? answer(suggestion.corrected, names) : [];
-      if (suggestion && corrected.length > 0) {
-        matches = corrected;
-        pages = matchSitePages(suggestion.corrected, topics);
-        correction = { originalQuery: query, correctedQuery: suggestion.corrected, reason: 'Nothing matched the words as typed.' };
+    if (!hasAnswers(found) && !exact && !recognizedFormat) {
+      const correctedQuery = correctQuery(query, [...(await common).names, ...(await loadNamesIn(wordFilesOfAll(query)))]);
+      const corrected = correctedQuery ? await findAnswers(correctedQuery, common) : undefined;
+      if (correctedQuery && corrected && hasAnswers(corrected)) {
+        found = corrected;
+        correction = { originalQuery: query, correctedQuery, reason: 'Nothing matched the words as typed.' };
       }
     }
+    const { matches, nameAnswers, ...pages } = found;
     return {
       query,
       matches: matches.map(toPublicSearchMatch),

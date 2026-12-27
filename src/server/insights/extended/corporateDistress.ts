@@ -15,7 +15,6 @@ import { countStat, shareOf } from '../insightStats.ts';
 import {
   makeBars,
   readableSpan,
-  topCounts,
   yearSpan,
   type ExtendedInsightContext,
   type ExtendedTableSlice,
@@ -61,7 +60,30 @@ function secFormLabel(form: string): string {
   return name ? `${name} (Form ${form})` : `Form ${form}`;
 }
 
-function secFormTable(filings: ExtendedTableSlice, scope: string): DataTableSection {
+interface FormCount {
+  form: string;
+  reports: number;
+  /** Later versions that correct a report. The SEC gives them a form of their own: "10-K/A" corrects a "10-K". */
+  corrections: number;
+  dates: string[];
+}
+
+/** Every form with its corrections, the most common first. */
+function countForms(rows: Record<string, unknown>[]): FormCount[] {
+  const byForm = new Map<string, FormCount>();
+  for (const row of rows) {
+    const filed = str(row.form, NO_FORM);
+    const form = filed.replace(/\/A$/, '');
+    const known = byForm.get(form) ?? { form, reports: 0, corrections: 0, dates: [] };
+    byForm.set(form, known);
+    if (filed === form) known.reports += 1;
+    else known.corrections += 1;
+    known.dates.push(formatIsoDate(row.filing_date));
+  }
+  return [...byForm.values()].sort((a, b) => b.reports - a.reports || a.form.localeCompare(b.form));
+}
+
+function secFormTable(forms: FormCount[], scope: string): DataTableSection {
   return {
     id: 'sec-filing-coverage',
     sourceTable: 'sec_filings',
@@ -69,24 +91,20 @@ function secFormTable(filings: ExtendedTableSlice, scope: string): DataTableSect
     subtitle: scope,
     columns: [
       { key: 'form', label: 'Form' },
-      { key: 'count', label: 'Filings', align: 'right' },
-      { key: 'amendments', label: 'Corrections', align: 'right' },
+      { key: 'count', label: 'Reports', align: 'right' },
+      { key: 'amendments', label: 'Corrections filed later', align: 'right' },
       { key: 'dates', label: 'Filing dates' },
     ],
-    rows: topCounts(filings.rows, 'form', NO_FORM).map(({ key, count }) => {
-      const rows = filings.rows.filter((r) => str(r.form, NO_FORM) === key);
-      const amendments = rows.filter((r) => r.is_amendment === true).length;
-      return {
-        id: `sec-form-${key}`,
-        cells: {
-          form: secFormLabel(key),
-          count: count.toLocaleString('en-US'),
-          amendments: amendments.toLocaleString('en-US'),
-          dates: readableSpan(rows.map((r) => formatIsoDate(r.filing_date))),
-        },
-        sortValues: { count, amendments },
-      };
-    }),
+    rows: forms.map(({ form, reports, corrections, dates }) => ({
+      id: `sec-form-${form}`,
+      cells: {
+        form: secFormLabel(form),
+        count: reports.toLocaleString('en-US'),
+        amendments: corrections.toLocaleString('en-US'),
+        dates: readableSpan(dates),
+      },
+      sortValues: { count: reports, amendments: corrections },
+    })),
   };
 }
 
@@ -133,12 +151,12 @@ export function transformCorporateDistress(
   const secScope = isSample
     ? `Covers ${companies} only, ${dates}. Other public companies are not in this data.`
     : `Covers ${companies} that file annual or quarterly reports, ${dates}. Most other forms are not in this data.`;
-  const byForm = topCounts(filings.rows, 'form', NO_FORM);
+  const byForm = countForms(filings.rows);
   const topForm = byForm[0];
   const filingsCount = filings.totalRows.toLocaleString('en-US');
   const commonForm =
-    topForm && topForm.count > 1
-      ? `. ${topForm.count.toLocaleString('en-US')} of them are ${secFormLabel(topForm.key).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`
+    topForm && topForm.reports > 1
+      ? `. ${topForm.reports.toLocaleString('en-US')} of them are ${secFormLabel(topForm.form).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`
       : '';
   const years = yearSpan(filings.rows.map((r) => formatIsoDate(r.filing_date)));
   const headline = !topForm
@@ -212,19 +230,19 @@ export function transformCorporateDistress(
     comparisonChart: {
       id: 'distress-sec-forms',
       title: `What ${companies} filed with the SEC`,
-      subtitle: secScope,
+      subtitle: `${secScope} Corrections filed later are not in the bars.`,
       sourceTable: 'sec_filings',
       primarySeriesName: 'SEC filings',
       unit: 'count',
       points: makeBars(
         byForm.map((f) => ({
-          label: secFormLabel(f.key),
-          value: f.count,
-          tableFilter: f.key === NO_FORM ? undefined : { tab: 'sec', filter: f.key },
+          label: secFormLabel(f.form),
+          value: f.reports,
+          tableFilter: f.form === NO_FORM ? undefined : { tab: 'sec', filter: f.form },
         }))
       ),
     },
-    tables: [secFormTable(filings, secScope)],
+    tables: [secFormTable(byForm, secScope)],
   };
 }
 
@@ -257,7 +275,7 @@ export async function buildCorporateDistressInsight(
   const archive = 'courtlistener_bankruptcy_dockets';
   const facts = ctx.count('sec_reported_facts');
   const [filings, issuers, { meta }, insiders] = await Promise.all([
-    ctx.read('sec_filings', ['form', 'filing_date', 'cik', 'is_amendment'], MOST_FILINGS),
+    ctx.read('sec_filings', ['form', 'filing_date', 'cik'], MOST_FILINGS),
     ctx.read('sec_issuer_sources', ['cik', 'kind', 'metadata_json'], MOST_ISSUER_FILES),
     openReleaseTable(ctx.manifest, archive),
     readNewestYearOfTrades(ctx.manifest, ['accession', 'filing_date', 'trade_code', 'is_restated']),

@@ -23,7 +23,7 @@ function directory(): MultiCatalogDataCache {
     agencyOrg: new Map(),
     agencyByOrg: new Map(),
     congressionalCommittees: [],
-    popularActs: [lawOf('Older Act', '99-500'), lawOf('Newer Act', '117-9'), lawOf('Newest Act', '117-58')],
+    popularActs: [lawOf('Older Act', '99-500'), lawOf('Newer Act', '117-9'), lawOf('Newest Act', '117-58'), lawOf('Cherokee Agreement Act', '1902:1375')],
     names: new DirectoryNames(),
     people: { byId: new Map(people.map((person) => [person.id, person])), byExternal: new Map() },
     orgMetaById: new Map(orgs.map((org) => [org.orgId, org])),
@@ -38,7 +38,7 @@ test('the directory lists the best connected first, laws by number, and nobody w
   const titles = (type: 'federal-judge' | 'corporate-family' | 'popular-act') => lists.get(type)?.records.map((record) => record.title);
   assert.deepEqual(titles('federal-judge'), ['Busy Judge', 'Quiet Judge']);
   assert.deepEqual(titles('corporate-family'), ['Large Company', 'Small Company']);
-  assert.deepEqual(titles('popular-act'), ['Newest Act', 'Newer Act', 'Older Act']);
+  assert.deepEqual(titles('popular-act'), ['Newest Act', 'Newer Act', 'Older Act', 'Cherokee Agreement Act'], 'also a law from before laws had numbers');
   assert.equal(lists.get('popular-act')?.order, 'Newest first');
   assert.equal(lists.get('federal-judge')?.hasMore, true, 'the directory does not name them all');
 });

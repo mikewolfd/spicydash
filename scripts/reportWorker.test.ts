@@ -65,6 +65,28 @@ test('nothing is filed for a bot, a flood, another site or a broken report', asy
   }
 });
 
+/** Allows so many reports for each key, as Cloudflare's limits do. */
+function limitOf(most: number) {
+  const used = new Map<string, number>();
+  return {
+    limit: async ({ key }: { key: string }) => {
+      used.set(key, (used.get(key) ?? 0) + 1);
+      return { success: (used.get(key) ?? 0) <= most };
+    },
+  };
+}
+
+test('reports that are not filed do not use up what all readers share', async () => {
+  const env = { ...ENV, READER_LIMIT: limitOf(3), TOTAL_LIMIT: limitOf(2) } as typeof ENV;
+  const from = (ip: string, data?: Record<string, unknown>) => send(data, { Origin: ORIGIN, 'CF-Connecting-IP': ip });
+  const status = async (request: Request, person = true) => (await receiveReport(request, env, services({ person }).fetchImpl)).status;
+  const flood = [];
+  for (let i = 0; i < 5; i++) flood.push(await status(from('192.0.2.1'), false));
+  assert.deepEqual(flood, [403, 403, 403, 429, 429]);
+  assert.equal(await status(from('192.0.2.2', { ...DATA, details: ' ' })), 400);
+  assert.deepEqual([await status(from('192.0.2.3')), await status(from('192.0.2.4')), await status(from('192.0.2.5'))], [201, 201, 429]);
+});
+
 test('the reader is told when GitHub refuses the report', async () => {
   const { fetchImpl } = services({ githubStatus: 401 });
   assert.equal((await receiveReport(send(), ENV, fetchImpl)).status, 502);

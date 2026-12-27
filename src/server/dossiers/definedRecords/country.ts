@@ -41,6 +41,13 @@ async function readClients(key: string): Promise<KeyedRows> {
   return { rows: [...byClient.values()], coverage: read.coverage };
 }
 
+/** Three months between two fiscal years, when the start of the year moved from July to October. */
+const isTransitionQuarter = (row: RawDossierRow): boolean => s(row.year) === '1976tq';
+const describeYear = (row: RawDossierRow): string => {
+  if (isTransitionQuarter(row)) return 'July to September 1976, between two fiscal years';
+  return row.late === true ? 'Agencies are still reporting' : '';
+};
+
 const aidYears = (row: RawDossierRow): RawDossierRow[] =>
   ((row.years ?? []) as unknown[][]).map(([year, promised, paid, adjusted]) => ({ year, promised, paid, adjusted }));
 
@@ -162,10 +169,10 @@ export const COUNTRY: PageSpec = {
     {
       id: 'country-aid',
       title: 'U.S. aid by year',
-      subtitle: 'Military and other aid from all U.S. agencies, by fiscal year (October to September).',
+      subtitle: 'Military and other aid from all U.S. agencies, by fiscal year (October to September, and July to June through 1976).',
       rows: ({ row }) => aidYears(row).map((year) => ({ ...year, late: s(row.year) !== '' && n(year.year) > n(row.year) })),
       fields: [
-        { key: 'year', label: 'Fiscal year', value: 'year', mono: true, note: (row) => (row.late === true ? 'Agencies are still reporting' : '') },
+        { key: 'year', label: 'Fiscal year', value: (row) => (isTransitionQuarter(row) ? '1976 transition quarter' : s(row.year)), mono: true, note: describeYear },
         aidAmount('paid', 'Paid out'),
         aidAmount('adjusted', 'Paid out, adjusted for inflation'),
         aidAmount('promised', 'Promised'),
