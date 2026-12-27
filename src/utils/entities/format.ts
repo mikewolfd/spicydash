@@ -5,7 +5,7 @@ import { findDirectionalLabel, type RelationshipPerspective } from '../formatter
 import { joinNames } from '../joinNames.ts';
 import { formatRecordDate, formatRecordDateRange } from '../recordDates.ts';
 import { classifyFetchError } from '../userSafeError.ts';
-import { startOnlyWord } from './standing.ts';
+import { firstDateWord } from './standing.ts';
 
 const COMPACT_COUNT_FORMAT = new Intl.NumberFormat('en-US', {
   notation: 'compact',
@@ -82,8 +82,10 @@ const ENTITY_DIRECTIONAL_LABELS: Readonly<
     fromSubject: 'Lobbyist-connected PAC registered with',
     fromObject: 'Lobbyist-connected PAC',
   },
-  state_lobbies_for: { fromSubject: 'State lobbying client', fromObject: 'State lobbying firm' },
-  state_lobbyist_at: { fromSubject: 'State lobbyist at', fromObject: 'State lobbyist' },
+  // These two hold the filings of US states, of a few cities and counties, and of the Canadian government alike.
+  // Lobbyists are listed with their clients and with their own employers.
+  state_lobbies_for: { fromSubject: 'State, local or Canadian lobbying client', fromObject: 'State, local or Canadian lobbying firm' },
+  state_lobbyist_at: { fromSubject: 'State, local or Canadian lobbyist for', fromObject: 'State, local or Canadian lobbyist' },
   state_lobbied_bill: { fromSubject: 'Lobbied state bill', fromObject: 'State bill lobbied by' },
   lobbied_bill_sponsored_by: {
     fromSubject: 'Lobbied bill sponsored by',
@@ -216,7 +218,7 @@ const ENTITY_DIRECTIONAL_LABELS: Readonly<
     fromObject: 'Hearing witness',
   },
   state_legislator_in: { fromSubject: 'State legislature served in', fromObject: 'State legislator' },
-  state_chamber_of: { fromSubject: 'State legislature', fromObject: 'Legislative chamber' },
+  state_chamber_of: { fromSubject: 'Part of', fromObject: 'Subcommittee or chamber' },
   leases_facility_from: { fromSubject: 'Facility leased from', fromObject: 'Facility leased by' },
   faca_committee_member_of: {
     fromSubject: 'Federal advisory committee served on',
@@ -261,8 +263,9 @@ const RELATION_PHRASES: Readonly<Record<string, string>> = {
   represented_before_fcc: 'Represented before the FCC',
   lobbyist_connected_pac: 'Lobbyist-connected PAC registered with',
   lobbyist_conviction_recorded: 'Lobbyist conviction disclosed for',
-  state_lobbies_for: 'State lobbying for',
-  state_lobbyist_at: 'State lobbyist at',
+  state_chamber_of: 'Part of',
+  state_lobbies_for: 'State, local or Canadian lobbying for',
+  state_lobbyist_at: 'State, local or Canadian lobbyist for',
   state_lobbied_bill: 'Lobbied state bill',
   lobbied_bill_sponsored_by: 'Lobbied bill sponsored by',
   sponsored_official_travel: 'Sponsored official travel for',
@@ -367,7 +370,7 @@ const SOURCE_PUBLISHERS: ReadonlyArray<readonly [prefix: string, publisher: stri
   ['sec', 'SEC'],
   ['senate', 'Senate lobbying reports'],
   ['state-charter', 'State business registries'],
-  ['state-lobbying', 'State lobbying reports'],
+  ['state-lobbying', 'US state or Canadian lobbying reports'],
   ['eavs-clc', 'Election office spending records'],
   ['treasury', 'Treasury Department'],
   ['usaspending', 'USAspending'],
@@ -413,7 +416,7 @@ export function formatEntityDateSpan(
   // SEC insider reports with no stated end: the last date is that of the newest report, not of the end.
   if (through && assumedOpen) return `Last reported ${formatRecordDate(through, known)}`;
   if (from && through) return formatRecordDateRange(from, through, known);
-  if (from) return `${startOnlyWord(assertedBy) ?? (isCurrent ? 'Since' : 'From')} ${formatRecordDate(from, known)}`;
+  if (from) return `${firstDateWord(assertedBy) ?? (isCurrent ? 'Since' : 'From')} ${formatRecordDate(from, known)}`;
   if (through) return `Through ${formatRecordDate(through, known)}`;
   return isCurrent ? 'Current' : 'Past';
 }

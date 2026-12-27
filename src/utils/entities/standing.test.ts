@@ -59,3 +59,16 @@ test('a date that is only a confirmation is written as one', () => {
   );
   assert.equal(formatEntityDateSpan('2005-01-20', null, true, 'exact_day', 'gleif:rr-cdf'), 'Since Jan 20, 2005');
 });
+
+test('a first date that is not the day a connection began does not read as one', () => {
+  const span = (assertedBy: string) => formatEntityDateSpan('2025-10-21', null, true, 'exact_day', assertedBy);
+  assert.equal(span('sec:forms345'), 'First reported Oct 21, 2025');
+  assert.equal(span('state-charter:corporate-officers'), 'Company record dated Oct 21, 2025');
+  assert.equal(span('state-charter:mergers'), 'Dated Oct 21, 2025');
+  assert.equal(span('openstates:committees; openstates:organizations'), 'Listed as of Oct 21, 2025');
+  assert.equal(span('openstates:committees; gleif:rr-cdf'), 'Since Oct 21, 2025');
+  assert.equal(span('openstates:committees'), 'Listed as of Oct 21, 2025');
+  assert.equal(span('sec:foia-adv-schedule-ab'), 'Listed as of Oct 21, 2025');
+  assert.equal(span('congress:nominations'), 'Confirmed Oct 21, 2025');
+  assert.equal(span('gleif:rr-cdf'), 'Since Oct 21, 2025');
+});

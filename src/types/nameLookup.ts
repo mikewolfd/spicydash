@@ -12,7 +12,7 @@ interface AnswerBase {
 
 export interface LawAnswer extends AnswerBase {
   kind: 'law';
-  /** Other names, as the publisher lists them. */
+  /** Names that the publisher sends here. It does not say whether each is the same law or an older one. */
   otherNames: string[];
   publicLaw?: string;
   usCode?: string;

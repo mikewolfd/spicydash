@@ -169,7 +169,7 @@ export const RELATIONSHIP_FAMILIES: readonly RelationshipFamilyMeta[] = [
     label: 'Lobbying and foreign agents',
     shortLabel: 'Lobbying',
     description:
-      'Federal and state lobbying, labor consultants, public comments to agencies, FCC filings, and agents of foreign governments and companies.',
+      'Federal, state and Canadian lobbying, labor consultants, public comments to agencies, FCC filings, and agents of foreign governments and companies.',
   },
   {
     id: 'boards_leadership',
@@ -252,9 +252,9 @@ export const CROSSWALK_SYSTEM_META: Readonly<
   lda_registrant: { label: 'LDA Registrant', url: (v) => `https://lda.senate.gov/filings/public/filing/search/?registrant_id=${encodeURIComponent(v)}` },
   lda_client: { label: 'LDA Client', url: (v) => `https://lda.senate.gov/filings/public/filing/search/?client_id=${encodeURIComponent(v)}` },
   lda_lobbyist: { label: 'LDA Lobbyist' },
-  state_lobbying_client: { label: 'State Lobbying Client' },
-  state_lobbying_firm: { label: 'State Lobbying Firm' },
-  state_lobbyist: { label: 'State Lobbyist' },
+  state_lobbying_client: { label: 'State or Canadian Lobbying Client' },
+  state_lobbying_firm: { label: 'State or Canadian Lobbying Firm' },
+  state_lobbyist: { label: 'State or Canadian Lobbyist' },
   regulations_gov_agency: { label: 'Regulations.gov Agency', url: (v) => `https://www.regulations.gov/search?filter=${encodeURIComponent(v)}` },
   regulations_gov_agency_codes: { label: 'Regulations.gov Agency', url: (v) => `https://www.regulations.gov/search?filter=${encodeURIComponent(v)}` },
   agency_code: { label: 'Agency Code', url: (v) => `https://www.regulations.gov/search?filter=${encodeURIComponent(v)}` },

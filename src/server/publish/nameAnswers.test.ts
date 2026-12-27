@@ -43,6 +43,21 @@ describe('what a name of a law stands for', () => {
     }
   });
 
+  it('does not call acts of two years one law, however the index sends one name to the other', () => {
+    const acts = answerLaws([
+      act('Atomic Energy Act of 1954', { usc_title: '42', usc_section: '2011' }),
+      seeAlso('Atomic Energy Act of 1946', 'Atomic Energy Act of 1954'),
+      seeAlso('McMahon Atomic Energy Act', 'Atomic Energy Act of 1946'),
+      seeAlso('Atomic Act', 'Atomic Energy Act of 1954'),
+    ]);
+    for (const query of ['Atomic Energy Act of 1946', 'McMahon Atomic Energy Act', 'Atomic Energy Act of 1954']) {
+      const [law, ...others] = look(acts, query);
+      assert.equal(others.length, 0, query);
+      assert.ok(law.kind === 'law', query);
+      assert.deepEqual(law.otherNames, ['Atomic Energy Act of 1946', 'McMahon Atomic Energy Act', 'Atomic Act']);
+    }
+  });
+
   it('has no answer for an entry that leads nowhere or in a circle', () => {
     assert.deepEqual([...look(laws, 'Lost Act'), ...look(laws, 'Round Act')], []);
   });

@@ -26,6 +26,19 @@ test('the note on a connection reads as words, and codes that say nothing are le
     ['Attorney Advisor ; ; Senate Finance Committee', 'Attorney Advisor; Senate Finance Committee'],
     ['CHIEF FINANCIAL OFFICER [NA]', 'Chief Financial Officer, a political appointment to a senior staff job'],
     ['UNITED STATES MARSHAL, MASSACHUSETTS [PAS]', 'United States Marshal, Massachusetts, a post that needs Senate confirmation'],
+    // Real rows, whose values hold semicolons or stop inside a word.
+    [
+      'conviction_summary=Federal convictions: three counts of honest services wire fraud; one count of paying a gratuity to a public official; and one count of conspiracy to commit hone',
+      'Federal convictions: three counts of honest services wire fraud; one count of paying a gratuity to a public official; and one count of conspiracy to commit…',
+    ],
+    [
+      'conviction_summary=On or about January 29, 2009, Hanson made false or misleading statements to the U.S. Government in the course of an investigation. Specifically, in relation to ',
+      'On or about January 29, 2009, Hanson made false or misleading statements to the U.S. Government in the course of an investigation. Specifically, in relation to…',
+    ],
+    ['conviction_summary=Violation of one count of 18 USC 1341; sentenced to two years of probation', 'Violation of one count of 18 USC 1341; sentenced to two years of probation'],
+    ['jurisdiction=CA-FED;role=in_house_lobbyist;position=President', 'Registered with the Government of Canada'],
+    ['jurisdiction=CA-FED;role=consultant_lobbyist;former_poh:Director, Space Division / Industry, Science and Technology Canada', 'Registered with the Government of Canada, formerly Director, Space Division / Industry, Science and Technology Canada'],
+    ['role=custodian;;', 'Custodian'],
     ['  ', null],
     [null, null],
   ];

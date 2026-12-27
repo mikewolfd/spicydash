@@ -74,9 +74,18 @@ function rangeOwned(range: string): string | null {
   return from ? `${from} to ${to} owned` : null;
 }
 
+/** The release cuts a long text, often inside a word. A space at the cut is lost, so the text can be one shorter. */
+const withEllipsis = (text: string, cutAt: number): string => {
+  if (text.length < cutAt - 1) return text;
+  return `${text.length < cutAt ? text : text.replace(/\s+\S*$/, '')}…`;
+};
+
 function wordsOfFields(fields: Fields): string | null {
   const period = periodOf(fields);
-  if (fields.conviction_summary) return fields.conviction_summary;
+  if (fields.conviction_summary) return withEllipsis(fields.conviction_summary, 160);
+  if (fields.jurisdiction === 'CA-FED') {
+    return joined(['Registered with the Government of Canada', fields.former_poh && `formerly ${withEllipsis(fields.former_poh, 149)}`]);
+  }
   if (fields.dual_role) return joined([fields.dual_role, fields.state, fields.year]);
   if (fields.dedup_spend_usd) {
     const filings = quantityOf(fields.selected_filings, 'lobbying filing');
@@ -101,13 +110,16 @@ function wordsOfFields(fields: Fields): string | null {
   return null;
 }
 
+const FIELD_START = /;(?=\s*(?:[a-z][a-z0-9_]*=|former_poh:))/;
+
 function fieldsOf(text: string): { note: string; fields: Fields } {
   const notes: string[] = [];
   const fields: Record<string, string> = {};
-  for (const part of text.split(';')) {
-    const [, key, value] = /^\s*([a-z][a-z0-9_]*)=(.*)$/.exec(part) ?? [];
-    if (key) fields[key] = value.trim();
-    else if (part.trim()) notes.push(part.trim());
+  // A value can hold semicolons of its own, as the counts of a conviction do. Only a new field ends it.
+  for (const part of text.split(FIELD_START)) {
+    const [, key, value] = /^\s*([a-z][a-z0-9_]*(?==)|former_poh)[=:](.*)$/.exec(part) ?? [];
+    if (key) fields[key] = value.replace(/[;\s]+$/, '').trim();
+    else if (part.trim()) notes.push(part.replace(/(?:\s*;)+\s*$/, '').trim());
   }
   return { note: notes.join('; '), fields };
 }

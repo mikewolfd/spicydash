@@ -1708,7 +1708,8 @@ test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipt
   const receiptCases: Array<[string, string]> = [
     ['spicy-regs:irs_form990_grants@sha256:' + 'a'.repeat(64), 'IRS 990 Grants'],
     ['spicy-regs:irs990_grants@sha256:' + 'a'.repeat(64), 'IRS 990 Grants'],
-    ['spicy-regs:state_lobbying@sha256:' + 'a'.repeat(64), 'State lobbying'],
+    ['spicy-regs:state_lobbying@sha256:' + 'a'.repeat(64), 'State or Canadian lobbying'],
+    ['spicy-regs:state_lobbying@sha256:' + 'a'.repeat(64) + '#{"jurisdiction":"CA-FED","reg_id":"1"}', 'Canadian lobbying'],
     ['spicy-regs:fec_disbursements@sha256:' + 'a'.repeat(64), 'FEC'],
     ['spicy-regs:courtlistener_panels@sha256:' + 'a'.repeat(64), 'CourtListener'],
     ['spicy-regs:court_opinion_cluster_panels@sha256:' + 'a'.repeat(64), 'CourtListener'],
@@ -1734,7 +1735,7 @@ test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipt
     ['cisa:nasa.gov', 'CISA .gov'],
     ['fdic:3510', 'FDIC'],
     ['ror:03vek6s52', 'ROR'],
-    ['state_lobbying:ca:12345', 'State Lobbying'],
+    ['state_lobbying:ca:12345', 'State or Canadian lobbying'],
     ['sec-dera:insider_transactions_form345@sha256:' + 'a'.repeat(64), 'SEC'],
   ];
   for (const [loc, expectedTag] of receiptCases) {

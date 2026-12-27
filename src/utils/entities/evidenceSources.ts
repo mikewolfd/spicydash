@@ -74,9 +74,9 @@ const SOURCES: Readonly<Record<string, RecordSource>> = {
   lobbying_activities: { sourceTag: 'Senate', what: 'Federal lobbying report', href: LDA_PUBLIC_URL },
   lobbying_activity_lobbyists: { sourceTag: 'Senate', what: 'Lobbying report that names the lobbyist', href: LDA_PUBLIC_URL },
   lobbying_conviction_disclosures: { sourceTag: 'Senate', what: 'Lobbying conviction disclosure', href: LDA_PUBLIC_URL },
-  state_lobbying: { sourceTag: 'State lobbying', what: 'State lobbying disclosure' },
-  state_lobbying_registrations: { sourceTag: 'State lobbying', what: 'State lobbying registration' },
-  state_lobbying_filings: { sourceTag: 'State lobbying', what: 'State lobbying report' },
+  state_lobbying: { sourceTag: 'State or Canadian lobbying', what: 'US state or Canadian lobbying disclosure' },
+  state_lobbying_registrations: { sourceTag: 'State or Canadian lobbying', what: 'US state or Canadian lobbying registration' },
+  state_lobbying_filings: { sourceTag: 'State or Canadian lobbying', what: 'US state or Canadian lobbying report' },
   fara_short_forms: { sourceTag: 'Justice Department', what: 'Registration of a foreign agent', id: ['registration_number', 'fara_reg'] },
   irs990_officers: { sourceTag: 'IRS', what: 'Tax return of a nonprofit', id: ['ein', 'ein'] },
   irs990_schedule_r: { sourceTag: 'IRS', what: 'Tax return of a nonprofit', id: ['filer_ein', 'ein'] },
@@ -109,7 +109,7 @@ const SOURCES: Readonly<Record<string, RecordSource>> = {
   // A nomination is named by its number (see nominationReceipt). Rows with any other key are GAO's.
   nominations: { sourceTag: 'GAO', what: 'Record of a nominee for a vacant federal post', href: GAO_VACANCIES_URL },
   opm_plum_positions: { sourceTag: 'OPM', what: 'Federal appointee directory', href: OPM_PLUM_URL },
-  openstates_organizations: { sourceTag: 'Open States', what: 'List of state legislatures', href: OPENSTATES_URL },
+  openstates_organizations: { sourceTag: 'Open States', what: 'List of legislative bodies and committees', href: OPENSTATES_URL },
   openstates_roles: { sourceTag: 'Open States', what: 'State legislature roster', href: OPENSTATES_URL },
   openstates_people: { sourceTag: 'Open States', what: 'State legislature roster', href: OPENSTATES_URL },
   state_corporate_managers: { sourceTag: 'State registry', what: 'Company registration that names its managers' },
@@ -122,7 +122,7 @@ const DATASET_PREFIX_SOURCES: ReadonlyArray<readonly [RegExp, string, string?]> 
   [/^(?:irs_form990_grants|irs990_grants)(?:$|_)/, 'IRS 990 Grants', IRS_EOS_URL],
   [/^irs(?:990)?_/, 'IRS 990', IRS_EOS_URL],
   [/^pudl_/, 'SEC Ex. 21', SEC_SEARCH_URL],
-  [/^state_lobbying/, 'State lobbying'],
+  [/^state_lobbying/, 'State or Canadian lobbying'],
   [/^(?:lda_|lobbying_)/, 'Senate LDA', LDA_PUBLIC_URL],
   [/^fara_/, 'Justice Department', FARA_URL],
   [/^fec_/, 'FEC', FEC_DATA_URL],
@@ -198,7 +198,7 @@ const PREFIX_RECEIPT_RULES: Readonly<Record<string, PrefixReceiptRule>> = {
   cisa: { sourceTag: 'CISA .gov', resolveHref: () => CISA_GOV_URL },
   fdic: { sourceTag: 'FDIC', resolveHref: () => FDIC_URL },
   ror: { sourceTag: 'ROR', resolveHref: () => ROR_URL },
-  state_lobbying: { sourceTag: 'State Lobbying' },
+  state_lobbying: { sourceTag: 'State or Canadian lobbying' },
   'congressional-tech': { sourceTag: 'Congressional Hearing' },
   'congress-legislators': { sourceTag: 'Congress Legislators' },
   usaspending: { sourceTag: 'USAspending', resolveHref: () => USASPENDING_URL },
@@ -287,8 +287,11 @@ export function receiptOfTableRow(rawLocator: string): EvidenceReceipt | null {
       href: RECORD_DEFINITIONS.nomination.officialPage?.(keyText)?.url,
     };
   }
-  const source: RecordSource = SOURCES[table] ?? resolveFallbackTableSource(table);
   const key = parseKey(keyText);
+  if (key.jurisdiction === 'CA-FED') {
+    return { rawLocator, isTableRow: true, sourceTag: 'Canadian lobbying', label: 'Registry of Lobbyists of the Government of Canada' };
+  }
+  const source: RecordSource = SOURCES[table] ?? resolveFallbackTableSource(table);
   const filing = secFiling(key);
   if (filing) {
     return {

@@ -253,6 +253,8 @@ function buildLawRecord(
   const primary = matchingActs[0];
   const code = citeCode(primary);
   const enacted = primary?.table3_key ? describeEnactment(primary.table3_key) : '';
+  // The index can send an old act to the law that replaced it, whose number and place are not the act's own.
+  const listedUnder = primary && primary.name !== displayName ? crossRefNames[0] : undefined;
   const places = matchingActs.filter((a) => citeCode(a));
   const titles = Array.from(new Set(places.map((a) => a.usc_title).filter(Boolean)));
   const placesStat: KeyStat[] =
@@ -268,7 +270,7 @@ function buildLawRecord(
           },
         ]
       : [];
-  const location = code ? ` Its text starts at ${code} in the U.S. Code.` : ' The index gives no U.S. Code section for it.';
+  const location = code ? ` ${listedUnder ? 'That law’s' : 'Its'} text starts at ${code} in the U.S. Code.` : ' The index gives no U.S. Code section for it.';
   const lead =
     crossRefNames.length > 0
       ? `The official index files the ${withoutThe(displayName)} under the ${withoutThe(crossRefNames[0])}.`
@@ -277,10 +279,12 @@ function buildLawRecord(
     ...baseRecord(spec, archetype, rollupMode),
     key: displayName,
     title: displayName,
-    subtitle: [code, enacted].filter(Boolean).join(' · ') || 'Named federal law',
+    subtitle: listedUnder
+      ? `Listed under the ${withoutThe(listedUnder)}`
+      : [code, enacted].filter(Boolean).join(' · ') || 'Named federal law',
     plainSummary: `${lead}${location}`,
     externalLinks: buildLawLinks(primary),
-    identifiersHeading: 'Statutory record',
+    identifiersHeading: listedUnder ? `Statutory record of the ${withoutThe(listedUnder)}` : 'Statutory record',
     identifiers: buildLawIdentifiers(primary, crossRefNames),
     stats: placesStat,
     tables: [

@@ -26,7 +26,7 @@ function LawForms({ answer }: { answer: LawAnswer }) {
   const hidden = answer.otherNames.length - shown.length;
   const forms = [
     { label: 'Name in the U.S. Code index', values: [answer.name], strong: true },
-    { label: 'Also called', values: hidden > 0 ? [...shown, `and ${hidden} more`] : shown },
+    { label: 'Listed under this name', values: hidden > 0 ? [...shown, `and ${hidden} more`] : shown },
     { label: 'Public law number', values: answer.publicLaw ? [answer.publicLaw] : [], mono: true },
     { label: 'Where the U.S. Code has it', values: answer.usCode ? [answer.usCode] : [], mono: true },
     { label: 'Statutes at Large', values: answer.statutesAtLarge ? [answer.statutesAtLarge] : [], mono: true },
@@ -110,11 +110,19 @@ function describe(answer: NameAnswer, query: string): { heading: string; lead: s
   const isOwnName = lookupKeyOf(typed) === lookupKeyOf(answer.name);
   switch (answer.kind) {
     case 'law': {
-      // Only initials lead here without being in the list.
-      const asListed = answer.otherNames.find((name) => lookupKeyOf(name) === lookupKeyOf(typed)) ?? typed.toUpperCase();
+      const listed = answer.otherNames.find((name) => lookupKeyOf(name) === lookupKeyOf(typed));
+      if (listed) {
+        return {
+          heading: `The U.S. Code index lists “${listed}” under the ${withoutThe(answer.name)}`,
+          lead: 'It may be another name of this law, or an older law that this one replaced. The index does not say which.',
+        };
+      }
       return {
-        heading: isOwnName ? answer.name : `${asListed} is the ${withoutThe(answer.name)}`,
-        lead: 'One law, written in different ways. Each of these means the same law.',
+        // Only initials lead here without being in the list.
+        heading: isOwnName ? answer.name : `${typed.toUpperCase()} is the ${withoutThe(answer.name)}`,
+        lead: answer.otherNames.length > 0
+          ? 'The names listed under it may be other names of this law, or older laws that it replaced. The index does not say which.'
+          : 'One law, written in different ways.',
       };
     }
     case 'agency': {

@@ -33,6 +33,32 @@ export const startOnlyWord = (assertedBy: string | null | undefined): string | u
   assertedBy ? START_ONLY_SOURCES[assertedBy.trim()] : undefined;
 
 /**
+ * What the first date of a connection says, for the sources where it is not the day it began. Insider reports
+ * count from the oldest report held. A state registry's date is the company's, most often the day it was formed, not the manager's.
+ * Mergers, sales and enforcement are events. The lists have one date for every row: the day of our copy.
+ */
+const FIRST_DATE_WORDS: Readonly<Record<string, string>> = {
+  ...START_ONLY_SOURCES,
+  'sec:forms345': 'First reported',
+  'state-charter:corporate-officers': 'Company record dated',
+  'state-charter:mergers': 'Dated',
+  'cms:pecos-chow': 'Dated',
+  'federal:agency-enforcement': 'Dated',
+  'sec:foia-adv-schedule-ab': 'Listed as of',
+  'openstates:committees': 'Listed as of',
+  'openstates:organizations': 'Listed as of',
+  'treasury:ofac-sdn': 'Listed as of',
+  'fcc:bdc-provider-ids': 'Listed as of',
+  'ror:relationships': 'Listed as of',
+};
+
+/** The word before a first date, or nothing when a source says when a connection began, or two sources differ. */
+export function firstDateWord(assertedBy: string | null | undefined): string | undefined {
+  const [word, ...others] = new Set(assertedBy?.split(';').map((source) => FIRST_DATE_WORDS[source.trim()]));
+  return others.length === 0 ? word : undefined;
+}
+
+/**
  * The same doubt for a step of a search. The search files give neither a source nor a date, so it
  * covers every appointment but those to a court whose judges serve for life.
  */

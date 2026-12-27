@@ -28,7 +28,11 @@ const unique = <T>(values: readonly T[]): T[] => [...new Set(values)];
 
 // ---- Laws
 
-/** Where a "see ..." entry leads. An entry can point to another such entry, or to a name that is not listed. */
+/**
+ * Where a "see ..." entry leads. An entry can point to another such entry, or to a name that is not listed.
+ * Most give another name of the law, but some lead to a later law that replaced it: "Atomic Energy Act of 1946"
+ * to that of 1954. The index does not say which, so an answer says only that it lists one under the other.
+ */
 function followPointers(byKey: ReadonlyMap<string, RefspecPopularActRow[]>, start: string): string | undefined {
   const seen = new Set<string>();
   for (let key = start; !seen.has(key); ) {
@@ -47,7 +51,8 @@ export function answerLaws(acts: readonly RefspecPopularActRow[]): WrittenAnswer
   const otherNames = new Map<string, string[]>();
   for (const [key, rows] of byKey) {
     const target = followPointers(byKey, key);
-    if (target && target !== key) otherNames.set(target, [...(otherNames.get(target) ?? []), rows[0].name]);
+    if (!target || target === key) continue;
+    otherNames.set(target, [...(otherNames.get(target) ?? []), rows[0].name]);
   }
   return [...byKey].flatMap(([key, rows]) => {
     const laws = unique(rows.map((row) => row.table3_key).filter(Boolean));
