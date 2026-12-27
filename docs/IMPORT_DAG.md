@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **911** (688 app/script, 223 tests) |
-| Total lines of code | **168,630** |
+| Total lines of code | **168,640** |
 | Total internal edges | **5067** (3997 runtime/side-effect/dynamic, 1070 type-only, 83 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
@@ -26,7 +26,7 @@ flowchart TD
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n25 files · 4,756 lines"]
   L4_server_core["L4 server-core\n11 files · 1,978 lines"]
-  L5_server_domain["L5 server-domain\n365 files · 66,087 lines"]
+  L5_server_domain["L5 server-domain\n365 files · 66,097 lines"]
   L5_ui_components["L5 ui-components\n211 files · 32,144 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 393 lines"]
@@ -3101,13 +3101,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/chartTableFilters.test.ts`, `src/server/explorers/canonicalExplorerRegistry.ts` *(type)*, `src/server/explorers/datasets/agencyLineageExplorer.ts` *(type)*, `src/server/explorers/datasets/awardRecipients.ts`, `src/server/explorers/datasets/billDiffsExplorer.ts`, `src/server/explorers/datasets/budgetExplorer.ts`, `src/server/explorers/datasets/catalogIntegrityExplorer.ts` *(type)*, `src/server/explorers/datasets/catalogLookups.test.ts`, `src/server/explorers/datasets/congressBillsExplorer.ts` *(type)*, `src/server/explorers/datasets/contractingAtlasExplorer.ts`, `src/server/explorers/datasets/corporateDistressExplorer.ts`, `src/server/explorers/datasets/corporateShadowExplorer.ts`, `src/server/explorers/datasets/execLegFrictionExplorer.ts`, `src/server/explorers/datasets/explorerDatasetHelpers.ts` *(type)*, `src/server/explorers/datasets/fecFaraEnforcementExplorer.ts`, `src/server/explorers/datasets/foreignFootprintExplorer.ts`, `src/server/explorers/datasets/gaoOversightExplorer.ts`, `src/server/explorers/datasets/healthcareExplorer.ts`, `src/server/explorers/datasets/hearingIntelligenceExplorer.ts`, `src/server/explorers/datasets/hospitalCostReports.ts`, `src/server/explorers/datasets/insiderTradesExplorer.ts`, `src/server/explorers/datasets/jfcCoalitionsExplorer.ts`, `src/server/explorers/datasets/judgesAndCourts.test.ts`, `src/server/explorers/datasets/judicialRecusalExplorer.ts` *(type)*, `src/server/explorers/datasets/judiciaryPrecedentExplorer.ts`, `src/server/explorers/datasets/loperBrightRiskExplorer.ts`, `src/server/explorers/datasets/moneyInfluenceExplorer.ts` *(type)*, `src/server/explorers/datasets/nonprofitGrantFlowExplorer.ts`, `src/server/explorers/datasets/officeSpendingExplorer.ts`, `src/server/explorers/datasets/ownershipInterlocksExplorer.ts`, `src/server/explorers/datasets/peopleAndRules.test.ts`, `src/server/explorers/datasets/popularActChurnExplorer.ts` *(type)*, `src/server/explorers/datasets/preFlaggedConflictsExplorer.ts`, `src/server/explorers/datasets/providerIntegrityExplorer.ts`, `src/server/explorers/datasets/revolvingDoorExplorer.ts`, `src/server/explorers/datasets/rulemakingExplorer.ts`, `src/server/explorers/datasets/scorecardsExplorer.ts`, `src/server/explorers/datasets/secEnforcementExplorer.ts`, `src/server/explorers/datasets/telecomIndependentExplorer.ts`, `src/server/explorers/datasets/threeBranchTradingExplorer.ts`, `src/server/explorers/datasets/topicAtlasExplorer.ts`, `src/server/explorers/datasetTruth.test.ts`, `src/server/explorers/explorerCore.test.ts`, `src/server/explorers/explorerService.test.ts`, `src/server/explorers/explorerService.ts`, `src/server/explorers/explorerTransforms.test.ts`, `src/server/explorers/lifecycleExplorer.ts`, `src/server/insights/expanded/expandedTransforms.test.ts`, `src/server/pageHalvesAgree.test.ts`
 
 ### `src/server/explorers/explorerEntityLinking.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 112 · **Fan-out:** 6 · **Fan-in:** 0
+- **Layer:** L5 server-domain · **Lines:** 118 · **Fan-out:** 6 · **Fan-in:** 0
 - **Imports (internal):** `src/server/directory.ts` *(type)*, `src/server/explorers/courtKeys.ts`, `src/server/explorers/explorerEntityLinking.ts`, `src/server/graph/graphTypes.ts` *(type)*, `src/server/memberSeatLookup.ts`, `src/utils/csrGraphIndex.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/server/explorers/explorerEntityLinking.ts`
-- **Layer:** L5 server-domain · **Lines:** 154 · **Fan-out:** 8 · **Fan-in:** 5
+- **Layer:** L5 server-domain · **Lines:** 158 · **Fan-out:** 8 · **Fan-in:** 5
 - **Imports (internal):** `src/server/crsTopicCrosswalk.ts`, `src/server/dossiers/linkValidator.ts`, `src/server/explorers/courtKeys.ts`, `src/server/explorers/personNameKeys.ts`, `src/server/graph/graphIndexBuilders.ts`, `src/server/graph/graphTypes.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/civicLabelFormatters.ts`
 - **Imported by:** `src/server/explorers/batch1Explorers.test.ts`, `src/server/explorers/datasets/corporateDistressExplorer.ts`, `src/server/explorers/datasets/healthcareExplorer.ts`, `src/server/explorers/datasets/moneyInfluenceExplorer.ts`, `src/server/explorers/explorerEntityLinking.test.ts`
 

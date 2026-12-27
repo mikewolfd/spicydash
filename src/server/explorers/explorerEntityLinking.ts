@@ -71,6 +71,7 @@ function indexJudgesByName(multi: MultiCatalogDataCache) {
 /** Records keyed by name; `null` marks a name that more than one record uses. */
 function indexOrgs(multi: MultiCatalogDataCache) {
   const companiesByName = new Map<string, OrgEntityMeta | null>();
+  const publicCompaniesByName = new Map<string, OrgEntityMeta | null>();
   const courtsByKey = new Map<string, OrgEntityMeta | null>();
   const add = (map: Map<string, OrgEntityMeta | null>, key: string, org: OrgEntityMeta) => {
     if (key) map.set(key, map.has(key) ? null : org);
@@ -78,8 +79,11 @@ function indexOrgs(multi: MultiCatalogDataCache) {
   for (const org of multi.orgMetaById.values()) {
     const key = fullOrgNameKey(org.canonicalName);
     if (COMPANY_ORG_KINDS.has(org.orgKind)) add(companiesByName, key, org);
+    if (org.orgKind === 'sec_registrant') add(publicCompaniesByName, key, org);
     if (org.orgKind === 'court') add(courtsByKey, normalizeCourtKey(org.canonicalName), org);
   }
+  // A public company often has a second record as a federal contractor. Its SEC record is the main one.
+  for (const [key, org] of publicCompaniesByName) if (org) companiesByName.set(key, org);
   return { companiesByName, courtsByKey };
 }
 

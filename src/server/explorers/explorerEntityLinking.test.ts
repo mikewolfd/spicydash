@@ -32,6 +32,8 @@ describe('company links', () => {
     { orgId: 'org:breck', canonicalName: 'BRECKENRIDGE CORPORATION', orgKind: 'sam_registrant' },
     { orgId: 'org:apex-1', canonicalName: 'Apex Labs Inc', orgKind: 'sam_registrant' },
     { orgId: 'org:apex-2', canonicalName: 'APEX LABS, INC.', orgKind: 'sam_registrant' },
+    { orgId: 'org:lilly-sec', canonicalName: 'ELI LILLY & Co', orgKind: 'sec_registrant', secCik: '59478' },
+    { orgId: 'org:lilly-sam', canonicalName: 'ELI LILLY AND COMPANY', orgKind: 'sam_registrant' },
     { orgId: 'org:school', canonicalName: 'Medicore College', orgKind: 'postsecondary_institution' },
   ]);
 
@@ -44,6 +46,10 @@ describe('company links', () => {
     for (const name of ['Target Oncology Partners', 'Lundbeck Inc.', 'Breckenridge', 'Medicore College']) {
       assert.equal(lookup.resolveCompany(name), undefined, name);
     }
+  });
+
+  it('opens the SEC record of a public company that is also registered as a contractor', () => {
+    assert.equal(keyOf(lookup.resolveCompany('Eli Lilly & Co.')), 'org:lilly-sec');
   });
 
   it('gives no link when two companies share the full name', () => {
