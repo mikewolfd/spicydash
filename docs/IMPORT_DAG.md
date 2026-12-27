@@ -7,8 +7,8 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **911** (688 app/script, 223 tests) |
-| Total lines of code | **168,694** |
-| Total internal edges | **5067** (3997 runtime/side-effect/dynamic, 1070 type-only, 83 dynamic) |
+| Total lines of code | **168,695** |
+| Total internal edges | **5068** (3998 runtime/side-effect/dynamic, 1070 type-only, 83 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -32,7 +32,7 @@ flowchart TD
   L6_composition_root["L6 composition-root\n3 files · 393 lines"]
   L7_root_config["L7 root-config\n1 files · 38 lines"]
   L7_test_helper["L7 test-helper\n4 files · 243 lines"]
-  L7_tooling_script["L7 tooling/script\n46 files · 11,071 lines"]
+  L7_tooling_script["L7 tooling/script\n46 files · 11,072 lines"]
   L2_data -->|1| L0_config
   L2_data -->|19| L1_types
   L3_utils -->|10| L0_config
@@ -261,10 +261,10 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `scripts/check-standards.ts`
-- **Layer:** L7 tooling/script · **Lines:** 331 · **Fan-out:** 6 · **Fan-in:** 4
+- **Layer:** L7 tooling/script · **Lines:** 331 · **Fan-out:** 6 · **Fan-in:** 3
 - **Imports (internal):** `scripts/coverageScanners.ts`, `scripts/dagShared.ts`, `scripts/reviewInventory.ts`, `scripts/standardsScanners.ts`, `scripts/uxScanners.ts`, `scripts/visualScanners.ts`
 - **Imports (external):** `node:fs`, `node:path`, `node:url`
-- **Imported by:** `scripts/audit-dag-csv.ts`, `scripts/check-standards.test.ts`, `scripts/committedInventory.test.ts`, `scripts/generate-dag.ts`
+- **Imported by:** `scripts/audit-dag-csv.ts`, `scripts/check-standards.test.ts`, `scripts/generate-dag.ts`
 
 ### `scripts/check-ux.ts`
 - **Layer:** L7 tooling/script · **Lines:** 593 · **Fan-out:** 4 · **Fan-in:** 1
@@ -291,8 +291,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/browserGates.test.ts`, `scripts/check-coverage.ts`, `scripts/check-data.ts`, `scripts/check-ia.ts`, `scripts/check-page-weight.ts`, `scripts/check-search.ts`, `scripts/check-ux.ts`, `scripts/check-visual.ts`, `scripts/checkIaPart3.ts` *(type)*
 
 ### `scripts/committedInventory.test.ts`
-- **Layer:** L7 tooling/script · **Lines:** 11 · **Fan-out:** 1 · **Fan-in:** 0
-- **Imports (internal):** `scripts/check-standards.ts`
+- **Layer:** L7 tooling/script · **Lines:** 12 · **Fan-out:** 2 · **Fan-in:** 0
+- **Imports (internal):** `scripts/dagShared.ts`, `scripts/reviewInventory.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
@@ -302,10 +302,10 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-standards.ts`
 
 ### `scripts/dagShared.ts`
-- **Layer:** L7 tooling/script · **Lines:** 444 · **Fan-out:** 1 · **Fan-in:** 10
+- **Layer:** L7 tooling/script · **Lines:** 444 · **Fan-out:** 1 · **Fan-in:** 11
 - **Imports (internal):** `scripts/astShared.ts`
 - **Imports (external):** `node:fs`, `node:path`
-- **Imported by:** `scripts/audit-dag-csv.ts`, `scripts/check-schemas.ts`, `scripts/check-standards.test.ts`, `scripts/check-standards.ts`, `scripts/coverageScanners.ts`, `scripts/generate-dag.ts`, `scripts/generate-data-coverage.ts`, `scripts/reviewInventory.ts` *(type)*, `scripts/standardsScanners.ts`, `scripts/uxScanners.ts`
+- **Imported by:** `scripts/audit-dag-csv.ts`, `scripts/check-schemas.ts`, `scripts/check-standards.test.ts`, `scripts/check-standards.ts`, `scripts/committedInventory.test.ts`, `scripts/coverageScanners.ts`, `scripts/generate-dag.ts`, `scripts/generate-data-coverage.ts`, `scripts/reviewInventory.ts` *(type)*, `scripts/standardsScanners.ts`, `scripts/uxScanners.ts`
 
 ### `scripts/dataTruth.ts`
 - **Layer:** L7 tooling/script · **Lines:** 69 · **Fan-out:** 0 · **Fan-in:** 3
@@ -364,10 +364,10 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `scripts/reviewInventory.ts`
-- **Layer:** L7 tooling/script · **Lines:** 185 · **Fan-out:** 2 · **Fan-in:** 3
+- **Layer:** L7 tooling/script · **Lines:** 185 · **Fan-out:** 2 · **Fan-in:** 4
 - **Imports (internal):** `scripts/dagShared.ts` *(type)*, `scripts/standardsScanners.ts` *(type)*
 - **Imports (external):** `node:crypto`, `node:fs`, `node:path`
-- **Imported by:** `scripts/audit-dag-csv.ts`, `scripts/check-standards.test.ts`, `scripts/check-standards.ts`
+- **Imported by:** `scripts/audit-dag-csv.ts`, `scripts/check-standards.test.ts`, `scripts/check-standards.ts`, `scripts/committedInventory.test.ts`
 
 ### `scripts/sampleRecords.ts`
 - **Layer:** L7 tooling/script · **Lines:** 71 · **Fan-out:** 2 · **Fan-in:** 9
