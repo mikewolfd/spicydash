@@ -4,6 +4,7 @@ import { edgesOfRecord } from '../../utils/edgeLookup.ts';
 import { normalizeEntityMatchText } from '../../utils/entityGraphMatching.ts';
 import { findAgencyRecord } from '../../utils/federalAgencyMatching.ts';
 import type { EntityRelationshipSet } from '../../utils/relationshipPages.ts';
+import { withJudgeStatus } from '../dossiers/archetypes/courtJudgeStatus.ts';
 import { resolveExactEntityId } from '../dossiers/exactEntityIds.ts';
 import { loadDirectory } from './directoryReader.ts';
 import { profileDestinations, uniqueCommitteeByName } from './graphIndexBuilders.ts';
@@ -58,7 +59,7 @@ export async function getEntityRelationshipSet(
   const data = await loadDirectory({ about: [key] });
   const { canonicalId, entityTitle } = resolveRelationshipOwner(data, archetype, key);
 
-  const edges = canonicalId ? edgesOfRecord(data.edges, canonicalId) : [];
+  const edges = canonicalId ? await withJudgeStatus(edgesOfRecord(data.edges, canonicalId)) : [];
   const ids = new Set(edges.flatMap((e) => [e.subjectId, e.objectId]));
   return {
     canonicalId,

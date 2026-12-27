@@ -311,10 +311,30 @@ const nameFileFor = (word: string): string => `${DEFAULT_NAMES_PREFIX}/${word.sl
 const nameShardKeyOf = (file: string): string =>
   file.startsWith(`${DEFAULT_NAMES_PREFIX}/`) ? file.slice(DEFAULT_NAMES_PREFIX.length + 1) : file;
 
+const filedWordsOf = (text: string): string[] =>
+  wordsOf(text).filter((word) => word.length >= LETTERS_OF_A_NAME_FILE && !FILLER.has(word));
+
+const nameFilesFor = (words: readonly string[]): string[] => [...new Set(words.map(nameFileFor))];
+
 /** The files that a name is listed in, by the first letters of its first words. */
-export function nameFilesOf(name: string): string[] {
-  const words = wordsOf(name).filter((word) => word.length >= LETTERS_OF_A_NAME_FILE && !FILLER.has(word));
-  return [...new Set(words.slice(0, MOST_WORDS_FILED).map(nameFileFor))];
+export const nameFilesOf = (name: string): string[] => nameFilesFor(filedWordsOf(name).slice(0, MOST_WORDS_FILED));
+
+const FILES_READ_FIRST = 2;
+const MORE_FILES_READ = 4;
+
+/**
+ * The files that can list what a reader typed, in the order to read them. A name typed from its
+ * start is filed under its first words only, so those lead. The others find a name typed from its
+ * middle. Among each, the longest word leads to the shortest list.
+ */
+export function searchFilesOf(query: string): { first: string[]; more: string[] } {
+  const words = filedWordsOf(query);
+  const longestFirst = (some: string[]) => some.sort((a, b) => b.length - a.length);
+  const files = nameFilesFor([
+    ...longestFirst(words.slice(0, MOST_WORDS_FILED)),
+    ...longestFirst(words.slice(MOST_WORDS_FILED)),
+  ]);
+  return { first: files.slice(0, FILES_READ_FIRST), more: files.slice(FILES_READ_FIRST, FILES_READ_FIRST + MORE_FILES_READ) };
 }
 
 function directoryItem([entityId, name, connections]: FiledName): DirectoryEntityItem {
@@ -354,30 +374,35 @@ export async function searchEntityNames(
   } = {}
 ): Promise<DirectoryEntityItem[]> {
   const typed = wordsOf(query);
-  // Any one of the words finds the name. The longest leads to the shortest list.
-  const files = nameFilesOf([...typed].sort((a, b) => b.length - a.length).join(' ')).slice(0, 2);
-  if (files.length === 0) return [];
+  const { first, more } = searchFilesOf(query);
+  if (first.length === 0) return [];
   const config = await loadEntityShardsConfig(signal, manifest, { allowLocalHttp });
-  const lists = await Promise.all(
-    files.map((file) =>
-      loadTarget<FiledNames>(resolveEntityNameTarget(config, nameShardKeyOf(file)), signal).then(
-        unpackNames,
-        (err: unknown): FiledName[] => {
-          // No name begins with these letters.
-          if (isNotFound(err)) return [];
-          throw err;
-        }
+  const readMatches = async (files: string[]): Promise<FiledName[]> => {
+    const lists = await Promise.all(
+      files.map((file) =>
+        loadTarget<FiledNames>(resolveEntityNameTarget(config, nameShardKeyOf(file)), signal).then(
+          unpackNames,
+          (err: unknown): FiledName[] => {
+            // No name begins with these letters.
+            if (isNotFound(err)) return [];
+            throw err;
+          }
+        )
       )
-    )
-  );
+    );
+    return lists.flat().filter(([, name]) => {
+      const words = wordsOf(name);
+      return typed.every((part) => words.some((word) => word.startsWith(part)));
+    });
+  };
+  let matches = await readMatches(first);
+  if (matches.length === 0) matches = await readMatches(more);
   const asTyped = typed.join(' ');
   const found = new Map<string, { item: DirectoryEntityItem; rank: number }>();
-  for (const entry of lists.flat()) {
+  for (const entry of matches) {
     const [entityId, name] = entry;
     if (found.has(entityId)) continue;
-    const words = wordsOf(name);
-    if (!typed.every((part) => words.some((word) => word.startsWith(part)))) continue;
-    const whole = words.join(' ');
+    const whole = wordsOf(name).join(' ');
     found.set(entityId, {
       rank: whole === asTyped ? 0 : whole.startsWith(asTyped) ? 1 : 2,
       item: directoryItem(entry),

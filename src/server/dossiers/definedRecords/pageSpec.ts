@@ -16,8 +16,11 @@ export interface Field {
   /** The column that holds it, or how to work it out. Empty means that the source does not say. */
   value: string | ((row: RawDossierRow) => string);
   as?: 'date' | 'count';
-  /** Our page for the value. Links to records that we do not have are removed later. */
-  page?: (row: RawDossierRow) => CivicDestination | undefined;
+  /**
+   * Our page for the value. Give none for a record that we may not have: only the shape of a link is
+   * checked later. A fact can ask the related rows, which are missing while only the heading shows.
+   */
+  page?: (row: RawDossierRow, related?: PageRecord['related']) => CivicDestination | undefined;
   /** The page for the value on an official site. */
   url?: (row: RawDossierRow) => string | undefined;
 }

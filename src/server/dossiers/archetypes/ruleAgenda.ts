@@ -34,6 +34,8 @@ export interface RuleBackground {
   document?: RuleDocument;
   /** What was published under the rule number, newest first. */
   history?: RuleHistoryItem[];
+  /** The agency uses the number for many separate rules, so nothing under it is about one rule. */
+  isSharedNumber?: boolean;
 }
 
 /** The government publishes its rule agenda each spring and fall: "202404" is spring 2024. */

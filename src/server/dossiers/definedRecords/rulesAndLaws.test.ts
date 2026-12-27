@@ -44,6 +44,14 @@ describe('dockets, amendments and changes to the U.S. Code', () => {
     ]);
   });
 
+  it('opens a rule number only when it has a page', () => {
+    const linkOf = (related: Record<string, KeyedRows>) =>
+      pageOf('docket', DOCKET.docket_id, { ...DOCKET, rin: '1625-AA00' }, { counts: complete([]), open: complete([]), commenters: complete([]), documents: complete([]), ...related })
+        .identifiers.find(({ label }) => label === 'Rule number (RIN)');
+    assert.deepEqual([linkOf({ rule: complete([]), reviews: complete([]) })?.value, linkOf({})?.destination], ['1625-AA00', undefined]);
+    for (const name of ['rule', 'reviews']) assert.deepEqual(linkOf({ [name]: complete([{}]) })?.destination, { kind: 'archetype', archetype: 'federal-rule', key: '1625-AA00' });
+  });
+
   it('joins the lines of a summary that was pasted from a printed page', () => {
     const abstract = 'The Department proposes to\namend its rules to set a standard\nthat applies to all.\n\n(a) It covers schools.\nSchools must report:\nyearly totals.';
     const page = pageOf('docket', DOCKET.docket_id, { ...DOCKET, abstract }, { counts: complete([]), open: complete([]), commenters: complete([]), documents: complete([]) });
