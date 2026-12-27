@@ -16,7 +16,7 @@ import { isChamberOfCongress } from '../src/utils/organizationNames.ts';
 import type { Shown } from './dataTruth.ts';
 import { REPAIRED_CASES } from './dataTruthRepairs.ts';
 import { sampleRecord } from './sampleRecords.ts';
-import type { SourceRow } from './sourceTables.ts';
+import type { SourceCatalogName, SourceRow } from './sourceTables.ts';
 import { asText, day, distinct, listed, type SiteView, type SourceView, type TruthCase } from './truthCase.ts';
 
 export type { SiteView, SourceView, TruthCase } from './truthCase.ts';
