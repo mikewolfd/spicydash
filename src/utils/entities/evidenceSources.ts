@@ -8,6 +8,7 @@ import { RECORD_DEFINITIONS } from '../../data/recordDefinitions.ts';
 import { CROSSWALK_SYSTEM_META } from '../../data/spicyEntitiesMeta.ts';
 import type { EvidenceReceipt } from '../../types/spicyEntities.ts';
 import { formatCongressSession } from '../civicPrimitives.ts';
+import { composeSecFilingUrl } from '../secFilingUrl.ts';
 
 export const ARCHIVE_KEY_RE = /^(?:objects|acquisitions|raw)\/[A-Za-z0-9._/-]+$/;
 
@@ -209,7 +210,7 @@ function secFiling(key: Record<string, unknown>): { number: string; href?: strin
   if (!ACCESSION_RE.test(number)) return null;
   const cik = Number(filer ?? key.issuer_cik);
   if (!Number.isSafeInteger(cik) || cik <= 0) return { number };
-  return { number, href: `https://www.sec.gov/Archives/edgar/data/${cik}/${number.replace(/-/g, '')}/${number}-index.htm` };
+  return { number, href: composeSecFilingUrl(cik, number) };
 }
 
 function parseKey(text: string): Record<string, unknown> {

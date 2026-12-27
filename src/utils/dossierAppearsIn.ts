@@ -99,6 +99,7 @@ export const DASHBOARD_BY_SOURCE_TABLE: Readonly<Record<string, DashboardTarget 
   roll_call_votes: null,
   scdb_cases: { slug: 'supreme-court-cases', openWith: 'name' },
   scorecard_member_ratings: null,
+  sec_insider_trades: { slug: 'sec-corporate-reports', tab: 'insiders', openWith: 'name' },
   sec_filings: { slug: 'sec-corporate-reports', tab: 'sec', openWith: 'name' },
   section_diff_items: null,
   section_diffs: null,

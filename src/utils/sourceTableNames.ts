@@ -177,6 +177,7 @@ const SOURCE_TABLES: Readonly<Record<string, SourceTableName>> = {
   scorecard_publishers: { title: 'Advocacy scorecard publishers', source: 'Advocacy group scorecards' },
   scorecards: { title: 'Advocacy scorecards', source: 'Advocacy group scorecards' },
   sec_filings: { title: 'SEC corporate filings', source: 'SEC EDGAR' },
+  sec_insider_trades: { title: 'Stock trades by company insiders', source: 'SEC EDGAR' },
   sec_issuer_sources: { title: 'SEC public companies', source: 'SEC EDGAR' },
   sec_reported_facts: { title: 'SEC reported financial figures', source: 'SEC EDGAR' },
   section_diff_items: { title: 'Individual bill section edits', source: 'Congress.gov' },

@@ -101,7 +101,7 @@ test('with many companies the SEC page counts them and says which forms are left
   );
   const page = merge('sec-corporate-reports', [wide]);
   assert.equal(page.cardHeadline, '8 companies filed 8 reports with the SEC, 2025. 5 of them are major events (Form 8-K)');
-  assert.match(page.plainSummary ?? '', /^Covers 8 companies that file annual or quarterly reports, .*Insider trades and other forms are not in this data\.$/);
+  assert.match(page.plainSummary ?? '', /^Covers 8 companies that file annual or quarterly reports, .*Most other forms are not in this data\.$/);
 });
 
 test('figures are chosen by key, whatever their order or wording', () => {

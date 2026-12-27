@@ -176,12 +176,12 @@ export const DASHBOARD_CATALOG_26: readonly DashboardCatalogEntry[] = [
   {
     slug: 'sec-corporate-reports',
     groupId: 'companies-and-ownership',
-    title: 'Company reports to the SEC',
-    cardSummary: 'What are public companies reporting to the Securities and Exchange Commission, and how did their last year go?',
+    title: 'Company reports to the SEC and insider trades',
+    cardSummary: 'What are public companies reporting to the Securities and Exchange Commission, and how did their last year go, and which insiders bought or sold shares?',
     primaryLegacyId: 'insight-corporate-distress',
     legacyIds: ['insight-corporate-distress'],
     relatedSlugs: ['bankruptcy-filings', 'company-ownership-and-boards', 'official-financial-disclosures'],
-    searchKeywords: ['sec', 'edgar', '10-k', '10-q', 'corporate reports', 'financial facts', 'issuer'],
+    searchKeywords: ['sec', 'edgar', '10-k', '10-q', 'corporate reports', 'financial facts', 'issuer', 'insider trades', 'insider trading', 'form 4', 'executive stock sales'],
   },
   {
     slug: 'bankruptcy-filings',

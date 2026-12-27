@@ -168,6 +168,11 @@ export const TABLE_QUESTIONS: Record<string, TableQuestion> = {
     question: (n) => `What has ${n} filed with the SEC?`,
     rows: ['filing', 'filings'],
   },
+  'corp-insider-trades': {
+    question: (n) => `Which insiders bought or sold shares of ${n}?`,
+    rows: ['trade', 'trades'],
+    newestFirst: true,
+  },
   'corp-award-totals': {
     question: (n) => `How much in federal awards has gone to ${n}?`,
     rows: ['total', 'totals'],

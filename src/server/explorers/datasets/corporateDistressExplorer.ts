@@ -56,12 +56,12 @@ export function describeSecCompanies(rows: ExplorerRow[]): string {
     : `Covers only ${new Intl.ListFormat('en-US').format(companies).replace(/\.$/, '')}.`;
 }
 
-type Orgs = Pick<ExplorerMultiCatalogData, 'orgIdByExternalId' | 'orgMetaById'>;
+export type Orgs = Pick<ExplorerMultiCatalogData, 'orgIdByExternalId' | 'orgMetaById'>;
 
 const paddedCik = (raw: unknown): string => s(raw).replace(/^0+/, '').padStart(10, '0');
 
 /** A company's name and page. Without a page, the name is the one that the company gave the SEC. */
-function describeIssuer(cik: string, { orgIdByExternalId, orgMetaById }: Orgs, names: ReadonlyMap<string, string>) {
+export function describeIssuer(cik: string, { orgIdByExternalId, orgMetaById }: Orgs, names: ReadonlyMap<string, string>) {
   const orgId = orgIdByExternalId.get(`cik:${cik}`);
   const org = orgId ? orgMetaById.get(orgId) : undefined;
   const filedName = names.get(cik);
@@ -88,7 +88,7 @@ async function readNewestFilings(manifest: ExplorerLoaderContext['manifest']): P
   return kept;
 }
 
-async function readSecNames(manifest: ExplorerLoaderContext['manifest']): Promise<Map<string, string>> {
+export async function readSecNames(manifest: ExplorerLoaderContext['manifest']): Promise<Map<string, string>> {
   const { rows } = await readFullTableColumns(manifest, 'sec_issuer_sources', ['cik', 'kind', 'metadata_json']);
   return secCompanyNames(rows);
 }

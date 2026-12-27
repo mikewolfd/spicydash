@@ -236,7 +236,7 @@ function buildCompanyOwnershipMerged(base: InsightDashboard, parts: PartsMap): I
 function buildSecReportsSplit(base: InsightDashboard, parts: PartsMap): InsightDashboard | null {
   const distress = parts.get('insight-corporate-distress');
   if (!distress) return null;
-  const stats = figuresFrom(distress, ['sec-filings', 'sec-facts']);
+  const stats = figuresFrom(distress, ['sec-filings', 'sec-facts', 'insider-purchases', 'insider-sales']);
   const [filings] = stats;
   // The scope names the companies and dates, so every line of text carries the limit.
   const scope = filings?.plainNote ?? '';

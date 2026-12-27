@@ -29,6 +29,7 @@ import {
   type AwardTotalsRead,
 } from './federalAwardTotals.ts';
 import { NOT_REPORTED, reportedAmounts } from '../../reportedText.ts';
+import { readCompanyInsiderTrades } from './companyInsiderTrades.ts';
 import { LOBBYING_TABLE, readCompanyLobbying } from './companyLobbying.ts';
 import { normalizeLegalName } from './legalNames.ts';
 import { readFiledRows, readKeyedRows } from '../keyedReads.ts';
@@ -107,7 +108,7 @@ function buildSecFilings(
   if (matches.length === 0) return {};
 
   const span = describeDateSpan(matches, 'filing_date');
-  const scope = `Our copy starts in 2023 and leaves out insider trades and most other forms${span ? `. These were filed ${span}` : ''}. SEC.gov has the full list.`;
+  const scope = `Our copy starts in 2023 and leaves out most other forms${span ? `. These were filed ${span}` : ''}. SEC.gov has the full list.`;
   return {
     tables: [
       {
@@ -372,7 +373,7 @@ export async function enrichCorporateFamilyDossier(
     coverage: { state: 'not_loaded' },
   };
   const uei = (identity.uei ?? '').trim().toUpperCase();
-  const [secSlice, awardsSlice, meetingsSlice, awardTotals, lobbying] = await Promise.all([
+  const [secSlice, awardsSlice, meetingsSlice, awardTotals, lobbying, insiders] = await Promise.all([
     identity.secCik
       ? readKeyedRows(SEC_FILINGS, [cikOf(identity.secCik).padStart(10, '0')])
       : skipped,
@@ -380,6 +381,7 @@ export async function enrichCorporateFamilyDossier(
     readFiledRows(OIRA_MEETINGS, [`org:${normalizeLegalName(identity.name)}`]),
     uei ? readFederalAwardTotals(uei) : undefined,
     identity.isLobbyingFirm ? undefined : readLobbying(identity.name),
+    identity.secCik ? readCompanyInsiderTrades(identity.secCik) : undefined,
   ]);
 
   const enrichment = transformCorporateFamilyEnrichment(
@@ -396,8 +398,8 @@ export async function enrichCorporateFamilyDossier(
     meetingsSlice.summary
   );
   return {
-    tables: [...(lobbying?.tables ?? []), ...enrichment.tables],
-    stats: [...(lobbying?.stats ?? []), ...enrichment.stats],
-    ddkTables: [...enrichment.ddkTables, ...(lobbying?.ddkTables ?? [])],
+    tables: [...(lobbying?.tables ?? []), ...(insiders?.tables ?? []), ...enrichment.tables],
+    stats: [...(lobbying?.stats ?? []), ...(insiders?.stats ?? []), ...enrichment.stats],
+    ddkTables: [...enrichment.ddkTables, ...(insiders?.ddkTables ?? []), ...(lobbying?.ddkTables ?? [])],
   };
 }
