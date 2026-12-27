@@ -7,13 +7,13 @@ const US_STATE_NAMES = new Set(Object.values(US_STATE_BY_ABBR).map(({ name }) =>
  * government or write to it are private, so a name without one of these is not shown.
  */
 const ORGANIZATION_WORDS =
-  /\b(?:agency|administration|alliance|association|authority|board|bureau|cent(?:er|re)|church|city|clinic|coalition|college|commission|committee|commonwealth|company|cooperative|corp(?:oration)?|council|county|department|district|federation|foundation|fund|group|health|hospital|inc(?:orporated)?|institute|international|l\.?l\.?c|l\.?l\.?p|l\.?p|law school|league|ltd|ministries|nation(?:al)?|network|office|organization|partners(?:hip)?|project|school|service|services|society|state of|tribe|trust|union|united states|university|u\.s\.)(?=\W|$)/i;
+  /\b(?:agency|administration|alliance|association|authority|board|bureau|cent(?:er|re)s?|chamber|church|city|clinic|coalition|college|commission|committee|commonwealth|company|cooperative|corp(?:oration)?|council|county|department|dept\.?|district|federation|foundation|fund|group|health|hospital|inc(?:orporated)?|institute|international|l\.?l\.?c|l\.?l\.?p|l\.?p|law school|league|lutheran|ltd|ministries|nation(?:al)?|network|office|organization|partners(?:hip)?|project|school|service|services|society|state of|tribe|trust|union|united states|university|u\.s\.)(?=\W|$)/i;
 
 /** Names that hold such a word and still are a person's: "John Smith, Secretary of the Department of Labor". */
 const PERSON_IN_OFFICE = /\b(?:secretary|director|commissioner|administrator|attorney general|warden|officers?|ranger|chair(?:man|woman|person)?|president|unknown|(?:john|jane|does?) does?|capacity|personally|estate of|on behalf of|individually)\b/i;
 
 /** Titles that only people have, and trusts that carry a family's name. */
-const PERSONAL_WORDS = /\b(?:mr|mrs|ms|dr|rev|pastor|jr|sr|esq|ph\.?d|citizen|comptroller|executive|amateur|operator|member|chief|manager|superintendent(?! of schools)|principal|mayor|sheriff|professor|(?:family|living|revocable|irrevocable) trust)\b(?!['’]s)/i;
+const PERSONAL_WORDS = /\b(?:mr|mrs|ms|dr|rev|pastor|jr|sr|esq|ph\.?d|citizen|comptroller(?! of the currency)|executive(?! (?:branch|committee|council|office))|amateur|operator|member|chief|manager|superintendent(?! of schools)|principal|reviewer|a\/?k\/?a|mayor(?! and\b)|sheriff|professor|(?:family|living|revocable|irrevocable) trust)\b(?!['’]s)/i;
 
 /**
  * Common first names, without those that places and companies often carry (Virginia, Austin). They
@@ -31,20 +31,26 @@ const NAMED_AFTER_A_PERSON = /^\S+\s+\S+\s+(?:university|college|foundation|inst
 /** What a business calls itself says nothing about who owns it. */
 const TRADING_AS = /[\s,]+(?:d\/b\/a|d\.b\.a\.?|dba)\s+/i;
 
-/** A last word that also is a family name, or ends a family's trust, says nothing by itself: "Jane Church". */
-const LAST_WORD_OF_A_PERSON = /\s(?:board|church|power|press|town|trust)$/i;
+/** A last word that also is a family name, or ends a family's trust, says nothing in a short name: "Jane Church". */
+const LAST_WORD_OF_A_PERSON = /^(\s*(?:\S+\s+){0,1}\S*(?<!\b(?:canyon|conservation|land|lutheran|river|safety|wildlife)))\s(?:board|chamber|church|power|press|town|trust)$/i;
 
 /** "Acme Towers, LLC" is one name, although a comma stands in it. */
 const LEGAL_ENDING = /[\s,]+(?:inc(?:orporated)?|l\.?l\.?c|l\.?l\.?p|l\.?p|ltd|corp(?:oration)?|company)\.?$/i;
 
 /** Between the parts of a name that each can be a person: "Acme Wireless (Jane Sample)". */
-const BETWEEN_PARTS = /[,;:()/|]|\s[-–—]+\s|\svs?\.?\s/i;
+const BETWEEN_PARTS = /[,;:()/|]|\s[-–—]+\s|\s(?:vs?|ex\.? rel(?:ator)?)\.?\s/i;
 
 /** What follows one of these can be the employer, town or cause of the person named before it. */
 const BEFORE_MORE_DETAIL = /\s(?:at|c\/o|for|from|of|with)\s/i;
 
+/** The commas of a list in one name: "Bureau of Alcohol, Tobacco, Firearms and Explosives". */
+const COMMAS_OF_A_LIST = /,\s+(?=(?:[\w-]+,\s+)*(?:[\w-]+\s+)?(?:and|&)\s)/g;
+
+/** Courts turn some names around: "Kansas, State of". */
+const TURNED_AROUND = /^([^,]+),\s+((?:state|commonwealth|city|county|town) of|the)$/i;
+
 /** After an organization's name: "Local 12", "NAB" or the state. */
-const ADDS_NO_PERSON = /^(?:[Ll]ocal\s+\d+|\d+|et al\.?|[A-Z]{2,5})$/;
+const ADDS_NO_PERSON = /^(?:(?:[Ll]ocal|LOCAL)(?:\s+[Nn]o\.?)?\s+\d+|\d+|et al\.?|(?:AFL|afl)-(?:CIO|cio)|[Ii]nt['’]l\.?|N\.A\.|[A-Z]{2,5})$/;
 
 /** Before an organization's full name: "NCTA – The Internet & Television Association". */
 const SHORT_FORM = /^[A-Z]{2,}[a-z]*$/;
@@ -54,24 +60,24 @@ const SHORT_FORM = /^[A-Z]{2,}[a-z]*$/;
  * "of" or "for": "Center for Rural Phones" does, and "Jane Sample of Acme Wireless" does not.
  */
 function namesOrganization(name: string, saysSo: (text: string) => boolean): boolean {
-  const trimmed = name.trim().replace(/^the\s+/i, '');
+  const trimmed = name.trim().replace(TURNED_AROUND, '$2 $1').replace(/^the\s+/i, '');
   if (PERSON_IN_OFFICE.test(trimmed) || PERSONAL_WORDS.test(trimmed)) return false;
   const [owner] = trimmed.split(TRADING_AS);
   const bare = owner.replace(LEGAL_ENDING, '');
   const isBusiness = bare !== owner;
   const isOrganization = (part: string): boolean => {
-    if (/^state of\s/i.test(part)) return true;
+    if (/^(?:state|people|friends|regents) of\s|\b(?:board (?:of|for)|chamber of commerce)\b/i.test(part)) return true;
     const [lead] = part.split(BEFORE_MORE_DETAIL);
-    return saysSo(lead.replace(LAST_WORD_OF_A_PERSON, ''));
+    return saysSo(lead.replace(LAST_WORD_OF_A_PERSON, '$1'));
   };
   const namedAfterPerson = NAMED_AFTER_A_PERSON.test(bare) || (isBusiness && bare.split(/\s+/).length <= 3);
   if (!namedAfterPerson && [...trimmed.matchAll(FIRST_NAME_AND_NEXT)].some(([, next]) => !isOrganization(` ${next}`))) return false;
-  const [first, ...others] = bare.split(BETWEEN_PARTS).map((part) => part.trim()).filter(Boolean);
+  const [first, ...others] = bare.replace(COMMAS_OF_A_LIST, ' ').split(BETWEEN_PARTS).map((part) => part.trim()).filter(Boolean);
   if (!first) return false;
   const [lead, detail] = bare.split(BEFORE_MORE_DETAIL);
   if (isBusiness && others.length === 0 && (detail === undefined || !/\s/.test(lead))) return true;
   if (!isOrganization(first) && !(SHORT_FORM.test(first) && others.some(isOrganization))) return false;
-  return others.every((part) => ADDS_NO_PERSON.test(part) || US_STATE_NAMES.has(part.toLowerCase()) || isOrganization(part));
+  return others.every((part) => ADDS_NO_PERSON.test(part) || US_STATE_NAMES.has(part.toLowerCase()) || (isBusiness && !/\s/.test(part)) || isOrganization(part));
 }
 
 export const isOrganizationParty = (name: string): boolean => namesOrganization(name, (text) => ORGANIZATION_WORDS.test(text));
