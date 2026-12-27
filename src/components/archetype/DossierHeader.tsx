@@ -162,7 +162,7 @@ export function DossierHeader({ archetype, opening, dossier, lead, omitHeading =
           archetype={opening.archetype}
           heading={opening.identifiersHeading}
           // Links are checked last, so they wait for the rest of the page.
-          identifiers={dossier ? opening.identifiers : opening.identifiers.map(({ destination: _, ...fact }) => fact)}
+          identifiers={dossier ? opening.identifiers : opening.identifiers.map(({ destination, ...fact }) => (destination?.kind === 'none' ? { ...fact, destination } : fact))}
         />
       </div>
 

@@ -7,8 +7,8 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **913** (690 app/script, 223 tests) |
-| Total lines of code | **169,064** |
-| Total internal edges | **5081** (4005 runtime/side-effect/dynamic, 1076 type-only, 83 dynamic) |
+| Total lines of code | **169,068** |
+| Total internal edges | **5083** (4007 runtime/side-effect/dynamic, 1076 type-only, 83 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -26,13 +26,13 @@ flowchart TD
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n25 files · 4,756 lines"]
   L4_server_core["L4 server-core\n11 files · 1,978 lines"]
-  L5_server_domain["L5 server-domain\n365 files · 66,219 lines"]
+  L5_server_domain["L5 server-domain\n365 files · 66,222 lines"]
   L5_ui_components["L5 ui-components\n211 files · 32,144 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 393 lines"]
   L7_root_config["L7 root-config\n1 files · 38 lines"]
   L7_test_helper["L7 test-helper\n4 files · 243 lines"]
-  L7_tooling_script["L7 tooling/script\n48 files · 11,169 lines"]
+  L7_tooling_script["L7 tooling/script\n48 files · 11,170 lines"]
   L2_data -->|1| L0_config
   L2_data -->|19| L1_types
   L3_utils -->|10| L0_config
@@ -55,7 +55,7 @@ flowchart TD
   L5_server_domain -->|19| L0_config
   L5_server_domain -->|380| L1_types
   L5_server_domain -->|94| L2_data
-  L5_server_domain -->|593| L3_utils
+  L5_server_domain -->|594| L3_utils
   L5_server_domain -->|197| L4_server_core
   L5_ui_components -->|10| L0_config
   L5_ui_components -->|165| L1_types
@@ -78,7 +78,7 @@ flowchart TD
   L7_tooling_script -->|5| L0_config
   L7_tooling_script -->|19| L1_types
   L7_tooling_script -->|18| L2_data
-  L7_tooling_script -->|25| L3_utils
+  L7_tooling_script -->|26| L3_utils
   L7_tooling_script -->|5| L4_server_core
   L7_tooling_script -->|7| L5_server_domain
 ```
@@ -318,8 +318,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-data.ts`, `scripts/liveGates.test.ts`
 
 ### `scripts/dataTruthRepairs.ts`
-- **Layer:** L7 tooling/script · **Lines:** 76 · **Fan-out:** 2 · **Fan-in:** 1
-- **Imports (internal):** `scripts/sourceTables.ts` *(type)*, `scripts/truthCase.ts`
+- **Layer:** L7 tooling/script · **Lines:** 77 · **Fan-out:** 3 · **Fan-in:** 1
+- **Imports (internal):** `scripts/sourceTables.ts` *(type)*, `scripts/truthCase.ts`, `src/utils/officialRecordLinks.ts`
 - **Imported by:** `scripts/dataTruthCases.ts`
 
 ### `scripts/docs.test.ts`
@@ -2674,7 +2674,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/server/dossiers/definedRecords/docket.ts`
-- **Layer:** L5 server-domain · **Lines:** 189 · **Fan-out:** 12 · **Fan-in:** 3
+- **Layer:** L5 server-domain · **Lines:** 190 · **Fan-out:** 12 · **Fan-in:** 3
 - **Imports (internal):** `src/server/core/lookupFiles.ts` *(type)*, `src/server/dossiers/archetypes/federalRuleDossier.ts`, `src/server/dossiers/archetypes/ruleDocuments.ts`, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/keyedReads.ts`, `src/server/logger.ts`, `src/server/openCommentPeriods.ts`, `src/utils/civicPrimitives.ts`, `src/utils/joinNames.ts`, `src/utils/organizationNames.ts`
 - **Imported by:** `src/server/dossiers/definedRecords/index.ts`, `src/server/dossiers/definedRecords/rulesAndLaws.test.ts`, `src/server/publish/lookupJoins.ts`
 
@@ -2740,8 +2740,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/dossiers/definedRecords/definedRecords.test.ts`, `src/server/dossiers/definedRecords/index.ts`, `src/server/dossiers/definedRecords/nomination.ts`
 
 ### `src/server/dossiers/definedRecords/rulesAndLaws.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 165 · **Fan-out:** 10 · **Fan-in:** 0
-- **Imports (internal):** `src/data/archetypeRegistry.ts`, `src/data/docketNumbers.ts`, `src/server/dossiers/definedRecords/amendment.ts`, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/docket.ts`, `src/server/dossiers/definedRecords/grantOpportunity.ts`, `src/server/dossiers/definedRecords/index.ts`, `src/server/dossiers/definedRecords/lawChanges.ts`, `src/server/dossiers/keyedReads.ts` *(type)*, `src/types/navigation.ts` *(type)*
+- **Layer:** L5 server-domain · **Lines:** 167 · **Fan-out:** 11 · **Fan-in:** 0
+- **Imports (internal):** `src/data/archetypeRegistry.ts`, `src/data/docketNumbers.ts`, `src/server/dossiers/definedRecords/amendment.ts`, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/docket.ts`, `src/server/dossiers/definedRecords/grantOpportunity.ts`, `src/server/dossiers/definedRecords/index.ts`, `src/server/dossiers/definedRecords/lawChanges.ts`, `src/server/dossiers/keyedReads.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/officialRecordLinks.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
@@ -4758,9 +4758,9 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/utils/officialRecordLinks.ts`
-- **Layer:** L3 utils · **Lines:** 124 · **Fan-out:** 6 · **Fan-in:** 12
+- **Layer:** L3 utils · **Lines:** 124 · **Fan-out:** 6 · **Fan-in:** 14
 - **Imports (internal):** `src/data/recordDefinitions.ts`, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/districtParser.ts`, `src/utils/officialUrlComposer.ts`
-- **Imported by:** `src/components/archetype/DossierEvidenceTable.tsx`, `src/components/archetype/DossierHeader.tsx`, `src/components/archetype/DossierRelationshipGroupRow.tsx`, `src/components/blocks/eo/EoReferencesSection.tsx`, `src/components/blocks/table/DataTableCell.tsx`, `src/components/LiveArchetypeView.tsx`, `src/components/records/RecordTypeView.tsx`, `src/components/topic/TopicSections.tsx`, `src/server/dossiers/archetypes/billDiffDossier.ts`, `src/server/dossiers/archetypes/popularActDossier.ts`, `src/utils/entityLinkResolver.ts`, `src/utils/officialRecordLinks.test.ts`
+- **Imported by:** `scripts/dataTruthRepairs.ts`, `src/components/archetype/DossierEvidenceTable.tsx`, `src/components/archetype/DossierHeader.tsx`, `src/components/archetype/DossierRelationshipGroupRow.tsx`, `src/components/blocks/eo/EoReferencesSection.tsx`, `src/components/blocks/table/DataTableCell.tsx`, `src/components/LiveArchetypeView.tsx`, `src/components/records/RecordTypeView.tsx`, `src/components/topic/TopicSections.tsx`, `src/server/dossiers/archetypes/billDiffDossier.ts`, `src/server/dossiers/archetypes/popularActDossier.ts`, `src/server/dossiers/definedRecords/rulesAndLaws.test.ts`, `src/utils/entityLinkResolver.ts`, `src/utils/officialRecordLinks.test.ts`
 
 ### `src/utils/officialUrlComposer.test.ts`
 - **Layer:** L3 utils · **Lines:** 292 · **Fan-out:** 1 · **Fan-in:** 0
