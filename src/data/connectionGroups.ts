@@ -159,7 +159,7 @@ export const RELATIONSHIP_GROUPS: readonly RelationshipGroupMeta[] = [
     title: 'Lobbying and foreign agents',
     label: 'Lobbying',
     description: 'Lobbyists, their firms and clients, labor consultants, and agents of foreign governments and companies.',
-    source: 'federal and state lobbying reports, foreign agent registrations and labor consultant reports',
+    source: 'federal, state and Canadian lobbying reports, foreign agent registrations and labor consultant reports',
     types: [
       'lobbies_for',
       'lobbyist_at',

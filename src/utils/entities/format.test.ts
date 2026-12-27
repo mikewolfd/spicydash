@@ -15,6 +15,10 @@ test('a relationship says what the other name is to the page’s own', () => {
   assert.equal(formatEntityRelLabel('pudl_ex21_subsidiary_of', 'object'), 'Subsidiary');
   assert.equal(formatEntityRelLabel('trustee_of', 'object'), 'Trustee');
   assert.equal(formatEntityRelLabel('trustee_of', 'subject'), 'Trustee of');
+  // Every row so far is a subcommittee of Congress and its committee.
+  assert.equal(formatEntityRelLabel('state_chamber_of', 'subject'), 'Part of');
+  // Most of these filings are Canadian.
+  for (const type of ['state_lobbyist_at', 'state_lobbies_for']) assert.doesNotMatch(formatEntityRelLabel(type, 'subject'), /state/i);
 });
 
 test('between two names, a relationship reads from the first to the second', () => {

@@ -33,6 +33,13 @@ describe('NameAnswerCards', () => {
     assert.match(link.getAttribute('href') ?? '', /popular-act/);
   });
 
+  it('does not say that an act of another year is the same law', async () => {
+    const name = 'Atomic Energy Act of 1954';
+    const { headings, text } = await show([{ ...LAW, name, otherNames: [], listedUnder: ['Atomic Energy Act of 1946'] }], 'atomic energy act of 1946');
+    assert.deepEqual(headings, ['The U.S. Code index lists the Atomic Energy Act of 1946 under the Atomic Energy Act of 1954']);
+    assert.doesNotMatch(text, /means the same law/);
+  });
+
   it('writes initials in capitals, and does not explain a full name with itself', async () => {
     assert.deepEqual((await show([LAW], 'aca')).headings, ['ACA is the Patient Protection and Affordable Care Act']);
     const { cleanup } = await import('@testing-library/react');

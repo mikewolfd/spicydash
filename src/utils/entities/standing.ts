@@ -33,6 +33,26 @@ export const startOnlyWord = (assertedBy: string | null | undefined): string | u
   assertedBy ? START_ONLY_SOURCES[assertedBy.trim()] : undefined;
 
 /**
+ * What the first date of a current connection says, for the sources where it is not the day it began.
+ * Insider reports count from the oldest report held. The lists have one date for every row: the day of our copy.
+ */
+const FIRST_DATE_WORDS: Readonly<Record<string, string>> = {
+  ...START_ONLY_SOURCES,
+  'sec:forms345': 'In filings since',
+  'state-charter:corporate-officers': 'In filings since',
+  'sec:foia-adv-schedule-ab': 'Listed as of',
+  'openstates:committees': 'Listed as of',
+  'openstates:organizations': 'Listed as of',
+  'treasury:ofac-sdn': 'Listed as of',
+  'fcc:bdc-provider-ids': 'Listed as of',
+  'ror:relationships': 'Listed as of',
+};
+
+/** The word before a first date, or nothing for a source that says when a connection began. */
+export const firstDateWord = (assertedBy: string | null | undefined): string | undefined =>
+  assertedBy ? FIRST_DATE_WORDS[assertedBy.trim()] : undefined;
+
+/**
  * The same doubt for a step of a search. The search files give neither a source nor a date, so it
  * covers every appointment but those to a court whose judges serve for life.
  */

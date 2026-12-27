@@ -27,6 +27,7 @@ function LawForms({ answer }: { answer: LawAnswer }) {
   const forms = [
     { label: 'Name in the U.S. Code index', values: [answer.name], strong: true },
     { label: 'Also called', values: hidden > 0 ? [...shown, `and ${hidden} more`] : shown },
+    { label: 'Also listed here, may be another law', values: answer.listedUnder ?? [] },
     { label: 'Public law number', values: answer.publicLaw ? [answer.publicLaw] : [], mono: true },
     { label: 'Where the U.S. Code has it', values: answer.usCode ? [answer.usCode] : [], mono: true },
     { label: 'Statutes at Large', values: answer.statutesAtLarge ? [answer.statutesAtLarge] : [], mono: true },
@@ -111,6 +112,13 @@ function describe(answer: NameAnswer, query: string): { heading: string; lead: s
   switch (answer.kind) {
     case 'law': {
       // Only initials lead here without being in the list.
+      const earlier = answer.listedUnder?.find((name) => lookupKeyOf(name) === lookupKeyOf(typed));
+      if (earlier) {
+        return {
+          heading: `The U.S. Code index lists the ${withoutThe(earlier)} under the ${withoutThe(answer.name)}`,
+          lead: 'The two may not be the same law. The index does not say whether the act was renamed or replaced.',
+        };
+      }
       const asListed = answer.otherNames.find((name) => lookupKeyOf(name) === lookupKeyOf(typed)) ?? typed.toUpperCase();
       return {
         heading: isOwnName ? answer.name : `${asListed} is the ${withoutThe(answer.name)}`,
