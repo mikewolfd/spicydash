@@ -9,6 +9,8 @@ describe('shownFilerName', () => {
       'Lumen', 'AT&T', 'T-Mobile', 'Amazon.com', 'AT&T Services', 'SHLB Coalition', 'Alaska Power & Telephone Company', 'Public Knowledge',
       'Council Bluffs Community Schools', 'Club for Growth', 'State of Maine', 'Acme Towers, LLC', 'The Center for Rural Phones, Inc.',
       'City of Springfield, Massachusetts', 'National Association of Broadcasters (NAB)', 'Teamsters Union, Local 12', '',
+      'CenturyLink', 'USTelecom', 'NCTA – The Internet & Television Association', 'CenturyLink of Florida, Inc.', 'Funds For Learning, LLC',
+      'Cellco Partnership d/b/a Verizon Wireless', 'Ohio 988 Fee Report', 'St. Joseph County Schools', 'George Example University', 'John Example Photography, LLC',
     ]) assert.equal(shownFilerName(name), name);
   });
 
@@ -16,6 +18,7 @@ describe('shownFilerName', () => {
     for (const name of [
       'Jane Sample', 'Mary-Ann Q. Example', 'John Doe, President', 'JaneSample', 'jane.sample', 'jane@example.com', 'janesample85',
       'Jane Sample 3rd', 'Jane Sample, 12 Main Street', 'Jane Power', 'Jane A. Church', 'Jane Sample, Consumer', 'Jane Sample Amateur Radio',
+      'Jane', 'janesample', 'Janesample', 'J.Sample', 'J.Q.Sample', 'JSample', 'Jane Power Sample', 'Town Council Member Pat Sample', 'The Law Office of Jane Sample',
     ]) assert.equal(shownFilerName(name), NAME_NOT_SHOWN, name);
   });
 
@@ -29,6 +32,8 @@ describe('shownFilerName', () => {
     for (const name of [
       'Jane Sample of Ohio', 'Jane Sample for the public', 'Jane the Example', 'Jane Sample for Acme Wireless', 'Jane Sample, Acme Wireless, LLC',
       'Jane Sample - Springfield School District', 'Acme Wireless (Jane Sample)', 'Acme Wireless, Jane Sample',
+      'Jane Sample Acme County Schools', 'Jane Sample Acme Drone LLC', 'SAMPLE JANE Public Services District', 'Jane Sample and Acme Community Schools', 'Jane Sample d/b/a Acme Wireless',
+      'STATE OF MAINE V. PAT SAMPLE',
     ]) assert.equal(shownFilerName(name), NAME_NOT_SHOWN, name);
   });
 });
