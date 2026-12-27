@@ -108,7 +108,7 @@ export const DASHBOARD_MEANINGS: Readonly<Record<string, DashboardMeaning>> = {
     text: 'Only companies that appear in federal records are counted, such as those that registered for contracts and named a parent. A company’s own list of subsidiaries can be much longer.',
   },
   'sec-corporate-reports': {
-    text: 'Public companies must report their finances and major events to the Securities and Exchange Commission (SEC). We include yearly, quarterly and major-event reports, but not insider trades. SEC.gov has every report.',
+    text: 'Public companies must report their finances and major events to the Securities and Exchange Commission (SEC). We include yearly, quarterly and major-event reports, and the trades that company insiders report in their own company’s shares. SEC.gov has every report.',
   },
   'bankruptcy-filings': {
     text: 'About 99 in 100 of these cases were filed from 1986 to September 2022. The records come from a court archive copied on September 19, 2022, and have not been updated since, so they cannot show recent trends.',

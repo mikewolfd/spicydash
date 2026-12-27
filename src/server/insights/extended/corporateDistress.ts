@@ -1,7 +1,7 @@
 import { countOf } from '../../../utils/joinNames.ts';
 import type { FileMetaData } from 'hyparquet';
 import type { InsightDashboard } from '../../../types/entities.ts';
-import type { DataTableSection } from '../../../types/visualizations.ts';
+import type { DataTableSection, KeyStat } from '../../../types/visualizations.ts';
 import {
   asString as str,
   formatIsoDate,
@@ -9,6 +9,7 @@ import {
 } from '../../../utils/civicPrimitives.ts';
 import { titleCaseOrg } from '../core/coreTypes.ts';
 import { openReleaseTable } from '../../core/parquetSlice.ts';
+import { INSIDER_TRADES, readNewestYearOfTrades, type YearOfTrades } from '../../insiderTrades.ts';
 import { docketCoverage } from '../../publishedSummaries.ts';
 import { countStat, shareOf } from '../insightStats.ts';
 import {
@@ -89,6 +90,27 @@ function secFormTable(filings: ExtendedTableSlice, scope: string): DataTableSect
   };
 }
 
+/** How many reports have a purchase or a sale. One report can have both, and dozens of trades. */
+function insiderStats({ rows, from, to }: YearOfTrades): KeyStat[] {
+  const reportsWith = (code: string) => new Set(rows.filter((r) => r.trade_code === code).map((r) => str(r.accession))).size;
+  const period = `Filed ${formatUtcShortDate(from)} to ${formatUtcShortDate(to)}`;
+  const kinds = [
+    { key: 'insider-purchases', label: 'Reports of insiders buying', code: 'P', verb: 'bought' },
+    { key: 'insider-sales', label: 'Reports of insiders selling', code: 'S', verb: 'sold' },
+  ];
+  return kinds.map(({ key, label, code, verb }) =>
+    countStat({
+      key,
+      label,
+      value: reportsWith(code),
+      asOfDate: to,
+      plainNote: `Reports in which a director, an officer or a 10% owner ${verb} shares of their own company`,
+      scopeNote: period,
+      stafferNote: `${INSIDER_TRADES.table} · distinct accession, code ${code}, without restated rows`,
+    })
+  );
+}
+
 /** The SEC half and the bankruptcy half are separate pages. Merging picks each by key. */
 export function transformCorporateDistress(
   base: InsightDashboard,
@@ -97,7 +119,8 @@ export function transformCorporateDistress(
   filings: ExtendedTableSlice,
   bankruptcy: BankruptcyArchive,
   secFactsTotal: number,
-  companyNames: string[] = []
+  companyNames: string[] = [],
+  insiders?: YearOfTrades
 ): InsightDashboard {
   const copied = formatUtcShortDate(bankruptcy.date, bankruptcy.date);
   const issuers = new Set(filings.rows.map((r) => str(r.cik)).filter(Boolean)).size;
@@ -109,7 +132,7 @@ export function transformCorporateDistress(
   const dates = readableSpan(filings.rows.map((r) => formatIsoDate(r.filing_date)));
   const secScope = isSample
     ? `Covers ${companies} only, ${dates}. Other public companies are not in this data.`
-    : `Covers ${companies} that file annual or quarterly reports, ${dates}. Insider trades and other forms are not in this data.`;
+    : `Covers ${companies} that file annual or quarterly reports, ${dates}. Most other forms are not in this data.`;
   const byForm = topCounts(filings.rows, 'form', NO_FORM);
   const topForm = byForm[0];
   const filingsCount = filings.totalRows.toLocaleString('en-US');
@@ -180,6 +203,7 @@ export function transformCorporateDistress(
         scopeNote: isSample ? `From ${companies} only` : 'Revenue, net income, assets and earnings per share',
         stafferNote: 'sec_reported_facts · rows',
       }),
+      ...(insiders ? insiderStats(insiders) : []),
     ],
     // The SEC finding. The bankruptcy page writes its own from the figures above.
     cardHeadline: headline,
@@ -232,13 +256,15 @@ export async function buildCorporateDistressInsight(
 ): Promise<InsightDashboard> {
   const archive = 'courtlistener_bankruptcy_dockets';
   const facts = ctx.count('sec_reported_facts');
-  const [filings, issuers, { meta }] = await Promise.all([
+  const [filings, issuers, { meta }, insiders] = await Promise.all([
     ctx.read('sec_filings', ['form', 'filing_date', 'cik', 'is_amendment'], MOST_FILINGS),
     ctx.read('sec_issuer_sources', ['cik', 'kind', 'metadata_json'], MOST_ISSUER_FILES),
     openReleaseTable(ctx.manifest, archive),
+    readNewestYearOfTrades(ctx.manifest, ['accession', 'filing_date', 'trade_code', 'is_restated']),
   ]);
   const { date, missing, laterDate } = docketCoverage(meta);
   ctx.sources.add(archive, 'Case counts, copy date and missing dates for the whole archive');
+  ctx.sources.add(INSIDER_TRADES.table, 'Stock trades that company insiders reported in the newest 12 months');
   return transformCorporateDistress(
     ctx.base,
     ctx.releaseId,
@@ -252,6 +278,7 @@ export async function buildCorporateDistressInsight(
       withoutClosingDate: countBlanks(meta, 'date_terminated'),
     },
     facts.totalRows,
-    [...secCompanyNames(issuers.rows).values()].sort((a, b) => a.localeCompare(b))
+    [...secCompanyNames(issuers.rows).values()].sort((a, b) => a.localeCompare(b)),
+    insiders
   );
 }

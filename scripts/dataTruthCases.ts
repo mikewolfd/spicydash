@@ -693,6 +693,23 @@ const DASHBOARD_CASES: TruthCase[] = [
   },
   { covers: 'bill-version-changes', what: 'Version comparisons', shown: dashboardFigure('bill-version-changes', 'Version comparisons'), truth: rowTotal('section_diffs', 'bill_id') },
   { covers: 'sec-corporate-reports', what: 'SEC filings', shown: dashboardFigure('sec-corporate-reports', 'SEC filings'), truth: rowTotal('sec_filings', 'accession') },
+  {
+    covers: 'sec-corporate-reports',
+    what: 'reports of insiders buying in the newest 12 months',
+    shown: dashboardFigure('sec-corporate-reports', 'Reports of insiders buying'),
+    truth: async (source) => {
+      const dayByReport = new Map<string, string>();
+      let newest = '';
+      await source.select('sec_insider_trades', ['accession', 'filing_date', 'trade_code', 'is_restated'], (row) => {
+        const day = asText(row.filing_date);
+        if (day > newest) newest = day;
+        if (row.trade_code === 'P' && row.is_restated !== true) dayByReport.set(asText(row.accession), day);
+        return false;
+      });
+      const sameDayLastYear = `${Number(newest.slice(0, 4)) - 1}${newest.slice(4)}`;
+      return [...dayByReport.values()].filter((day) => day > sameDayLastYear).length;
+    },
+  },
   { covers: 'official-financial-disclosures', what: 'Senate transactions', shown: dashboardFigure('official-financial-disclosures', 'Senate transactions'), truth: rowTotal('senate_disclosure_transactions', 'report_id') },
   {
     covers: 'executive-orders-and-statements',

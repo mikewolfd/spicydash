@@ -160,6 +160,16 @@ export const MONEY_TERMS: GlossaryEntry[] = [
     forms: ['Form 8-K'],
   },
   {
+    term: 'Company insider',
+    definition: 'A director, an officer or an owner of more than 10% of a public company. They may trade its stock, but must report it to the SEC. Trading on secret information is a crime, and a report is not a sign of it.',
+    forms: ['company insiders', 'insider trade', 'insider trades'],
+  },
+  {
+    term: 'Planned in advance',
+    definition: 'The report says the trade followed a plan the insider set up earlier, known as a Rule 10b5-1 plan. It covers the whole report, so a trade in it may still be unplanned.',
+    forms: ['10b5-1 plan'],
+  },
+  {
     term: '10% owner',
     definition: 'An investor who owns more than 10% of a public company’s stock and has to report trades in it to the SEC.',
   },

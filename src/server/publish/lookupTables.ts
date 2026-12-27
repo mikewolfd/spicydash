@@ -73,6 +73,7 @@ import { RULE_DOCUMENTS, RULE_HISTORY } from '../dossiers/archetypes/ruleDocumen
 import { DEFINED_FILED_TABLES, DEFINED_LOOKUPS, DEFINED_RUN_TABLES } from '../dossiers/definedRecords/index.ts';
 import { readTableToFile } from '../dossiers/keyedReads.ts';
 import { EXECUTIVE_ORDERS } from '../graph/eoArchive.ts';
+import { INSIDER_TRADES } from '../insiderTrades.ts';
 import { getLiveManifest, type CatalogManifestCache } from '../manifestService.ts';
 import { LOOKUP_JOINS, type JoinSource } from './lookupJoins.ts';
 import { buildRowRuns } from './rowRuns.ts';
@@ -104,6 +105,7 @@ export const LOOKUP_TABLES: readonly LookupTable[] = [
   { table: 'administration_policy_bill_links', keyColumn: 'bill_id', columns: BILL_POLICY_LINK_COLUMNS },
   { table: 'administration_policy_statements', keyColumn: 'statement_id', columns: POLICY_STATEMENT_COLUMNS },
   SEC_FILINGS,
+  INSIDER_TRADES,
   { table: 'members', keyColumn: 'bioguide_id', columns: MEMBER_COLUMNS },
   { table: 'member_terms', keyColumn: 'bioguide_id', columns: MEMBER_TERM_COLUMNS },
   { table: 'fec_candidate_history', keyColumn: 'candidate_id', columns: CANDIDATE_COLUMNS },

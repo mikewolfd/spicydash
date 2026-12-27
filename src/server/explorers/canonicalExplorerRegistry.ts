@@ -10,6 +10,7 @@ import { loadBudgetExplorer } from './datasets/budgetExplorer.ts';
 import { loadCatalogIntegrityExplorer } from './datasets/catalogIntegrityExplorer.ts';
 import { loadContractingAtlasExplorer } from './datasets/contractingAtlasExplorer.ts';
 import { loadCorporateDistressExplorer } from './datasets/corporateDistressExplorer.ts';
+import { INSIDER_TRADES_TAB, loadInsiderTradesExplorer } from './datasets/insiderTradesExplorer.ts';
 import { loadCorporateShadowExplorer } from './datasets/corporateShadowExplorer.ts';
 import { loadExecLegFrictionExplorer } from './datasets/execLegFrictionExplorer.ts';
 import { loadFecFaraEnforcementExplorer } from './datasets/fecFaraEnforcementExplorer.ts';
@@ -127,18 +128,22 @@ async function loadCompanyOwnershipExplorer(
 export const SEC_CORPORATE_TABS: DashboardExplorerTab[] = [
   { id: 'sec', label: 'Newest reports', sourceTable: 'sec_filings' },
   { id: 'facts', label: 'Yearly results', sourceTable: 'sec_reported_facts' },
+  INSIDER_TRADES_TAB,
 ];
 
 async function loadSecCorporateReportsExplorer(
   ctx: ExplorerLoaderContext
 ): Promise<ExplorerDataset> {
   const activeTab = pickTab(SEC_CORPORATE_TABS, ctx.requestedTab, 'sec');
-  const dataset = await loadCorporateDistressExplorer({ ...ctx, requestedTab: activeTab });
+  const dataset =
+    activeTab === INSIDER_TRADES_TAB.id
+      ? await loadInsiderTradesExplorer(ctx)
+      : await loadCorporateDistressExplorer({ ...ctx, requestedTab: activeTab });
   return withMergedTabs(
     dataset,
     SEC_CORPORATE_TABS,
     activeTab,
-    'Company reports to the SEC'
+    'Company reports to the SEC and insider trades'
   );
 }
 
