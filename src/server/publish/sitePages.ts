@@ -1,6 +1,6 @@
 /** Writes every published file that is not a record: home, dashboards, topics, sources and tables. */
 import { ALL_ARCHETYPES } from '../../data/archetypeRegistry.ts';
-import { DASHBOARD_CATALOG_26 } from '../../data/dashboardCatalog.ts';
+import { DASHBOARD_CATALOG } from '../../data/dashboardCatalog.ts';
 import { SOURCE_GUIDES } from '../../data/sourceRegistry.ts';
 import { packConnections, packNeighborhoods } from '../../utils/connectionFile.ts';
 import { fetchLiveDdkIndex } from '../../utils/ddkBridge.ts';
@@ -102,7 +102,7 @@ async function buildDashboards(page: PageBuilder): Promise<void> {
     if (all.failedIds?.length) throw new Error(`Missing dashboards: ${all.failedIds.join(', ')}`);
     return { ...all, insights: await enrichInsightsWithPrecomputedTrails(all.insights) };
   });
-  for (const { slug: id } of DASHBOARD_CATALOG_26) {
+  for (const { slug: id } of DASHBOARD_CATALOG) {
     await page(`insights/${id}`, async () => {
       const one = await getLiveInsightById(id);
       return { ...one, insight: await enrichInsightWithPrecomputedTrails(one.insight) };
@@ -112,7 +112,7 @@ async function buildDashboards(page: PageBuilder): Promise<void> {
 
 /** Each records table, and the first page of all its tabs in one small file. */
 async function buildExplorers(files: SiteFiles, page: PageBuilder): Promise<void> {
-  for (const { slug: insightId } of DASHBOARD_CATALOG_26) {
+  for (const { slug: insightId } of DASHBOARD_CATALOG) {
     await page(`explore/${insightId}`, async () => {
       const opened = await loadPublishedExplorer(insightId);
       const first: ExplorerFirstPages = { defaultTab: opened.activeTab, tabs: {} };

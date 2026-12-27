@@ -85,7 +85,7 @@ test('one dashboard that cannot be built is listed as failed and the others stay
   const result = assembleAllDashboards(parts, (insight) => insight);
   assert.ok(result.insights.some((insight) => insight.id === 'lobbying-and-outside-spending'));
   assert.ok(result.failedIds.includes('bankruptcy-filings'));
-  assert.equal(result.insights.length + result.failedIds.length, 26);
+  assert.equal(result.insights.length + result.failedIds.length, 27);
 
   parts.set(distress.id, distress);
   const recovered = assembleAllDashboards(parts, (insight) => insight);

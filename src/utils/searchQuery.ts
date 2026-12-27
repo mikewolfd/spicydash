@@ -4,7 +4,7 @@
  * No server or DOM imports, so it runs fast in `check:search`.
  */
 import { LAWS_BY_ACRONYM } from '../data/lawAcronyms.ts';
-import { DASHBOARD_CATALOG_26 } from '../data/dashboardCatalog.ts';
+import { DASHBOARD_CATALOG } from '../data/dashboardCatalog.ts';
 import { findDefinedRecord } from '../data/recordDefinitions.ts';
 import {
   INTENT_MODIFIERS,
@@ -165,8 +165,8 @@ export function lookupSearchAlias(rawQuery: string): SearchAliasEntry | undefine
  * Dashboards about `subject` that also hold the records named by the modifier:
  * "supreme court" with "votes", or "sec" with the catch-all "filings".
  */
-function dashboardsForIntent(subject: string, modifier: IntentModifier): typeof DASHBOARD_CATALOG_26 {
-  return DASHBOARD_CATALOG_26.filter(
+function dashboardsForIntent(subject: string, modifier: IntentModifier): typeof DASHBOARD_CATALOG {
+  return DASHBOARD_CATALOG.filter(
     (d) =>
       d.searchKeywords.some((keyword) => normalizeAliasKey(keyword) === subject) &&
       (modifier.generic ||

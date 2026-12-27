@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DASHBOARD_DIRECTORY_26, isKnownDashboardId } from '../data/dashboardDirectory';
+import { PUBLISHED_DASHBOARDS, isKnownDashboardId } from '../data/dashboardDirectory';
 import type { PrecomputedTrail } from '../types/catalog';
 import type { InsightDashboard, TopicLens } from '../types/entities';
 import type { StaleDataNotice } from '../types/navigation';
@@ -195,7 +195,7 @@ export function useCivicAppBootstrap(needs: PageDataNeeds, drawerOpen: boolean) 
         ...(dashboards.data?.insights ?? []),
       ].map((ins) => [ins.id, ins])
     );
-    return DASHBOARD_DIRECTORY_26.map((entry) => live.get(entry.id) ?? entry);
+    return PUBLISHED_DASHBOARDS.map((entry) => live.get(entry.id) ?? entry);
   }, [singleDashboards, dashboards.data]);
   const insightsById = useMemo(
     () => new Map(liveInsights.map((i) => [i.id, i])),

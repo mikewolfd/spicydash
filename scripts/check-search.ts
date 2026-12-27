@@ -16,7 +16,7 @@
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DASHBOARD_DIRECTORY_26 } from '../src/data/dashboardDirectory.ts';
+import { PUBLISHED_DASHBOARDS } from '../src/data/dashboardDirectory.ts';
 import type { CrsTopicsIndexPayload, LiveSearchMatch, MultiCatalogSearchResponse } from '../src/types/entities.ts';
 import {
   buildUnsupportedQueryMessage,
@@ -253,7 +253,7 @@ async function runLiveBenchmark(baseUrl: string): Promise<string[]> {
   for (const c of CASES) {
     const { status, body } = await get<MultiCatalogSearchResponse>(`/search?q=${encodeURIComponent(c.query)}`);
     const topics = findSitePages(body?.topics, topicList).map((t) => t.name);
-    const dashboards = findSitePages(body?.dashboards, DASHBOARD_DIRECTORY_26).map((d) => d.title);
+    const dashboards = findSitePages(body?.dashboards, PUBLISHED_DASHBOARDS).map((d) => d.title);
     const problem =
       status === 200 && Array.isArray(body?.matches) ? findAnswerProblem(c, body, topics, dashboards) : `HTTP ${status}`;
     console.log(`  [${problem ? 'FAIL' : 'PASS'}] #${String(c.id).padStart(2, '0')} "${c.query}"${problem ? `: ${problem}` : ` -> ${body?.matches[0]?.title ?? '(no match)'}`}`);

@@ -1,6 +1,6 @@
 import { ArrowRight } from 'lucide-react';
 import {
-  DASHBOARD_CATALOG_26,
+  DASHBOARD_CATALOG,
   DASHBOARD_GROUPS,
   getDashboardsInGroup,
 } from '../data/dashboardCatalog';
@@ -57,7 +57,7 @@ export function DashboardsIndexView({
             Dashboards
           </h1>
           <p className="mt-2 max-w-3xl text-sm sm:text-base text-ink-secondary leading-relaxed">
-            These {DASHBOARD_CATALOG_26.length} dashboards are examples of what public records show
+            These {DASHBOARD_CATALOG.length} dashboards are examples of what public records show
             about how the federal government spends, makes rules, and is influenced. They are free for
             anyone to use. Open one for its findings, charts and the records behind them.
           </p>

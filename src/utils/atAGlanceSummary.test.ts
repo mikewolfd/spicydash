@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ALL_ARCHETYPES } from '../data/archetypeRegistry';
-import { DASHBOARD_CATALOG_26 } from '../data/dashboardCatalog';
+import { DASHBOARD_CATALOG } from '../data/dashboardCatalog';
 import {
   getCapitalizedRecordTypeLabel,
   getRecordTypeLabel,
@@ -283,7 +283,7 @@ describe('the paragraph under a dashboard finding', () => {
   });
 
   it('says what each finding means, even without figures', () => {
-    for (const { slug } of DASHBOARD_CATALOG_26) {
+    for (const { slug } of DASHBOARD_CATALOG) {
       const text = buildDashboardAtAGlance({ id: slug, title: 'Title only', stats: [] });
       assert.match(text, /^\p{Lu}.{30,}\.$/u, slug);
       assert.doesNotMatch(text, /Title only|This page (?:also )?covers/, slug);

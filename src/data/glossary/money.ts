@@ -170,6 +170,16 @@ export const MONEY_TERMS: GlossaryEntry[] = [
     forms: ['10b5-1 plan'],
   },
   {
+    term: 'Trading suspension',
+    definition: 'An SEC order that stops all trading in a stock for up to 10 trading days, often because public information about the company is missing or may be false.',
+    forms: ['trading suspensions'],
+  },
+  {
+    term: 'SEC proceeding',
+    definition: 'A case that the SEC decides itself, or before one of its own judges, and not in a federal court. It can end in a fine or a ban from the industry.',
+    forms: ['SEC proceedings'],
+  },
+  {
     term: '10% owner',
     definition: 'An investor who owns more than 10% of a public company’s stock and has to report trades in it to the SEC.',
   },

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { DASHBOARD_DIRECTORY_26 } from '../data/dashboardDirectory';
+import { PUBLISHED_DASHBOARDS } from '../data/dashboardDirectory';
 import { CivicNavigationProvider } from '../context/CivicNavigationContext';
 import type { CivicNavigationActions } from '../context/CivicNavigationContext';
 import type { InsightDashboard, TopicLens } from '../types/entities';
@@ -137,7 +137,7 @@ describe('page parts', () => {
         searchQuery=""
         onSearchQueryChange={() => undefined}
         onSubmitSearch={() => undefined}
-        insights={DASHBOARD_DIRECTORY_26}
+        insights={PUBLISHED_DASHBOARDS}
         topics={topics}
       />
     );
@@ -150,7 +150,7 @@ describe('page parts', () => {
     const { render, screen, fireEvent } = await import('@testing-library/react');
     const { InsightDashboardView } = await import('./InsightDashboardView');
     globalThis.fetch = (async () => mockJsonResponse({ error: 'not used' }, 503)) as typeof fetch;
-    const base = DASHBOARD_DIRECTORY_26.find((d) => d.id === 'gao-recommendations') as InsightDashboard;
+    const base = PUBLISHED_DASHBOARDS.find((d) => d.id === 'gao-recommendations') as InsightDashboard;
     const insight: InsightDashboard = {
       ...base,
       dataSource: 'live',
@@ -195,7 +195,7 @@ describe('page parts', () => {
     const { render, screen, fireEvent } = await import('@testing-library/react');
     const { InsightDashboardView } = await import('./InsightDashboardView');
     globalThis.fetch = (async () => mockJsonResponse({ error: 'not used' }, 503)) as typeof fetch;
-    const base = DASHBOARD_DIRECTORY_26.find((d) => d.id === 'gao-recommendations') as InsightDashboard;
+    const base = PUBLISHED_DASHBOARDS.find((d) => d.id === 'gao-recommendations') as InsightDashboard;
     const tables = ['one', 'two', 'three'].map((id) => ({
       id: `table-${id}`,
       title: `Table ${id}`,
@@ -223,7 +223,7 @@ describe('page parts', () => {
     const { render, screen, fireEvent } = await import('@testing-library/react');
     const { InsightDashboardView } = await import('./InsightDashboardView');
     globalThis.fetch = (async () => mockJsonResponse({ error: 'not used' }, 503)) as typeof fetch;
-    const base = DASHBOARD_DIRECTORY_26.find((d) => d.id === 'gao-recommendations') as InsightDashboard;
+    const base = PUBLISHED_DASHBOARDS.find((d) => d.id === 'gao-recommendations') as InsightDashboard;
     const point = {
       label: 'Department of Defense',
       primaryValue: 60,

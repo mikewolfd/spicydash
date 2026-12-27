@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { DASHBOARD_DIRECTORY_26 } from '../data/dashboardDirectory.ts';
+import { PUBLISHED_DASHBOARDS } from '../data/dashboardDirectory.ts';
 import type { LiveActivityItem } from '../types/entities.ts';
 import { isModuleLoadError } from './moduleLoadError.ts';
 import {
@@ -50,7 +50,7 @@ describe('next questions', () => {
   });
 
   it('uses a dashboard figure on the home page only when it is live', () => {
-    const budget = DASHBOARD_DIRECTORY_26.find((d) => d.id === 'federal-budget');
+    const budget = PUBLISHED_DASHBOARDS.find((d) => d.id === 'federal-budget');
     assert.ok(budget);
     const headline = 'FY 2025 federal spending totaled $7.01T';
     const hintFor = (dataSource: 'live' | 'directory') =>
@@ -64,12 +64,12 @@ describe('next questions', () => {
 
 describe('findCloseMatches', () => {
   it('finds a renamed dashboard by the words it shares', () => {
-    const [first] = findCloseMatches('insight-medicare-drug', DASHBOARD_DIRECTORY_26, []);
+    const [first] = findCloseMatches('insight-medicare-drug', PUBLISHED_DASHBOARDS, []);
     assert.equal(first.href, '#/dashboard/medicare-medicaid-drugs');
   });
 
   it('suggests nothing when no word matches', () => {
-    assert.deepEqual(findCloseMatches('#/zzzqqq', DASHBOARD_DIRECTORY_26, []), []);
+    assert.deepEqual(findCloseMatches('#/zzzqqq', PUBLISHED_DASHBOARDS, []), []);
   });
 });
 

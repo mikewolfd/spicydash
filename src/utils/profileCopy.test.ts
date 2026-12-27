@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DASHBOARD_CATALOG_26 } from '../data/dashboardCatalog.ts';
+import { DASHBOARD_CATALOG } from '../data/dashboardCatalog.ts';
 import type { LiveArchetypeDossier } from '../types/entities.ts';
 import type { EntityArchetypeId } from '../types/navigation.ts';
 import type { GraphEdgeRecord } from '../types/graph.ts';
@@ -462,7 +462,7 @@ test('the links on a bill page are credited to its sponsor', () => {
 });
 
 test('every general question opens a dashboard, the topics or a list of records, and names no record', () => {
-  const slugs = new Set(DASHBOARD_CATALOG_26.map((d) => d.slug));
+  const slugs = new Set(DASHBOARD_CATALOG.map((d) => d.slug));
   for (const { href } of Object.values(GENERAL_QUESTIONS)) {
     if (href === '#/topics' || parseAppHashRoute(href)?.kind === 'records') continue;
     const [, slug, query = ''] = href.match(/^#\/dashboard\/([a-z-]+)(\?.*)?$/) ?? [];

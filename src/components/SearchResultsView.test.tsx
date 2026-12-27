@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { useState } from 'react';
-import { DASHBOARD_DIRECTORY_26 } from '../data/dashboardDirectory';
+import { PUBLISHED_DASHBOARDS } from '../data/dashboardDirectory';
 import type { LiveSearchMatch, MultiCatalogSearchResponse } from '../types/entities';
 import { searchAnswer } from '../test/searchAnswer';
 import { installTestDom, mockJsonResponse, uninstallTestDom } from '../test/domSetup';
@@ -84,7 +84,7 @@ describe('SearchResultsView', () => {
           onOpenTopic={() => undefined}
           onOpenArchetype={() => undefined}
           onReset={() => setQuery('')}
-          insights={DASHBOARD_DIRECTORY_26}
+          insights={PUBLISHED_DASHBOARDS}
         />
       );
     }

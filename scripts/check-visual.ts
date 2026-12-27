@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from 'playwright';
-import { DASHBOARD_CATALOG_26 } from '../src/data/dashboardCatalog.ts';
+import { DASHBOARD_CATALOG } from '../src/data/dashboardCatalog.ts';
 import { finishGate, launchGateBrowser, waitUntilSettled, type GateFailure } from './browserGate.ts';
 import { startSiteTarget } from './checkSite.ts';
 import { recordTypeHref } from '../src/utils/destinationModel.ts';
@@ -78,7 +78,7 @@ export function buildRouteMatrix(): RouteAuditTarget[] {
     { label: 'Home', hash: '#/' },
     { label: 'Search (EPA)', hash: '#/search?q=EPA' },
     { label: 'Search (No results)', hash: '#/search?q=zzzznonexistent99999' },
-    ...DASHBOARD_CATALOG_26.map((d) => ({ label: `Dashboard: ${d.slug}`, hash: `#/dashboard/${d.slug}` })),
+    ...DASHBOARD_CATALOG.map((d) => ({ label: `Dashboard: ${d.slug}`, hash: `#/dashboard/${d.slug}` })),
     { label: 'Dashboards index', hash: '#/dashboards' },
     { label: 'Topics index', hash: '#/topics' },
     { label: 'Recent activity page', hash: '#/activity' },

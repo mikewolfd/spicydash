@@ -5,7 +5,7 @@
  * `multiCatalogClient.ts` (see docs/SEARCH_ENGINE.md).
  */
 import { ALL_ARCHETYPES } from '../data/archetypeRegistry.ts';
-import { DASHBOARD_DIRECTORY_26 } from '../data/dashboardDirectory.ts';
+import { PUBLISHED_DASHBOARDS } from '../data/dashboardDirectory.ts';
 import { RECORD_DEFINITIONS } from '../data/recordDefinitions.ts';
 import { DEFINED_RECORD_TYPES, type EntityArchetypeId } from '../types/navigation.ts';
 import type { RecordNames } from '../types/recordLists.ts';
@@ -137,7 +137,7 @@ export function matchSitePages(rawQuery: string, topics: readonly TopicLens[]): 
       ({ name, subtitle, keywords }) => matchesBoundaryAwareQuery(query, { title: name, subtitle, keywords })
     ),
     dashboards: pick(
-      DASHBOARD_DIRECTORY_26,
+      PUBLISHED_DASHBOARDS,
       (dashboard) => targets.some((t) => t.insightId === dashboard.id),
       (dashboard) => matchesDashboard(query, dashboard)
     ),

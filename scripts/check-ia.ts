@@ -20,7 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from 'playwright';
 import {
-  DASHBOARD_CATALOG_26,
+  DASHBOARD_CATALOG,
   DASHBOARD_GROUPS,
   resolveDashboardLegacyId,
 } from '../src/data/dashboardCatalog.ts';
@@ -64,7 +64,7 @@ export function findCatalogProblems(
   legacyIds: ReadonlySet<string>
 ): GateFailure[] {
   const out: GateFailure[] = [];
-  if (entries.length !== 26) out.push({ check: 'IA-04 (Catalog size)', detail: `Expected 26 dashboards, found ${entries.length}` });
+  if (entries.length !== 27) out.push({ check: 'IA-04 (Catalog size)', detail: `Expected 27 dashboards, found ${entries.length}` });
   if (groups.length !== 7) out.push({ check: 'IA-04 (Group count)', detail: `Expected 7 groups, found ${groups.length}` });
   for (const g of groups) {
     if (g.dashboardSlugs.length > 6) out.push({ check: 'IA-04 (Group size)', detail: `Group "${g.id}" has ${g.dashboardSlugs.length} dashboards (limit 6)` });
@@ -88,7 +88,7 @@ export function buildIaRoutes(topicSlugs: readonly string[]): IaRoute[] {
     { id: 'topics', label: 'Topics index', hash: '#/topics', expectedNav: 'Topics', checkTitle: true },
     { id: 'activity', label: 'Recent activity page', hash: '#/activity', expectedNav: 'Recent activity', checkTitle: true },
     { id: 'search', label: 'Search results (EPA)', hash: '#/search?q=EPA', expectedNav: 'Search' },
-    ...DASHBOARD_CATALOG_26.map((d): IaRoute => ({ id: d.slug, label: `Dashboard ${d.slug}`, hash: `#/dashboard/${d.slug}`, expectedNav: 'Dashboards', checkTitle: true })),
+    ...DASHBOARD_CATALOG.map((d): IaRoute => ({ id: d.slug, label: `Dashboard ${d.slug}`, hash: `#/dashboard/${d.slug}`, expectedNav: 'Dashboards', checkTitle: true })),
     ...topicSlugs.map((slug): IaRoute => ({ id: `topic-${slug}`, label: `Topic ${slug}`, hash: `#/topic/${slug}`, expectedNav: 'Topics', checkTitle: true })),
     ...SAMPLE_RECORDS.map((r): IaRoute => ({ id: `record-${r.archetype}`, label: `Record ${r.archetype}`, hash: recordHash(r), expectedNav: 'none' })),
     ...LISTED_TYPES.map((type): IaRoute => ({ id: `records-${type}`, label: `Records ${type}`, hash: recordTypeHref(type), expectedNav: 'none', checkTitle: true })),
@@ -187,8 +187,8 @@ async function checkNextQuestions(page: Page, baseUrl: string, hashes: Iterable<
 }
 
 async function runIaGateCli(): Promise<void> {
-  const failures = findCatalogProblems(DASHBOARD_CATALOG_26, DASHBOARD_GROUPS, new Set(DASHBOARD_DIRECTORY.map((d) => d.id)));
-  for (const entry of DASHBOARD_CATALOG_26) {
+  const failures = findCatalogProblems(DASHBOARD_CATALOG, DASHBOARD_GROUPS, new Set(DASHBOARD_DIRECTORY.map((d) => d.id)));
+  for (const entry of DASHBOARD_CATALOG) {
     if (resolveDashboardLegacyId(entry.slug) !== entry.primaryLegacyId) {
       failures.push({ check: 'IA-04 (Source view)', detail: `"${entry.slug}" resolves to "${resolveDashboardLegacyId(entry.slug)}"` });
     }
@@ -202,7 +202,7 @@ async function runIaGateCli(): Promise<void> {
     const topicSlugs = await checkTopicPages(get, failures);
     await checkSourcePages(get, failures);
     routes = buildIaRoutes(topicSlugs);
-    const counts = { dashboards: DASHBOARD_CATALOG_26.length, topics: topicSlugs.length };
+    const counts = { dashboards: DASHBOARD_CATALOG.length, topics: topicSlugs.length };
     const corePages = routes.filter((r) => /^#\/(?:dashboard|topic|activity|search)/.test(r.hash)).map((r) => r.hash);
     const browser = await launchGateBrowser();
     try {

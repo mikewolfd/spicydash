@@ -235,7 +235,7 @@ test('click distances follow the links that were seen, and far or unlinked pages
 
 test('the IA gate visits every dashboard, every topic and every sample record', () => {
   const routes = buildIaRoutes(['health', 'energy']);
-  assert.equal(routes.filter((r) => r.hash.startsWith('#/dashboard/')).length, 26);
+  assert.equal(routes.filter((r) => r.hash.startsWith('#/dashboard/')).length, 27);
   assert.equal(routes.filter((r) => r.hash.startsWith('#/topic/')).length, 2);
   assert.equal(new Set(routes.filter((r) => r.hash.startsWith('#/entity/')).map((r) => r.hash.split('/')[2])).size, SAMPLE_RECORDS.length);
 });
@@ -248,7 +248,7 @@ test('the dashboard catalog check fails on a duplicate, an odd slug, an unknown 
     { slug: 'search', primaryLegacyId: 'gone' },
   ];
   const text = findCatalogProblems(entries, [{ id: 'g', dashboardSlugs: ['a'] }], new Set(['x'])).map((f) => f.detail).join('\n');
-  for (const expected of [/Expected 26/, /Expected 7/, /Duplicate slug "a"/, /reserved slug "Bad_Slug"/, /reserved slug "search"/, /unknown view "gone"/, /"search" must be in exactly one group/]) {
+  for (const expected of [/Expected 27/, /Expected 7/, /Duplicate slug "a"/, /reserved slug "Bad_Slug"/, /reserved slug "search"/, /unknown view "gone"/, /"search" must be in exactly one group/]) {
     assert.match(text, expected);
   }
 });

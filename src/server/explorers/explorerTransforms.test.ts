@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DASHBOARD_DIRECTORY_26 } from '../../data/dashboardDirectory.ts';
+import { PUBLISHED_DASHBOARDS } from '../../data/dashboardDirectory.ts';
 import type { DataTableRow } from '../../types/visualizations.ts';
 import { formatCourtName } from '../../utils/civicLabelFormatters.ts';
 import { buildCsvDocument } from '../../utils/displayNormalization.ts';
@@ -67,8 +67,8 @@ const SAMPLE_ROWS: TestRow[] = [
 ];
 
 test('CANONICAL_EXPLORER_REGISTRY covers all 26 canonical dashboards 1-to-1 with loader functions', () => {
-  const dirIds = DASHBOARD_DIRECTORY_26.map((d) => d.id).sort();
-  assert.equal(dirIds.length, 26);
+  const dirIds = PUBLISHED_DASHBOARDS.map((d) => d.id).sort();
+  assert.equal(dirIds.length, 27);
   assert.deepEqual(Object.keys(CANONICAL_EXPLORER_REGISTRY).sort(), dirIds);
   for (const id of dirIds) {
     assert.equal(typeof CANONICAL_EXPLORER_REGISTRY[id], 'function');

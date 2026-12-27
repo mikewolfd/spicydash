@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { DASHBOARD_DIRECTORY_26 } from '../data/dashboardDirectory';
+import { PUBLISHED_DASHBOARDS } from '../data/dashboardDirectory';
 import { SITE_INDEPENDENCE_NOTE, SITE_NAME } from '../data/siteName';
 import type { StaleDataNotice } from '../types/navigation';
 import { installTestDom, mockJsonResponse, uninstallTestDom } from '../test/domSetup';
@@ -10,7 +10,7 @@ const originalFetch = globalThis.fetch;
 const RELEASE_ID = 'test-release-2026-12-19';
 
 const LIVE_BUDGET = {
-  ...DASHBOARD_DIRECTORY_26.find((d) => d.id === 'federal-budget'),
+  ...PUBLISHED_DASHBOARDS.find((d) => d.id === 'federal-budget'),
   dataSource: 'live',
   cardHeadline: 'FY 2025 federal spending totaled $7.01T',
   updatedDate: 'Dec 19, 2026',

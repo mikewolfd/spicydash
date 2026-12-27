@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { useMemo } from 'react';
-import { DASHBOARD_DIRECTORY_26 } from '../data/dashboardDirectory';
+import { PUBLISHED_DASHBOARDS } from '../data/dashboardDirectory';
 import type { LiveActivityFeedPayload, TopicLens } from '../types/entities';
 import { AppMainRouter } from '../components/AppMainRouter';
 import type { CivicAppData } from './useCivicAppBootstrap';
@@ -43,8 +43,8 @@ function loadedResource<T>(data: T | null) {
 
 const IDLE_APP_DATA: CivicAppData = {
   liveDdkIndex: null,
-  liveInsights: DASHBOARD_DIRECTORY_26,
-  insightsById: new Map(DASHBOARD_DIRECTORY_26.map((d) => [d.id, d])),
+  liveInsights: PUBLISHED_DASHBOARDS,
+  insightsById: new Map(PUBLISHED_DASHBOARDS.map((d) => [d.id, d])),
   dashboards: loadedResource(null),
   failedInsightCount: 0,
   activeInsightLoading: false,
@@ -150,7 +150,7 @@ function dispatchHashChange(): void {
 
 function RouterTestHarness() {
   const insightsById = useMemo(
-    () => new Map(DASHBOARD_DIRECTORY_26.map((d) => [d.id, d])),
+    () => new Map(PUBLISHED_DASHBOARDS.map((d) => [d.id, d])),
     []
   );
   const topicsById = useMemo(
@@ -351,7 +351,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
   });
 
   it('B3: back link names the real origin and never says Back to search on direct entry', () => {
-    const insightsById = new Map(DASHBOARD_DIRECTORY_26.map((d) => [d.id, d]));
+    const insightsById = new Map(PUBLISHED_DASHBOARDS.map((d) => [d.id, d]));
     const topicsById = new Map(TEST_TOPICS.map((t) => [t.id, t]));
     assert.equal(resolveBackLabel([], insightsById, topicsById), 'Back to home');
     assert.equal(
@@ -373,7 +373,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
   });
 
   it('B3b: names earlier records and topics by title, never by raw ID', () => {
-    const insightsById = new Map(DASHBOARD_DIRECTORY_26.map((d) => [d.id, d]));
+    const insightsById = new Map(PUBLISHED_DASHBOARDS.map((d) => [d.id, d]));
     const noTopics = new Map<string, TopicLens>();
     const label = (entry: TrailEntry) => resolveBackLabel([entry], insightsById, noTopics);
     assert.equal(
@@ -424,8 +424,8 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     assert.ok(screen.queryByRole('button', { name: /Retry/i }) === null);
   });
 
-  it('B5: document.title uses one source of truth for all 26 canonical dashboards and all topics', () => {
-    const insightsById = new Map(DASHBOARD_DIRECTORY_26.map((d) => [d.id, d]));
+  it('B5: document.title uses one source of truth for all 27 canonical dashboards and all topics', () => {
+    const insightsById = new Map(PUBLISHED_DASHBOARDS.map((d) => [d.id, d]));
     const topicsById = new Map(TEST_TOPICS.map((t) => [t.id, t]));
     const title = (insightId: string) =>
       resolveDocumentTitle({ kind: 'insight', insightId }, insightsById, topicsById);
@@ -435,8 +435,8 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
       title('former-officials-and-data-flags'),
       'Former officials in lobbying, and records that disagree · SpicyGov'
     );
-    const allTitles = DASHBOARD_DIRECTORY_26.map((d) => title(d.id));
-    assert.equal(new Set(allTitles).size, 26, 'every dashboard has its own title');
+    const allTitles = PUBLISHED_DASHBOARDS.map((d) => title(d.id));
+    assert.equal(new Set(allTitles).size, 27, 'every dashboard has its own title');
     assert.ok(!allTitles.includes('Dashboard not found · SpicyGov'));
     for (const t of TEST_TOPICS) {
       assert.equal(

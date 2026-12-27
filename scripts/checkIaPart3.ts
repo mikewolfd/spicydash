@@ -6,7 +6,7 @@
  * that does not load is a failure.
  */
 import type { Browser, Page } from 'playwright';
-import { DASHBOARD_CATALOG_26 } from '../src/data/dashboardCatalog.ts';
+import { DASHBOARD_CATALOG } from '../src/data/dashboardCatalog.ts';
 import { extractSourceTableFromNote } from '../src/utils/homepageFormatting.ts';
 import type { LiveArchetypeDossier } from '../src/types/entities.ts';
 import { buildDossierAppearsIn } from '../src/utils/dossierAppearsIn.ts';
@@ -72,7 +72,7 @@ export async function checkMergedSources(get: SiteGet, failures: GateFailure[]):
   if (!body) return [];
   const insights = body.insights ?? [];
   const present = new Set(insights.map((i) => i.id));
-  const missing = DASHBOARD_CATALOG_26.map((d) => d.slug).filter((slug) => !present.has(slug));
+  const missing = DASHBOARD_CATALOG.map((d) => d.slug).filter((slug) => !present.has(slug));
   if (missing.length > 0) failures.push({ check: 'Dashboards load', detail: `Missing from /insights: ${missing.join(', ')}` });
   if (body.failedIds?.length) failures.push({ check: 'Dashboards load', detail: `Reported as failed by /insights: ${body.failedIds.join(', ')}` });
   for (const insight of insights) {
@@ -135,7 +135,7 @@ export async function collectRecordLinks(get: SiteGet, insights: InsightLike[], 
     addLinks(links, chartPoints(insight).map((p) => p.destination));
     addLinks(links, (insight.moneyItems ?? []).map((m) => m.destination));
   }
-  const explorers = [...DASHBOARD_CATALOG_26.map((d) => `${d.slug}/explore?page=1&pageSize=25`), ...EXTRA_EXPLORER_TABS.map((e) => `${e.slug}/explore?page=1&pageSize=25&tab=${e.tab}`)];
+  const explorers = [...DASHBOARD_CATALOG.map((d) => `${d.slug}/explore?page=1&pageSize=25`), ...EXTRA_EXPLORER_TABS.map((e) => `${e.slug}/explore?page=1&pageSize=25&tab=${e.tab}`)];
   for (const path of explorers) {
     const body = await requireSource<{ rows?: RowLike[] }>(get, `/insights/${path}`, failures);
     addLinks(links, rowLinks(body?.rows));
@@ -209,6 +209,7 @@ export function hasMidTitleCapital(value: unknown): boolean {
 export const TABLES_WITHOUT_RECORD_IDS: Readonly<Record<string, string>> = {
   'house-office-spending': 'The House disbursement file names offices and has no member or office ID.',
   'fcc-filings': 'FCC comment filings name the filer as typed on the form and have no organization ID.',
+  'sec-enforcement-actions': 'The SEC’s enforcement lists name people and companies and have no company number.',
 };
 
 /** Problems in the first rows of a dashboard's record table. */
@@ -235,7 +236,7 @@ export function findRowProblems(slug: string, rows: RowLike[]): GateFailure[] {
 }
 
 export async function checkDashboardRows(get: SiteGet, failures: GateFailure[]): Promise<void> {
-  for (const { slug } of DASHBOARD_CATALOG_26) {
+  for (const { slug } of DASHBOARD_CATALOG) {
     const body = await requireSource<{ rows?: RowLike[] }>(get, `/insights/${slug}/explore?page=1&pageSize=10`, failures);
     if (body) failures.push(...findRowProblems(slug, body.rows ?? []));
   }

@@ -14,7 +14,7 @@ import {
   findUncoveredBillProblems,
   findUnprovenZeros,
 } from './check-coverage.ts';
-import { DASHBOARD_CATALOG_26 } from '../src/data/dashboardCatalog.ts';
+import { DASHBOARD_CATALOG } from '../src/data/dashboardCatalog.ts';
 import { findUncoveredRecordTypes, findWronglyEmptyTypes, listDashboards, runTruthCase, selectTruthCases } from './check-data.ts';
 import { findWeightProblems, MAX_SOURCE_TABLE_BYTES } from './check-page-weight.ts';
 import { CASES, findAnswerProblem, findOfflineProblems } from './check-search.ts';
@@ -132,11 +132,11 @@ test('data gate: a real case fails when the page and the source disagree', async
 test('data gate: a dashboard that is missing, listed twice or failed to build fails the combined list', async () => {
   const combined = TRUTH_CASES.find((c) => c.covers === 'all dashboards');
   assert.ok(combined);
-  const insights = DASHBOARD_CATALOG_26.map((d) => ({ id: d.slug }));
+  const insights = DASHBOARD_CATALOG.map((d) => ({ id: d.slug }));
   const problemWith = async (load: () => string[]) => (await runTruthCase(combined, { ...NO_SITE, allDashboards: async () => load() }, NO_SOURCE)).problem;
   assert.equal(await problemWith(() => listDashboards({ insights })), null);
   assert.match((await problemWith(() => listDashboards({ insights: insights.slice(1) }))) ?? '', /1 missing/);
-  assert.match((await problemWith(() => listDashboards({ insights: [...insights, insights[0]] }))) ?? '', /27 shown, 26/);
+  assert.match((await problemWith(() => listDashboards({ insights: [...insights, insights[0]] }))) ?? '', /28 shown, 27/);
   assert.match((await problemWith(() => listDashboards({ insights, failedIds: ['bankruptcy-filings'] }))) ?? '', /bankruptcy-filings \(failed to build\)/);
   // What the server did on 8438731: one dashboard without a chart value took down the whole list.
   assert.match((await problemWith(() => { throw new Error('Missing dashboard measures for bankruptcy-filings'); })) ?? '', /bankruptcy-filings/);

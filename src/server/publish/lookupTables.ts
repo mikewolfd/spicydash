@@ -58,6 +58,7 @@ import {
   POLITICAL_GROUPS,
   POLITICAL_GROUPS_BY_WORD,
 } from '../dossiers/archetypes/nonprofit527Dossier.ts';
+import { SEC_ENFORCEMENT_BY_COMPANY } from '../dossiers/archetypes/companyEnforcement.ts';
 import { OIRA_MEETINGS } from '../dossiers/archetypes/oiraMeetings.ts';
 import { FEC_COMMITTEES, OUTSIDE_SPENDING } from '../dossiers/archetypes/pacCommitteeDossier.ts';
 import { DRUG_SPENDING } from '../dossiers/archetypes/partDDrugDossier.ts';
@@ -149,6 +150,7 @@ export const FILED_TABLES: readonly FiledTable<unknown>[] = [
   EXECUTIVE_ORDERS,
   OIRA_REVIEWS,
   OIRA_MEETINGS,
+  SEC_ENFORCEMENT_BY_COMPANY,
   MAJOR_RULE_REPORTS,
   FOREIGN_PRINCIPALS,
   FARA_REGISTRANTS,

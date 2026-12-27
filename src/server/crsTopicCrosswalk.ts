@@ -75,7 +75,7 @@ export const CRS_POLICY_CROSSWALK: Record<string, PolicyCrosswalk> = {
   'finance-and-financial-sector': {
     ldaCodes: ['FIN', 'BAN', 'INS', 'BNK'],
     leadReviewOffice: { code: 'OCC' },
-    dashboardSlugs: ['sec-corporate-reports', 'company-ownership-and-boards'],
+    dashboardSlugs: ['sec-corporate-reports', 'sec-enforcement-actions', 'company-ownership-and-boards'],
   },
   immigration: {
     ldaCodes: ['IMM'],

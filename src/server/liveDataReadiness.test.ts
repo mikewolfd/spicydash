@@ -9,7 +9,7 @@ import {
   buildSpicyEntitiesSqlRecipes,
 } from '../utils/precomputedTrails.ts';
 import { ALL_ARCHETYPES } from '../data/archetypeRegistry.ts';
-import { DASHBOARD_CATALOG_26 } from '../data/dashboardCatalog.ts';
+import { DASHBOARD_CATALOG } from '../data/dashboardCatalog.ts';
 import { DASHBOARD_DIRECTORY } from '../data/dashboardDirectory.ts';
 import { getRequiredLegacyIdsForSlug } from './insights/mergedInsights.ts';
 import { buildBudgetInsight } from './insights/core/budgetInsight.ts';
@@ -46,17 +46,17 @@ function listFilesRecursive(dir: string): string[] {
   return out;
 }
 
-test('every one of the 26 dashboards is reachable by its slug and by no source id', () => {
-  assert.equal(DASHBOARD_CATALOG_26.length, 26);
-  assert.equal(new Set(DASHBOARD_CATALOG_26.map((entry) => entry.slug)).size, 26);
-  for (const { slug, legacyIds } of DASHBOARD_CATALOG_26) {
+test('every one of the 27 dashboards is reachable by its slug and by no source id', () => {
+  assert.equal(DASHBOARD_CATALOG.length, 27);
+  assert.equal(new Set(DASHBOARD_CATALOG.map((entry) => entry.slug)).size, 27);
+  for (const { slug, legacyIds } of DASHBOARD_CATALOG) {
     assert.equal(isValidInsightId(slug), true, slug);
     for (const id of legacyIds) assert.equal(isValidInsightId(id), false, id);
     for (const id of getRequiredLegacyIdsForSlug(slug)) {
       assert.ok(SOURCE_IDS.has(id), `${slug} is built from unknown source "${id}"`);
     }
   }
-  assert.equal(EXTENDED_LIVE_INSIGHT_IDS.size, 16);
+  assert.equal(EXTENDED_LIVE_INSIGHT_IDS.size, 17);
   for (const id of EXTENDED_LIVE_INSIGHT_IDS) assert.equal(isValidInsightId(id), false, id);
 });
 
