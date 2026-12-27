@@ -21,12 +21,16 @@ import {
 export function transformSecEnforcementRows(actions: readonly SecAction[]): ExplorerRow[] {
   return actions.map((action, i): ExplorerRow => {
     const { cells, cellHrefs } = describeSecAction(action);
+    const numbers = [
+      action.otherReleases.length > 0 ? `Also ${action.otherReleases.join(', ')}` : '',
+      action.fileNumber ? `File ${action.fileNumber}` : '',
+    ].filter(Boolean);
     return {
       id: `sec-action-${i}`,
       _filterVal: cells.kind,
       _extraFilterVals: [action.date.slice(0, 4)],
       cells,
-      ...(action.fileNumber ? { cellSubtext: { release: `File ${action.fileNumber}` } } : {}),
+      ...(numbers.length > 0 ? { cellSubtext: { release: numbers.join(' · ') } } : {}),
       cellHrefs,
       sortValues: reportedSortValues({ date: action.date }),
     };

@@ -34,6 +34,16 @@ describe('SEC enforcement releases', () => {
   it('never cuts a company’s name down to the name of another company', () => {
     assert.deepEqual(companiesNamed('Bed Bath and Beyond Inc.'), ['Bed Bath and Beyond Inc.']);
     assert.deepEqual(companiesNamed('Cadaret, Grant & Co., Inc.'), ['Cadaret, Grant & Co., Inc.']);
+    const cases: [string, string[]][] = [
+      ['A.C. Simmonds and Sons, Inc.', ['A.C. Simmonds and Sons, Inc.']],
+      ['J.J.B. Hilliard and W.L. Lyons, LLC', ['J.J.B. Hilliard and W.L. Lyons, LLC']],
+      ['Edward D. Jones and Co., L.P.', ['Edward D. Jones and Co., L.P.']],
+      ['Multi-Corp. International, Inc. Sky Harvest Energy Corp.', ['Multi-Corp. International, Inc.', 'Sky Harvest Energy Corp.']],
+      ['Haywood Securities (USA) Inc.', ['Haywood Securities USA Inc.']],
+      ['Omgeo Matching, LLC (n/k/a DTCC Matching (US) LLC)', ['Omgeo Matching, LLC', 'DTCC Matching US LLC']],
+      ['Jane R. Doe (Defendant) and Acme, Inc.', ['Acme, Inc.']],
+    ];
+    for (const [text, companies] of cases) assert.deepEqual(companiesNamed(text), companies, text);
   });
 
   it('files a release under its companies, however the legal form is written', () => {
@@ -41,8 +51,18 @@ describe('SEC enforcement releases', () => {
     assert.deepEqual(SEC_ENFORCEMENT_BY_COMPANY.keysOf(release({ respondents: 'Jane R. Doe' })), []);
   });
 
+  it('shows every number of a release, so that a search finds each one', () => {
+    const [row] = transformSecEnforcementRows(
+      readSecActions([release({ release_number: '34-1', all_release_numbers: '34-1; AAER-2', file_number: '3-9' })])
+    );
+    assert.equal(row.cellSubtext?.release, 'Also AAER-2 · File 3-9');
+  });
+
   it('links the release and its complaint, and says when there is none', () => {
-    const complaint = JSON.stringify([{ label: 'Complaint in this matter', url: 'https://www.sec.gov/c.pdf' }]);
+    const complaint = JSON.stringify([
+      { label: 'Press release', url: 'https://www.sec.gov/p' },
+      { label: 'Complaint in this matter', url: 'https://www.sec.gov/c.pdf' },
+    ]);
     const rows = transformSecEnforcementRows(
       readSecActions([release(), release({ release_date: '2026-01-02', related_documents_json: complaint })])
     );

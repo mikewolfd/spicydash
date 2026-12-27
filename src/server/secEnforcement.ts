@@ -11,6 +11,7 @@ export const SEC_ENFORCEMENT_TABLE = 'sec_enforcement_actions';
 export const SEC_ENFORCEMENT_COLUMNS = [
   'kind',
   'release_number',
+  'all_release_numbers',
   'file_number',
   'release_date',
   'respondents',
@@ -39,9 +40,11 @@ export interface SecAction {
   /** Everyone the SEC names, as it writes them. "et al." stands for others it leaves out. */
   named: string;
   release: string;
+  /** The other numbers of the same release, such as the accounting series' "AAER-4614". */
+  otherReleases: string[];
   fileNumber: string;
   url: string;
-  /** The first document listed beside the release, which is most often the SEC's complaint. */
+  /** The SEC's complaint where one is listed beside the release, or else the first document. */
   document?: { label: string; url: string };
 }
 
@@ -52,9 +55,10 @@ function describeDocument(label: string): string {
   return label || 'Related document';
 }
 
-function firstDocument(json: unknown): SecAction['document'] {
-  const [first] = JSON.parse(s(json) || '[]') as { label: string; url: string }[];
-  return first && { label: describeDocument(first.label.trim()), url: first.url };
+function mainDocument(json: unknown): SecAction['document'] {
+  const documents = JSON.parse(s(json) || '[]') as { label: string; url: string }[];
+  const main = documents.find(({ label }) => /complaint/i.test(label)) ?? documents[0];
+  return main && { label: describeDocument(main.label.trim()), url: main.url };
 }
 
 /** Newest first. */
@@ -63,15 +67,17 @@ export const readSecActions = (rows: readonly Record<string, unknown>[]): SecAct
 
 function readSecAction(row: Record<string, unknown>): SecAction {
   const url = s(row.release_url);
+  const release = s(row.release_number);
   return {
     id: url,
     kind: s(row.kind) as SecActionKind,
     date: formatIsoDate(row.release_date),
     named: s(row.respondents),
-    release: s(row.release_number),
+    release,
+    otherReleases: s(row.all_release_numbers).split('; ').filter((number) => number && number !== release),
     fileNumber: s(row.file_number),
     url,
-    document: firstDocument(row.related_documents_json),
+    document: mainDocument(row.related_documents_json),
   };
 }
 
@@ -106,11 +112,22 @@ const FORM = String.raw`(?:inc|incorporated|corp|corporation|co|company|ltd|limi
 const ENDS_IN_FORM = new RegExp(`[\\s,]${FORM}$`, 'i');
 const NAME_ENDING = `(?:${FORM}|jr\\b|sr\\b|ii\\b|iii\\b|iv\\b|cpa\\b|esq\\b|m\\.?d\\b|p\\.?[ac]\\b)`;
 /** A comma that separates two names, and not a name from "Inc." or "Jr.". */
-const COMMA = new RegExp(`\\s*;\\s*(?:and\\s*)?|,\\s*(?:and\\b\\s*|and(?=[A-Z]))?(?!\\s*${NAME_ENDING})`, 'i');
+const COMMA = new RegExp(`,\\s*(?:and\\b\\s*|and(?=[A-Z]))?(?!\\s*${NAME_ENDING})`, 'i');
+/** Words that carry on a company's name, as in "Simmonds and Sons, Inc.", and never make a whole one. */
+const CONTINUES = String.raw`(?:sons?|brothers|bros|daughters|associates|partners|affiliates|international|holdings?|group|worldwide|global|of|the)\b\.?`;
 /** "Acme Inc. and ..." and "Jane R. Doe and ..." are two names. "Bed Bath and Beyond Inc." is one. */
-const AND = new RegExp(`(?<=[\\s,]${FORM}|\\b[A-Z]\\. \\S+) and `, 'i');
+const AND = new RegExp(
+  `(?<=[\\s,]${FORM}|(?<![\\w.])[a-z]{2,} (?:[a-z]\\. ?)+[a-z'’-]{2,}) and (?!(?:co\\b\\.?|company\\b|${CONTINUES},? ${FORM})(?:,? ${FORM})*(?:$|\\s))`,
+  'i'
+);
 /** Some suspensions list companies without commas: "Acme Corp. Next Fuel, Inc.". */
-const NO_COMMA = new RegExp(`(?<=\\b(?:Inc|Corp|Ltd)\\.) (?=[A-Z])(?!${NAME_ENDING})`);
+const NO_COMMA = new RegExp(`(?<=[\\s,](?:Inc|Corp|Ltd)\\.) (?=[A-Z])(?!${NAME_ENDING})`);
+const ONLY_CONTINUES = new RegExp(`^(?:(?:${CONTINUES}|${FORM})[\\s,]*)+$`, 'i');
+/** Another name in brackets, as in "Bay Corp. (n/k/a Goozex, Inc.)". It can hold brackets of its own. */
+const BRACKETED_NAME = /\((\s*(?:[adfnk]\/[nkb]\/a|formerly|now known as)\b(?:[^()]|\([^()]*\))*)\)/gi;
+/** A note, as in "Acme Inc. (CRD No. 5)" or "(Defendants)". Other brackets are part of a name: "Acme (USA) Inc.". */
+const BRACKETED_NOTE = new RegExp(`(?<=[\\s,]${FORM})\\s*\\([^()]*\\)|\\((?:["“'‘]|defendants?\\b)[^()]*\\)`, 'gi');
+const FORM_NEXT = new RegExp(`^,?\\s*${FORM}`, 'i');
 const OTHER_NAME = /\s*\(?\b(?:[adfnk]\/[nkb]\/a|formerly(?: known as| d\/b\/a)?|now known as)\b:?\s*/i;
 
 /**
@@ -119,21 +136,34 @@ const OTHER_NAME = /\s*\(?\b(?:[adfnk]\/[nkb]\/a|formerly(?: known as| d\/b\/a)?
  */
 export function companiesNamed(respondents: string): string[] {
   const found = new Set<string>();
-  for (const withOtherNames of respondents.replace(/,?\s*\bet al\b\.?/gi, '').split(OTHER_NAME)) {
-    const plain = withOtherNames.replace(/\([^)]*\)|[()]/g, ' ').replace(/\s+/g, ' ').trim();
-    let start = '';
-    for (const part of plain.split(COMMA)) {
-      const piece = part.trim();
-      // One word alone is the start of a name with a comma, as in "Cadaret, Grant & Co., Inc.".
-      if (piece && !piece.includes(' ')) {
-        start += `${piece}, `;
-        continue;
-      }
-      for (const names of `${start}${piece}`.split(AND)) {
-        for (const name of names.split(NO_COMMA)) if (ENDS_IN_FORM.test(name.trim())) found.add(name.trim());
-      }
-      start = '';
+  const otherNames: string[] = [];
+  const text = respondents
+    .replace(/,?\s*\bet al\b\.?/gi, '')
+    .replace(BRACKETED_NAME, (bracket: string, name: string, at: number, whole: string) => {
+      otherNames.push(name);
+      return FORM_NEXT.test(whole.slice(at + bracket.length)) ? ' ' : '; ';
+    });
+  for (const names of [text, ...otherNames].flatMap((part) => part.split(OTHER_NAME)).flatMap((part) => part.split(/;\s*(?:and\b\s*)?/))) {
+    for (const name of splitNames(names)) {
+      if (ENDS_IN_FORM.test(name) && !ONLY_CONTINUES.test(name)) found.add(name);
     }
   }
   return [...found];
+}
+
+function splitNames(text: string): string[] {
+  const plain = text.replace(BRACKETED_NOTE, '').replace(/[()]/g, ' ').replace(/\s+/g, ' ').replace(/ ([,;])/g, '$1').trim();
+  const names: string[] = [];
+  let start = '';
+  for (const part of plain.split(COMMA)) {
+    const piece = part.trim();
+    // One word alone is the start of a name with a comma, as in "Cadaret, Grant & Co., Inc.".
+    if (piece && !piece.includes(' ')) {
+      start += `${piece}, `;
+      continue;
+    }
+    for (const joined of `${start}${piece}`.split(AND)) names.push(...joined.split(NO_COMMA).map((name) => name.trim()));
+    start = '';
+  }
+  return names;
 }

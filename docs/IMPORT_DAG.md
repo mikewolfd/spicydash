@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **910** (687 app/script, 223 tests) |
-| Total lines of code | **168,553** |
+| Total lines of code | **168,607** |
 | Total internal edges | **5066** (3996 runtime/side-effect/dynamic, 1070 type-only, 83 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
@@ -26,7 +26,7 @@ flowchart TD
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n25 files · 4,756 lines"]
   L4_server_core["L4 server-core\n11 files · 1,978 lines"]
-  L5_server_domain["L5 server-domain\n364 files · 66,010 lines"]
+  L5_server_domain["L5 server-domain\n364 files · 66,064 lines"]
   L5_ui_components["L5 ui-components\n211 files · 32,144 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 393 lines"]
@@ -3059,7 +3059,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/dossiers/batch1Dossiers.test.ts` *(dyn)*, `src/server/explorers/canonicalExplorerRegistry.ts`, `src/server/explorers/datasets/catalogLookups.test.ts`
 
 ### `src/server/explorers/datasets/secEnforcementExplorer.ts`
-- **Layer:** L5 server-domain · **Lines:** 62 · **Fan-out:** 3 · **Fan-in:** 2
+- **Layer:** L5 server-domain · **Lines:** 66 · **Fan-out:** 3 · **Fan-in:** 2
 - **Imports (internal):** `src/server/explorers/explorerCore.ts`, `src/server/secEnforcement.ts`, `src/utils/civicPrimitives.ts`
 - **Imported by:** `src/server/explorers/canonicalExplorerRegistry.ts`, `src/server/secEnforcement.test.ts`
 
@@ -3876,13 +3876,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/courtCaseTypes.ts`, `src/server/dossiers/archetypes/companyInsiderTrades.ts`, `src/server/dossiers/archetypes/companyLobbying.ts`, `src/server/dossiers/archetypes/corporateFamilyEnricher.ts`, `src/server/dossiers/archetypes/courtCaseDossier.ts`, `src/server/dossiers/archetypes/federalAwardTotals.ts`, `src/server/dossiers/archetypes/federalJudgeDossier.ts`, `src/server/dossiers/archetypes/federalRuleDossier.ts`, `src/server/dossiers/archetypes/healthcareProviderDossier.ts`, `src/server/dossiers/archetypes/hearingVideoDossier.ts`, `src/server/dossiers/archetypes/hospitalResearchDossier.ts`, `src/server/dossiers/archetypes/judgeDisclosures.ts`, `src/server/dossiers/archetypes/justiceVotes.ts`, `src/server/dossiers/archetypes/memberCampaignMoney.ts`, `src/server/dossiers/archetypes/memberOfficeSpending.ts`, `src/server/dossiers/archetypes/nonprofit527Dossier.ts`, `src/server/dossiers/archetypes/pacCommitteeDossier.ts`, `src/server/dossiers/archetypes/partDDrugDossier.ts`, `src/server/dossiers/definedRecords/agencyLawsuit.ts`, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/grantOpportunity.ts`, `src/server/explorers/datasets/awardRecipients.ts`, `src/server/explorers/datasets/billDiffsExplorer.ts`, `src/server/explorers/datasets/budgetExplorer.ts`, `src/server/explorers/datasets/contractingAtlasExplorer.ts`, `src/server/explorers/datasets/corporateDistressExplorer.ts`, `src/server/explorers/datasets/execLegFrictionExplorer.ts`, `src/server/explorers/datasets/fecFaraEnforcementExplorer.ts`, `src/server/explorers/datasets/foreignFootprintExplorer.ts`, `src/server/explorers/datasets/gaoOversightExplorer.ts`, `src/server/explorers/datasets/healthcareExplorer.ts`, `src/server/explorers/datasets/hearingIntelligenceExplorer.ts`, `src/server/explorers/datasets/hospitalCostReports.ts`, `src/server/explorers/datasets/insiderTradesExplorer.ts`, `src/server/explorers/datasets/jfcCoalitionsExplorer.ts`, `src/server/explorers/datasets/judicialRecusalExplorer.ts`, `src/server/explorers/datasets/judiciaryPrecedentExplorer.ts`, `src/server/explorers/datasets/loperBrightRiskExplorer.ts`, `src/server/explorers/datasets/moneyInfluenceExplorer.ts`, `src/server/explorers/datasets/nonprofitGrantFlowExplorer.ts`, `src/server/explorers/datasets/officeSpendingExplorer.ts`, `src/server/explorers/datasets/ownershipInterlocksExplorer.ts`, `src/server/explorers/datasets/preFlaggedConflictsExplorer.ts`, `src/server/explorers/datasets/providerIntegrityExplorer.ts`, `src/server/explorers/datasets/revolvingDoorExplorer.ts`, `src/server/explorers/datasets/rulemakingExplorer.ts`, `src/server/explorers/datasets/scorecardsExplorer.ts`, `src/server/explorers/datasets/telecomIndependentExplorer.ts`, `src/server/explorers/datasets/threeBranchTradingExplorer.ts`, `src/server/explorers/explorerCore.test.ts`, `src/server/explorers/lifecycleExplorer.ts`, `src/server/graph/agencyActivitySlices.ts`, `src/server/insiderTrades.ts`, `src/server/insights/extended/campaignFundraisers.ts`, `src/server/insights/extended/judiciaryPrecedent.ts`, `src/server/publish/recordLists.ts`, `src/server/secEnforcement.ts`
 
 ### `src/server/secEnforcement.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 79 · **Fan-out:** 5 · **Fan-in:** 0
+- **Layer:** L5 server-domain · **Lines:** 99 · **Fan-out:** 5 · **Fan-in:** 0
 - **Imports (internal):** `src/data/dashboardDirectory.ts`, `src/server/dossiers/archetypes/companyEnforcement.ts`, `src/server/explorers/datasets/secEnforcementExplorer.ts`, `src/server/insights/extended/secEnforcement.ts`, `src/server/secEnforcement.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/server/secEnforcement.ts`
-- **Layer:** L5 server-domain · **Lines:** 140 · **Fan-out:** 3 · **Fan-in:** 4
+- **Layer:** L5 server-domain · **Lines:** 170 · **Fan-out:** 3 · **Fan-in:** 4
 - **Imports (internal):** `src/server/reportedText.ts`, `src/types/visualizations.ts` *(type)*, `src/utils/civicPrimitives.ts`
 - **Imported by:** `src/server/dossiers/archetypes/companyEnforcement.ts`, `src/server/explorers/datasets/secEnforcementExplorer.ts`, `src/server/insights/extended/secEnforcement.ts`, `src/server/secEnforcement.test.ts`
 
