@@ -329,8 +329,8 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
     knownLimits: [
       'Reports since 2023 are here. The SEC releases them once a quarter, so the newest trades can be about three months old.',
       'The count includes grants, gifts and shares withheld for taxes. Company pages list only purchases and sales. Options are left out.',
-      'The value of a trade is its shares times its price. It is left blank where a report seems to give the total in place of the price, or a price for a different kind of share.',
-      'Some funds report one trade in several reports. We count those with the same day, shares and price once, but others may appear twice.',
+      'The value of a trade is its shares times its price. It says “Not available” where the price is more than 10 times what the company’s other reports show, or is for a different kind of share.',
+      'Some funds report one trade in several reports. We count those with the same day, shares, price and remaining holding once, but others may appear twice.',
     ],
     mainLimit: 'Trades reported since 2023, released once a quarter.',
     dashboards: ['sec-corporate-reports'],

@@ -7,8 +7,9 @@ import { normalizeDisplayName } from '../utils/displayNormalization.ts';
 import { composeSecFilingUrl } from '../utils/secFilingUrl.ts';
 import { formatUsdCompact } from '../utils/formatters.ts';
 import type { LookupTable } from './core/lookupFiles.ts';
+import { createPriceCheck, isMarketPriced } from './insiderPrices.ts';
 import { scanReleaseTable } from './core/parquetSlice.ts';
-import { NOT_REPORTED } from './reportedText.ts';
+import { NOT_AVAILABLE, NOT_REPORTED } from './reportedText.ts';
 
 export const INSIDER_TRADES: LookupTable = {
   table: 'sec_insider_trades',
@@ -23,6 +24,7 @@ export const INSIDER_TRADES: LookupTable = {
     'shares',
     'price_per_share',
     'price_may_be_per_depositary_share',
+    'shares_owned_after',
     'is_planned_10b5_1',
     'is_restated',
     'owner_cik',
@@ -46,33 +48,20 @@ export interface InsiderTrade {
   /** Others who reported the same trade. */
   alsoReportedBy: number;
   shares: number;
-  /** In dollars, or null when the report gives no usable price. */
+  /** In dollars, or null when the report gives no usable price (see insiderPrices.ts). */
   value: number | null;
   /** The report says that a trade in it followed a plan made in advance. */
   planned: boolean;
   url: string;
 }
 
+/** With the shares that the owner had left after the first line, which tells copies of a report apart. */
+type GroupedTrade = InsiderTrade & { firstLeft: number | null };
+
 const PURCHASE = 'P';
 const SALE = 'S';
 const isPurchaseOrSale = (row: Record<string, unknown>): boolean =>
   (row.trade_code === PURCHASE || row.trade_code === SALE) && row.is_restated !== true;
-
-/**
- * Some reports give the total paid as the price of one share, which would show a small trade as
- * billions of dollars. Only Berkshire Hathaway's Class A shares really cost this much, and its
- * insiders trade a few at a time.
- */
-function isTotalInPriceField(price: number, shares: number): boolean {
-  return (price >= 10_000 && shares >= 1_000) || (price === shares && price > 100);
-}
-
-function tradeValue(row: Record<string, unknown>): number | null {
-  const price = asOptionalNumber(row.price_per_share);
-  const shares = asOptionalNumber(row.shares);
-  if (!price || !shares || row.price_may_be_per_depositary_share === true || isTotalInPriceField(price, shares)) return null;
-  return price * shares;
-}
 
 const LARGE_OWNER = '10% owner';
 /** Titles that only point to another part of the report. */
@@ -90,30 +79,35 @@ function describeRole(row: Record<string, unknown>): string {
 }
 
 /**
- * Funds under one roof often report the same trade in separate reports. Two large owners with the
- * same shares on the same day at the same price are taken to be such a pair. Officers are not,
- * because several can really buy the same number of shares in one offering.
+ * Funds under one roof, and the directors they appoint, often report the same trade in separate
+ * reports. Reports are taken to be such copies when the day, shares, price and shares left are the
+ * same and one of them is from a large owner. Two officers alone are not, because both can buy the
+ * same number of shares in one offering.
  */
-function mergeJointOwners(trades: Iterable<InsiderTrade>): InsiderTrade[] {
-  const kept = new Map<string, InsiderTrade>();
+function mergeJointOwners(trades: Iterable<GroupedTrade>): InsiderTrade[] {
+  const groups = new Map<string, GroupedTrade[]>();
   for (const trade of trades) {
-    const key = trade.role.includes(LARGE_OWNER)
-      ? [trade.cik, trade.traded, trade.bought, trade.shares, trade.value].join('|')
-      : trade.id;
-    const same = kept.get(key);
-    if (same) same.alsoReportedBy += trade.alsoReportedBy + 1;
-    else kept.set(key, trade);
+    const key = [trade.cik, trade.traded, trade.bought, trade.shares, trade.value, trade.firstLeft].join('|');
+    const group = groups.get(key);
+    if (group) group.push(trade);
+    else groups.set(key, [trade]);
   }
-  return [...kept.values()];
+  return [...groups.values()].flatMap((group) => {
+    const owner = group.find((trade) => trade.role.includes(LARGE_OWNER));
+    if (!owner || group.length === 1) return group;
+    const people = group.reduce((sum, trade) => sum + trade.alsoReportedBy + 1, 0);
+    return [{ ...owner, alsoReportedBy: people - 1 }];
+  });
 }
 
 /** Purchases and sales, one for each person, day and report, newest first. */
 export function collectInsiderTrades(rows: readonly Record<string, unknown>[]): InsiderTrade[] {
-  const trades = new Map<string, InsiderTrade>();
+  const trades = new Map<string, GroupedTrade>();
+  const isUsablePrice = createPriceCheck(rows);
   for (const row of rows) {
     if (!isPurchaseOrSale(row)) continue;
     const shares = asOptionalNumber(row.shares) ?? 0;
-    const value = tradeValue(row);
+    const value = isUsablePrice(row) ? shares * (asOptionalNumber(row.price_per_share) ?? 0) : null;
     const accession = s(row.accession);
     const traded = formatIsoDate(row.trade_date);
     const id = `${accession}-${traded}-${s(row.trade_code)}`;
@@ -137,6 +131,7 @@ export function collectInsiderTrades(rows: readonly Record<string, unknown>[]): 
       shares,
       value,
       planned: row.is_planned_10b5_1 === true,
+      firstLeft: asOptionalNumber(row.shares_owned_after),
       url: composeSecFilingUrl(cik, accession),
     });
   }
@@ -153,7 +148,7 @@ export function describeInsiderTrade(trade: InsiderTrade): Record<'who' | 'role'
     role: trade.role,
     action: `${trade.bought ? 'Bought' : 'Sold'}${trade.planned ? ', planned in advance' : ''}`,
     shares: Math.round(trade.shares).toLocaleString('en-US'),
-    value: trade.value === null ? NOT_REPORTED : formatUsdCompact(trade.value),
+    value: trade.value === null ? NOT_AVAILABLE : formatUsdCompact(trade.value),
   };
 }
 
@@ -172,7 +167,7 @@ export interface YearOfTrades {
   to: string;
 }
 
-/** Purchases and sales in the reports of the newest 12 months. */
+/** Trades at the market price, in the reports of the newest 12 months. */
 export async function readNewestYearOfTrades(
   manifest: Parameters<typeof scanReleaseTable>[0],
   columns: string[]
@@ -188,7 +183,7 @@ export async function readNewestYearOfTrades(
       from = startOfYearTo(to);
       rows = rows.filter(isInYear);
     }
-    for (const row of read) if (isPurchaseOrSale(row) && isInYear(row)) rows.push(row);
+    for (const row of read) if (isMarketPriced(row) && isInYear(row)) rows.push(row);
   });
   return { rows, from, to };
 }
