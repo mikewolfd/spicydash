@@ -40,9 +40,13 @@ describe('shownFilerName', () => {
 
 describe('isOrganizationParty', () => {
   it('names organizations in court cases and comments, and no person beside them', () => {
-    for (const name of ['Natural Resources Defense Council, Inc.', 'Department of Health and Human Services', 'United States of America', 'U.S. Department of Labor, et al.', 'Southern Example Law Center']) {
+    for (const name of ['Natural Resources Defense Council, Inc.', 'Department of Health and Human Services', 'United States of America', 'U.S. Department of Labor, et al.', 'Southern Example Law Center',
+      'Kansas, State of', 'Centers for Medicare & Medicaid Services', 'Chamber of Commerce of the United States of America', 'Bureau of Alcohol, Tobacco, Firearms and Explosives',
+      'American Federation of Government Employees, AFL-CIO', 'Executive Office for Immigration Review', 'Office of the Comptroller of the Currency', 'Mayor and City Council of Baltimore',
+      'Grand Canyon Trust', 'Merit Systems Protection Board', "Air Line Pilots Association, Int'l", 'Air-Conditioning, Heating, and Refrigeration Institute (AHRI)',
+    ]) {
       assert.ok(isOrganizationParty(name), name);
     }
-    for (const name of ['Jane Church', 'John & Jane Sample', 'Jane Sample, Acme School District', 'Jane Sample of the City of Springfield']) assert.ok(!isOrganizationParty(name), name);
+    for (const name of ['Jane Church', 'Zed Church', 'Zed Sample Trust', 'Sample, Zed', 'John & Jane Sample', 'Jane Sample, Acme School District', 'Jane Sample of the City of Springfield']) assert.ok(!isOrganizationParty(name), name);
   });
 });
