@@ -3,7 +3,7 @@ name: Page size
 # Opens sample record pages in a browser and fails when one downloads too much data. It runs on
 # changes to the code that reads the data, which the live data checks leave out. Those build the
 # same site but also run five other gates, which take longer and can fail because the public data
-# changed. This needs the build, about 12 minutes, and one gate.
+# changed. This needs the build, 30 to 45 minutes, and one gate.
 on:
   workflow_dispatch:
   pull_request:
@@ -28,7 +28,7 @@ jobs:
   weight:
     name: page size
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
         with:

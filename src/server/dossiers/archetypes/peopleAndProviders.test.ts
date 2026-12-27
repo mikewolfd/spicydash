@@ -12,6 +12,7 @@ import {
   matchMemberRecord,
   transformMemberOfCongressDossier,
 } from './memberOfCongressDossier.ts';
+import { createNoScoreTest } from '../../scorecardScores.ts';
 import { joinMemberScorecardRatings, pickHeadlineRatings } from './memberScorecards.ts';
 
 const spec = (id: string) => {
@@ -181,6 +182,22 @@ describe('member scorecards', () => {
     const meta = [metric('cpac:2017', 'lifetime:rating', null, false), ...metrics];
     const only = [rating('cpac:2017', 'annual:total', '27'), rating('cpac:2017', 'lifetime:rating', '15')];
     assert.deepEqual(pickHeadlineRatings(joinMemberScorecardRatings('G000583', links, metas, only, meta)), []);
+  });
+
+  it('leaves out a scorecard whose main score is "N/A" or a -1 that stands for no score', () => {
+    const main = (value: string) => pickHeadlineRatings(joinMemberScorecardRatings('G000583', links, metas, [rating('cpac:2017', 'annual:rating', value), rating('ila:2025', 'score', '0')], metrics, saysNoScore)).map((r) => r.score);
+    // Ratings of all members: only the CPAC measure uses no negative number but -1.
+    const saysNoScore = createNoScoreTest([rating('cpac:2017', 'annual:rating', '-1'), rating('cpac:2017', 'annual:rating', '88')]);
+    for (const mark of ['N/A', 'n.a.', '--', '?', '-1']) assert.deepEqual(main(mark), ['0%'], mark);
+    assert.deepEqual(main('88'), ['0%', '88']);
+    const real = createNoScoreTest([rating('cpac:2017', 'annual:rating', '-1'), rating('cpac:2017', 'annual:rating', '-13')]);
+    assert.equal(real(rating('cpac:2017', 'annual:rating', '-1')), false, 'a scale that goes below zero has a real -1');
+  });
+
+  it('does not put another figure in the place of a main score that is missing', () => {
+    const all = [...metrics, metric('cpac:2017', 'overall:score', null, false)];
+    const ratingsOfOne = [rating('cpac:2017', 'annual:rating', 'N/A'), rating('cpac:2017', 'overall:score', '55')];
+    assert.deepEqual(pickHeadlineRatings(joinMemberScorecardRatings('G000583', links, metas, ratingsOfOne, all)), []);
   });
 });
 

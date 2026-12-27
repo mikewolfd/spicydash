@@ -83,7 +83,7 @@ function openSite(baseUrl: string): SiteView {
 /** Tables up to this size are kept in memory, because several cases read them. */
 const KEEP_ROWS_LIMIT = 200_000;
 
-function openSource(): SourceView {
+export function openSource(): SourceView {
   const catalog = once((name) => openSourceTables(name as SourceCatalogName));
   const kept = once(async (id) => {
     const [name, table, ...columns] = id.split('\u0000');

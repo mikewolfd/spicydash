@@ -8,7 +8,7 @@ on:
     - cron: '17 11 * * 1'
   workflow_dispatch:
   pull_request:
-    paths: ['.github/workflows/live-data.yml', 'scripts/build-data.ts', 'scripts/check*.ts', 'scripts/dataTruth*.ts', 'scripts/truthCase.ts', 'scripts/heldReleases.ts', 'src/server/graph/**', 'src/server/publish/**']
+    paths: ['.github/workflows/live-data.yml', 'scripts/build-data.ts', 'scripts/check*.ts', 'scripts/*Sweeps.ts', 'scripts/dataTruth*.ts', 'scripts/truthCase.ts', 'scripts/heldReleases.ts', 'scripts/sourceTables.ts', 'src/server/graph/**', 'src/server/publish/**']
 
 permissions:
   contents: read
@@ -68,7 +68,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        gate: ['check:data', 'check:coverage', 'check:ux', 'check:ia', 'check:weight', 'check:visual']
+        gate: ['check:data', 'check:values', 'check:coverage', 'check:ux', 'check:ia', 'check:weight', 'check:visual']
     steps:
       - uses: actions/checkout@v5
         with:

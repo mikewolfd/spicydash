@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { answer, fileSearchNames, matchNames, namesOfRecords, wordFilesFor, type SearchName } from './siteSearch.ts';
+import { answer, correctQuery, fileSearchNames, matchNames, namesOfRecords, wordFilesFor, wordFilesOfAll, type SearchName } from './siteSearch.ts';
 
 const EPA: SearchName = {
   match: { archetype: 'federal-agency', archetypeLabel: 'Federal agency', engineGroup: 'organizations', catalog: 'refspec', key: 'epa', title: 'Environmental Protection Agency', subtitle: '' },
@@ -52,6 +52,21 @@ describe('names that a search loads by word', () => {
       const keysOf = (from: SearchName[]) => answer(query, from).map(({ key }) => key);
       assert.ok(keysOf(all).length > 0, query);
       assert.deepEqual(keysOf(names), keysOf(all), query);
+    }
+  });
+
+  it('reads a mistyped name as the closest law or agency, also when the wrong letter is among the first two', () => {
+    const laws = fileSearchNames([EPA, law('Clean Water Act'), law('Voting Rights Act of 1965'), member('S000001', 'Jane Smith', false)]);
+    const typed: [string, string | undefined][] = [
+      ['klean water act', 'Clean Water Act'],
+      ['voting rigths act', 'Voting Rights Act'],
+      ['voting rights act of 1956', 'Voting Rights Act of 1965'],
+      ['enviornmental protection agency', 'Environmental Protection Agency'],
+      ['jane smyth', undefined],
+    ];
+    for (const [query, meant] of typed) {
+      const loaded = wordFilesOfAll(query).flatMap((file) => laws.byWord.get(file) ?? []);
+      assert.equal(correctQuery(query, [...laws.always, ...loaded]), meant, query);
     }
   });
 });

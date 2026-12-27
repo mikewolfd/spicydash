@@ -137,10 +137,11 @@ function publicLawByName(acts: RefspecPopularActRow[], names: ReadonlySet<string
   );
 }
 
+/** Every name in the index, also of laws from before 1957, which are cited by chapter and have no public law number. */
 function lawNames(acts: RefspecPopularActRow[]): SearchName[] {
   const numbers = publicLawByName(acts, new Set(acts.map((act) => act.name)));
   const byName = new Map<string, RefspecPopularActRow>();
-  for (const act of acts) if (numbers.has(act.name) && !byName.has(act.name)) byName.set(act.name, act);
+  for (const act of acts) if (!byName.has(act.name)) byName.set(act.name, act);
   return [...byName.values()].map((act) => ({
     match: {
       key: act.name,
@@ -150,7 +151,7 @@ function lawNames(acts: RefspecPopularActRow[]): SearchName[] {
       title: act.name,
       subtitle: formatPopularActSubtitle(act),
       catalog: 'refspec',
-      rank: { hasCitation: true, publicLaw: numbers.get(act.name) },
+      rank: { hasCitation: Boolean(numbers.has(act.name) || act.table3_key || act.usc_title), publicLaw: numbers.get(act.name) },
     },
   }));
 }

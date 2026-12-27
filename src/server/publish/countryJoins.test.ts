@@ -37,6 +37,17 @@ test('a country page shows promised and paid aid by year, and who lobbies', () =
   assert.deepEqual(page.identifiers.map(({ value }) => value), ['Middle East and North Africa', '1 of 1 in fiscal 2025', 'Lower middle income']);
 });
 
+test('the three months between fiscal 1976 and 1977 stand apart, as the source has them', () => {
+  const periods = [figure('1977', 'Obligations', 7), figure('1976tq', 'Obligations', 4_504_000), figure('1976', 'Obligations', 8_959_000), figure('1976tq', 'Disbursements', 2)];
+  const row = sumCountries(periods, '2026-12-24').get('egy') ?? {};
+  const spec = ALL_ARCHETYPES.find(({ id }) => id === 'country');
+  assert.ok(spec);
+  const page = transformDefinedRecord('country', COUNTRY, spec, { key: 'egy', row, related: { clients: { rows: [], coverage: { state: 'complete', count: 0 } } } }, 'legal');
+  const years = page.tables.find(({ id }) => id === 'country-aid')?.rows ?? [];
+  assert.deepEqual(years.map(({ cells }) => [cells.year, cells.promised, cells.paid]), [['1977', '$7', 'Not reported'], ['1976 transition quarter', '$4.50M', '$2'], ['1976', '$8.96M', 'Not reported']]);
+  assert.match(years[1].cellSubtext?.year ?? '', /July to September 1976/);
+});
+
 const HEADER = '"Country Code","Managing Agency Name","US Category Name","US Sector Name","Implementing Partner Name","Implementing Partner Category Name","Activity Name","Activity Description","Transaction Type Name","Fiscal Year","Current Dollar Amount"';
 
 test('aid payments add up by purpose, project, partner and agency, however the file is cut into parts', () => {

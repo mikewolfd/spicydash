@@ -534,12 +534,13 @@ const RECORD_CASES: TruthCase[] = [
   },
   {
     covers: 'country',
-    what: 'years with aid figures',
+    what: 'periods with aid figures',
     shown: tableLength('country', 'country-aid'),
     truth: async (source) => {
       const code = sampleRecord('country').key.toUpperCase();
       const rows = await source.select('foreign_assistance_observations', ['recipient_code', 'fiscal_period', 'measure'], (r) => asText(r.recipient_code) === code && /^(?:Obligations|Disbursements)$/.test(asText(r.measure)));
-      return new Set(rows.map((r) => asText(r.fiscal_period).slice(0, 4))).size;
+      // July to September 1976 ("1976tq") belongs to no fiscal year and has its own row.
+      return distinct(rows.map((r) => asText(r.fiscal_period)));
     },
   },
   {

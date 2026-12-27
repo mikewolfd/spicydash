@@ -514,6 +514,7 @@ export const TYPO_VOCABULARY: readonly string[] = [
   'Executive Order',
   'Clean Water Act',
   'Affordable Care Act',
+  'Freedom of Information Act',
   'Eli Lilly',
   'Immigration',
   'Defense',

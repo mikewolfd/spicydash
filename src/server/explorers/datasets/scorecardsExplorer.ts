@@ -14,6 +14,7 @@ import {
 } from '../explorerCore.ts';
 import { readWholeTable } from './explorerDatasetHelpers.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
+import { createNoScoreTest, metricKey } from '../../scorecardScores.ts';
 
 type RawRow = Record<string, unknown>;
 
@@ -51,10 +52,6 @@ export function recentScorecards(scorecards: RawRow[]): { scorecards: RawRow[]; 
     scorecards: recent.map((entry) => entry.scorecard),
     congresses: Array.from(new Set(recent.map((entry) => entry.congress))).sort((a, b) => a - b),
   };
-}
-
-function metricKey(scorecardId: unknown, metricId: unknown): string {
-  return `${s(scorecardId)}::${s(metricId)}`;
 }
 
 function isLifetimeMetric(metric: RawRow): boolean {
@@ -133,7 +130,6 @@ const NOT_RATED = 'Not rated';
 /** Writes a score the way the publisher did, adding "%" only when the source says it is a percentage. */
 function scorecardScoreText(rating: RawRow, metric: HeadlineMetric): string {
   const text = s(rating.value_text);
-  if (/^(?:n\.?\/?a\.?|-+)$/i.test(text)) return NOT_RATED;
   const value = asOptionalNumber(rating.value_number);
   if (value === null) return text || NOT_REPORTED;
   if (text && !/^-?\d+\.\d{2,}$/.test(text) && !/^-?\d+(?:\.\d+)?$/.test(text)) return text;
@@ -192,21 +188,6 @@ function createMemberResolver(linkRows: RawRow[], members: ReadonlyMap<string, M
   };
 }
 
-/**
- * Measures where -1 is the only negative value. Publishers' tools store "no score" that way;
- * scales that really go below zero have other negative values too.
- */
-function measuresWithNoScoreMark(ratingRows: RawRow[]): Set<string> {
-  const negatives = new Map<string, Set<number>>();
-  for (const rating of ratingRows) {
-    const value = asOptionalNumber(rating.value_number);
-    if (value === null || value >= 0) continue;
-    const key = metricKey(rating.scorecard_id, rating.metric_id);
-    negatives.set(key, (negatives.get(key) ?? new Set()).add(value));
-  }
-  return new Set(Array.from(negatives).filter(([, values]) => values.size === 1 && values.has(-1)).map(([key]) => key));
-}
-
 /** Lists the measures that ratings use, for a scorecard whose measures are not described. */
 function measuresInUse(ratingRows: RawRow[]): RawRow[] {
   const byKey = new Map<string, RawRow>();
@@ -228,7 +209,7 @@ export function transformScorecardExplorerRows(
   const headline = selectHeadlineMetrics(scorecardRows, metricRows);
   const scorecards = new Map(scorecardRows.map((sc) => [s(sc.scorecard_id), describeScorecard(sc)]));
   const resolveMember = createMemberResolver(linkRows, members);
-  const marksNoScore = measuresWithNoScoreMark(ratingRows);
+  const saysNoScore = createNoScoreTest(ratingRows);
 
   const best = new Map<string, { rating: RawRow; metric: HeadlineMetric; bioguide: string }>();
   for (const rating of ratingRows) {
@@ -248,10 +229,9 @@ export function transformScorecardExplorerRows(
     const scorecard = scorecards.get(scorecardId);
     const member = members.get(bioguide);
     if (!scorecard || !member) continue;
-    const reported = asOptionalNumber(rating.value_number);
-    const isNoScoreMark = reported === -1 && marksNoScore.has(metricKey(rating.scorecard_id, rating.metric_id));
-    const value = isNoScoreMark ? null : reported;
-    const score = isNoScoreMark ? NOT_RATED : scorecardScoreText(rating, metric);
+    const isUnrated = saysNoScore(rating);
+    const value = isUnrated ? null : asOptionalNumber(rating.value_number);
+    const score = isUnrated ? NOT_RATED : scorecardScoreText(rating, metric);
     // Some editions are captured twice from the same publisher; the same score shows once.
     const contents = [scorecard.publisher, scorecard.label, scorecard.period, bioguide, metric.label, score].join('|');
     if (shown.has(contents)) continue;
