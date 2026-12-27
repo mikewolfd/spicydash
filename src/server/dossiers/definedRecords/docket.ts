@@ -132,7 +132,8 @@ export const DOCKET: PageSpec = {
     { label: 'Docket number', value: 'docket_id', url: (row) => docketUrl(s(row.docket_id)) },
     { label: 'Agency', value: 'agency_code', page: (row) => (s(row.agency_code) ? linkTo('federal-agency', `regulations.gov:${s(row.agency_code)}`) : undefined) },
     { label: 'Type', value: (row) => ({ Rulemaking: 'Making a rule', Nonrulemaking: 'Another matter' })[s(row.docket_type)] ?? s(row.docket_type) },
-    { label: 'Rule number (RIN)', value: rinOf, page: (row, related) => (related?.rule?.rows.length || related?.reviews?.rows.length ? linkTo('federal-rule', rinOf(row)) : undefined) },
+    // "none" stops the page from guessing a link: every other rule number opens its rule.
+    { label: 'Rule number (RIN)', value: rinOf, page: (row, related) => (related?.rule?.rows.length || related?.reviews?.rows.length ? linkTo('federal-rule', rinOf(row)) : { kind: 'none' }) },
     { label: 'Last changed', value: 'modify_date', as: 'date' },
   ],
   stats: (record) => {
