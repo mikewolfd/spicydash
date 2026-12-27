@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **913** (690 app/script, 223 tests) |
-| Total lines of code | **169,055** |
+| Total lines of code | **169,064** |
 | Total internal edges | **5081** (4005 runtime/side-effect/dynamic, 1076 type-only, 83 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
@@ -32,7 +32,7 @@ flowchart TD
   L6_composition_root["L6 composition-root\n3 files · 393 lines"]
   L7_root_config["L7 root-config\n1 files · 38 lines"]
   L7_test_helper["L7 test-helper\n4 files · 243 lines"]
-  L7_tooling_script["L7 tooling/script\n48 files · 11,160 lines"]
+  L7_tooling_script["L7 tooling/script\n48 files · 11,169 lines"]
   L2_data -->|1| L0_config
   L2_data -->|19| L1_types
   L3_utils -->|10| L0_config
@@ -318,7 +318,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-data.ts`, `scripts/liveGates.test.ts`
 
 ### `scripts/dataTruthRepairs.ts`
-- **Layer:** L7 tooling/script · **Lines:** 67 · **Fan-out:** 2 · **Fan-in:** 1
+- **Layer:** L7 tooling/script · **Lines:** 76 · **Fan-out:** 2 · **Fan-in:** 1
 - **Imports (internal):** `scripts/sourceTables.ts` *(type)*, `scripts/truthCase.ts`
 - **Imported by:** `scripts/dataTruthCases.ts`
 

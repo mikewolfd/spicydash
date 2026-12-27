@@ -27,7 +27,16 @@ export const REPAIRED_CASES: TruthCase[] = [
         const known = last.get(asText(r.nid));
         if (!known || Number(r.service_ordinal) >= Number(known.service_ordinal)) last.set(asText(r.nid), r);
       }
-      return [...last.values()].filter((r) => !r.senior_status_date && !r.termination_date).length;
+      const inService = new Set([...last.values()].filter((r) => !r.senior_status_date && !r.termination_date).map((r) => asText(r.nid)));
+      // The entities release is older than the court history, so it can lack the newest judge.
+      const bench = `|judge_of|fjc_court_label:${asText(court?.court_label_id).split(':').at(-1)}`;
+      const listedJudges = await source.select(
+        'projected_relationships',
+        ['relationship_key', 'relationship_type', 'is_current'],
+        (r) => r.relationship_type === 'judge_of' && r.is_current === true && asText(r.relationship_key).endsWith(bench),
+        'spicyentities'
+      );
+      return distinct(listedJudges.map((r) => asText(r.relationship_key).replace(/^fjc:|\|.*$/g, '')).filter((nid) => inService.has(nid)));
     },
   },
   {
