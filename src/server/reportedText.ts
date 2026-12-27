@@ -2,6 +2,8 @@ import { asOptionalNumber } from '../utils/civicPrimitives.ts';
 import { formatUsdCompact } from '../utils/formatters.ts';
 
 export const NOT_REPORTED = 'Not reported';
+/** The source may still have the value, in a form we do not read or cannot trust. */
+export const NOT_AVAILABLE = 'Not available';
 
 /** The name of a record whose source gives it none: "Unnamed case 1882-022". */
 export function unnamedRecord(noun: string, id: string): string {

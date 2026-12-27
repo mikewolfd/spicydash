@@ -33,7 +33,7 @@ import {
   getExplorerEntityLookup,
   type ExplorerEntityLookup,
 } from '../explorerEntityLinking.ts';
-import { NOT_REPORTED } from '../../reportedText.ts';
+import { NOT_AVAILABLE, NOT_REPORTED } from '../../reportedText.ts';
 
 /** Few cases are of companies, so many are read to list some hundreds. */
 const BANKRUPTCY_ROWS_READ = 40_000;
@@ -147,8 +147,6 @@ const FIGURE_OF_LABEL = new Map<string, YearlyFigure>(
     YEARLY_LABELS[figure].map((label): [string, YearlyFigure] => [label, figure])
   )
 );
-/** The report may still have the figure, under a label we do not read. */
-const NOT_AVAILABLE = 'Not available';
 const DAY_MS = 86_400_000;
 
 /** A figure from a yearly report, in dollars, for a whole year or for the day the year ended. */

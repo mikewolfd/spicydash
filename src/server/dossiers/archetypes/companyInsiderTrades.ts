@@ -2,7 +2,6 @@
 import type { DdkTableRef } from '../../../types/navigation.ts';
 import type { DataTableSection, KeyStat } from '../../../types/visualizations.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
-import { formatCleanDateToken } from '../../../utils/civicLabelFormatters.ts';
 import { countOf } from '../../../utils/joinNames.ts';
 import { collectInsiderTrades, describeInsiderTrade, INSIDER_TRADES } from '../../insiderTrades.ts';
 import { NOT_REPORTED, reportedAmounts } from '../../reportedText.ts';
@@ -38,7 +37,7 @@ export function buildInsiderTrades(
           'Shares of this company that its directors, officers and owners of more than 10% reported buying or selling. Insiders sell for many reasons, such as taxes or a home, so a sale alone says little.',
         sourceTable: INSIDER_TRADES.table,
         totalMatches: trades.length,
-        scopeNote: `${shown}Covers reports since 2023. The SEC releases them once a quarter, so the newest trades can be about three months old. Grants, gifts, options and shares withheld for taxes are left out. Names are as the SEC lists them, with a person’s last name first.`,
+        scopeNote: `${shown}Covers reports since 2023. The SEC releases them once a quarter, so the newest trades can be about three months old. Grants, gifts, options and shares withheld for taxes are left out. A value is “Not available” when the report has no price, or one that doesn’t fit the company’s other trades. Names are as the SEC lists them, with a person’s last name first.`,
         ...(coverage ? { coverage } : {}),
         columns: [
           { key: 'date', label: 'Trade date', mono: true },
@@ -53,8 +52,8 @@ export function buildInsiderTrades(
           id: trade.id,
           cells: {
             ...describeInsiderTrade(trade),
-            date: formatCleanDateToken(trade.traded) || NOT_REPORTED,
-            filed: formatCleanDateToken(trade.filed) || NOT_REPORTED,
+            date: trade.traded || NOT_REPORTED,
+            filed: trade.filed || NOT_REPORTED,
           },
           sortValues: reportedAmounts({ shares: trade.shares, value: trade.value }),
           cellHrefs: { filed: { url: trade.url, label: 'Open the report at the SEC', external: true } },

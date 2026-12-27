@@ -43,6 +43,13 @@ describe('insider trades', () => {
     assert.equal(value({ price_per_share: 29_326_030, shares: 100_149_060 }), null);
     assert.equal(value({ price_per_share: 3.45, shares: 2_501_582_400, price_may_be_per_depositary_share: true }), null);
     assert.equal(value({ price_per_share: 0 }), null);
+    // A price in the report that is 95 times what other insiders of the company got.
+    const others = [40, 42, 44].map((price_per_share, i) => trade({ accession: `0000000002-26-00000${i}`, trade_code: 'F', price_per_share }));
+    assert.equal(collectInsiderTrades([...others, trade({ price_per_share: 4015, shares: 35_856 })])[0].value, null);
+    assert.equal(collectInsiderTrades([...others, trade({ price_per_share: 43 })])[0].value, 4_300);
+    // Shares and price can be the same number by chance.
+    const near = [780, 810].map((price_per_share, i) => trade({ accession: `0000000003-26-00000${i}`, trade_code: 'F', price_per_share }));
+    assert.equal(collectInsiderTrades([...near, trade({ price_per_share: 800, shares: 800 })])[0].value, 640_000);
     // Berkshire Hathaway's Class A shares really cost this much.
     assert.equal(value({ price_per_share: 700_000, shares: 2 }), 1_400_000);
   });
@@ -53,6 +60,11 @@ describe('insider trades', () => {
       trade({ ...fund, accession: '0000000001-26-000001', owner_name: 'Fund LP' }),
       trade({ ...fund, accession: '0000000001-26-000002', owner_name: 'Fund GP LLC' }),
     ]);
+    const apart = collectInsiderTrades([
+      trade({ ...fund, accession: '0000000001-26-000001', owner_name: 'Fund LP', shares_owned_after: 5 }),
+      trade({ ...fund, accession: '0000000001-26-000002', owner_name: 'Other Fund', shares_owned_after: 900 }),
+    ]);
+    assert.equal(apart.length, 2);
     assert.deepEqual(pair.map((t) => describeInsiderTrade(t).who), ['Fund LP and 1 other']);
     assert.equal(collectInsiderTrades([trade(), trade({ accession: '0000000001-26-000003' })]).length, 2);
   });
