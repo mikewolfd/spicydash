@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { pageOfFact } from '../../utils/officialRecordLinks.ts';
 import { DASHBOARD_DIRECTORY_BY_ID } from '../../data/dashboardDirectory.ts';
 import type { LiveArchetypeDossier } from '../../types/entities.ts';
 import { normalizeCongressionalDistrictKey } from '../../utils/districtParser.ts';
@@ -251,7 +252,7 @@ test('validateDossierDestinations strips dead cellDestinations cleanly', () => {
     conflictCount: 0,
     plainSummary: 'Sample summary.',
     whyItMatters: '',
-    identifiers: [{ label: 'Agency', value: 'EPA', system: 'plain', destination: { kind: 'archetype', archetype: 'federal-agency', key: 'regulations.gov:EPA' } }],
+    identifiers: [{ label: 'Agency', value: 'EPA', system: 'plain', destination: { kind: 'archetype', archetype: 'federal-agency', key: 'regulations.gov:EPA' } }, { label: 'Rule number (RIN)', value: '1625-AA00', system: 'plain', destination: { kind: 'none' } }],
     stats: [],
     relationships: [],
     ddkTables: [],
@@ -283,6 +284,7 @@ test('validateDossierDestinations strips dead cellDestinations cleanly', () => {
     live: { kind: 'topic', topicId: 'health' },
   });
   assert.equal(out.identifiers[0].value, 'Environmental Protection Agency (EPA)');
+  assert.deepEqual(pageOfFact(out.identifiers[1], 'docket'), { kind: 'none' }, 'a fact that says it has no page stays plain');
 });
 
 test('a dead link is taken off the bars of every chart of a dashboard', () => {
