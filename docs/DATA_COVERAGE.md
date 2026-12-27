@@ -34,7 +34,7 @@ Record pages read the data in the reader's browser, so every visitor downloads w
 ## Reads that can return part of a table
 
 <!-- generated: capped reads -->
-34 different reads in the code can return part of a table. Written by `npx tsx scripts/generate-data-coverage.ts`; do not edit by hand.
+35 different reads in the code can return part of a table. Written by `npx tsx scripts/generate-data-coverage.ts`; do not edit by hand.
 
 | File | Helper | Table | Row limit |
 | --- | --- | --- | ---: |
@@ -69,6 +69,7 @@ Record pages read the data in the reader's browser, so every visitor downloads w
 | `src/server/explorers/datasets/nonprofitGrantFlowExplorer.ts` | `readExplorerSliceRows` | `irs527_expenditures` | (ITEMIZED_SAMPLE_ROWS), (ITEMIZED_SAMPLE_ROWS) |
 | `src/server/explorers/datasets/providerIntegrityExplorer.ts` | `readExplorerSliceRows` | `cms_medicare_provider` | (SAMPLE_ROWS), (SAMPLE_ROWS) |
 | `src/server/explorers/datasets/providerIntegrityExplorer.ts` | `readExplorerSliceRows` | `cms_open_payments_summaries` | (SAMPLE_ROWS), (SAMPLE_ROWS) |
+| `src/server/explorers/datasets/secEnforcementExplorer.ts` | `readExplorerSliceRows` | `(SEC_ENFORCEMENT_TABLE)` | (undefined), (undefined) |
 | `src/server/explorers/explorerCore.ts` | `readBoundedParquetSlice` | `(tableName)` | (readAll ? rowCount : maxRows), (readAll ? rowCount : hardCap) |
 | `src/server/graph/agencyActivitySlices.ts` | `readBoundedParquetSlice` | `(table)` | (FULL_READ_MAX_ROWS), (FULL_READ_MAX_ROWS) |
 | `src/server/insights/extended/registry.ts` | `readBoundedParquetSlice` | `(table)` | (ceiling), (ceiling) |

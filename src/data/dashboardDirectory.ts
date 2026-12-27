@@ -1,7 +1,7 @@
 import type { InsightPillar } from '../types/navigation.ts';
 import type { InsightDashboard } from '../types/entities.ts';
 import {
-  DASHBOARD_CATALOG_26,
+  DASHBOARD_CATALOG,
   DASHBOARD_CATALOG_BY_LEGACY_ID,
   DASHBOARD_CATALOG_BY_SLUG,
   DASHBOARD_GROUPS,
@@ -55,6 +55,7 @@ const DASHBOARD_PART_SEEDS: readonly DashboardPartSeed[] = [
   { id: 'insight-provider-integrity', pillar: 'healthcare', kicker: 'Healthcare · CMS Open Payments' },
   { id: 'insight-judiciary-precedent', pillar: 'courts', kicker: 'Courts · SCDB + CourtListener' },
   { id: 'insight-corporate-distress', pillar: 'courts', kicker: 'Courts · CourtListener Bankruptcy + SEC' },
+  { id: 'insight-sec-enforcement', pillar: 'courts', kicker: 'Courts · SEC enforcement releases' },
   { id: 'insight-topic-atlas', pillar: 'reference', kicker: 'Reference · Policy vocabularies' },
   { id: 'insight-catalog-integrity', pillar: 'reference', kicker: 'Reference · Public identifiers' },
 ];
@@ -110,7 +111,7 @@ export const DASHBOARD_DIRECTORY: InsightDashboard[] = DASHBOARD_PART_SEEDS.map(
 );
 
 export {
-  DASHBOARD_CATALOG_26,
+  DASHBOARD_CATALOG,
   DASHBOARD_CATALOG_BY_LEGACY_ID,
   DASHBOARD_CATALOG_BY_SLUG,
   DASHBOARD_GROUPS,
@@ -137,7 +138,7 @@ export const DASHBOARD_DIRECTORY_BY_ID: ReadonlyMap<string, InsightDashboard> =
  * The published dashboards. Renders immediately on first paint while live
  * figures load.
  */
-export const DASHBOARD_DIRECTORY_26: InsightDashboard[] = DASHBOARD_CATALOG_26.map(
+export const PUBLISHED_DASHBOARDS: InsightDashboard[] = DASHBOARD_CATALOG.map(
   (entry) => {
     const part = DASHBOARD_DIRECTORY_BY_ID.get(entry.primaryLegacyId);
     const group = DASHBOARD_GROUP_BY_ID.get(entry.groupId);
@@ -151,7 +152,7 @@ export const DASHBOARD_DIRECTORY_26: InsightDashboard[] = DASHBOARD_CATALOG_26.m
 );
 
 export const DASHBOARD_DIRECTORY_BY_SLUG: ReadonlyMap<string, InsightDashboard> =
-  new Map(DASHBOARD_DIRECTORY_26.map((entry) => [entry.id, entry]));
+  new Map(PUBLISHED_DASHBOARDS.map((entry) => [entry.id, entry]));
 
 export function isKnownDashboardId(id: string | undefined): boolean {
   if (!id) return false;

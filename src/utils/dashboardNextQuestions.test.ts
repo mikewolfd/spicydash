@@ -2,16 +2,16 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { DASHBOARD_CATALOG_26, getDashboardCatalogEntry } from '../data/dashboardCatalog.ts';
+import { DASHBOARD_CATALOG, getDashboardCatalogEntry } from '../data/dashboardCatalog.ts';
 import { getDashboardNextQuestions } from './dashboardNextQuestions.ts';
 import { parseAppHashRoute } from './destinationModel.ts';
 
-const allQuestions = DASHBOARD_CATALOG_26.flatMap((entry) =>
+const allQuestions = DASHBOARD_CATALOG.flatMap((entry) =>
   getDashboardNextQuestions(entry.slug).map((question) => ({ from: entry.slug, ...question }))
 );
 
 test('every dashboard has three different next questions, none about itself', () => {
-  for (const { slug } of DASHBOARD_CATALOG_26) {
+  for (const { slug } of DASHBOARD_CATALOG) {
     const links = getDashboardNextQuestions(slug).map((q) => q.href);
     assert.equal(new Set(links).size, 3, slug);
     assert.ok(links.every((href) => !href.startsWith(`#/dashboard/${slug}`)), slug);

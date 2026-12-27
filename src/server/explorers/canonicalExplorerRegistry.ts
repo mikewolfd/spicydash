@@ -32,6 +32,7 @@ import { loadProviderIntegrityExplorer } from './datasets/providerIntegrityExplo
 import { loadRevolvingDoorExplorer } from './datasets/revolvingDoorExplorer.ts';
 import { loadRulemakingExplorer } from './datasets/rulemakingExplorer.ts';
 import { loadScorecardsExplorer } from './datasets/scorecardsExplorer.ts';
+import { loadSecEnforcementExplorer } from './datasets/secEnforcementExplorer.ts';
 import { loadTelecomIndependentExplorer } from './datasets/telecomIndependentExplorer.ts';
 import { loadThreeBranchTradingExplorer } from './datasets/threeBranchTradingExplorer.ts';
 import { loadTopicAtlasExplorer } from './datasets/topicAtlasExplorer.ts';
@@ -229,9 +230,10 @@ export const CANONICAL_EXPLORER_REGISTRY: Record<string, ExplorerDatasetLoader> 
   'lobbying-and-outside-spending': loadLobbyingAndOutsideSpendingExplorer,
   'campaign-committees-and-groups': loadCampaignCommitteesExplorer,
   'foreign-agent-registrations': loadForeignFootprintExplorer,
-  // 3. Companies & ownership (3)
+  // 3. Companies & ownership (4)
   'company-ownership-and-boards': loadCompanyOwnershipExplorer,
   'sec-corporate-reports': loadSecCorporateReportsExplorer,
+  'sec-enforcement-actions': loadSecEnforcementExplorer,
   'bankruptcy-filings': loadBankruptcyFilingsExplorer,
   // 4. Ethics & disclosures (2)
   'official-financial-disclosures': loadOfficialFinancialDisclosuresExplorer,

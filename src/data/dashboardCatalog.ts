@@ -46,8 +46,8 @@ export const DASHBOARD_GROUPS: readonly DashboardGroupDefinition[] = [
     id: 'companies-and-ownership',
     title: 'Companies & ownership',
     shortTitle: 'Companies & ownership',
-    summary: 'Parent-subsidiary trees, board seats, SEC corporate reports, and bankruptcy court filings.',
-    dashboardSlugs: ['company-ownership-and-boards', 'sec-corporate-reports', 'bankruptcy-filings'],
+    summary: 'Parent-subsidiary trees, board seats, SEC corporate reports, SEC cases, and bankruptcy court filings.',
+    dashboardSlugs: ['company-ownership-and-boards', 'sec-corporate-reports', 'sec-enforcement-actions', 'bankruptcy-filings'],
   },
   {
     id: 'ethics-and-disclosures',
@@ -97,7 +97,7 @@ export const DASHBOARD_GROUPS: readonly DashboardGroupDefinition[] = [
   },
 ];
 
-export const DASHBOARD_CATALOG_26: readonly DashboardCatalogEntry[] = [
+export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
   // 1. Budget & spending (3)
   {
     slug: 'federal-budget',
@@ -180,8 +180,18 @@ export const DASHBOARD_CATALOG_26: readonly DashboardCatalogEntry[] = [
     cardSummary: 'What are public companies reporting to the Securities and Exchange Commission, and how did their last year go, and which insiders bought or sold shares?',
     primaryLegacyId: 'insight-corporate-distress',
     legacyIds: ['insight-corporate-distress'],
-    relatedSlugs: ['bankruptcy-filings', 'company-ownership-and-boards', 'official-financial-disclosures'],
+    relatedSlugs: ['sec-enforcement-actions', 'company-ownership-and-boards', 'official-financial-disclosures'],
     searchKeywords: ['sec', 'edgar', '10-k', '10-q', 'corporate reports', 'financial facts', 'issuer', 'insider trades', 'insider trading', 'form 4', 'executive stock sales'],
+  },
+  {
+    slug: 'sec-enforcement-actions',
+    groupId: 'companies-and-ownership',
+    title: 'SEC cases and trading suspensions',
+    cardSummary: 'Which companies and people has the Securities and Exchange Commission taken to court, brought its own case against, or suspended from trading since 1995?',
+    primaryLegacyId: 'insight-sec-enforcement',
+    legacyIds: ['insight-sec-enforcement'],
+    relatedSlugs: ['sec-corporate-reports', 'company-ownership-and-boards', 'agency-court-challenges'],
+    searchKeywords: ['sec enforcement', 'sec cases', 'securities fraud', 'litigation release', 'administrative proceeding', 'trading suspension', 'complaint', 'sec lawsuit'],
   },
   {
     slug: 'bankruptcy-filings',
@@ -377,11 +387,11 @@ export const DASHBOARD_GROUP_BY_ID: ReadonlyMap<DashboardGroupId, DashboardGroup
   new Map(DASHBOARD_GROUPS.map((group) => [group.id, group]));
 
 export const DASHBOARD_CATALOG_BY_SLUG: ReadonlyMap<string, DashboardCatalogEntry> =
-  new Map(DASHBOARD_CATALOG_26.map((entry) => [entry.slug, entry]));
+  new Map(DASHBOARD_CATALOG.map((entry) => [entry.slug, entry]));
 
 export const DASHBOARD_CATALOG_BY_LEGACY_ID: ReadonlyMap<string, DashboardCatalogEntry> = (() => {
   const map = new Map<string, DashboardCatalogEntry>();
-  for (const entry of DASHBOARD_CATALOG_26) {
+  for (const entry of DASHBOARD_CATALOG) {
     if (!map.has(entry.primaryLegacyId)) {
       map.set(entry.primaryLegacyId, entry);
     }
@@ -415,5 +425,5 @@ export function getDashboardGroupForEntry(idOrSlug: string | undefined): Dashboa
 }
 
 export function getDashboardsInGroup(groupId: DashboardGroupId): DashboardCatalogEntry[] {
-  return DASHBOARD_CATALOG_26.filter((entry) => entry.groupId === groupId);
+  return DASHBOARD_CATALOG.filter((entry) => entry.groupId === groupId);
 }

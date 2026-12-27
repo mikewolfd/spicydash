@@ -4,7 +4,7 @@ import { exportKeyFigures, exportVisibleRows } from './ddkBridge.ts';
 import { groupDirectoryMatches } from './searchMatching.ts';
 import { formatDashboardCard } from './homepageFormatting.ts';
 import { DASHBOARD_DIRECTORY } from '../data/dashboardDirectory.ts';
-import { DASHBOARD_CATALOG_26, DASHBOARD_GROUPS } from '../data/dashboardCatalog.ts';
+import { DASHBOARD_CATALOG, DASHBOARD_GROUPS } from '../data/dashboardCatalog.ts';
 import { buildCivicCsvFilename, formatCsvScopeComment } from './downloadFile.ts';
 import {
   formatPreviewCellValue,
@@ -48,20 +48,20 @@ test('Key figures carry the release and scope. Table exports follow visible colu
   }, [rows[2], rows[0]]), 'dataset,ID\nrecords,c\nrecords,a');
 });
 
-test('DASHBOARD_CATALOG_26 has 26 dashboards in 7 Option B groups (max 6) and every primaryLegacyId resolves', () => {
+test('DASHBOARD_CATALOG has 27 dashboards in 7 Option B groups (max 6) and every primaryLegacyId resolves', () => {
   const liveIds = new Set(DASHBOARD_DIRECTORY.map((d) => d.id));
-  assert.equal(DASHBOARD_CATALOG_26.length, 26);
+  assert.equal(DASHBOARD_CATALOG.length, 27);
   assert.equal(DASHBOARD_GROUPS.length, 7);
   for (const group of DASHBOARD_GROUPS) {
     assert.ok(group.dashboardSlugs.length <= 6, `Group ${group.id} has ${group.dashboardSlugs.length} > 6`);
   }
-  for (const entry of DASHBOARD_CATALOG_26) {
+  for (const entry of DASHBOARD_CATALOG) {
     assert.ok(liveIds.has(entry.primaryLegacyId), `Unknown primaryLegacyId "${entry.primaryLegacyId}" in ${entry.slug}`);
   }
   // The index page lists dashboards by group, so one in no group, or in two, would vanish or repeat.
   assert.deepEqual(
     DASHBOARD_GROUPS.flatMap((group) => group.dashboardSlugs).sort(),
-    DASHBOARD_CATALOG_26.map((entry) => entry.slug).sort()
+    DASHBOARD_CATALOG.map((entry) => entry.slug).sort()
   );
 });
 

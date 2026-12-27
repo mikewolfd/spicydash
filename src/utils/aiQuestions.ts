@@ -133,6 +133,10 @@ const FCC_FILERS = ask(
   'Which companies and groups file the most with the FCC, and on which matters?',
   'Use "fcc-filings". Nearly all of its filings are from August 24, 2026 or later. Don’t name private people.'
 );
+const REPEATED_SEC_CASES = ask(
+  'Which companies has the SEC brought the most cases against?',
+  'Use "sec-enforcement-actions". Count file numbers for its own proceedings, because one case can have several releases. Group different spellings of a name. Being named is not proof of wrongdoing.'
+);
 const RETAIL_BANKRUPTCIES = ask(
   'Which well-known store chains went to bankruptcy court between 2015 and 2022?',
   'Use "courtlistener-bankruptcy-dockets", a copy from September 19, 2022. Search it for names, and link a store’s separate cases to one company. Leave out private people.'
@@ -169,6 +173,7 @@ const BY_DASHBOARD: Readonly<Record<string, readonly AskAiStarter[]>> = {
   'foreign-agent-registrations': [FOREIGN_CLIENTS, AID_BY_COUNTRY, FORMER_OFFICIALS],
   'company-ownership-and-boards': [ONE_COMPANY, AWARDS_AND_LOBBYING, RETAIL_BANKRUPTCIES],
   'sec-corporate-reports': [APPLE_RESULTS, ONE_COMPANY, AWARDS_AND_LOBBYING],
+  'sec-enforcement-actions': [REPEATED_SEC_CASES, ONE_COMPANY, APPLE_RESULTS],
   'bankruptcy-filings': [RETAIL_BANKRUPTCIES, ONE_COMPANY, APPLE_RESULTS],
   'official-financial-disclosures': [STOCK_TRADES, JUDGES_TRAVEL, RATINGS],
   'former-officials-and-data-flags': [FORMER_OFFICIALS, LOBBYING_ON_AI, FOREIGN_CLIENTS],

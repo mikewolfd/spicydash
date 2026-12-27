@@ -29,6 +29,7 @@ import {
   type AwardTotalsRead,
 } from './federalAwardTotals.ts';
 import { NOT_REPORTED, reportedAmounts } from '../../reportedText.ts';
+import { readCompanyEnforcement } from './companyEnforcement.ts';
 import { readCompanyInsiderTrades } from './companyInsiderTrades.ts';
 import { LOBBYING_TABLE, readCompanyLobbying } from './companyLobbying.ts';
 import { normalizeLegalName } from './legalNames.ts';
@@ -373,7 +374,7 @@ export async function enrichCorporateFamilyDossier(
     coverage: { state: 'not_loaded' },
   };
   const uei = (identity.uei ?? '').trim().toUpperCase();
-  const [secSlice, awardsSlice, meetingsSlice, awardTotals, lobbying, insiders] = await Promise.all([
+  const [secSlice, awardsSlice, meetingsSlice, awardTotals, lobbying, insiders, enforcement] = await Promise.all([
     identity.secCik
       ? readKeyedRows(SEC_FILINGS, [cikOf(identity.secCik).padStart(10, '0')])
       : skipped,
@@ -382,6 +383,7 @@ export async function enrichCorporateFamilyDossier(
     uei ? readFederalAwardTotals(uei) : undefined,
     identity.isLobbyingFirm ? undefined : readLobbying(identity.name),
     identity.secCik ? readCompanyInsiderTrades(identity.secCik) : undefined,
+    readCompanyEnforcement(identity.name),
   ]);
 
   const enrichment = transformCorporateFamilyEnrichment(
@@ -398,8 +400,8 @@ export async function enrichCorporateFamilyDossier(
     meetingsSlice.summary
   );
   return {
-    tables: [...(lobbying?.tables ?? []), ...(insiders?.tables ?? []), ...enrichment.tables],
-    stats: [...(lobbying?.stats ?? []), ...(insiders?.stats ?? []), ...enrichment.stats],
-    ddkTables: [...enrichment.ddkTables, ...(insiders?.ddkTables ?? []), ...(lobbying?.ddkTables ?? [])],
+    tables: [...(lobbying?.tables ?? []), ...(insiders?.tables ?? []), ...(enforcement?.tables ?? []), ...enrichment.tables],
+    stats: [...(lobbying?.stats ?? []), ...(insiders?.stats ?? []), ...(enforcement?.stats ?? []), ...enrichment.stats],
+    ddkTables: [...enrichment.ddkTables, ...(insiders?.ddkTables ?? []), ...(enforcement?.ddkTables ?? []), ...(lobbying?.ddkTables ?? [])],
   };
 }

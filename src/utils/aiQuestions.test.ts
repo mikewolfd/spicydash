@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DASHBOARD_CATALOG_26 } from '../data/dashboardCatalog.ts';
+import { DASHBOARD_CATALOG } from '../data/dashboardCatalog.ts';
 import type { LiveArchetypeDossier, TopicBriefingPayload } from '../types/entities.ts';
 import { aiQuestionsOfDashboard, aiQuestionsOfRecord, aiQuestionsOfTopic, GENERAL_AI_QUESTIONS } from './aiQuestions.ts';
 import { buildAskAiPrompt } from './aiPromptBuilder.ts';
@@ -9,7 +9,7 @@ const topicOf = (facts: Partial<TopicBriefingPayload>) =>
   aiQuestionsOfTopic({ slug: 'animals', name: 'Animals', rules: null, reports: null, totalBills: 0, ...facts } as TopicBriefingPayload);
 
 test('every dashboard has three different questions of its own', () => {
-  for (const { slug } of DASHBOARD_CATALOG_26) {
+  for (const { slug } of DASHBOARD_CATALOG) {
     const questions = aiQuestionsOfDashboard(slug);
     assert.notEqual(questions, GENERAL_AI_QUESTIONS, slug);
     assert.equal(new Set(questions.map(({ label }) => label)).size, 3, slug);
@@ -22,7 +22,7 @@ test('every dashboard has three different questions of its own', () => {
 });
 
 test('only questions about public comments bring the notes on the comments table', () => {
-  const withNotes = DASHBOARD_CATALOG_26.flatMap(({ slug }) => aiQuestionsOfDashboard(slug))
+  const withNotes = DASHBOARD_CATALOG.flatMap(({ slug }) => aiQuestionsOfDashboard(slug))
     .filter(({ question }) => buildAskAiPrompt(question).includes('fr-docket-links'))
     .map(({ label }) => label);
   assert.ok(withNotes.length > 0);

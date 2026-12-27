@@ -26,6 +26,7 @@ const EXTENDED_IDS = [
   'insight-provider-integrity',
   'insight-judiciary-precedent',
   'insight-corporate-distress',
+  'insight-sec-enforcement',
 ] as const;
 
 export type ExtendedLiveInsightId = (typeof EXTENDED_IDS)[number];

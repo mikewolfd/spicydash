@@ -8,7 +8,7 @@ import {
 } from './manifestService.ts';
 import { TtlCache } from '../utils/ttlCache.ts';
 import {
-  DASHBOARD_CATALOG_26,
+  DASHBOARD_CATALOG,
   DASHBOARD_CATALOG_BY_SLUG,
 } from '../data/dashboardCatalog.ts';
 import {
@@ -221,7 +221,7 @@ export function assembleAllDashboards(
   const insights: InsightDashboard[] = [];
   const failedIds: string[] = [];
   const incomplete: { id: string; missingParts: string[] }[] = [];
-  for (const { slug } of DASHBOARD_CATALOG_26) {
+  for (const { slug } of DASHBOARD_CATALOG) {
     try {
       const assembled = assembleDashboard(slug, parts);
       if (!assembled) {

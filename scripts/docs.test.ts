@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { DASHBOARD_CATALOG_26 } from '../src/data/dashboardCatalog.ts';
+import { DASHBOARD_CATALOG } from '../src/data/dashboardCatalog.ts';
 import { findCappedReads, renderCappedReads, replaceGeneratedPart } from './generate-data-coverage.ts';
 
 const ROOT = process.cwd();
@@ -60,7 +60,7 @@ test('commands named in the standards and README exist in package.json', () => {
 test('the IA dashboard table lists exactly the dashboards in the catalog', () => {
   const table = read('docs/IA_STANDARD.md').split('### Complete Merged Dashboard Table')[1].split('**Final count check')[0];
   const slugs = [...table.matchAll(/^\|[^|]*\| \d+ \| `([a-z-]+)` \|/gm)].map(([, slug]) => slug);
-  assert.deepEqual(slugs.sort(), DASHBOARD_CATALOG_26.map((d) => d.slug).sort());
+  assert.deepEqual(slugs.sort(), DASHBOARD_CATALOG.map((d) => d.slug).sort());
 });
 
 test('capped reads are listed with their table and the smaller of their two limits', () => {

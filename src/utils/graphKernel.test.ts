@@ -354,7 +354,7 @@ test('Plain-English formatters translate raw schema predicates, relationships, e
   assert.equal(formatTopicRelationLabel('https://refspec.org/ns/atlas/v3#hasIndexedSubject'), 'Official subject');
 });
 
-test('Registry invariants: all 35 archetypes and all 31 insights across registered categories exist with zero em dashes and no schema leakage', () => {
+test('Registry invariants: all 35 archetypes and all 32 insights across registered categories exist with zero em dashes and no schema leakage', () => {
   assert.equal(ALL_ARCHETYPES.length, 37);
   const archIds = new Set(ALL_ARCHETYPES.map((a) => a.id));
   assert.equal(archIds.size, 37);
@@ -375,10 +375,10 @@ test('Registry invariants: all 35 archetypes and all 31 insights across register
 
   const coreInsights = DASHBOARD_DIRECTORY.filter((d) => CORE_INSIGHT_IDS.has(d.id));
   assert.equal(coreInsights.length, 6);
-  assert.equal(EXPANDED_INSIGHTS.length, 25);
+  assert.equal(EXPANDED_INSIGHTS.length, 26);
   const allParts = DASHBOARD_DIRECTORY;
-  assert.equal(allParts.length, 31);
-  assert.equal(new Set(allParts.map((i) => i.id)).size, 31);
+  assert.equal(allParts.length, 32);
+  assert.equal(new Set(allParts.map((i) => i.id)).size, 32);
 
   // Every category has at least 2 dashboards
   for (const pillar of PILLAR_ORDER) {

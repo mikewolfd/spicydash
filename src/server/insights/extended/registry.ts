@@ -25,6 +25,7 @@ import { buildLoperBrightRiskInsight } from './loperBrightRisk.ts';
 import { buildNonprofitGrantFlowInsight } from './nonprofitGrantFlow.ts';
 import { buildOfficeSpendingInsight } from './officeSpending.ts';
 import { buildProviderIntegrityInsight } from './providerIntegrity.ts';
+import { buildSecEnforcementInsight } from './secEnforcement.ts';
 import { buildTelecomIndependentInsight } from './telecomIndependent.ts';
 import { buildThreeBranchTradingInsight } from './threeBranchTrading.ts';
 
@@ -52,6 +53,7 @@ export const EXTENDED_INSIGHT_REGISTRY: Record<
   'insight-provider-integrity': buildProviderIntegrityInsight,
   'insight-judiciary-precedent': buildJudiciaryPrecedentInsight,
   'insight-corporate-distress': buildCorporateDistressInsight,
+  'insight-sec-enforcement': buildSecEnforcementInsight,
 };
 
 const CEILING_WARNING_SHARE = 0.8;

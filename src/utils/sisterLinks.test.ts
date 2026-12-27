@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DASHBOARD_CATALOG_26 } from '../data/dashboardCatalog.ts';
+import { DASHBOARD_CATALOG } from '../data/dashboardCatalog.ts';
 import { sisterLinkOfDashboard, sisterLinkOfRecord, sisterLinkOfTopic } from './sisterLinks.ts';
 
 test('a bill links to its own page, from the first Congress that site covers', () => {
@@ -33,6 +33,6 @@ test('only topics about voting link to the elections site', () => {
 });
 
 test('three dashboards carry a line', () => {
-  const slugs = DASHBOARD_CATALOG_26.map(({ slug }) => slug).filter(sisterLinkOfDashboard);
+  const slugs = DASHBOARD_CATALOG.map(({ slug }) => slug).filter(sisterLinkOfDashboard);
   assert.deepEqual(slugs.sort(), ['campaign-committees-and-groups', 'hearings-and-witnesses', 'lobbying-and-outside-spending']);
 });

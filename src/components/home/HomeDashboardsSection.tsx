@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { RotateCcw } from 'lucide-react';
 import {
-  DASHBOARD_CATALOG_26,
+  DASHBOARD_CATALOG,
   DASHBOARD_GROUPS,
   DASHBOARD_GROUP_BY_ID,
   getDashboardCatalogEntry,
@@ -36,7 +36,7 @@ function resolveGroupForInsight(insight: InsightDashboard): DashboardGroupId | n
   return entry?.groupId ?? null;
 }
 
-function buildFallbackCardInsight(entry: (typeof DASHBOARD_CATALOG_26)[number]): InsightDashboard {
+function buildFallbackCardInsight(entry: (typeof DASHBOARD_CATALOG)[number]): InsightDashboard {
   return {
     id: entry.slug,
     pillar: 'fiscal',
@@ -185,8 +185,8 @@ export function HomeDashboardsSection({
   }, [insights]);
 
   const orderedEntries = useMemo(() => {
-    if (activeGroup === 'all') return DASHBOARD_CATALOG_26;
-    return DASHBOARD_CATALOG_26.filter((entry) => entry.groupId === activeGroup);
+    if (activeGroup === 'all') return DASHBOARD_CATALOG;
+    return DASHBOARD_CATALOG.filter((entry) => entry.groupId === activeGroup);
   }, [activeGroup]);
 
   const featuredFirst = useMemo(() => {
@@ -202,7 +202,7 @@ export function HomeDashboardsSection({
       : featuredFirst;
 
   const groupCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: DASHBOARD_CATALOG_26.length };
+    const counts: Record<string, number> = { all: DASHBOARD_CATALOG.length };
     for (const g of DASHBOARD_GROUPS) counts[g.id] = g.dashboardSlugs.length;
     return counts;
   }, []);
@@ -211,9 +211,9 @@ export function HomeDashboardsSection({
     if (activeGroup !== 'all') {
       return `${featuredFirst.length} ${featuredFirst.length === 1 ? 'dashboard' : 'dashboards'}`;
     }
-    return visibleEntries.length < DASHBOARD_CATALOG_26.length
-      ? `${visibleEntries.length} of ${DASHBOARD_CATALOG_26.length} dashboards`
-      : `${DASHBOARD_CATALOG_26.length} dashboards`;
+    return visibleEntries.length < DASHBOARD_CATALOG.length
+      ? `${visibleEntries.length} of ${DASHBOARD_CATALOG.length} dashboards`
+      : `${DASHBOARD_CATALOG.length} dashboards`;
   }, [activeGroup, featuredFirst.length, visibleEntries.length]);
 
   const resetToAll = () => {
@@ -238,7 +238,7 @@ export function HomeDashboardsSection({
           <p className="mt-1 text-sm text-ink-secondary">
             {activeGroupDef
               ? activeGroupDef.summary
-              : `${DASHBOARD_CATALOG_26.length} dashboards, free for anyone to use, show what the records can tell you.`}
+              : `${DASHBOARD_CATALOG.length} dashboards, free for anyone to use, show what the records can tell you.`}
           </p>
         </div>
         <ControlRow className="w-full sm:w-auto shrink-0">

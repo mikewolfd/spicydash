@@ -110,6 +110,9 @@ export const DASHBOARD_MEANINGS: Readonly<Record<string, DashboardMeaning>> = {
   'sec-corporate-reports': {
     text: 'Public companies must report their finances and major events to the Securities and Exchange Commission (SEC). We include yearly, quarterly and major-event reports, and the trades that company insiders report in their own company’s shares. SEC.gov has every report.',
   },
+  'sec-enforcement-actions': {
+    text: 'The Securities and Exchange Commission (SEC) enforces the rules for stocks and other investments. It can sue in federal court, decide a case itself, or stop trading in a stock for a short time. It cannot send anyone to prison.',
+  },
   'bankruptcy-filings': {
     text: 'About 99 in 100 of these cases were filed from 1986 to September 2022. The records come from a court archive copied on September 19, 2022, and have not been updated since, so they cannot show recent trends.',
     facts: (figure) => [

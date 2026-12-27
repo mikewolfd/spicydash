@@ -11,7 +11,7 @@ import type { InsightDashboard, LiveArchetypeDossier } from '../src/types/entiti
 import type { EntityArchetypeId } from '../src/types/navigation.ts';
 import type { KeyStat } from '../src/types/visualizations.ts';
 import { BOARD_LINK_TYPES, DIRECTORY_LINK_TYPES, isStateCommitteeSeat } from '../src/data/connectionGroups.ts';
-import { DASHBOARD_CATALOG_26 } from '../src/data/dashboardCatalog.ts';
+import { DASHBOARD_CATALOG } from '../src/data/dashboardCatalog.ts';
 import { TOPIC_SUBJECTS } from '../src/server/topicSubjects.ts';
 import { isChamberOfCongress } from '../src/utils/organizationNames.ts';
 import type { Shown, Truth } from './dataTruth.ts';
@@ -607,7 +607,7 @@ const DASHBOARD_CASES: TruthCase[] = [
     covers: 'all dashboards',
     what: 'the combined list holds each dashboard of the catalog once and none failed',
     shown: async (site) => ({ kind: 'list', items: await site.allDashboards() }),
-    truth: async () => DASHBOARD_CATALOG_26.map((d) => d.slug),
+    truth: async () => DASHBOARD_CATALOG.map((d) => d.slug),
   },
   {
     covers: 'federal-budget',
@@ -710,6 +710,7 @@ const DASHBOARD_CASES: TruthCase[] = [
       return [...dayByReport.values()].filter((day) => day > sameDayLastYear).length;
     },
   },
+  { covers: 'sec-enforcement-actions', what: 'Trading suspensions', shown: dashboardFigure('sec-enforcement-actions', 'Trading suspensions'), truth: async (source) => (await source.rows('sec_enforcement_actions', ['kind'])).filter((row) => row.kind === 'trading_suspension').length },
   { covers: 'official-financial-disclosures', what: 'Senate transactions', shown: dashboardFigure('official-financial-disclosures', 'Senate transactions'), truth: rowTotal('senate_disclosure_transactions', 'report_id') },
   {
     covers: 'executive-orders-and-statements',
