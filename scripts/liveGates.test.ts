@@ -80,6 +80,7 @@ test('data gate: rounding passes, any other difference fails', () => {
 
 const NO_SITE: SiteView = {
   record: async () => null,
+  connections: async () => null,
   dashboard: async () => { throw new Error('dashboard failed to load'); },
   allDashboards: async () => [],
   billSummary: async () => '',

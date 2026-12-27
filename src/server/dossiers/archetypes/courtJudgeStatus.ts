@@ -3,6 +3,7 @@ import {
   asNumber as n,
   asString as s,
 } from '../../../utils/civicPrimitives.ts';
+import { logDegradedRead } from '../../logger.ts';
 import {
   dossierIsoDay,
   requireReadableSource,
@@ -87,8 +88,26 @@ export function reconcileCourtJudgeEdges(
 
 /** Throws when the terms cannot be read, so a failure is never kept as "all active". */
 export async function loadCourtTerms(edges: GraphEdgeRecord[]): Promise<Map<string, CourtTerm>> {
-  const courts = edges.flatMap((edge) => judgeOfEdge(edge)?.courtHash ?? []);
-  const slice = await readFiledRows(FJC_SERVICE_TERMS, courts.map((hash) => `court:${hash}`));
+  const benches = edges.flatMap((edge) => judgeOfEdge(edge) ?? []);
+  const judges = new Set(benches.map(({ judgeId }) => judgeId));
+  const courts = new Set(benches.map(({ courtHash }) => courtHash));
+  // A court's page has many judges of one court, and a judge's page has one judge of a few courts.
+  const keys = judges.size < courts.size ? [...judges] : [...courts].map((hash) => `court:${hash}`);
+  const slice = await readFiledRows(FJC_SERVICE_TERMS, keys);
   requireReadableSource(slice, 'Federal judge service terms');
   return indexCourtTerms(slice.rows);
+}
+
+/**
+ * The edges of any record, with the end of each judge's active service. Every list of connections
+ * goes through this, so that a page and its list never disagree. A failed read leaves the edges as they are.
+ */
+export async function withJudgeStatus(edges: GraphEdgeRecord[]): Promise<GraphEdgeRecord[]> {
+  if (!edges.some(judgeOfEdge)) return edges;
+  try {
+    return reconcileCourtJudgeEdges(edges, await loadCourtTerms(edges));
+  } catch (err) {
+    logDegradedRead('multiCatalog', 'withJudgeStatus', err);
+    return edges;
+  }
 }

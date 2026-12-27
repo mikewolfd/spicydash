@@ -14,6 +14,7 @@ import type { ExploreParams } from '../src/utils/multiCatalogClient.ts';
 import {
   fetchArchetypeDossier,
   fetchDashboardExplore,
+  fetchEntityRelationshipsPage,
   fetchMultiCatalogSearch,
   fetchSourcesIndex,
   fetchTopicBriefing,
@@ -95,6 +96,8 @@ async function answerAsPage(question: string): Promise<unknown> {
       return fetchMultiCatalogSearch(searchParams.get('q') ?? '');
     case 'entities':
       return fetchArchetypeDossier(id as EntityArchetypeId, detail);
+    case 'connections':
+      return fetchEntityRelationshipsPage(id as EntityArchetypeId, detail, { role: searchParams.get('role') ?? undefined, pageSize: 100 });
     case 'insights': {
       if (detail !== 'explore') return loadSiteFile(id ? `insights/${id}` : 'insights');
       const { page, pageSize, dir, ...text } = Object.fromEntries(searchParams);

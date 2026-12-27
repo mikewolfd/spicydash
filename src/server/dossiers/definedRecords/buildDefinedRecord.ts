@@ -80,7 +80,7 @@ function buildPassage(page: PageSpec, record: Pick<PageRecord, 'key' | 'row'>): 
   return read.paragraphs.length > 0 ? { ...rest, ...read } : undefined;
 }
 
-function buildOpening(spec: ArchetypeSpec, page: PageSpec, { key, row }: Pick<PageRecord, 'key' | 'row'>, type: DefinedRecordType): RecordOpening {
+function buildOpening(spec: ArchetypeSpec, page: PageSpec, { key, row, related }: Pick<PageRecord, 'key' | 'row'> & Partial<PageRecord>, type: DefinedRecordType): RecordOpening {
   return {
     archetype: type,
     archetypeLabel: spec.label,
@@ -90,7 +90,7 @@ function buildOpening(spec: ArchetypeSpec, page: PageSpec, { key, row }: Pick<Pa
     identifiers: page.facts.flatMap((field) => {
       const value = readField(field, row);
       return value
-        ? [{ label: field.label, value, system: 'plain', destination: field.page?.(row), href: field.url?.(row) }]
+        ? [{ label: field.label, value, system: 'plain', destination: field.page?.(row, related), href: field.url?.(row) }]
         : [];
     }),
   };
@@ -104,10 +104,10 @@ export function transformDefinedRecord(
   record: PageRecord,
   rollupMode: RollupMode
 ): LiveArchetypeDossier {
-  const { key, row, related } = record;
+  const { key, related } = record;
   const official = RECORD_DEFINITIONS[type].officialPage(key);
   return {
-    ...buildOpening(spec, page, { key, row }, type),
+    ...buildOpening(spec, page, record, type),
     key,
     engineGroup: spec.engineGroup,
     catalogSources: spec.catalogs,

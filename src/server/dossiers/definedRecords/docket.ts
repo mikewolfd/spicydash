@@ -3,6 +3,7 @@ import { countOf } from '../../../utils/joinNames.ts';
 import type { LookupTable } from '../../core/lookupFiles.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { docketUrl, loadPublishedOpenDockets } from '../../openCommentPeriods.ts';
+import { readRuleOfNumber } from '../archetypes/federalRuleDossier.ts';
 import { rulePageLink } from '../archetypes/ruleDocuments.ts';
 import { linkTo, type RawDossierRow } from '../dossierHelpers.ts';
 import { readKeyedRows, type KeyedRows } from '../keyedReads.ts';
@@ -79,9 +80,6 @@ const newestFirst = (rows: RawDossierRow[], column: string): RawDossierRow[] => 
 /** Agencies write "None" and the like where a docket has no rule number. */
 const rinOf = (row: RawDossierRow): string => s(row.rin).match(/^\d{4}-[A-Z]{2}\d{2}$/i)?.[0].toUpperCase() ?? '';
 
-/** Some agencies use one rule number for thousands of dockets, so it does not lead to this one's rule. */
-const SHARED_RINS = new Set(['2120-AA64', '2120-AA66']);
-
 /**
  * How far a rule has come, from the first proposal and the first rule after it in the Federal
  * Register. Later documents of the same type often only correct a rule or extend a deadline.
@@ -105,6 +103,8 @@ export const DOCKET: PageSpec = {
     counts: { table: 'comments_index', role: 'Public comments in each docket by month', read: (key) => readKeyedRows(COMMENT_COUNTS, [key]) },
     commenters: { table: 'comments', role: 'Public comments', read: (key) => readKeyedRows(COMMENTERS, [key]) },
     open: { table: 'comment_periods', role: 'When each comment period opens and closes', read: (key) => readOpenPeriod(key) },
+    rule: { table: 'federal_register_documents', role: 'Documents published under the rule number', read: async (_key, row) => (await readRuleOfNumber(rinOf(row))).documents },
+    reviews: { table: 'oira_reviews', role: 'White House reviews under the rule number', read: async (_key, row) => (await readRuleOfNumber(rinOf(row))).reviews },
   },
   title: ({ key, row }) => s(row.title) || `Docket ${key}`,
   subtitle: [
@@ -132,7 +132,7 @@ export const DOCKET: PageSpec = {
     { label: 'Docket number', value: 'docket_id', url: (row) => docketUrl(s(row.docket_id)) },
     { label: 'Agency', value: 'agency_code', page: (row) => (s(row.agency_code) ? linkTo('federal-agency', `regulations.gov:${s(row.agency_code)}`) : undefined) },
     { label: 'Type', value: (row) => ({ Rulemaking: 'Making a rule', Nonrulemaking: 'Another matter' })[s(row.docket_type)] ?? s(row.docket_type) },
-    { label: 'Rule number (RIN)', value: rinOf, page: (row) => (SHARED_RINS.has(rinOf(row)) ? undefined : linkTo('federal-rule', rinOf(row))) },
+    { label: 'Rule number (RIN)', value: rinOf, page: (row, related) => (related?.rule?.rows.length || related?.reviews?.rows.length ? linkTo('federal-rule', rinOf(row)) : undefined) },
     { label: 'Last changed', value: 'modify_date', as: 'date' },
   ],
   stats: (record) => {

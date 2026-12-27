@@ -25,7 +25,7 @@ import {
 import type { FiledTable } from '../../core/lookupFiles.ts';
 import { warnEmpty } from '../../logger.ts';
 import { docketUrl, loadPublishedOpenDockets, OPEN_COMMENT_SOURCES, openDocketOfRule, type OpenDocket } from '../../openCommentPeriods.ts';
-import { readFiledRows, readKeyedRows } from '../keyedReads.ts';
+import { readFiledRows, readKeyedRows, type KeyedRows } from '../keyedReads.ts';
 import { findMeetingLogSpan, OIRA_MEETINGS, type MeetingLogSpan } from './oiraMeetings.ts';
 import {
   buildRuleBackground,
@@ -380,6 +380,17 @@ function describeDockets(dockets: string[]): LiveArchetypeDossier['identifiers']
     .flatMap(findDocketNumbers)
     .slice(0, DOCKETS_NAMED)
     .map((id) => ({ label: 'Docket', value: id, system: 'plain', destination: linkTo('docket', id) }));
+}
+
+/**
+ * What the page of a rule number is made of. Both are empty when the number has no page of its own,
+ * or stands for many unrelated rules, so a link to it would not lead to one rule.
+ */
+export async function readRuleOfNumber(rin: string): Promise<{ documents: KeyedRows; reviews: KeyedRows }> {
+  const none: KeyedRows = { rows: [], coverage: { state: 'complete', count: 0 } };
+  if (!RIN_SHAPE.test(rin)) return { documents: none, reviews: none };
+  const [documents, reviews] = await Promise.all([readKeyedRows(RULE_HISTORY, [rin]), readFiledRows(OIRA_REVIEWS, [rin])]);
+  return readRuleHistory(documents.rows) ? { documents, reviews } : { documents: none, reviews: none };
 }
 
 async function readDocument(number: string): Promise<RuleDocument | undefined> {

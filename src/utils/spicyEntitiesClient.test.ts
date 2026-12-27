@@ -877,6 +877,12 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
   assert.equal(rowOf('sec-dera:sec_dera_13f_managers', '{"accession_number":"0002085853-26-001042"}').href, undefined);
   assert.equal(rowOf('gleif:gleif_relationships', '{"child_lei":"529900MK41ZVLIL4E204"}').href, 'https://search.gleif.org/#/record/529900MK41ZVLIL4E204');
   assert.equal(rowOf('spicy-regs:nominations', '111-pn-839').href, 'https://www.congress.gov/nomination/111th-congress/839');
+  const ended = rowOf('spicy-regs:nominations', '115-pn-715;ended-by=named-departed:119-pn-12-1');
+  assert.equal(ended.label, 'Nomination PN715, 115th Congress (2017–2018). Had left by the day the Senate received nomination PN12-1, 119th Congress (2025–2026), which says so.');
+  assert.equal(ended.href, 'https://www.congress.gov/nomination/115th-congress/715');
+  assert.match(rowOf('spicy-regs:nominations', '111-pn-839;ended-by=fjc-service:1394351:2010-05-01').label, /^Nomination PN839, 111th Congress .*\. The end is from the judge’s service record/);
+  const vacancy = rowOf('spicy-regs:nominations', '{"row":4,"control_number":"B-1"};ended-by=next-holder:119-pn-2');
+  assert.equal(vacancy.label, 'Record of a nominee for a vacant federal post. Had left by the day the Senate confirmed the next holder, in nomination PN2, 119th Congress (2025–2026).');
   assert.equal(rowOf('spicy-regs:some_new_table', '{"cut').label, 'Some new table');
 
   const unsafeJs = parseEvidenceLocator('javascript:alert(1)');
@@ -1468,6 +1474,21 @@ test('a company page reads its rows by byte range, and the search files find nam
   assert.deepEqual(await idsFor('hold acm'), ['org:holding_shell']);
   assert.deepEqual(await idsFor('advocacy'), ['org:lobby_firm']);
   assert.deepEqual(await idsFor('nothing like it'), []);
+});
+
+test('a full legal name is found by its first words, and a name typed from its middle by any of them', async (t) => {
+  const names = new Map([['org:bony', 'The Bank of New York Mellon Corporation'], ['org:wells', 'Wells Fargo Bank, National Association'], ['org:bcbs', 'Blue Cross Blue Shield Association']]);
+  const table = createConnectionTable(names, 2);
+  for (const id of ['org:wells', 'org:bcbs']) {
+    table.addConnection({ relationship_type: 'gleif_direct_parent', subject_entity_id: id, object_entity_id: 'org:bony', is_current: true, audience: 'publishable' });
+  }
+  serveFiles(t, new Map(table.searchFiles()));
+  const idsFor = async (query: string) => (await searchEntityNames(query)).map(({ entityId }) => entityId);
+  assert.deepEqual(await idsFor('Bank of New York Mellon Corporation'), ['org:bony']);
+  assert.deepEqual(await idsFor('Wells Fargo Bank National Association'), ['org:wells']);
+  assert.deepEqual(await idsFor('Blue Cross Blue Shield Association'), ['org:bcbs']);
+  assert.deepEqual(await idsFor('corporation mellon association york'), []);
+  assert.deepEqual(await idsFor('mellon corporation the york'), ['org:bony']);
 });
 
 test('a name with many connections files the first ones of each kind and counts them all', async (t) => {

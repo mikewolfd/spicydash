@@ -25,6 +25,7 @@ import type {
   LiveArchetypeDossier,
   TopicBriefingPayload,
 } from '../src/types/entities.ts';
+import type { EntityRelationshipsPageResponse } from '../src/types/graph.ts';
 import { fetchBillPublisherSummary } from '../src/utils/multiCatalogClient.ts';
 import { askSite, startSiteTarget } from './checkSite.ts';
 import { compareWithSource } from './dataTruth.ts';
@@ -59,6 +60,8 @@ function openSite(baseUrl: string): SiteView {
   const page = <T>(question: string) => load(question) as Promise<T | null>;
   return {
     record: (archetype, key) => page<LiveArchetypeDossier>(`/entities/${archetype}/${encodeURIComponent(key)}`),
+    connections: async (archetype, key, role) =>
+      (await page<EntityRelationshipsPageResponse>(`/connections/${archetype}/${encodeURIComponent(key)}?role=${role}`))?.relationships ?? null,
     dashboard: async (slug) => {
       const answer = await page<{ insight: InsightDashboard }>(`/insights/${slug}`);
       if (!answer) throw new Error(`The site has no dashboard ${slug}`);
