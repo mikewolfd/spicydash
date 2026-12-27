@@ -6,7 +6,7 @@ import { asText, day, distinct, listed, type SourceView, type TruthCase } from '
 import type { SourceRow } from './sourceTables.ts';
 import { pageOfFact } from '../src/utils/officialRecordLinks.ts';
 
-/** A Coast Guard docket. Its rule number, 1625-AA00, stands for thousands of safety zones. */
+/** A Coast Guard docket that once linked to a missing page. Its rule number, 1625-AA00, stands for thousands of safety zones. */
 const SHARED_NUMBER_DOCKET = 'USCG-2024-0318';
 
 /** Peoria Citizens Committee for Economic Opportunity, which corrected a return that said $0. */

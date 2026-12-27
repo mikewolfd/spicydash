@@ -8,7 +8,7 @@ on:
     - cron: '17 11 * * 1'
   workflow_dispatch:
   pull_request:
-    paths: ['.github/workflows/live-data.yml', 'scripts/build-data.ts', 'scripts/check*.ts', 'scripts/*Sweeps.ts', 'scripts/dataTruth*.ts', 'scripts/heldReleases.ts', 'scripts/sourceTables.ts', 'src/server/graph/**', 'src/server/publish/**']
+    paths: ['.github/workflows/live-data.yml', 'scripts/build-data.ts', 'scripts/check*.ts', 'scripts/*Sweeps.ts', 'scripts/dataTruth*.ts', 'scripts/truthCase.ts', 'scripts/heldReleases.ts', 'scripts/sourceTables.ts', 'src/server/graph/**', 'src/server/publish/**']
 
 permissions:
   contents: read
