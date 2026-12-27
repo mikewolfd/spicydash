@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **911** (688 app/script, 223 tests) |
-| Total lines of code | **168,818** |
+| Total lines of code | **168,819** |
 | Total internal edges | **5069** (3999 runtime/side-effect/dynamic, 1070 type-only, 83 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
@@ -22,7 +22,7 @@ flowchart TD
   L0_config["L0 config\n4 files · 117 lines"]
   L1_types["L1 types\n13 files · 2,486 lines"]
   L2_data["L2 data\n34 files · 5,363 lines"]
-  L3_utils["L3 utils\n192 files · 43,790 lines"]
+  L3_utils["L3 utils\n192 files · 43,791 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n25 files · 4,756 lines"]
   L4_server_core["L4 server-core\n11 files · 1,978 lines"]
@@ -4764,7 +4764,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-links.ts`, `src/components/ActionDestination.tsx`, `src/components/archetype/DossierHeader.tsx`, `src/components/archetype/DossierLead.tsx`, `src/components/archetype/DossierRelationshipGroupRow.tsx`, `src/components/blocks/eo/EoReferencesSection.tsx`, `src/server/activity/streams/crsReportsStream.ts`, `src/server/activity/streams/executiveOrdersStream.ts`, `src/server/activity/streams/fccStream.ts`, `src/server/activity/streams/gaoRecommendationsStream.ts`, `src/server/discovery.test.ts`, `src/server/dossiers/archetypes/entityGraphDossierTransforms.ts`, `src/server/dossiers/archetypes/executiveOrderDossier.ts`, `src/server/dossiers/archetypes/federalAgencyTables.ts`, `src/server/dossiers/archetypes/federalRuleDossier.ts`, `src/server/dossiers/archetypes/popularActDossier.ts`, `src/server/dossiers/definedRecords/fccProceeding.ts`, `src/server/graph/agencyActivitySlices.ts`, `src/server/graph/eoArchive.ts`, `src/server/insights/core/budgetInsight.ts`, `src/server/insights/expanded/popularActChurnExpandedInsight.ts`, `src/server/insights/extended/execLegFriction.ts`, `src/server/insights/extended/gaoOversight.ts`, `src/server/insights/extended/telecomIndependent.ts`, `src/utils/billExplorer.ts`, `src/utils/entityLinkResolver.ts`, `src/utils/officialRecordLinks.ts`, `src/utils/officialUrlComposer.test.ts`
 
 ### `src/utils/organizationNames.test.ts`
-- **Layer:** L3 utils · **Lines:** 53 · **Fan-out:** 1 · **Fan-in:** 0
+- **Layer:** L3 utils · **Lines:** 54 · **Fan-out:** 1 · **Fan-in:** 0
 - **Imports (internal):** `src/utils/organizationNames.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
