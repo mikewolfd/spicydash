@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **911** (688 app/script, 223 tests) |
-| Total lines of code | **168,807** |
+| Total lines of code | **168,808** |
 | Total internal edges | **5069** (3999 runtime/side-effect/dynamic, 1070 type-only, 83 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **1** |
@@ -22,7 +22,7 @@ flowchart TD
   L0_config["L0 config\n4 files · 117 lines"]
   L1_types["L1 types\n13 files · 2,486 lines"]
   L2_data["L2 data\n34 files · 5,363 lines"]
-  L3_utils["L3 utils\n192 files · 43,779 lines"]
+  L3_utils["L3 utils\n192 files · 43,780 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n25 files · 4,756 lines"]
   L4_server_core["L4 server-core\n11 files · 1,978 lines"]
@@ -4770,7 +4770,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/utils/organizationNames.ts`
-- **Layer:** L3 utils · **Lines:** 113 · **Fan-out:** 1 · **Fan-in:** 11
+- **Layer:** L3 utils · **Lines:** 114 · **Fan-out:** 1 · **Fan-in:** 11
 - **Imports (internal):** `src/utils/districtParser.ts`
 - **Imported by:** `scripts/dataTruthCases.ts`, `src/server/activity/streams/courtDocketsStream.ts`, `src/server/activity/streams/fccStream.ts`, `src/server/core/fccFilings.ts`, `src/server/dossiers/definedRecords/agencyLawsuit.ts`, `src/server/dossiers/definedRecords/definedRecords.test.ts`, `src/server/dossiers/definedRecords/docket.ts`, `src/server/explorers/datasets/telecomIndependentExplorer.ts`, `src/server/graph/graphStore.ts`, `src/server/publish/recordLists.ts`, `src/utils/organizationNames.test.ts`
 

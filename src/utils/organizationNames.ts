@@ -13,17 +13,17 @@ const ORGANIZATION_WORDS =
 const PERSON_IN_OFFICE = /\b(?:secretary|director|commissioner|administrator|attorney general|warden|officers?|ranger|chair(?:man|woman|person)?|president|unknown|(?:john|jane|does?) does?|capacity|personally|estate of|on behalf of|individually)\b/i;
 
 /** Titles that only people have, and trusts that carry a family's name. */
-const PERSONAL_WORDS = /\b(?:mr|mrs|ms|dr|rev|pastor|jr|sr|esq|ph\.?d|citizen|amateur|operator|member|chief|manager|superintendent|principal|mayor|sheriff|professor|(?:family|living|revocable|irrevocable) trust)\b(?!['’]s)/i;
+const PERSONAL_WORDS = /\b(?:mr|mrs|ms|dr|rev|pastor|jr|sr|esq|ph\.?d|citizen|comptroller|executive|amateur|operator|member|chief|manager|superintendent(?! of schools)|principal|mayor|sheriff|professor|(?:family|living|revocable|irrevocable) trust)\b(?!['’]s)/i;
 
 /**
  * Common first names, without those that places and companies often carry (Virginia, Austin). They
  * catch people who write their name straight before their employer's. A rare first name gets past.
  */
 const FIRST_NAMES =
-  'aaron|adam|alan|albert|alex|alexander|alice|alicia|allen|amanda|amber|amy|andrea|andrew|angela|anita|ann|anna|anne|anthony|antonio|april|arthur|ashley|barbara|barry|benjamin|bernard|beth|betty|beverly|bill|bob|bonnie|brad|bradley|brandon|brenda|brian|bruce|bryan|carl|carlos|carol|caroline|carolyn|catherine|charles|cheryl|chris|christina|christine|christopher|cindy|craig|crystal|curtis|cynthia|daniel|danielle|david|dawn|deborah|debra|dennis|derek|diana|diane|donald|donna|doris|dorothy|douglas|edward|eileen|elaine|elizabeth|ellen|emily|emma|eric|erica|erin|eugene|evelyn|frank|fred|gary|george|gerald|gloria|greg|gregory|harold|harry|heather|heidi|helen|henry|howard|jack|jacob|jacqueline|james|jamie|jane|janet|janice|jason|jean|jeff|jeffrey|jennifer|jeremy|jerry|jessica|jill|jim|joan|joe|john|jonathan|jose|joseph|joshua|joyce|juan|judith|judy|julia|julie|justin|karen|katherine|kathleen|kathryn|kathy|keith|kelly|kenneth|kevin|kimberly|kyle|larry|laura|lauren|laurie|linda|lisa|lori|louis|louise|luis|margaret|maria|marie|marilyn|mark|martha|mary|matt|matthew|megan|melissa|michael|michelle|mike|nancy|nathan|nicholas|nicole|olivia|pamela|patricia|patrick|paul|paula|peter|philip|phillip|phyllis|rachel|ralph|randy|raymond|rebecca|richard|robert|robin|roger|ronald|roy|russell|ruth|ryan|samantha|samuel|sandra|sara|sarah|scott|sean|sharon|shirley|sophia|stephanie|stephen|steve|steven|susan|tammy|teresa|theresa|thomas|tim|timothy|todd|tom|tony|tracy|tyler|victoria|vincent|walter|wayne|wendy|william|zachary';
+  'aaron|abby|abigail|abraham|adam|alan|albert|alejandro|alex|alexander|alfred|ali|alice|alicia|alison|allen|allison|alyssa|amanda|amy|ana|andrea|andrew|andy|angela|angie|anita|ann|anna|anne|annie|anthony|antonio|arthur|ashley|barbara|barry|ben|benjamin|bernard|bernie|bert|beth|betty|beverly|bill|billy|bob|bobby|bonnie|brad|bradley|brandon|brenda|brian|brittany|bruce|bryan|caleb|cameron|carl|carla|carlos|carmen|carol|caroline|carolyn|casey|catherine|cathy|chad|charles|charlie|cheryl|chris|christina|christine|christopher|chuck|cindy|claire|clara|cody|colin|connie|corey|courtney|craig|curtis|cynthia|dan|dana|daniel|danielle|danny|darrell|darren|dave|david|dean|debbie|deborah|debra|denise|dennis|derek|derrick|diana|diane|diego|don|donald|donna|doris|dorothy|doug|douglas|duane|dustin|dylan|earl|ed|eddie|edward|edwin|eileen|elaine|eli|elijah|elizabeth|ellen|emily|emma|eric|erica|erin|ernest|esther|ethan|eugene|eva|evan|evelyn|ezekiel|ezra|felicia|fernando|francis|francisco|frank|fred|gabriel|gail|gary|gene|geoff|geoffrey|george|gerald|gina|glenn|gloria|gordon|grace|greg|gregory|greta|hannah|harold|harry|heather|hector|heidi|helen|henry|holly|howard|ian|isaac|isaiah|ivan|jack|jackie|jacob|jacqueline|jake|james|jamie|jane|janet|janice|jared|jasmine|jason|jay|jean|jeanne|jeff|jeffery|jeffrey|jennifer|jeremiah|jeremy|jerry|jesse|jessica|jesus|jill|jim|jimmy|joan|joanna|joanne|joe|joel|john|johnny|jon|jonathan|jorge|jose|joseph|josh|joshua|josiah|joyce|juan|judah|judith|judy|julia|julie|justin|kaitlyn|karen|karl|kate|katherine|kathleen|kathryn|kathy|katie|kayla|keith|kelly|ken|kenneth|kenny|kevin|kim|kimberly|kristen|kristin|kurt|kyle|larry|laura|lauren|laurie|lawrence|leah|leonard|leslie|liam|lillian|linda|lisa|lloyd|lori|lorraine|louis|louise|lucas|lucy|luis|luke|lynn|malcolm|manuel|marcia|marcus|margaret|margie|maria|marie|marilyn|mario|marjorie|mark|marsha|martha|marvin|mary|matt|matthew|maureen|megan|melanie|melissa|melvin|micah|michael|michelle|miguel|mike|mitchell|molly|monica|nancy|naomi|nate|nathan|nathaniel|neil|nicholas|nick|nicole|nina|noah|nora|norma|norman|olivia|oscar|pam|pamela|pat|patricia|patrick|patty|paul|paula|pedro|peggy|penny|pete|peter|phil|philip|phillip|phyllis|rachel|rafael|ralph|randy|ray|raymond|rebecca|richard|rick|ricky|rita|rob|robbie|robert|roberta|robin|rodney|roger|ron|ronald|ronnie|rosa|roy|russell|ruth|ryan|sally|sam|samantha|sammy|samuel|sandra|sara|sarah|saul|scott|sean|seth|shane|shannon|sharon|shawn|sheila|sherry|shirley|silas|simon|sophia|spencer|stacy|stan|stephanie|stephen|steve|steven|stuart|sue|susan|suzanne|sylvia|tammy|ted|teresa|terri|terry|theresa|thomas|tiffany|tim|timothy|tina|todd|tom|toni|tony|tracy|travis|trevor|troy|tyler|valerie|vanessa|vernon|veronica|vicki|victor|victoria|vincent|vivian|walter|wayne|wendy|wesley|william|yolanda|yvonne|zach|zachary|zack|zeke';
 
 /** A first name and the word after it. "St. Joseph" and "San Jose" are places. */
-const FIRST_NAME_AND_NEXT = new RegExp(`(?<!\\b(?:st|saint|san|fort|port|mount|prince)\\.?\\s+)\\b(?:${FIRST_NAMES})\\s+(\\S+)`, 'giu');
+const FIRST_NAME_AND_NEXT = new RegExp(`(?<!\\b(?:st|saint|san|city of|fort|port|mount|prince)\\.?\\s+)\\b(?:${FIRST_NAMES})\\s+(\\S+)`, 'giu');
 
 /** "George Example University" is named after a person, and "John Example Company" is a business. */
 const NAMED_AFTER_A_PERSON = /^\S+\s+\S+\s+(?:university|college|foundation|institute)$/i;
@@ -86,13 +86,14 @@ const ONE_WORD = /^[\p{L}\d&'’.!+-]+$/u;
 /** Signs of a first name, or of a first and a last name without a space: "JaneSample", "J.Sample", "JSample", "jsample85". */
 const JOINED_NAMES =
   /\p{Ll}-?\p{Lu}\p{Ll}|\p{Ll}&\p{L}|\p{L}\.(?!(?:com|net|org)$)\p{L}{2}|\p{Ll}\d|^\p{Lu}{2,3}\p{Ll}{3}/u;
-const STARTS_WITH_FIRST_NAME = new RegExp(`^(?:${FIRST_NAMES})(?:$|\\p{L}{3})`, 'iu');
+const STARTS_WITH_FIRST_NAME = new RegExp(`^(?:${FIRST_NAMES})(?:$|(?<!eric(?=sson))\\p{L}{3})`, 'iu');
 
 /** Parts of company names that are written as one word: "CenturyLink". */
-const JOINED_COMPANY = /(?:Broadband|Fiber|Link|Media|Net|Tech|Tel|Wifi)/;
+const JOINED_COMPANY = /(?:Broadband|Fiber|Link|Media|Micro|Net|Tech|Tel|Wifi)/;
 
 const isCompanyWord = (word: string): boolean =>
-  ONE_WORD.test(word) && !STARTS_WITH_FIRST_NAME.test(word) && (!JOINED_NAMES.test(word) || (JOINED_COMPANY.test(word) && !/[.\d&]/.test(word)));
+  US_STATE_NAMES.has(word.toLowerCase()) ||
+  (ONE_WORD.test(word) && !STARTS_WITH_FIRST_NAME.test(word) && (!JOINED_NAMES.test(word) || (JOINED_COMPANY.test(word) && !/[.\d&]/.test(word))));
 
 export const NAME_NOT_SHOWN = 'Name not shown';
 
