@@ -107,6 +107,8 @@ test('SEC forms and building leases open their records, and blank values open no
   const filings = [
     { cik: '1', form: '10-K', filing_date: '2025-02-01' },
     { cik: '1', form: '10-K', filing_date: '2025-03-01' },
+    // The SEC gives a corrected report a form of its own.
+    { cik: '1', form: '10-K/A', filing_date: '2025-04-01' },
     { cik: '2', form: '', filing_date: '2025-03-01' },
   ];
   const sec = transformCorporateDistress(
@@ -118,6 +120,7 @@ test('SEC forms and building leases open their records, and blank values open no
     'Annual report (Form 10-K)': 2,
     'Form Unspecified': null,
   });
+  assert.deepEqual(sec.tables[0].rows.map(({ cells }) => [cells.form, cells.count, cells.amendments]), [['Annual report (Form 10-K)', '2', '1'], ['Form Unspecified', '1', '0']]);
 
   const leases = [
     { state: 'CA', location_code: 'A' },

@@ -26,15 +26,17 @@ export function parsePrintedNumber(text: string): { value: number; step: number 
   return { value: m[1] ? -value : value, step: scale / 10 ** decimals.length };
 }
 
+/** Whether a printed number is the source's number. Half the last printed digit is honest rounding; anything more is a different number. */
+export function printsValue(printed: { value: number; step: number }, truth: number): boolean {
+  return Math.abs(printed.value - truth) <= printed.step / 2 + Math.abs(truth) * 1e-9;
+}
+
 function compareNumber(shown: Shown, truth: number): string | null {
   if (truth === 0) return 'the source gives 0, so this case proves nothing; choose another record or figure';
   if (shown.kind !== 'figure') return `a ${shown.kind} is shown where a figure is expected`;
   const printed = parsePrintedNumber(shown.text);
   if (!printed) return `shows "${shown.text}", which is not a number; the source gives ${truth}`;
-  // Half the last printed digit is honest rounding; anything more is a different number.
-  if (Math.abs(printed.value - truth) > printed.step / 2 + Math.abs(truth) * 1e-9) {
-    return `shows ${shown.text}, the source gives ${truth}`;
-  }
+  if (!printsValue(printed, truth)) return `shows ${shown.text}, the source gives ${truth}`;
   if (shown.numericValue !== undefined && Math.abs(shown.numericValue - truth) > Math.max(0.5, Math.abs(truth) * 1e-6)) {
     return `prints ${shown.text} but carries the value ${shown.numericValue}; the source gives ${truth}`;
   }

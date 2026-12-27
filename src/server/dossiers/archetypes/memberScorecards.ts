@@ -6,6 +6,7 @@ import {
 import type { CoverageState } from '../../../types/coverage.ts';
 import { loadSiteFile, shardOf } from '../../../utils/siteData.ts';
 import { logDegradedRead } from '../../logger.ts';
+import { createNoScoreTest } from '../../scorecardScores.ts';
 import { groupRows, type RawDossierRow } from '../dossierHelpers.ts';
 import { readRequiredDossierTable } from '../fullTableReads.ts';
 
@@ -65,6 +66,8 @@ function resolveScoreScale(metric: RawDossierRow | undefined, metricId: string):
     : 'unknown';
 }
 
+const UNRATED = { text: 'Not rated', hasValue: false };
+
 function formatScore(row: RawDossierRow, scale: ScoreScale): { text: string; hasValue: boolean } {
   const rawText = s(row.value_text);
   const num = optNum(row.value_number);
@@ -73,7 +76,7 @@ function formatScore(row: RawDossierRow, scale: ScoreScale): { text: string; has
     return { text: scale === 'percent' ? `${rounded}%` : rounded, hasValue: true };
   }
   if (rawText) return { text: rawText, hasValue: true };
-  return { text: 'Not rated', hasValue: false };
+  return UNRATED;
 }
 
 interface ScorecardPeriod {
@@ -117,7 +120,8 @@ export function joinMemberScorecardRatings(
   linkRows: RawDossierRow[],
   metaRows: RawDossierRow[],
   ratingRows: RawDossierRow[],
-  metricRows: RawDossierRow[] = []
+  metricRows: RawDossierRow[] = [],
+  saysNoScore = createNoScoreTest(ratingRows)
 ): MemberScorecardRating[] {
   const memberKeys = new Set(
     linkRows
@@ -145,7 +149,7 @@ export function joinMemberScorecardRatings(
     const meta = metaById.get(scorecardId);
     const metric = metricByKey.get(`${scorecardId}::${metricId}`);
     const unitScale = resolveScoreScale(metric, lowerMetric);
-    const { text, hasValue } = formatScore(row, unitScale);
+    const { text, hasValue } = saysNoScore(row) ? UNRATED : formatScore(row, unitScale);
     // Some publishers give a letter grade without naming the unit; the value shows it.
     const scale = unitScale === 'unknown' && /^[A-F][+-]?$/i.test(text) ? 'grade' : unitScale;
     const maximum = s(metric?.scale_text).match(/(?:scale of|out of)\s+(\d+)/i)?.[1] ?? '';
@@ -208,11 +212,16 @@ function headlineRank(r: MemberScorecardRating): number | null {
 
 /**
  * Keeps one score per scorecard: the publisher's main score, or the closest thing to it.
- * A scorecard that gave the member no usable score is left out.
+ * A scorecard that gave the member no usable score is left out, also when only its main score is
+ * missing: one of its other figures would then pass for the main score.
  */
 export function pickHeadlineRatings(ratings: MemberScorecardRating[]): MemberScorecardRating[] {
   const best = new Map<string, { rank: number; rating: MemberScorecardRating }>();
+  const main = ratings.filter((r) => r.isPrimary);
+  const rated = new Set(main.filter((r) => r.hasValue).map((r) => r.scorecardId));
+  const unrated = new Set(main.map((r) => r.scorecardId).filter((id) => !rated.has(id)));
   for (const rating of ratings) {
+    if (unrated.has(rating.scorecardId)) continue;
     const rank = headlineRank(rating);
     if (rank === null) continue;
     const current = best.get(rating.scorecardId);
@@ -252,6 +261,7 @@ export async function buildAllMemberScorecards(): Promise<Map<string, MemberScor
   const metaRows = groupRows(scorecards, byScorecard);
   const metricRows = groupRows(metrics, byScorecard);
   const ratingRows = groupRows(ratings, byMemberKey);
+  const saysNoScore = createNoScoreTest(ratings);
   const built = new Map<string, MemberScorecardRating[]>();
   for (const [bioguideId, own] of groupRows(links, (row) => [s(row.bioguide_id)].filter(Boolean))) {
     const scorecardIds = [...new Set(own.flatMap(byScorecard))];
@@ -262,7 +272,8 @@ export async function buildAllMemberScorecards(): Promise<Map<string, MemberScor
         own,
         rowsOf(metaRows, scorecardIds),
         rowsOf(ratingRows, [...new Set(own.flatMap(byMemberKey))]),
-        rowsOf(metricRows, scorecardIds)
+        rowsOf(metricRows, scorecardIds),
+        saysNoScore
       )
     );
     if (headline.length > 0) built.set(bioguideId, headline);

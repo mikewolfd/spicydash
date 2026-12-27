@@ -46,6 +46,8 @@ const DISTRESS_TABS: DashboardExplorerTab[] = [
 
 /** The list shows this many reports. A company's own page has all of its reports. */
 const NEWEST_REPORTS = 5000;
+/** Yearly reports are rare next to the thousands of event reports, so each form also has its own newest. */
+const NEWEST_PER_FORM = 1000;
 
 /** Names the companies when there are only a few, because the loaded filings are then a sample. */
 export function describeSecCompanies(rows: ExplorerRow[]): string {
@@ -76,14 +78,27 @@ export function describeIssuer(cik: string, { orgIdByExternalId, orgMetaById }: 
   };
 }
 
+/** The newest reports of all, and the newest of each form. */
+export function keepNewestReports(
+  rows: Record<string, unknown>[],
+  { overall = NEWEST_REPORTS, perForm = NEWEST_PER_FORM } = {}
+): Record<string, unknown>[] {
+  const ofForm = new Map<string, number>();
+  return rows
+    .sort((a, b) => s(b.filing_date).localeCompare(s(a.filing_date)))
+    .filter((row, at) => {
+      const place = ofForm.get(s(row.form)) ?? 0;
+      ofForm.set(s(row.form), place + 1);
+      return at < overall || place < perForm;
+    });
+}
+
 /** The newest reports of a table that is sorted by company. */
 async function readNewestFilings(manifest: ExplorerLoaderContext['manifest']): Promise<Record<string, unknown>[]> {
   const columns = ['cik', 'accession', 'form', 'filing_date', 'filing_url', 'primary_document_url'];
-  const newest = (rows: Record<string, unknown>[]) =>
-    rows.sort((a, b) => s(b.filing_date).localeCompare(s(a.filing_date))).slice(0, NEWEST_REPORTS);
   let kept: Record<string, unknown>[] = [];
   await scanReleaseTable(manifest, 'sec_filings', columns, (rows) => {
-    kept = newest([...kept, ...rows]);
+    kept = keepNewestReports([...kept, ...rows]);
   });
   return kept;
 }
@@ -165,6 +180,21 @@ interface CompanyYear {
   facts: Map<string, Record<string, unknown>>;
 }
 
+/** Each company's years from the newest full year on. A later one can hold only what the company owned on a day. */
+type YearsOfCompanies = Map<string, Map<string, CompanyYear['facts']>>;
+
+const hasFullYear = (facts: CompanyYear['facts']): boolean => [...facts.keys()].some((label) => FIGURE_OF_LABEL.get(label) !== 'assets');
+
+/**
+ * The newest full year. A company that changes its accounting year files a report for a few months,
+ * which has its assets but no yearly results, so that report must not take the place of a full year.
+ */
+export function newestFullYear(years: ReadonlyMap<string, CompanyYear['facts']>): CompanyYear {
+  const newestFirst = [...years].sort(([a], [b]) => b.localeCompare(a));
+  const [end, facts] = newestFirst.find(([, own]) => hasFullYear(own)) ?? newestFirst[0];
+  return { end, facts };
+}
+
 /**
  * The fact under the best label. A few companies put only a small part of their sales, or $0, under
  * "Revenues", so a total more than twice as large under another label is used instead.
@@ -177,28 +207,32 @@ function bestFact(facts: CompanyYear['facts'], figure: YearlyFigure): Record<str
   return found.find((r) => amount(first) >= 0 && amount(r) > 2 * amount(first)) ?? first;
 }
 
-/** Keeps each company's newest year. The report filed last wins, because it can correct an earlier one. */
-export function collectNewestYears(years: Map<string, CompanyYear>, rows: Record<string, unknown>[]): void {
+/** Keeps each company's newest years. The report filed last wins, because it can correct an earlier one. */
+export function collectNewestYears(companies: YearsOfCompanies, rows: Record<string, unknown>[]): void {
   for (const r of rows) {
     if (!yearlyFigureOf(r)) continue;
     const cik = paddedCik(r.cik);
     const end = s(r.period_end).slice(0, 10);
-    let year = years.get(cik);
-    if (!year || end > year.end) years.set(cik, (year = { end, facts: new Map() }));
-    if (end < year.end) continue;
+    const years = companies.get(cik) ?? new Map<string, CompanyYear['facts']>();
+    companies.set(cik, years);
+    if ([...years].some(([later, own]) => later > end && hasFullYear(own))) continue;
+    const facts = years.get(end) ?? new Map<string, Record<string, unknown>>();
+    years.set(end, facts);
     const label = s(r.concept);
-    const before = year.facts.get(label);
-    if (!before || s(r.filed_date) >= s(before.filed_date)) year.facts.set(label, r);
+    const before = facts.get(label);
+    if (!before || s(r.filed_date) >= s(before.filed_date)) facts.set(label, r);
+    if (hasFullYear(facts)) for (const earlier of years.keys()) if (earlier < end) years.delete(earlier);
   }
 }
 
 export function transformSecYearExplorerRows(
-  years: ReadonlyMap<string, CompanyYear>,
+  companies: ReadonlyMap<string, ReadonlyMap<string, CompanyYear['facts']>>,
   multi: Orgs,
   names: ReadonlyMap<string, string> = new Map()
 ): ExplorerRow[] {
-  return [...years]
-    .map(([cik, { end, facts }]): ExplorerRow => {
+  return [...companies]
+    .map(([cik, years]): ExplorerRow => {
+      const { end, facts } = newestFullYear(years);
       const issuer = describeIssuer(cik, multi, names);
       const revenue = bestFact(facts, 'revenue');
       const netIncome = bestFact(facts, 'netIncome');
@@ -328,7 +362,7 @@ export async function loadCorporateDistressExplorer(
       scannedRows: filRows.length,
       scopeNote:
         total !== undefined && total > filRows.length
-          ? `This list has the newest ${filRows.length.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} reports. A company’s own page lists its reports since 2023.`
+          ? `This list has ${filRows.length.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} reports: the newest ${NEWEST_REPORTS.toLocaleString('en-US')}, and the newest ${NEWEST_PER_FORM.toLocaleString('en-US')} of each form. A company’s own page lists its reports since 2023.`
           : undefined,
       columns: [
         { key: 'issuer', label: 'Company or issuer' },
@@ -342,7 +376,7 @@ export async function loadCorporateDistressExplorer(
   }
 
   if (activeTab === 'facts') {
-    const years = new Map<string, CompanyYear>();
+    const years: YearsOfCompanies = new Map();
     const columns = ['cik', 'concept', 'value_text', 'unit', 'period_start', 'period_end', 'filed_date', 'form', 'filing_url'];
     const [multi, names] = await Promise.all([
       getMultiCatalogData(),

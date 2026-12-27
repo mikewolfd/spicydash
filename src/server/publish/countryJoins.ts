@@ -26,39 +26,45 @@ function figureOf(row: Row): Figure | undefined {
   return isConstant ? 'adjusted' : 'paid';
 }
 
+/**
+ * "2025", or "1976tq" for July to September 1976, when the government moved the start of its fiscal
+ * year. Those months belong to no year, so they stay apart from fiscal 1976.
+ */
+const PERIOD = /^\d{4}(?:tq)?$/;
+
 /** One row for each country with a page, from the yearly figures of one release. */
 export function sumCountries(rows: Iterable<Row>, today: string, details: Record<string, AidDetails> = {}): Map<string, Row> {
-  const facts = new Map<string, { row: Row; years: Map<number, Partial<Record<Figure, number>>> }>();
+  const facts = new Map<string, { row: Row; years: Map<string, Partial<Record<Figure, number>>> }>();
   for (const row of rows) {
-    const [key, year, figure] = [s(row.recipient_code).toLowerCase(), Number(s(row.fiscal_period).slice(0, 4)), figureOf(row)];
+    const [key, year, figure] = [s(row.recipient_code).toLowerCase(), s(row.fiscal_period).toLowerCase(), figureOf(row)];
     // Totals of whole regions stand in the same table.
-    if (!countryNameOf(key) || s(row.recipient_scope) !== 'country_or_area' || !year || !figure) continue;
-    const own = facts.get(key) ?? { row, years: new Map<number, Partial<Record<Figure, number>>>() };
+    if (!countryNameOf(key) || s(row.recipient_scope) !== 'country_or_area' || !PERIOD.test(year) || !figure) continue;
+    const own = facts.get(key) ?? { row, years: new Map<string, Partial<Record<Figure, number>>>() };
     facts.set(key, own);
     const sums = own.years.get(year) ?? {};
     own.years.set(year, { ...sums, [figure]: (sums[figure] ?? 0) + n(row.amount) });
   }
   const text = (value: unknown): string => (s(value) === 'NULL' ? '' : s(value));
   const headlineYear = lastFullFiscalYear(today);
-  const paidIn = (years: Map<number, Partial<Record<Figure, number>>>) => years.get(headlineYear)?.paid ?? 0;
+  const paidIn = (years: Map<string, Partial<Record<Figure, number>>>) => years.get(String(headlineYear))?.paid ?? 0;
   const ranking = [...facts].filter(([, { years }]) => paidIn(years) > 0).sort(([, a], [, b]) => paidIn(b.years) - paidIn(a.years)).map(([key]) => key);
   return new Map(
     [...facts].map(([key, { row, years }]) => {
-      const byYear = [...years].sort(([a], [b]) => b - a);
-      const headline = byYear.find(([year, { paid }]) => year === headlineYear && paid !== undefined);
+      const byYear = [...years].sort(([a], [b]) => b.localeCompare(a));
+      const headline = byYear.find(([year, { paid }]) => year === String(headlineYear) && paid !== undefined);
       return [
         key,
         {
           recipient_code: key,
           region: text(row.region_name),
           income: text(row.income_group_name),
-          year: headline ? String(headline[0]) : '',
+          year: headline?.[0] ?? '',
           paid: headline?.[1].paid ?? 0,
-          before: years.get(headlineYear - 1)?.paid ?? 0,
+          before: years.get(String(headlineYear - 1))?.paid ?? 0,
           rank: ranking.indexOf(key) + 1,
           ranked: ranking.length,
           details: agreeWithTotal(details[key], headline?.[1].paid),
-          years: byYear.map(([year, { promised, paid, adjusted }]) => [String(year), promised ?? null, paid ?? null, adjusted ?? null]),
+          years: byYear.map(([year, { promised, paid, adjusted }]) => [year, promised ?? null, paid ?? null, adjusted ?? null]),
         },
       ];
     })
