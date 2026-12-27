@@ -282,6 +282,8 @@ test('validateDossierDestinations strips dead cellDestinations cleanly', () => {
   assert.deepEqual(out.tables[0].rows[0].cellDestinations, {
     live: { kind: 'topic', topicId: 'health' },
   });
+  const unlinked = { label: 'Rule number (RIN)', value: '1625-AA00', destination: { kind: 'none' as const } };
+  assert.deepEqual(validateDossierDestinations(index, { ...dossier, identifiers: [unlinked] }).identifiers, [unlinked]);
   assert.equal(out.identifiers[0].value, 'Environmental Protection Agency (EPA)');
 });
 

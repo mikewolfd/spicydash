@@ -420,7 +420,8 @@ export function validateDossierDestinations(
 
   const identifiers = dossier.identifiers.map((identifier) => {
     const { destination, value } = identifier;
-    if (!destination) return identifier;
+    // An outright "none" stays, because the page guesses a link for a number that comes without one.
+    if (!destination || destination.kind === 'none') return identifier;
     return { ...identifier, value: nameAgencyCode(data, destination, value), destination: stripDeadDest(data, destination, value) };
   });
   let tablesChanged = false;
