@@ -9,6 +9,7 @@ import { buildRelatedTable, transformDefinedRecord } from './buildDefinedRecord.
 import { isCommentingOrganization } from './docket.ts';
 import { isRecentGrant } from './grantOpportunity.ts';
 import { DEFINED_PAGES } from './index.ts';
+import { pageOfFact } from '../../../utils/officialRecordLinks.ts';
 import { describeChange, LAW_CHANGE_LOOKUPS, LAWS_OF_SECTION_TABLE } from './lawChanges.ts';
 
 type Row = Record<string, unknown>;
@@ -48,7 +49,8 @@ describe('dockets, amendments and changes to the U.S. Code', () => {
     const linkOf = (related: Record<string, KeyedRows>) =>
       pageOf('docket', DOCKET.docket_id, { ...DOCKET, rin: '1625-AA00' }, { counts: complete([]), open: complete([]), commenters: complete([]), documents: complete([]), ...related })
         .identifiers.find(({ label }) => label === 'Rule number (RIN)');
-    assert.deepEqual([linkOf({ rule: complete([]), reviews: complete([]) })?.value, linkOf({})?.destination], ['1625-AA00', undefined]);
+    assert.deepEqual([linkOf({ rule: complete([]), reviews: complete([]) })?.value, linkOf({})?.destination], ['1625-AA00', { kind: 'none' }]);
+    assert.deepEqual(pageOfFact(linkOf({})!, 'docket'), { kind: 'none' }, 'the page must not guess a link from the number');
     for (const name of ['rule', 'reviews']) assert.deepEqual(linkOf({ [name]: complete([{}]) })?.destination, { kind: 'archetype', archetype: 'federal-rule', key: '1625-AA00' });
   });
 
