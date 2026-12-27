@@ -32,13 +32,13 @@ const NAMED_AFTER_A_PERSON = /^\S+\s+\S+\s+(?:university|college|foundation|inst
 const TRADING_AS = /[\s,]+(?:d\/b\/a|d\.b\.a\.?|dba)\s+/i;
 
 /** A last word that also is a family name, or ends a family's trust, says nothing in a short name: "Jane Church". */
-const LAST_WORD_OF_A_PERSON = /^(\s*(?:\S+\s+){0,1}\S*(?<!\b(?:canyon|conservation|land|lutheran|river|safety|wildlife)))\s(?:board|centers|chamber|church|power|press|town|trust)$/i;
+const LAST_WORD_OF_A_PERSON = /^(\s*(?:\S+\s+){0,1}\S*(?<!\b(?:canyon|conservation|land|lutheran|river|safety|wildlife)))\s(?:board|chamber|church|power|press|town|trust)$/i;
 
 /** "Acme Towers, LLC" is one name, although a comma stands in it. */
 const LEGAL_ENDING = /[\s,]+(?:inc(?:orporated)?|l\.?l\.?c|l\.?l\.?p|l\.?p|ltd|corp(?:oration)?|company)\.?$/i;
 
 /** Between the parts of a name that each can be a person: "Acme Wireless (Jane Sample)". */
-const BETWEEN_PARTS = /[,;:()/|]|\s[-–—]+\s|\s(?:vs?|ex rel)\.?\s/i;
+const BETWEEN_PARTS = /[,;:()/|]|\s[-–—]+\s|\s(?:vs?|ex\.? rel(?:ator)?)\.?\s/i;
 
 /** What follows one of these can be the employer, town or cause of the person named before it. */
 const BEFORE_MORE_DETAIL = /\s(?:at|c\/o|for|from|of|with)\s/i;
@@ -66,7 +66,7 @@ function namesOrganization(name: string, saysSo: (text: string) => boolean): boo
   const bare = owner.replace(LEGAL_ENDING, '');
   const isBusiness = bare !== owner;
   const isOrganization = (part: string): boolean => {
-    if (/^(?:state|people|friends|regents) of\s|\bboard (?:of|for)\s/i.test(part)) return true;
+    if (/^(?:state|people|friends|regents) of\s|\b(?:board (?:of|for)|chamber of commerce)\b/i.test(part)) return true;
     const [lead] = part.split(BEFORE_MORE_DETAIL);
     return saysSo(lead.replace(LAST_WORD_OF_A_PERSON, '$1'));
   };
