@@ -5,7 +5,6 @@
  * (or an explicit endpoint is passed), degrading cleanly to browser-side `csr-slim-v1`
  * or Parquet shards whenever the remote graph API is unreachable.
  */
-import { ALLOWED_DDK_HOSTS } from '../../config/catalogUrls.ts';
 import type {
   PathHop,
   RelationshipFamily,
@@ -13,7 +12,7 @@ import type {
   SixDegreesOptions,
   SixDegreesSearchResult,
 } from '../../types/spicyEntities.ts';
-import { strictBrowserFetch } from '../api.ts';
+import { isAllowedDdkEndpointUrl, readBoundedJson, strictBrowserFetch } from '../api.ts';
 import { discardBody } from '../ddkFetch.ts';
 import { countOf } from '../joinNames.ts';
 import { classifyRelationshipFamily, DEFAULT_MAX_HOPS, DEFAULT_TIER1_HUB_CAP, DEFAULT_TIER2_HUB_CAP } from './graphCore.ts';
@@ -43,24 +42,7 @@ interface DdkGraphHop {
 
 const isRecord = isPlainRecord;
 
-/** Accepts HTTPS URLs on allowlisted DDK hosts or loopback HTTP for local tests. */
-export function isAllowedGraphApiUrl(rawUrl: string, allowLocalHttp = false): boolean {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.username || parsed.password) return false;
-    if (
-      allowLocalHttp &&
-      parsed.protocol === 'http:' &&
-      (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost')
-    ) {
-      return true;
-    }
-    return parsed.protocol === 'https:' && ALLOWED_DDK_HOSTS.has(parsed.hostname);
-  } catch {
-    // Expected: malformed URLs are refused fail-closed.
-    return false;
-  }
-}
+export const isAllowedGraphApiUrl = isAllowedDdkEndpointUrl;
 
 function relTypeFromEdgeId(edgeId: string): string {
   const trimmed = edgeId.trim();
@@ -95,6 +77,10 @@ function translateGraphPaths(
   if (!isRecord(payload) || !Array.isArray(payload.paths)) {
     throw new Error('Malformed graph paths response.');
   }
+  if (payload.unread === true && payload.paths.length === 0) {
+    throw new Error('Live graph search was incomplete.');
+  }
+  const serverNote = typeof payload.note === 'string' && payload.note.trim() ? ` ${payload.note.trim()}` : '';
 
   const paths: ShortestPathMatch[] = [];
   for (const rawPath of payload.paths) {
@@ -161,8 +147,8 @@ function translateGraphPaths(
     hubCapUsed: paths.length > 0 ? base.tier1HubCap : null,
     hubCapExplanation:
       paths.length > 0
-        ? 'Answered by the live connection graph service.'
-        : `No route within ${countOf(maxHops, 'step')} was returned by the live connection graph service.`,
+        ? `Answered by the live connection graph service.${serverNote}`
+        : `No route within ${countOf(maxHops, 'step')} was returned by the live connection graph service.${serverNote}`,
     paths,
   };
 }
@@ -180,6 +166,35 @@ export async function queryDdkGraphPaths(
 ): Promise<SixDegreesSearchResult> {
   if (!isAllowedGraphApiUrl(graphApiUrl, requestOptions.allowLocalHttp ?? false)) {
     throw new Error('Disallowed graph API URL.');
+  }
+  if (options.srcEntityId === options.dstEntityId) {
+    return {
+      srcEntityId: options.srcEntityId,
+      dstEntityId: options.dstEntityId,
+      found: true,
+      tierUsed: 1,
+      hubCapUsed: options.tier1HubCap ?? DEFAULT_TIER1_HUB_CAP,
+      tier1HubCap: options.tier1HubCap ?? DEFAULT_TIER1_HUB_CAP,
+      tier2HubCap: options.tier2HubCap ?? DEFAULT_TIER2_HUB_CAP,
+      hubNodesSkipped: 0,
+      conduitNodesSkipped: 0,
+      hubCapExplanation: 'Both names are the same record.',
+      mode: options.includeAssumedOpen ? 'links_with_assumed_open' : 'strict_links',
+      relationshipFamilies: [...(options.relationshipFamilies ?? [])],
+      elapsedMs: 0,
+      paths: [
+        {
+          tier: 1,
+          hops: 0,
+          pathWeight: 0,
+          nodeIndices: [0],
+          edgeIndices: [],
+          edgeDirs: [],
+          entityIds: [options.srcEntityId],
+          hopsDetail: [],
+        },
+      ],
+    };
   }
   const startedAt = performance.now();
   const maxHops = Math.max(1, Math.min(DEFAULT_MAX_HOPS, Math.trunc(options.maxHops ?? DEFAULT_MAX_HOPS)));
@@ -219,11 +234,7 @@ export async function queryDdkGraphPaths(
       await discardBody(res);
       throw new Error(`HTTP ${res.status}`);
     }
-    const rawBytes = await res.arrayBuffer();
-    if (rawBytes.byteLength > MAX_GRAPH_RESPONSE_BYTES) {
-      throw new Error('Graph API response exceeded size limit.');
-    }
-    const payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(rawBytes)) as unknown;
+    const payload = await readBoundedJson(res, MAX_GRAPH_RESPONSE_BYTES, 'Graph API response');
     return translateGraphPaths(payload, options, performance.now() - startedAt);
   } finally {
     clearTimeout(timeout);

@@ -33,6 +33,7 @@ import {
   type CsrSlimSharedAncestorOptions,
   type CsrSlimSharedAncestorResult,
 } from './csrSlim.ts';
+import { isAllowedGraphApiUrl } from './ddkGraphClient.ts';
 import {
   buildNodeTable,
   connectGraphNodes,
@@ -162,12 +163,16 @@ export interface CsrSlimSession {
   resolveNodeId: (nodeIdx: number, options?: ClientRequestOptions) => Promise<string>;
 }
 
-/** Whether at least one connection file (slim bundle, all kinds, or a single family) fits in browser memory. */
+/** Whether the publication advertises a browser-sized `csr-slim-v1` bundle (`<= 48 MiB`). */
+export function hasCsrSlimBundle(manifest: PublicationV2Manifest | null): boolean {
+  return csrSlimFitsInBrowser(manifest?.graphArtifacts?.slim, MAX_CSR_SLIM_RAM_BYTES);
+}
+
+/** Whether `SixDegreesView` can run a search directly (loadable Parquet shard or live graph API). */
 export function hasBrowserLoadableGraphShard(manifest: PublicationV2Manifest | null): boolean {
   const ga = manifest?.graphArtifacts;
   if (!ga) return false;
-  if (csrSlimFitsInBrowser(ga.slim, MAX_CSR_SLIM_RAM_BYTES)) return true;
-  if (ga.graphApiUrl) return true;
+  if (ga.graphApiUrl && isAllowedGraphApiUrl(ga.graphApiUrl)) return true;
   return loadableFamilies(manifest).length > 0;
 }
 

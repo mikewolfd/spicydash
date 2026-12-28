@@ -1,3 +1,4 @@
+import { ALLOWED_DDK_HOSTS } from '../config/catalogUrls';
 import { createStallGuard, readBodyChunks, type StallGuard } from './stallGuard';
 import {
   ApiError,
@@ -147,6 +148,61 @@ export function strictBrowserFetch(
 ): Promise<Response> {
   const fn = fetchImpl ?? fetch;
   return fn(url, init);
+}
+
+/**
+ * Reads a UTF-8 JSON body with a strict streaming byte ceiling so oversized
+ * responses are canceled before buffering everything into memory.
+ */
+export async function readBoundedJson(res: Response, maxBytes: number, label = 'response'): Promise<unknown> {
+  if (!res.body) {
+    const ab = await res.arrayBuffer();
+    if (ab.byteLength > maxBytes) throw new Error(`${label} exceeded ${maxBytes} byte limit.`);
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(ab)) as unknown;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error(`${label} exceeded ${maxBytes} byte limit.`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const joined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    joined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(joined)) as unknown;
+}
+
+/** Validates that a live DDK API URL uses HTTPS on an allowlisted host (or loopback HTTP in tests). */
+export function isAllowedDdkEndpointUrl(rawUrl: string, allowLocalHttp = false): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.username || parsed.password) return false;
+    if (
+      allowLocalHttp &&
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost')
+    ) {
+      return true;
+    }
+    return parsed.protocol === 'https:' && ALLOWED_DDK_HOSTS.has(parsed.hostname);
+  } catch {
+    // Expected: malformed URLs are refused fail-closed.
+    return false;
+  }
 }
 
 /** Sends what a reader wrote and returns the answer. Never tried again by itself, so nothing arrives twice. */

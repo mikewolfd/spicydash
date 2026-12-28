@@ -41,7 +41,7 @@ import { SectionHeader } from '../ui/SectionHeader.tsx';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
 import { GlossaryText } from '../ui/TermDef.tsx';
 import { ConnectionBadges, ConnectionRow } from './ConnectionRow.tsx';
-import { EntityLink, useFiledName } from './EntityLink.tsx';
+import { EntityLink, EntityLinkById, useFiledName } from './EntityLink.tsx';
 import { EntityNameBox } from './EntityNameBox.tsx';
 
 export interface SixDegreesViewProps {
@@ -110,11 +110,12 @@ function EndBox({
 
 /** One step of a route: what the next name is to the one above it. */
 function RouteStep({ hop, manifest }: { hop: PathHop; manifest: PublicationV2Manifest | null }) {
+  const filedName = useFiledName(hop.toName === hop.toEntityId ? hop.toEntityId : '');
   return (
     <li className="ml-1 border-l border-line-strong py-3 pl-4">
       <ConnectionRow
         entityId={hop.toEntityId}
-        name={hop.toName}
+        name={filedName || hop.toName}
         relation={formatEntityRelLabel(hop.relationshipType, hop.direction === 1 ? 'subject' : 'object')}
         badges={
           <>
@@ -197,11 +198,18 @@ function SixDegreesResultsPanel({
                   </div>
                 )}
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <EntityLink
-                    entityId={path.hopsDetail[0].fromEntityId}
-                    name={path.hopsDetail[0].fromName}
-                    className="inline-flex min-h-11 items-center text-sm font-semibold sm:min-h-7"
-                  />
+                  {path.hopsDetail[0].fromName === path.hopsDetail[0].fromEntityId ? (
+                    <EntityLinkById
+                      entityId={path.hopsDetail[0].fromEntityId}
+                      className="inline-flex min-h-11 items-center text-sm font-semibold sm:min-h-7"
+                    />
+                  ) : (
+                    <EntityLink
+                      entityId={path.hopsDetail[0].fromEntityId}
+                      name={path.hopsDetail[0].fromName}
+                      className="inline-flex min-h-11 items-center text-sm font-semibold sm:min-h-7"
+                    />
+                  )}
                   {path.hopsDetail[0].fromHubClass && (
                     <StatusBadge tone="warn">
                       {CONDUIT_HUB_CLASS_LABELS[path.hopsDetail[0].fromHubClass]}
@@ -351,14 +359,35 @@ function resolveCandidateGraphApiUrl(
   return null;
 }
 
+function buildShardQueue(
+  manifest: PublicationV2Manifest,
+  selectedGroups: readonly RelationshipGroup[],
+  canSearchAll: boolean
+): (SearchedKind | null)[] {
+  const { active, familyShards } = manifest.graphArtifacts!;
+  const hasOneKind = selectedGroups.length === 1;
+  const kinds: SearchedKind[] =
+    selectedGroups.length > 0
+      ? loadableGroups(manifest).filter(({ id }) => selectedGroups.includes(id))
+      : loadableFamilies(manifest).map(({ id, label }) => ({ family: id, label }));
+  const queue: (SearchedKind | null)[] = kinds
+    .filter(({ family }) => familyShards[family])
+    .sort((a, b) => familyShards[a.family]!.topology.bytes - familyShards[b.family]!.topology.bytes);
+  const useAllKinds = canSearchAll && (Boolean(active) || !hasOneKind);
+  if (queue.length === 0 || useAllKinds) queue.splice(0, queue.length, null);
+  return queue;
+}
+
 async function tryLiveGraphPaths(
   graphApiUrl: string | null,
-  searchOptions: Parameters<typeof queryDdkGraphPaths>[1]
+  searchOptions: Parameters<typeof queryDdkGraphPaths>[1],
+  signal: AbortSignal
 ): Promise<SixDegreesSearchResult | null> {
   if (!graphApiUrl) return null;
   try {
-    return await queryDdkGraphPaths(graphApiUrl, searchOptions);
+    return await queryDdkGraphPaths(graphApiUrl, searchOptions, { signal });
   } catch (liveErr) {
+    if (signal.aborted) return null;
     console.warn('[SixDegreesView] live graph API unavailable, falling back to browser shards', {
       source: 'ddk-search-graph-v2',
       op: 'paths',
@@ -449,6 +478,7 @@ export function SixDegreesView({
 
   const workerClientRef = useRef<EntitiesWorkerClient | null>(null);
   const fallbackSessionRef = useRef<{ key: string; session: GraphSession } | null>(null);
+  const liveAbortRef = useRef<AbortController | null>(null);
   const reqSeqRef = useRef(0);
   const searchSeqRef = useRef(0);
 
@@ -464,6 +494,7 @@ export function SixDegreesView({
 
   useEffect(() => {
     return () => {
+      liveAbortRef.current?.abort();
       workerClientRef.current?.reset('SixDegreesView unmounted');
       workerClientRef.current = null;
     };
@@ -504,20 +535,8 @@ export function SixDegreesView({
       setProxyEndpoint(null);
       setStatusNote(null);
 
-      const { active, familyShards } = manifest.graphArtifacts;
       const candidateGraphApiUrl = resolveCandidateGraphApiUrl(manifest, remoteWorkerUrl);
-      const hasOneKind = selectedGroups.length === 1;
-      // A chosen kind is a part of one file. For any kind, each file is searched as a whole.
-      const kinds: SearchedKind[] =
-        selectedGroups.length > 0
-          ? loadableGroups(manifest).filter(({ id }) => selectedGroups.includes(id))
-          : loadableFamilies(manifest).map(({ id, label }) => ({ family: id, label }));
-      const queue: (SearchedKind | null)[] = kinds
-        .filter(({ family }) => familyShards[family])
-        .sort((a, b) => familyShards[a.family]!.topology.bytes - familyShards[b.family]!.topology.bytes);
-      // The file of all kinds answers in one go. One chosen kind has a smaller file of its own.
-      const useAllKinds = canSearchAll && (Boolean(active) || !hasOneKind);
-      if (queue.length === 0 || useAllKinds) queue.splice(0, queue.length, null);
+      const queue = buildShardQueue(manifest, selectedGroups, canSearchAll);
 
       const searchOptions = {
         srcEntityId: cleanSrc,
@@ -528,8 +547,13 @@ export function SixDegreesView({
       };
 
       try {
+        liveAbortRef.current?.abort();
+        const liveController = new AbortController();
+        liveAbortRef.current = liveController;
         const liveFound =
-          selectedGroups.length === 0 ? await tryLiveGraphPaths(candidateGraphApiUrl, searchOptions) : null;
+          selectedGroups.length === 0
+            ? await tryLiveGraphPaths(candidateGraphApiUrl, searchOptions, liveController.signal)
+            : null;
         if (liveFound) {
           if (searchSeq !== searchSeqRef.current) return;
           setStatusNote(null);

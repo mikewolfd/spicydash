@@ -186,5 +186,32 @@ describe('ddk-search-graph-v2 /api/graph client', () => {
     assert.equal(res.found, true);
     assert.equal(res.paths.length, 1);
     assert.deepEqual(res.paths[0].entityIds, ['org:a', 'person:b', 'org:c']);
+
+    // Short-circuits same-entity queries without hitting the network.
+    let netCalls = 0;
+    const same = await queryDdkGraphPaths(
+      'https://ddk.spicygov.ai/api/graph',
+      { srcEntityId: 'org:a', dstEntityId: 'org:a' },
+      {
+        fetchImpl: (async () => {
+          netCalls += 1;
+          throw new Error('should not call network');
+        }) as typeof fetch,
+      }
+    );
+    assert.equal(netCalls, 0);
+    assert.equal(same.found, true);
+    assert.equal(same.paths[0]?.hops, 0);
+
+    // Unread empty response rejects so caller falls back to browser shards.
+    await assert.rejects(
+      () =>
+        queryDdkGraphPaths(
+          'https://ddk.spicygov.ai/api/graph',
+          { srcEntityId: 'org:a', dstEntityId: 'org:z' },
+          { fetchImpl: (async () => Response.json({ unread: true, paths: [] })) as typeof fetch }
+        ),
+      /incomplete/
+    );
   });
 });

@@ -4,6 +4,7 @@ import type { MultiCatalogSearchResponse, SearchEngine } from '../types/entities
 import {
   buildLiveCoverageNote,
   createDdkSearchEngine,
+  isAllowedSearchEndpointUrl,
   mergeSearchMatchesSafely,
   normalizeDdkSearchResponse,
 } from './ddkSearchEngine.ts';
@@ -164,6 +165,7 @@ describe('ddk-search-graph-v2 search adapter', () => {
         const u = new URL(String(input));
         assert.equal(u.searchParams.get('catalogIds'), 'all');
         assert.equal(u.searchParams.get('q'), 'clean water');
+        assert.equal(u.searchParams.get('searchMode'), 'literal');
         return Response.json({
           schema_version: 'ddk-search-graph-v2',
           rows: [
@@ -175,8 +177,131 @@ describe('ddk-search-graph-v2 search adapter', () => {
       fallback: makeFallback(),
       useCache: false,
     });
-    const res = await engine.search('clean water', { exact: false });
+    const res = await engine.search('clean water', { exact: true });
     assert.equal(res.matches.length, 2);
     assert.match(res.aliasNote ?? '', /Live search included bill titles and hearings/);
+  });
+
+  it('normalizes live Viewer results[] + locator.primaryKey + publication_date envelopes', () => {
+    const normalized = normalizeDdkSearchResponse({
+      results: [
+        {
+          title: 'Clean Water Act Amendments',
+          publication_date: '2025-02-14',
+          source_url: 'https://congress.gov/bill/119th-congress/house-bill/99',
+          score: 0.88,
+          snippet: { text: 'Amends stormwater standards.' },
+          locator: {
+            catalogId: 'spicygov',
+            catalogTitle: 'SpicyGov',
+            dataset: 'congress_bills',
+            datasetId: 'urn:spicygov:dataset:congress_bills',
+            primaryKey: { bill_id: '119-hr-99' },
+            versionId: 'v1',
+          },
+        },
+        {
+          title: 'EPA Water Rule',
+          publication_date: '2025-03-01',
+          locator: {
+            catalogId: 'spicy-regs',
+            catalogTitle: 'SpicyRegs',
+            dataset: 'federal-register',
+            datasetId: 'urn:spicyregs:dataset:federal-register',
+            primaryKey: { document_number: '2025-01234' },
+            versionId: 'v1',
+          },
+        },
+      ],
+      hasMore: true,
+      skippedCatalogs: [{ catalogId: 'refspec', reason: 'timeout' }],
+    });
+    assert.equal(normalized.degraded, true);
+    assert.equal(normalized.candidates.length, 2);
+    assert.equal(normalized.candidates[0]?.match.key, '119-hr-99');
+    assert.equal(normalized.candidates[0]?.match.catalog, 'spicygov');
+    assert.match(normalized.candidates[0]?.match.subtitle ?? '', /2025-02-14/);
+    assert.equal(normalized.candidates[1]?.match.catalog, 'spicyregs');
+    assert.equal(normalized.candidates[1]?.match.key, '2025-01234');
+  });
+
+  it('pins exact-name static hits, preserves local correction notes, checks host allowlist, and trips failure cooldown', async () => {
+    assert.equal(isAllowedSearchEndpointUrl('https://ddk.spicygov.ai/api/search'), true);
+    assert.equal(isAllowedSearchEndpointUrl('https://evil.example/api/search'), false);
+    assert.equal(isAllowedSearchEndpointUrl('http://127.0.0.1:4321/api/search', true), true);
+
+    const exactOrg = {
+      key: 'org:2c30ac312e8ac402',
+      archetype: 'corporate-family' as const,
+      archetypeLabel: 'Company and parent group',
+      engineGroup: 'organizations' as const,
+      title: 'Pfizer Inc.',
+      subtitle: 'SEC filing registrant',
+      catalog: 'spicyentities' as const,
+    };
+    const merged = mergeSearchMatchesSafely(
+      [exactOrg],
+      [
+        {
+          score: 0.99,
+          coverageLabel: 'bill titles',
+          match: {
+            key: '119-hr-5',
+            archetype: 'bill-diff',
+            archetypeLabel: 'Bill and text changes',
+            engineGroup: 'legal-policy',
+            title: 'Bill mentioning Pfizer',
+            subtitle: 'spicygov',
+            catalog: 'spicygov',
+          },
+        },
+      ],
+      { query: 'pfizer', limit: 5 }
+    );
+    assert.equal(merged[0]?.key, exactOrg.key);
+
+    let clock = 1_000;
+    let calls = 0;
+    const origWarn = console.warn;
+    console.warn = () => undefined;
+    try {
+      const cooling = createDdkSearchEngine({
+        endpointUrl: 'https://ddk.spicygov.ai/api/search',
+        cooldownMs: 30_000,
+        now: () => clock,
+        useCache: false,
+        fetchImpl: (async () => {
+          calls += 1;
+          throw new TypeError('offline');
+        }) as typeof fetch,
+        fallback: makeFallback([exactOrg], {
+          aliasNote: undefined,
+          correction: { originalQuery: 'pfiezer', correctedQuery: 'Pfizer', reason: 'Typo.' },
+        }),
+      });
+      await cooling.search('pfiezer', { exact: false });
+      await cooling.search('pfiezer', { exact: false });
+      assert.equal(calls, 1);
+      clock += 31_000;
+      await cooling.search('pfiezer', { exact: false });
+      assert.equal(calls, 2);
+    } finally {
+      console.warn = origWarn;
+    }
+
+    const withCorrection = createDdkSearchEngine({
+      endpointUrl: 'https://ddk.spicygov.ai/api/search',
+      useCache: false,
+      fetchImpl: (async () =>
+        Response.json({
+          results: [{ title: 'Pfizer Bill', locator: { catalogId: 'spicygov', dataset: 'congress_bills', primaryKey: { id: '119-hr-8' } } }],
+        })) as typeof fetch,
+      fallback: makeFallback([exactOrg], {
+        aliasNote: undefined,
+        correction: { originalQuery: 'pfiezer', correctedQuery: 'Pfizer', reason: 'Typo.' },
+      }),
+    });
+    const correctedRes = await withCorrection.search('pfiezer', { exact: false });
+    assert.equal(correctedRes.aliasNote, undefined);
   });
 });
