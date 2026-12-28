@@ -1,7 +1,7 @@
 import type { ProviderLink } from '../types/providerOwnership.ts';
 import { asString } from '../utils/civicPrimitives.ts';
 import { fetchPublicationV2 } from '../utils/entities/manifest.ts';
-import { containsLead, creditLine, creditsOf, isPublicRecord, PROVENANCE_LABEL, safeRecordTree } from '../utils/entities/publicRecords.ts';
+import { containsLead, creditLine, creditsOf, isPublicRecord, PROVENANCE_LABEL, safeRecordTree, VISIBILITY_COLUMNS } from '../utils/entities/publicRecords.ts';
 import { fetchStrictJson, isNonNegSafeInt, isPlainRecord, readVerifiedParquet } from '../utils/entities/transport.ts';
 import { entitiesRouteHref } from '../utils/entities/format.ts';
 import { isHeuristic, providerLane, providerLink, PROVIDER_ROLES } from '../utils/providerOwnership.ts';
@@ -29,14 +29,12 @@ async function readProviderRelease() {
       !isPlainRecord(ledger.pending_review_counts) || !isNonNegSafeInt(ledger.pending_review_counts.total)) {
     throw new Error('Missing or mismatched provider review counts');
   }
-  const links: ProviderLink[] = [];
-  const ids = new Set<string>();
+  const byType = new Map<string, ProviderLink[]>();
   const excluded = new Set<string>();
-  const counts = new Map<string, number>();
   for (const part of tables.projected_relationships.parts) {
     const type = part.partitionValues.relationship_type;
     if (!Object.hasOwn(PROVIDER_ROLES, type) && type !== 'excluded_by_agency') continue;
-    if (type !== 'excluded_by_agency' && !counts.has(type)) counts.set(type, 0);
+    if (type !== 'excluded_by_agency' && !byType.has(type)) byType.set(type, []);
     if (part.rows > 250_000) throw new Error('Provider release exceeds the per-file row limit');
     const { rows } = await readVerifiedParquet(part, origin);
     for (const row of rows) {
@@ -49,33 +47,65 @@ async function readProviderRelease() {
         continue;
       }
       const link = providerLink(row, attrGroups);
-      if (!link) continue;
-      if (!link.assumedOpen && !isHeuristic(link)) counts.set(type, (counts.get(type) ?? 0) + 1);
-      ids.add(link.from);
-      ids.add(link.to);
-      links.push(link);
+      if (link) byType.get(type)!.push(link);
     }
   }
-  if (Object.keys(PROVIDER_ROLES).some((type) => !counts.has(type))) throw new Error('Incomplete provider partitions');
-  const names = new Map<string, { label: string; credit: string }>();
-  const columns = ['entity_id', 'canonical_name', 'status', 'withdrawn', 'visibility_rank', 'attr_group_id'];
+  if (Object.keys(PROVIDER_ROLES).some((type) => !byType.has(type))) throw new Error('Incomplete provider partitions');
   const pins = tables.entities?.parts ?? [graphArtifacts.nodes];
-  for (const pin of pins) {
-    for await (const rows of readEntityBlocks(pin, origin, columns, {})) {
-      for (const row of rows) {
-        const id = asString(row.entity_id);
-        if (!ids.has(id) || !isPublicRecord(row) || !row.canonical_name) continue;
+  async function* nameBlocks() {
+    const columns = ['entity_id', 'canonical_name', ...VISIBILITY_COLUMNS];
+    for (const pin of pins) yield* readEntityBlocks(pin, origin, columns, {});
+  }
+  const publishedLinks = await publicProviderLinks(byType, nameBlocks(), excluded, attrGroups);
+  return { ...publishedLinks, pending: ledger.pending_review_counts.total,
+    published: manifest.publishedAt.slice(0, 10), release: manifest.releaseId };
+}
+
+/** A withdrawal in any partition wins over every public copy of the same ID. */
+export async function publicProviderLinks(
+  byType: ReadonlyMap<string, ProviderLink[]>,
+  blocks: AsyncIterable<Record<string, unknown>[]>,
+  excluded: ReadonlySet<string>,
+  attrGroups?: Record<string, string[]>
+) {
+  const ids = new Set<string>();
+  for (const group of byType.values()) {
+    for (const link of group) {
+      ids.add(link.from);
+      ids.add(link.to);
+    }
+  }
+  const names = new Map<string, { label: string; credit: string }>();
+  const withheld = new Set<string>();
+  for await (const rows of blocks) {
+    for (const row of rows) {
+      const id = asString(row.entity_id);
+      if (!ids.has(id) || withheld.has(id)) continue;
+      if (!isPublicRecord(row)) {
+        withheld.add(id);
+        names.delete(id);
+        continue;
+      }
+      if (row.canonical_name) {
         names.set(id, { label: asString(row.canonical_name), credit: creditsOf(row, attrGroups).map(creditLine).join(' · ') });
       }
     }
   }
-  const available = links.filter(({ from, to }) => names.has(from) && names.has(to));
-  for (const link of available) {
-    const ownership = link.role === PROVIDER_ROLES.cms_direct_owner_of || link.role === PROVIDER_ROLES.cms_indirect_owner_of;
-    if (ownership && link.grade !== 'as-filed' && !isHeuristic(link) && excluded.has(link.to)) link.excluded = true;
+
+  const counts = new Map<string, number>();
+  const links: ProviderLink[] = [];
+  for (const [type, group] of byType) {
+    const ownership = type === 'cms_direct_owner_of' || type === 'cms_indirect_owner_of';
+    let count = 0;
+    for (const link of group) {
+      if (!names.has(link.from) || !names.has(link.to)) continue;
+      if (!link.assumedOpen && !isHeuristic(link)) count++;
+      const flag = ownership && link.grade !== 'as-filed' && !isHeuristic(link) && excluded.has(link.to);
+      links.push(flag ? { ...link, excluded: true } : link);
+    }
+    counts.set(type, count);
   }
-  return { links: available, names, counts, pending: ledger.pending_review_counts.total,
-    published: manifest.publishedAt.slice(0, 10), release: manifest.releaseId };
+  return { links, names, counts };
 }
 
 const releases = new TtlCache<Awaited<ReturnType<typeof readProviderRelease>>>({ ttlMs: 600_000, maxEntries: 1 });

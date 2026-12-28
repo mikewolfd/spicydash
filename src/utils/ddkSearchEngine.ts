@@ -1,4 +1,4 @@
-import { creditsOf, safeRecordTree } from './entities/publicRecords.ts';
+import { creditsOf, isPublicRecord, safeRecordTree } from './entities/publicRecords.ts';
 /**
  * Live `ddk-search-graph-v2` search engine adapter backed by `https://ddk.spicygov.ai/api/search`.
  *
@@ -198,6 +198,7 @@ export function normalizeDdkSearchResponse(
     : Array.isArray(payload.rows)
       ? payload.rows
       : [];
+  const publicResponse = isPublicRecord(payload);
   const topCatalog = normalizeCatalogName(payload.catalog, fallbackCatalog);
   const skipped = Array.isArray(payload.skippedCatalogs) && payload.skippedCatalogs.length > 0;
   const degraded = Boolean(payload.degraded || payload.unread || skipped);
@@ -220,7 +221,7 @@ export function normalizeDdkSearchResponse(
     const key = extractKeyText(row, locator);
     if (!dataset || !key || isPlaceholderEntityKey(key)) continue;
 
-    if (!safeRecordTree(row)) {
+    if (!publicResponse || !safeRecordTree(row)) {
       withheld.add(key);
       continue;
     }

@@ -10,7 +10,8 @@ function refuse(): never {
 }
 
 function unpackToolResult(payload: unknown): unknown {
-  if (!isPlainRecord(payload) || payload.error || !isPlainRecord(payload.result) || payload.result.isError) refuse();
+  if (!isPlainRecord(payload) || payload.error || !isPlainRecord(payload.result) ||
+      payload.result.isError || !safeRecordTree(payload)) refuse();
   const { structuredContent, content } = payload.result;
   if (structuredContent) return structuredContent;
   if (!Array.isArray(content) || content.length !== 1 || typeof content[0]?.text !== 'string') refuse();

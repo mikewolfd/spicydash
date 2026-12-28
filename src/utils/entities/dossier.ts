@@ -120,8 +120,24 @@ export async function loadEntityDossier(
       return otherwise;
     }
   };
+  // Resolve the public identity before using a name cached in a relationship file.
+  const readIdentity = async (entityId: string) => {
+    if (!manifest.tables.entities) {
+      if (!manifest.tables.entity_resolution) return undefined;
+      const kind = entityKindFromId(entityId) === 'government_unit' ? 'gov_unit' : entityKindFromId(entityId);
+      const [status] = await readRowsOfEntity(manifest, 'entity_resolution', entityId, ['entity_id'], options,
+        ({ partitionValues }) => !partitionValues.entity_kind || partitionValues.entity_kind === kind);
+      return status;
+    }
+    const [identity] = await readRowsOfEntity(manifest, 'entities', entityId, ['entity_id'], options);
+    return identity;
+  };
+  const requestedIdentity = await readIdentity(requestedId);
   const readParts = async (id: string) => {
     const kind = entityKindFromId(id);
+    const identity = id === requestedId ? requestedIdentity : await readIdentity(id);
+    // A missing active ID can still redirect. Never consult stale connection files for it.
+    if (manifest.tables.entities && !identity) return { id, kind };
     let filed: Awaited<ReturnType<typeof loadFiledEntity>> | undefined;
     let live: LiveParquetConnectionsResult | undefined;
     try {
@@ -139,36 +155,20 @@ export async function loadEntityDossier(
         warnings.push('connections');
       }
     }
-    const name =
+    const name = trimmedText(identity?.canonical_name) ??
       filed?.entity?.name ??
       live?.entityName ??
       (await orWarn('its name', readOfficialName(manifest, id, options), undefined));
-    return { id, kind, filed, live, name };
+    return { id, kind, filed, live, name, identity };
   };
 
-  // Resolve the public identity before using a name cached in a relationship file.
-  const readIdentity = async (entityId: string) => {
-    if (!manifest.tables.entities) {
-      if (!manifest.tables.entity_resolution) return undefined;
-      const kind = entityKindFromId(entityId) === 'government_unit' ? 'gov_unit' : entityKindFromId(entityId);
-      const [status] = await readRowsOfEntity(manifest, 'entity_resolution', entityId, ['entity_id'], options,
-        ({ partitionValues }) => !partitionValues.entity_kind || partitionValues.entity_kind === kind);
-      return status;
-    }
-    const [identity] = await readRowsOfEntity(manifest, 'entities', entityId, ['entity_id'], options);
-    if (!identity) throw new SpicyEntitiesClientError('This record is unavailable.', 'security');
-    return identity;
-  };
-  const requestedIdentity = await readIdentity(requestedId);
   let resolution = await followMerge(manifest, requestedId, options);
   let parts = await readParts(resolution.resolvedId);
   if (parts.name === undefined) {
     resolution = await lookUpMissingEntity(manifest, resolution, options);
     if (resolution.resolutionStatus === 'redirected') parts = await readParts(resolution.resolvedId);
   }
-  const { id, kind, filed, live } = parts;
-  const identity = id === requestedId ? requestedIdentity : await readIdentity(id);
-  const name = trimmedText(identity?.canonical_name) ?? parts.name;
+  const { id, kind, filed, live, name, identity } = parts;
   const credits = [...creditsOf(identity, manifest.attrGroups), ...(filed?.entity?.credits ?? []), ...(live?.credits ?? [])];
   const found = name !== undefined;
   const nameOf = async (relatedId: string): Promise<string | undefined> => {

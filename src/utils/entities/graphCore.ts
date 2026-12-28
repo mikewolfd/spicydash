@@ -21,6 +21,7 @@ import type {
   ConduitHubClass,
   CsrGraphIndex,
   GraphNodeRow,
+  PublicationV2Manifest,
   GraphTopologyRow,
   NodeSearchHit,
   RelationshipFamily,
@@ -294,7 +295,10 @@ export function buildCsrGraph(
   return connectGraphNodes(buildNodeTable(nodes), edgeColumnsOf(edges), relTypeVocab, options);
 }
 
-export function buildNodeTable(nodes: readonly GraphNodeRow[]): GraphNodeTable {
+export function buildNodeTable(
+  nodes: readonly GraphNodeRow[],
+  attrGroups?: PublicationV2Manifest['attrGroups']
+): GraphNodeTable {
   const numNodes = nodes.length;
 
   const entityIds = new Array<string>(numNodes);
@@ -310,7 +314,7 @@ export function buildNodeTable(nodes: readonly GraphNodeRow[]): GraphNodeTable {
   for (let i = 0; i < numNodes; i++) {
     const row = nodes[i];
     if (!isPublicRecord(row)) throw new GraphValidationError('Restricted graph node');
-    const credit = attributionOf(row);
+    const credit = attributionOf(row, attrGroups);
     if (credit) nodeCredits.set(i, credit);
     const idx = asNonNegInt(row.node_idx, `nodes[${i}].node_idx`);
     if (idx !== i) {

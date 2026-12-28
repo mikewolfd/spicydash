@@ -1,4 +1,5 @@
-import { isPublicRecord, creditsOf } from './publicRecords.ts';
+import { TtlCache } from '../ttlCache.ts';
+import { creditsOf, isPublicRecord, RECORD_ACCESS_COLUMNS, VISIBILITY_COLUMNS } from './publicRecords.ts';
 /**
  * Opens one kind of connection for searching. When loading all names into JS RAM would exceed the
  * eager-name memory budget (or the file exceeds the single-download cap), only the names a result
@@ -284,11 +285,18 @@ export async function openGraphSession(
       manifest.origin,
       [...EDGE_COLUMN_NAMES],
       (column, values, rowStart) => {
+        // Reject the whole graph before a restricted edge can be used as a shortcut.
+        if (!Object.hasOwn(edges, column)) {
+          for (let i = 0; i < values.length; i++) {
+            if (!isPublicRecord({ [column]: values[i] })) throw new SpicyEntitiesClientError('Restricted graph edge', 'security');
+          }
+          return;
+        }
         for (let i = 0; i < values.length; i++) {
           setEdgeValue(edges, column as EdgeColumnName, rowStart + i, values[i]);
         }
       },
-      { ...options, label: `graph_topology(${family})` }
+      { ...options, optionalColumns: RECORD_ACCESS_COLUMNS, label: `graph_topology(${family})` }
     );
     return { edges, vocab: parseRelTypeVocab(keyValueMetadata) };
   };
@@ -297,17 +305,17 @@ export async function openGraphSession(
     const [nodes, { edges, vocab }] = await Promise.all([
       readVerifiedParquet(pins.nodes, manifest.origin, {
         ...options,
-        columns: ['node_idx', 'entity_id', 'entity_kind', 'canonical_name', 'strict_degree', 'link_degree', 'hub_class', 'status', 'withdrawn', 'visibility_rank', 'attr_group_id'],
+        columns: ['node_idx', 'entity_id', 'entity_kind', 'canonical_name', 'strict_degree', 'link_degree', 'hub_class', ...VISIBILITY_COLUMNS],
         label: `graph_nodes(${family})`,
       }),
       readTopology(),
     ]);
-    const nodeTable = buildNodeTable(nodes.rows as unknown as GraphNodeRow[]);
+    const nodeTable = buildNodeTable(nodes.rows as unknown as GraphNodeRow[], manifest.attrGroups);
     const eagerLimit = Math.min(maxRamBytes, MAX_EAGER_NAME_RAM_BYTES);
     if (graphArrayBytes(nodeTable.numNodes, edges.length) + nodeTable.stringBytes <= eagerLimit) {
       return sessionFromGraph(connectGraphNodes(nodeTable, edges, vocab, { maxRamBytes }));
     }
-    const names = await openNameFile(pins.nodes, manifest.origin, options);
+    const names = await openNameFile(pins.nodes, manifest, options);
     return sessionWithoutNames(
       names,
       {
@@ -321,7 +329,7 @@ export async function openGraphSession(
     );
   }
 
-  const names = await openNameFile(pins.nodes, manifest.origin, options);
+  const names = await openNameFile(pins.nodes, manifest, options);
   const [degrees, { edges, vocab }] = await Promise.all([names.readDegrees(), readTopology()]);
   return sessionWithoutNames(names, degrees, edges, vocab, maxRamBytes);
 }
@@ -346,9 +354,27 @@ interface NameFile {
   readLabels: (rows: Iterable<number>) => Promise<Map<number, NodeLabel>>;
 }
 
+async function readGraphNodeLabel(
+  file: RangeParquetFile,
+  idx: number,
+  attrGroups: PublicationV2Manifest['attrGroups']
+): Promise<NodeLabel> {
+  const row = await file.readRow(idx, ['node_idx', 'entity_id', 'canonical_name', ...VISIBILITY_COLUMNS]);
+  if (!isPublicRecord(row)) throw new SpicyEntitiesClientError('Restricted graph node', 'security');
+  const entityId = String(row?.entity_id ?? '');
+  if (Number(row?.node_idx) !== idx || !entityId) {
+    throw new SpicyEntitiesClientError(
+      `graph_nodes(range): row ${idx} does not hold node ${idx}`,
+      'integrity'
+    );
+  }
+  const credits = creditsOf(row, attrGroups);
+  return { entityId, ...(credits.length && { credits }), canonicalName: String(row?.canonical_name ?? '') || entityId };
+}
+
 async function openNameFile(
   pin: PublicationArtifactPin,
-  origin: string,
+  { origin, attrGroups }: PublicationV2Manifest,
   options: ClientRequestOptions
 ): Promise<NameFile> {
   const first = await openRangeParquet(pin, origin, {
@@ -356,6 +382,8 @@ async function openNameFile(
     maxRangeBudgetBytes: LABEL_BUDGET_BYTES,
     label: 'graph_nodes(range)',
   });
+  // Cache only validated names from this release. Each new lookup retains its own byte budget.
+  const knownLabels = new TtlCache<NodeLabel, number>({ ttlMs: 600_000, maxEntries: 256 });
   const { metadata } = first;
   const schemaCols = new Set(metadata.schema.map((s) => s.name));
   const hasHubClass = schemaCols.has('hub_class');
@@ -413,17 +441,7 @@ async function openNameFile(
       const waiting = [...new Set(indices)].sort((a, b) => a - b);
       const readNext = async (): Promise<void> => {
         for (let idx = waiting.shift(); idx !== undefined; idx = waiting.shift()) {
-          const row = await file.readRow(idx, ['node_idx', 'entity_id', 'canonical_name', 'status', 'withdrawn', 'visibility_rank', 'attr_group_id']);
-          if (!isPublicRecord(row)) throw new SpicyEntitiesClientError('Restricted graph node', 'security');
-          const entityId = String(row?.entity_id ?? '');
-          if (Number(row?.node_idx) !== idx || !entityId) {
-            throw new SpicyEntitiesClientError(
-              `graph_nodes(range): row ${idx} does not hold node ${idx}`,
-              'integrity'
-            );
-          }
-          const credits = creditsOf(row);
-          labels.set(idx, { entityId, ...(credits.length && { credits }), canonicalName: String(row?.canonical_name ?? '') || entityId });
+          labels.set(idx, await knownLabels.getOrLoad(idx, () => readGraphNodeLabel(file, idx, attrGroups)));
         }
       };
       await Promise.all(Array.from({ length: LABEL_READS_AT_ONCE }, readNext));

@@ -290,7 +290,11 @@ export async function loadFiledEntity(
 export type FiledName = [entityId: string, name: string, connections: number, credits?: Attribution[]];
 
 /** Names as columns. */
+type FiledAudience = string | (string | null)[];
 interface FiledVisibility {
+  audience?: FiledAudience;
+  audienceScope?: FiledAudience;
+  audience_scope?: FiledAudience;
   status?: string[];
   withdrawn?: boolean[];
   visibility_rank?: number[];
@@ -300,7 +304,10 @@ interface FiledVisibility {
 }
 
 function identityAt(file: FiledVisibility, index: number) {
-  return { status: file.status?.[index], withdrawn: file.withdrawn?.[index],
+  const at = (field?: FiledAudience) => Array.isArray(field) ? field[index] : field;
+  return {
+    audience: at(file.audience), audienceScope: at(file.audienceScope), audience_scope: at(file.audience_scope),
+    status: file.status?.[index], withdrawn: file.withdrawn?.[index],
     ...(file.visibility_rank && { visibility_rank: file.visibility_rank[index], attr_group_id: file.attr_group_id?.[index] }) };
 }
 

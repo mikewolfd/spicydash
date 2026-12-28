@@ -35,21 +35,32 @@ export async function suggestNodes(query: string, limit: number): Promise<GraphN
   return (await loadConnections()).graph.searchNodes(query.trim(), limit);
 }
 
+// Cache the pair together so receipts always come from the graph's own release.
+// A single search must not cancel the shared download for the next search.
+async function loadPublishedGraph() {
+  const [{ fetchPublicationV2 }, { openGraphSession }] = await Promise.all([
+    import('./entities/manifest.ts'), import('./entities/graphSession.ts'),
+  ]);
+  const manifest = await fetchPublicationV2();
+  const session = await openGraphSession(manifest, 'all');
+  return { manifest, session };
+}
+
+const publishedGraph = new TtlCache<Awaited<ReturnType<typeof loadPublishedGraph>>>({ ttlMs: 600_000, maxEntries: 1 });
+
 async function entityPath(options: SixDegreesOptions, signal?: AbortSignal) {
   try {
-    return await queryDdkGraphPaths(GRAPH_PATHS_URL, options, { signal });
+    return { receipts: await queryDdkGraphPaths(GRAPH_PATHS_URL, options, { signal }) };
   } catch (error) {
     if (!serviceUnavailable(error) || signal?.aborted || options.asOfYear !== undefined) throw error;
     console.warn('[connectionFinder] live graph unavailable', { source: 'graph', op: 'paths', errorClass: 'unavailable' });
     // The directory lacks conduit classifications. Only the release graph can enforce the same transit rules.
-    const [{ fetchPublicationV2 }, { openGraphSession }] = await Promise.all([
-      import('./entities/manifest.ts'), import('./entities/graphSession.ts'),
-    ]);
-    const manifest = await fetchPublicationV2(undefined, { signal });
-    const session = await openGraphSession(manifest, 'all', { signal });
-    const result = await session.findPaths({ ...options, strictTransit: true });
-    result.hubCapExplanation = 'Searched the published graph. ' + result.hubCapExplanation;
-    return result;
+    const { manifest, session } = await publishedGraph.getOrLoad('all', loadPublishedGraph);
+    signal?.throwIfAborted();
+    const receipts = await session.findPaths({ ...options, strictTransit: true });
+    signal?.throwIfAborted();
+    receipts.hubCapExplanation = 'Searched the published graph. ' + receipts.hubCapExplanation;
+    return { receipts, manifest };
   }
 }
 
@@ -65,10 +76,11 @@ export async function findPath(
   const srcEntityId = start?.id ?? from.trim();
   const dstEntityId = target?.id ?? to.trim();
   if (isValidEntityId(srcEntityId) && isValidEntityId(dstEntityId)) {
-    const receipts = await entityPath({ srcEntityId, dstEntityId, maxHops,
+    const path = await entityPath({ srcEntityId, dstEntityId, maxHops,
       minHops: options.minHops, asOfYear: options.asOfYear }, options.signal);
+    const { receipts } = path;
     return { fromId: srcEntityId, toId: dstEntityId, fromLabel: start?.label ?? from, toLabel: target?.label ?? to,
-      found: receipts.found, hopCount: receipts.paths[0]?.hops ?? 0, note: receipts.hubCapExplanation, edges: [], receipts };
+      found: receipts.found, hopCount: receipts.paths[0]?.hops ?? 0, note: receipts.hubCapExplanation, edges: [], ...path };
   }
   if (!index || options.asOfYear !== undefined || options.minHops === 2) throw new Error('These filters require the live graph.');
   const path = index.graph.findBidirectionalShortestPath(from.trim(), to.trim(), maxHops);

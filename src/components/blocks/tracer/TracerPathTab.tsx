@@ -93,12 +93,14 @@ function distinctRoleDetails(chain: NonNullable<ReturnType<typeof buildOrderedPa
 
 function PathAnswer({
   result,
+  maxHops,
   anchorKey,
 }: {
   result: GraphPathResult;
+  maxHops: number;
   anchorKey?: string;
 }) {
-  if (result.receipts) return <ReceiptChain result={result.receipts} manifest={null} maxHops={6} />;
+  if (result.receipts) return <ReceiptChain result={result.receipts} manifest={result.manifest ?? null} maxHops={maxHops} />;
   const chain = buildOrderedPathChain(result);
   const uniqueRoleDetails = chain ? distinctRoleDetails(chain) : [];
   const isAnchor = (nodeId: string) =>
@@ -333,6 +335,7 @@ export function TracerPathTab({
       {currentResult && (
         <PathAnswer
           result={currentResult}
+          maxHops={maxHops}
           anchorKey={isAnchored ? anchorKey : undefined}
         />
       )}

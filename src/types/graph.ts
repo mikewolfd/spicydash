@@ -1,4 +1,4 @@
-import type { SixDegreesSearchResult } from './spicyEntities.ts';
+import type { PublicationV2Manifest, SixDegreesSearchResult } from './spicyEntities.ts';
 import type { CivicDestination } from './navigation.ts';
 
 export interface GraphEdgeRecord {
@@ -129,6 +129,8 @@ export interface TraceOptions {
 
 export interface GraphPathResult {
   receipts?: SixDegreesSearchResult;
+  /** Only published paths have a release whose original filings can be opened. */
+  manifest?: PublicationV2Manifest;
   fromId: string;
   fromLabel: string;
   toId: string;

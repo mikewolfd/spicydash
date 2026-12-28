@@ -88,6 +88,7 @@ interface DecodedFixtureEntry {
 }
 
 interface AllRawFixtures {
+  publicRecords: Record<string, RawFixtureEntry>;
   core: Record<string, RawFixtureEntry>;
   ownership: Record<string, RawFixtureEntry>;
   dark: Record<string, RawFixtureEntry>;
@@ -407,6 +408,41 @@ test('entity ID validation and Tier-2 reference badge detection enforce exact gr
   assert.equal(isTier2ReferenceId('ref_org:ct_0001234'), true);
   assert.equal(isTier2ReferenceId('ref_person:abc'), true);
   assert.equal(isTier2ReferenceId('org:acme_corp'), false);
+});
+
+test('an active entities table permits redirects and genuine misses but blocks withdrawn names and stale shards', async (t) => {
+  const { entities } = decodeGroup(rawFixtures.publicRecords);
+  const { tables, urlMap } = makeTableManifestFromGroup({
+    entities, entity_redirects: fixtures.entity_redirects, entity_resolution: fixtures.entity_resolution,
+    organizations: fixtures.organizations, projected_relationships: fixtures.projected_relationships, people: fixtures.people,
+  });
+  const raw = buildValidManifest({ tables, derivedTables: undefined });
+  const manifest = parsePublicationV2(raw, MANIFEST_URL);
+  const fetchImpl: typeof fetch = async (url) => {
+    const data = urlMap.get(String(url));
+    assert.ok(data, String(url));
+    return new Response(new Uint8Array(data));
+  };
+  await serveConnections(t, manifest, fetchImpl);
+  const load = (id: string) => loadEntityDossier(manifest, id, { fetchImpl });
+  for (const oldId of ['ref_org:ct_0001234', 'ref_org:res_redirect_old']) {
+    const redirected = await load(oldId);
+    assert.equal(redirected.found, true);
+    assert.equal(redirected.resolvedEntityId, 'org:acme_corp');
+    assert.equal(redirected.canonicalName, 'Acme active name');
+    assert.equal(redirected.resolution.status, 'redirected');
+  }
+  assert.equal((await load('org:split_old')).resolution.status, 'split');
+  for (const id of ['org:missing', 'org:apex_parent']) {
+    // The older connection file still has a public name for Apex.
+    const missing = await load(id);
+    assert.equal(missing.found, false);
+    assert.equal(missing.resolution.status, 'not_found');
+    assert.doesNotMatch(JSON.stringify(missing), /Apex Global Holdings/);
+  }
+  for (const id of ['org:holding_shell', 'person:withdrawn', 'org:private']) {
+    await assert.rejects(load(id), { code: 'security' });
+  }
 });
 
 test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes internal rows, enforces strict_links vs assumed_open, and attaches Derived α-ICON v1 receipts', async (t) => {

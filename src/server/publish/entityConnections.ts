@@ -79,7 +79,6 @@ const CONNECTION_COLUMNS = [
   'episode_count',
   'date_precision',
   'conflict',
-  'audience',
   'as_of',
 ];
 const DEFAULT_SPILL_THRESHOLD_ROWS = 200_000;

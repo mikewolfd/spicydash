@@ -10,6 +10,7 @@ import { ProvenanceBadge, RecordCredits } from './ui/RecordEvidence';
 interface Props { recordId: string; tier?: Provenance }
 
 export function VerifyAndCiteDrawer({ recordId, tier }: Props) {
+  if (!recordId.trim()) return null;
   return (
     <EvidenceDrawer title="Verify & Cite" label={tier === 'HYPOTHESIS_SIGNAL' ? 'Verify Primary Records' : undefined}>
       <Witnesses key={JSON.stringify([recordId, tier])} recordId={recordId} tier={tier} />

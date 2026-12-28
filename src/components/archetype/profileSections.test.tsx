@@ -186,6 +186,16 @@ describe('header, history and tiles', () => {
     assert.doesNotMatch(container.textContent ?? '', /0 linked/);
   });
 
+  it('offers witness verification only when a dossier identifies a graph record', async () => {
+    const { DossierSources } = await import('./DossierSources');
+    const dossier = { ...COMPANY, key: 'agency-report', graphNodeId: undefined };
+    const { container, rerender } = await renderNode(<DossierSources dossier={dossier} />);
+    assert.match(container.textContent ?? '', /Copy citation/);
+    assert.doesNotMatch(container.textContent ?? '', /Verify & Cite/);
+    rerender(<DossierSources dossier={{ ...dossier, graphNodeId: 'org:example' }} />);
+    assert.match(container.textContent ?? '', /Verify & Cite/);
+  });
+
   it('says what day the data is from, unless a banner gives the date of saved data', async () => {
     const { DossierSources } = await import('./DossierSources');
     const sources = async (facts: Partial<LiveArchetypeDossier>) => {

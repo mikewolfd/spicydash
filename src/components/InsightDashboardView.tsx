@@ -258,7 +258,6 @@ export function InsightDashboardView({
         shareAction={<ShareButton page={{ kind: 'dashboard', id: getCanonicalDashboardSlug(insight.id) }} title={stableTitle} />}
         extraActions={
           <CopyCitation
-            recordId={insight.id}
             source={citedSourceOfTable(insight.comparisonChart.sourceTable ?? primarySourceTable)}
             coverage={insight.updatedDate ? `site data refreshed ${insight.updatedDate}` : undefined}
             title={stableTitle}

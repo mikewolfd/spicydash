@@ -1,6 +1,7 @@
 import { RecordCredits } from '../ui/RecordEvidence';
 import { Database } from 'lucide-react';
 import type { LiveArchetypeDossier } from '../../types/entities';
+import { isValidEntityId } from '../../utils/entities/transport';
 import { citedSourceOfTable } from '../../utils/citation';
 import { formatDisplayRecordTitle } from '../../utils/dataTypeVisuals';
 import { formatCatalogUpdatedLabel } from '../../utils/formatters';
@@ -15,7 +16,8 @@ interface DossierSourcesProps {
 
 /** The end of a record's page: where its facts come from and how to cite it. */
 export function DossierSources({ dossier, onOpenCatalogDrawer }: DossierSourcesProps) {
-  // Saved data has a date of its own, which the banner at the top gives
+  const witnessId = [dossier.graphNodeId, dossier.key].find(isValidEntityId);
+  // The banner at the top gives the date of saved data.
   const dataDateLabel = dossier.staleData ? undefined : formatCatalogUpdatedLabel(dossier.dataDate);
 
   return (
@@ -33,7 +35,7 @@ export function DossierSources({ dossier, onOpenCatalogDrawer }: DossierSourcesP
           </Button>
         )}
         <CopyCitation
-          recordId={dossier.graphNodeId ?? dossier.key}
+          recordId={witnessId}
           source={citedSourceOfTable(dossier.servingTable) ?? citedSourceOfTable(dossier.ddkTables[0]?.tableName)}
           coverage={dataDateLabel && `site data refreshed ${dossier.dataDate}`}
           title={formatDisplayRecordTitle(dossier.title)}

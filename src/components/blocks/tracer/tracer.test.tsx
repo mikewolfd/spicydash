@@ -7,6 +7,9 @@ import type {
   GraphPathResult,
   WeightedNetworkLink,
 } from '../../../types/graph';
+import { GRAPH_PATHS_URL } from '../../../config/catalogUrls';
+import type { PublicationV2Manifest } from '../../../types/spicyEntities';
+import { queryDdkGraphPaths } from '../../../utils/entities/ddkGraphClient';
 import type { CorridorDisplayItem } from '../../../utils/corridorGrouping';
 import {
   installTestDom,
@@ -145,6 +148,26 @@ describe('record links in the tracer', () => {
     onPickQuickTarget: () => undefined,
     onPickDemoPair: () => undefined,
   };
+
+  it('uses the selected hop limit and opens the filings from a published route', async () => {
+    const { TracerPathTab } = await import('./TracerPathTab');
+    const paths = (found: boolean) => queryDdkGraphPaths(GRAPH_PATHS_URL, {
+      srcEntityId: 'org:agency', dstEntityId: 'org:committee', maxHops: 3,
+    }, { fetchImpl: async () => Response.json({ paths: found ? [{
+      start: { key: ['org:agency'], label: 'Agency' },
+      hops: [{ direction: 'out', edgeId: 'test:officer_of', target: { dataset: 'entities', key: ['org:committee'], label: 'Committee' } }],
+    }] : [] }) });
+    const missing = { ...PATH, found: false, edges: [], receipts: await paths(false) };
+    const { container, fireEvent, getByRole, findByText, rerender } = await renderNode(
+      <TracerPathTab {...PATH_TAB_PROPS} result={missing} maxHops={3} />
+    );
+    assert.match(container.textContent ?? '', /No connection found within 3 steps/);
+    const manifest = { tables: {} } as PublicationV2Manifest;
+    const found = { ...PATH, edges: [], receipts: await paths(true), manifest };
+    rerender(<TracerPathTab {...PATH_TAB_PROPS} result={found} maxHops={3} />);
+    fireEvent.click(getByRole('button', { name: /Filings about Committee/ }));
+    assert.ok(await findByText(/We could not find the filing in the data loaded here/));
+  });
 
   it('links an agency in a path to its agency page and leaves an unchecked committee as text', async () => {
     const { TracerPathTab } = await import('./TracerPathTab');

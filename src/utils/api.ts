@@ -158,7 +158,7 @@ export async function readBoundedJson(res: Response, maxBytes: number, label = '
   if (!res.body) {
     const ab = await res.arrayBuffer();
     if (ab.byteLength > maxBytes) throw new Error(`${label} exceeded ${maxBytes} byte limit.`);
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(ab)) as unknown;
+    return parseJsonResponse(res, ab, acceptEvents);
   }
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -183,7 +183,11 @@ export async function readBoundedJson(res: Response, maxBytes: number, label = '
     joined.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  const text = new TextDecoder('utf-8', { fatal: true }).decode(joined);
+  return parseJsonResponse(res, joined, acceptEvents);
+}
+
+function parseJsonResponse(res: Response, bytes: ArrayBuffer | Uint8Array, acceptEvents: boolean): unknown {
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   if (acceptEvents && res.headers.get('content-type')?.includes('text/event-stream')) {
     const message = text.split(/\r?\n/).find((line) => line.startsWith('data:'));
     if (!message) throw new Error('Missing tool response');

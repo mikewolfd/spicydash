@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { GRAPH_PATHS_URL, SPICYENTITIES_PUBLICATION_URL } from '../../config/catalogUrls.ts';
+import { findPath } from '../connectionFinder.ts';
+import { creditLine } from './publicRecords.ts';
 import { FLAG_IS_CURRENT, FLAG_IS_LINK, FLAG_IS_STRICT_LINK } from '../../data/spicyEntitiesMeta.ts';
 import type { PublicationV2Manifest } from '../../types/spicyEntities.ts';
 import {
@@ -25,10 +28,13 @@ const ORIGIN = 'https://data.spicygov.ai';
 const fixtures = JSON.parse(
   readFileSync(new URL('../../test/entitiesFixtures/zstdParquetFixtures.json', import.meta.url), 'utf8')
 ) as {
+  publicRecords: { nodes: { b64: string }; restrictedTopology: { b64: string } };
   worker: { nodes: { b64: string }; topo: { b64: string } };
   activeConduit: { nodes: { b64: string; rows: number }; topo: { b64: string; rows: number } };
 };
-const files = new Map([
+const files = new Map<string, Buffer>([
+  [ORIGIN + '/restricted-topology', Buffer.from(fixtures.publicRecords.restrictedTopology.b64, 'base64')],
+  [ORIGIN + '/licensed-nodes', Buffer.from(fixtures.publicRecords.nodes.b64, 'base64')],
   ...Object.entries(fixtures.worker).map(([name, file]): [string, Buffer] => [
     `${ORIGIN}/${name}`,
     Buffer.from(file.b64, 'base64'),
@@ -88,6 +94,72 @@ test('a names file over the size limit is read in part and gives the same answer
   );
 
   assert.equal((await inPart.egoNetwork({ entityId: 'org:unknown' })).found, false);
+});
+
+test('the published graph rejects internal edges between public names', async () => {
+  const graphArtifacts = { ...manifest.graphArtifacts!, topology: pin('restricted-topology', 2) };
+  await assert.rejects(openGraphSession({ ...manifest, graphArtifacts }, 'all', { fetchImpl }), { code: 'security' });
+});
+
+test('both eager and range-read graph nodes credit the named source behind each licensed hop', async () => {
+  const topology = pin('topo', 2);
+  const release = { ...manifest, attrGroups: { 9: ['Regional registry'] },
+    graphArtifacts: { ...manifest.graphArtifacts!, topology, nodes: pin('licensed-nodes', 3) } };
+  for (const maxParquetBytes of [undefined, topology.bytes]) {
+    wholeFileReads.length = 0;
+    let reads = 0;
+    const session = await openGraphSession(release, 'all', {
+      maxParquetBytes,
+      fetchImpl: async (input, init) => { reads++; return fetchImpl(input, init); },
+    });
+    const pair = { srcEntityId: 'org:alpha', dstEntityId: 'org:omega' };
+    const result = await session.findPaths(pair);
+    const initialReads = reads;
+    await session.findPaths({ ...pair, maxHops: 3 });
+    assert.equal(reads, initialReads, 'another path search should reuse labels from this release');
+    assert.equal(wholeFileReads.includes(release.graphArtifacts.nodes.url), maxParquetBytes === undefined);
+    assert.equal(result.paths[0]?.hopsDetail.length, 2);
+    for (const hop of result.paths[0].hopsDetail) {
+      assert.ok(hop.credits?.map(creditLine).includes('CC-BY-NC-4.0 · Regional registry · Attribution group 9'));
+    }
+  }
+});
+
+test('repeated live 404s share one pinned graph, but a 403 or dated request never reuses it', async (t) => {
+  const { nodes, topology } = manifest.graphArtifacts!;
+  const publication = {
+    schemaVersion: 'spicyentities.publication.v2', releaseId: 'test-release', lockSha256: 'a'.repeat(64),
+    publishedAt: '2026-12-23T00:00:00Z', baseUrl: ORIGIN, privacyAudit: { passed: true },
+    tables: { entities: { audience: 'publishable', rows: nodes.rows, bytes: nodes.bytes, parts: [{ ...nodes, partId: '1' }] } },
+    graphArtifacts: { audience: 'publishable', nodes, topology, active: { nodes, topology } },
+  };
+  let status = 404;
+  let liveReads = 0;
+  let manifestReads = 0;
+  wholeFileReads.length = 0;
+  t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input) === GRAPH_PATHS_URL) {
+      liveReads++;
+      return new Response(null, { status });
+    }
+    if (String(input) === SPICYENTITIES_PUBLICATION_URL) {
+      manifestReads++;
+      return Response.json(publication);
+    }
+    return fetchImpl(input, init);
+  });
+  const trace = (max: number) => findPath('org:alpha', 'org:omega', max);
+  const [short, longer] = await Promise.all([trace(1), trace(2)]);
+  assert.equal(short.found, false);
+  assert.equal(longer.hopCount, 2);
+  assert.equal(longer.manifest?.releaseId, publication.releaseId);
+  assert.equal((await trace(4)).manifest, longer.manifest);
+  await assert.rejects(findPath('org:alpha', 'org:omega', 2, { minHops: 1, asOfYear: 2024 }), { code: 'unavailable' });
+  status = 403;
+  await assert.rejects(trace(3), { status: 403 });
+  assert.equal(liveReads, 5);
+  assert.equal(manifestReads, 1);
+  assert.deepEqual(wholeFileReads.sort(), [nodes.url, topology.url].sort());
 });
 
 test('names that no connection of a kind joins take no room, and are not found in it', async () => {

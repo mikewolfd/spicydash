@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GRAPH_MACRO_URL, GRAPH_PATHS_URL } from '../../config/catalogUrls.ts';
+import { readBoundedJson } from '../api.ts';
 import { createDdkSearchEngine, normalizeDdkSearchResponse } from '../ddkSearchEngine.ts';
 import { providerLane, providerLink } from '../providerOwnership.ts';
 import { unpackNames } from './connectionFiles.ts';
@@ -8,7 +9,7 @@ import { queryDdkGraphPaths } from './ddkGraphClient.ts';
 import { buildNodeTable } from './graphCore.ts';
 import { fetchMacro, stressTest } from './graphFindings.ts';
 import { checkGraphAccess, MAX_FSGX_RANGE, PrivateGraphError, serviceUnavailable } from './graphRequest.ts';
-import { creditLine, safeRecordTree } from './publicRecords.ts';
+import { creditLine, isPublicRecord, safeRecordTree } from './publicRecords.ts';
 import { loadWitnessPack, parseWitnessPack } from './witnessPack.ts';
 
 const options = { srcEntityId: 'org:first', dstEntityId: 'org:last' };
@@ -185,4 +186,58 @@ test('witness packs preserve exact quotes, page numbers, and the release digest 
   }
   assert.equal(parseWitnessPack(pack, 'f', 'HYPOTHESIS_SIGNAL').citation, undefined);
   assert.equal(parseWitnessPack({ ...pack, items: [{ ...item, provenance: 'HYPOTHESIS_SIGNAL' }] }, 'f').citation, undefined);
+});
+
+test('only publishable string audiences can reach search, graph paths or citations', async () => {
+  for (const audience of ['internal_evidence_only', 'restricted', 'internal', 'enclave_private', 'unknown', '']) {
+    for (const key of ['audience', 'audienceScope', 'audience_scope']) {
+      assert.equal(isPublicRecord({ [key]: audience }), false);
+      assert.equal(isPublicRecord({ [key]: 'publishable' }), true);
+      assert.equal(isPublicRecord({ [key]: null }), true);
+    }
+    const row = { dataset: 'entities', key: 'org:hidden', title: 'Internal record', audience };
+    assert.equal(normalizeDdkSearchResponse({ rows: [row] }).candidates.length, 0);
+    const result = await queryDdkGraphPaths(GRAPH_PATHS_URL, options, {
+      fetchImpl: serve({ paths: [{ hops: [{ ...hop('org:last'), edgeState: { audience } }] }] }),
+    });
+    assert.equal(result.paths.length, 0);
+    const item = { audience, quote: 'Private', provenance: 'ASSERTED', page_anchor: 'p.1', source_url: 'https://www.cms.gov/' };
+    assert.throws(() => parseWitnessPack({ magic: 'FSPG0001', release_sha256: 'c'.repeat(64), page_anchored_count: 1,
+      hypothesis_bleed_count: 0, items: [item] }, 'record'), { code: 'integrity' });
+  }
+  const hit = { dataset: 'entities', key: 'org:hidden', title: 'Internal record' };
+  assert.equal(normalizeDdkSearchResponse({ audienceScope: 'restricted', rows: [hit] }).candidates.length, 0);
+  const file = { ids: ['org:public', 'org:hidden'], names: ['Public', 'Restricted'], connections: [2, 4] };
+  assert.deepEqual(unpackNames({ ...file, audience: ['publishable', 'internal_evidence_only'] }).map(([id]) => id), ['org:public']);
+  assert.deepEqual(unpackNames({ ...file, audience_scope: 'restricted' }), []);
+  assert.ok(isPublicRecord({ label: 'restricted', audience: 7 }));
+});
+
+test('a withdrawn proposal in formatted cells is distinct from a withdrawn identity', () => {
+  const dossier = { archetype: 'federal-agency', tables: [{ rows: [{ cells: { status: 'Withdrawn' } }] }] };
+  assert.ok(safeRecordTree(dossier));
+  assert.ok(safeRecordTree({ withdrawn: 0 }));
+  assert.ok(safeRecordTree({ object_withdrawn: 0, withdrawn: false }));
+  for (const flag of [{ withdrawn: true }, { withdrawn: 1 }, { status: 'withdrawn' }, { status: 'Withdrawn' }]) {
+    assert.equal(safeRecordTree({ entity_id: 'person:judge', ...flag }), false);
+    assert.equal(safeRecordTree({ ...dossier, tables: [{ rows: [{ ...dossier.tables[0].rows[0], ...flag }] }] }), false);
+    assert.equal(safeRecordTree({ ...dossier, references: [flag] }), false);
+  }
+  assert.equal(safeRecordTree({ cells: { status: 'withdrawn' } }), false);
+});
+
+test('buffered and streaming tool responses share event parsing and byte limits', async () => {
+  const frame = 'event: message\r\ndata: {"result":"café"}\r\n\r\n';
+  const size = new TextEncoder().encode(frame).byteLength;
+  for (const buffered of [false, true]) {
+    const response = (text: string) => {
+      const res = new Response(text, { headers: { 'Content-Type': 'text/event-stream; charset=utf-8' } });
+      if (buffered) Object.defineProperty(res, 'body', { value: null });
+      return res;
+    };
+    assert.deepEqual(await readBoundedJson(response(frame), size, 'witness', true), { result: 'café' });
+    await assert.rejects(readBoundedJson(response(frame), size - 1, 'witness', true), /exceeded/);
+    await assert.rejects(readBoundedJson(response('event: message'), size, 'witness', true), /Missing tool response/);
+    await assert.rejects(readBoundedJson(response(frame), size), SyntaxError);
+  }
 });

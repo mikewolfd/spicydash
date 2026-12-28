@@ -182,6 +182,8 @@ describe('page parts', () => {
       />
     );
     const { rerender } = render(view(''));
+    assert.ok(screen.getByRole('button', { name: 'Copy citation' }));
+    assert.ok(screen.queryByRole('button', { name: 'Verify & Cite' }) === null);
     rerender(view('a'));
     rerender(view('ab'));
     assert.equal(printListeners, 1);

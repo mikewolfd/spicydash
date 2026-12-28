@@ -287,7 +287,7 @@ export async function fetchStrictJson(
   }
 }
 
-export function intersectSchemaColumns(metadata: FileMetaData, requested?: string[]): string[] | undefined {
+export function intersectSchemaColumns(metadata: FileMetaData, requested?: readonly string[]): string[] | undefined {
   if (!requested || requested.length === 0) return undefined;
   const schemaCols = new Set(metadata.schema.map((s) => s.name));
   const filtered = requested.filter((c) => schemaCols.has(c));
@@ -391,7 +391,7 @@ export async function readVerifiedColumns(
   expectedOrigin: string,
   columns: string[],
   onRun: ColumnRunReader,
-  options: ClientRequestOptions & { label?: string } = {}
+  options: ClientRequestOptions & { label?: string; optionalColumns?: readonly string[] } = {}
 ): Promise<Record<string, string>> {
   const bytes = await fetchVerifiedArtifact(artifact, expectedOrigin, options);
   const file = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -403,15 +403,26 @@ export async function readVerifiedColumns(
     );
   }
   if (artifact.rows > 0) {
+    const optional = intersectSchemaColumns(metadata, options.optionalColumns) ?? [];
+    // hyparquet does not await its chunk callbacks. Surface validation failures on this read.
+    let failure: { cause: unknown } | undefined;
     await parquetRead({
       file,
       metadata,
       compressors,
       parsers: exactParsers,
       geoparquet: false,
-      columns,
-      onChunk: (chunk) => onRun(chunk.columnName, chunk.columnData, chunk.rowStart),
+      columns: [...columns, ...optional],
+      onChunk: (chunk) => {
+        if (failure) return;
+        try {
+          onRun(chunk.columnName, chunk.columnData, chunk.rowStart);
+        } catch (cause) {
+          failure = { cause };
+        }
+      },
     });
+    if (failure) throw failure.cause;
   }
   return extractKeyValueMetadata(metadata);
 }

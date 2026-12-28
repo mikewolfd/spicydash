@@ -1,4 +1,4 @@
-import { safeRecordTree } from './publicRecords.ts';
+import { safeRecordTree, VISIBILITY_COLUMNS } from './publicRecords.ts';
 /** The parts of a name's page that come straight from the entities tables. */
 import {
   AUDIENCE_REQUIRED_TABLES,
@@ -84,7 +84,7 @@ export async function readPublishableTableRows(
   const requireAudience = AUDIENCE_REQUIRED_TABLES.has(tableName);
   const out: TableRow[] = [];
   const requestedColumns = options.columns
-    ? Array.from(new Set([...options.columns, 'audience', 'status', 'withdrawn', 'visibility_rank', 'attr_group_id', ...(options.keyLookup?.columns ?? [])]))
+    ? Array.from(new Set([...options.columns, ...VISIBILITY_COLUMNS, ...(options.keyLookup?.columns ?? [])]))
     : undefined;
 
   for (const part of table.parts) {
