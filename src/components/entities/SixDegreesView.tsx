@@ -1,21 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeftRight, Network } from 'lucide-react';
-import { CONDUIT_HUB_CLASS_LABELS } from '../../data/spicyEntitiesMeta.ts';
 import type {
   DirectoryEntityItem,
-  PathHop,
   PublicationV2Manifest,
   RelationshipFamily,
   RelationshipGroup,
   RelationshipGroupMeta,
   SixDegreesSearchResult,
 } from '../../types/spicyEntities.ts';
-import { loadEdgeReceipts } from '../../utils/entities/dossier.ts';
 import { isAllowedGraphApiUrl, queryDdkGraphPaths } from '../../utils/entities/ddkGraphClient.ts';
 import {
   formatEntitiesErrorForReader,
   formatEntityName,
-  formatEntityRelLabel,
 } from '../../utils/entities/format.ts';
 import { buildEntitiesGraphWorkerUrl, DEFAULT_MAX_HOPS as MOST_STEPS } from '../../utils/entities/graphCore.ts';
 import {
@@ -29,7 +25,6 @@ import {
 import { isValidEntityId } from '../../utils/entities/transport.ts';
 import { createEntitiesWorkerClient, type EntitiesWorkerClient } from '../../utils/entities/workerBridge.ts';
 import { formatBytesCompact } from '../../utils/formatters.ts';
-import { countOf, joinNames } from '../../utils/joinNames.ts';
 import { AsyncState } from '../ui/AsyncState.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Card } from '../ui/Card.tsx';
@@ -38,10 +33,11 @@ import { ControlRow, SelectField } from '../ui/ControlRow.tsx';
 import { FilterChip } from '../ui/FilterChip.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { SectionHeader } from '../ui/SectionHeader.tsx';
-import { StatusBadge } from '../ui/StatusBadge.tsx';
-import { GlossaryText } from '../ui/TermDef.tsx';
-import { ConnectionBadges, ConnectionRow } from './ConnectionRow.tsx';
-import { EntityLink, EntityLinkById, useFiledName } from './EntityLink.tsx';
+import { GRAPH_PATHS_URL } from '../../config/catalogUrls';
+import { serviceUnavailable } from '../../utils/entities/graphRequest';
+import { ReceiptChain } from './ReceiptChain';
+import { PathControls, type PathLimits } from './PathControls';
+import { useFiledName } from './EntityLink.tsx';
 import { EntityNameBox } from './EntityNameBox.tsx';
 
 export interface SixDegreesViewProps {
@@ -87,7 +83,7 @@ function EndBox({
 }) {
   const linkedName = useFiledName(end.text === null ? end.entityId : '');
   const text =
-    end.text ?? (linkedName === undefined ? '' : linkedName ? formatEntityName(linkedName) : end.entityId);
+    end.text ?? (linkedName ? formatEntityName(linkedName) : '');
   return (
     <div className="min-w-0 flex-1">
       <EntityNameBox
@@ -105,128 +101,6 @@ function EndBox({
         }
       />
     </div>
-  );
-}
-
-/** One step of a route: what the next name is to the one above it. */
-function RouteStep({ hop, manifest }: { hop: PathHop; manifest: PublicationV2Manifest | null }) {
-  const filedName = useFiledName(hop.toName === hop.toEntityId ? hop.toEntityId : '');
-  return (
-    <li className="ml-1 border-l border-line-strong py-3 pl-4">
-      <ConnectionRow
-        entityId={hop.toEntityId}
-        name={filedName || hop.toName}
-        relation={formatEntityRelLabel(hop.relationshipType, hop.direction === 1 ? 'subject' : 'object')}
-        badges={
-          <>
-            <ConnectionBadges assumedOpen={hop.assumedOpen} />
-            {hop.toHubClass && (
-              <StatusBadge tone="warn">{CONDUIT_HUB_CLASS_LABELS[hop.toHubClass]}</StatusBadge>
-            )}
-          </>
-        }
-        loadReceipts={
-          manifest
-            ? () => loadEdgeReceipts(manifest, hop.fromEntityId, hop.toEntityId, hop.relationshipType)
-            : undefined
-        }
-      />
-    </li>
-  );
-}
-
-function SixDegreesResultsPanel({
-  result,
-  searched,
-  maxHops,
-  manifest,
-}: {
-  result: SixDegreesSearchResult;
-  /** The kinds of connection searched, up to the one that gave this result. */
-  searched: readonly SearchedKind[];
-  maxHops: number;
-  manifest: PublicationV2Manifest | null;
-}) {
-  if (result.paths.length === 0) {
-    return (
-      <Card className="space-y-2">
-        <SectionHeader title={`No connection found within ${countOf(maxHops, 'step')}`} />
-        <p className="max-w-prose text-sm leading-relaxed text-ink-secondary">
-          {searched.length > 1 ? (
-            <>We searched {joinNames(searched.map(({ label }) => `“${label}”`))}, one at a time.</>
-          ) : (
-            <GlossaryText text={result.hubCapExplanation} />
-          )}
-          {searched.length === 1 && ' Another kind of connection may join them.'}
-          {maxHops < MOST_STEPS && ' You can also allow more steps.'}
-        </p>
-      </Card>
-    );
-  }
-  const fewest = Math.min(...result.paths.map(({ hops }) => hops));
-  return (
-    <section className="space-y-4" aria-labelledby="entity-routes-heading">
-      <div className="space-y-1">
-        <h2 id="entity-routes-heading" className="font-editorial text-xl font-semibold text-ink">
-          {fewest === 0
-            ? 'Both names are the same record'
-            : `Connected in ${countOf(fewest, 'step')}`}
-        </h2>
-        <p className="max-w-prose text-sm leading-relaxed text-ink-secondary">
-          {fewest > 0 && searched.length > 0 && `Kind of connection: ${searched[searched.length - 1].label}. `}
-          {result.paths.length > 1 && `We found ${countOf(result.paths.length, 'route')}. `}
-          <GlossaryText text={result.hubCapExplanation} />
-        </p>
-      </div>
-      {fewest > 0 && (
-        <ol className="space-y-4">
-          {result.paths.map((path, idx) => (
-            <li key={`${path.entityIds.join('->')}-${idx}`}>
-              <Card as="div">
-                {(result.paths.length > 1 || (path.conduitHopCount ?? 0) > 0) && (
-                  <div className="mb-2 flex flex-wrap items-center gap-2">
-                    {result.paths.length > 1 && (
-                      <h3 className="text-xs font-semibold text-ink-muted">
-                        Route {idx + 1} · {countOf(path.hops, 'step')}
-                      </h3>
-                    )}
-                    {(path.conduitHopCount ?? 0) > 0 && (
-                      <StatusBadge tone="warn">
-                        Passes through {countOf(path.conduitHopCount ?? 0, 'shared intermediary', 'shared intermediaries')}
-                      </StatusBadge>
-                    )}
-                  </div>
-                )}
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  {path.hopsDetail[0].fromName === path.hopsDetail[0].fromEntityId ? (
-                    <EntityLinkById
-                      entityId={path.hopsDetail[0].fromEntityId}
-                      className="inline-flex min-h-11 items-center text-sm font-semibold sm:min-h-7"
-                    />
-                  ) : (
-                    <EntityLink
-                      entityId={path.hopsDetail[0].fromEntityId}
-                      name={path.hopsDetail[0].fromName}
-                      className="inline-flex min-h-11 items-center text-sm font-semibold sm:min-h-7"
-                    />
-                  )}
-                  {path.hopsDetail[0].fromHubClass && (
-                    <StatusBadge tone="warn">
-                      {CONDUIT_HUB_CLASS_LABELS[path.hopsDetail[0].fromHubClass]}
-                    </StatusBadge>
-                  )}
-                </div>
-                <ol>
-                  {path.hopsDetail.map((hop, hopIdx) => (
-                    <RouteStep key={`${hop.edgeIdx}-${hopIdx}`} hop={hop} manifest={manifest} />
-                  ))}
-                </ol>
-              </Card>
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
   );
 }
 
@@ -248,6 +122,8 @@ function SixDegreesSearchForm({
   onAnyGroup,
   onToggleAssumedOpen,
   onMaxHopsChange,
+  limits,
+  onLimitsChange,
   onSubmit,
 }: {
   src: PickedEnd;
@@ -267,6 +143,8 @@ function SixDegreesSearchForm({
   onAnyGroup: () => void;
   onToggleAssumedOpen: (checked: boolean) => void;
   onMaxHopsChange: (hops: number) => void;
+  limits: PathLimits;
+  onLimitsChange: (limits: PathLimits) => void;
   onSubmit: (event: FormEvent) => void;
 }) {
   return (
@@ -309,6 +187,7 @@ function SixDegreesSearchForm({
         </div>
 
         <div className="space-y-1">
+          <PathControls limits={limits} onChange={onLimitsChange} />
           <ControlRow>
             <label className="inline-flex items-center gap-2 text-sm text-ink">
               <span>Most steps</span>
@@ -338,7 +217,7 @@ function SixDegreesSearchForm({
           )}
         </div>
 
-        <Button type="submit" variant="primary" disabled={loading} className="max-sm:w-full">
+        <Button type="submit" variant="primary" disabled={loading || maxHops < limits.minHops} className="max-sm:w-full">
           <Network className="h-4 w-4" aria-hidden="true" />
           <span>{loading ? 'Searching…' : 'Find the shortest connection'}</span>
         </Button>
@@ -356,7 +235,7 @@ function resolveCandidateGraphApiUrl(
   if (remoteWorkerUrl && /\/api\/graph\/?$/i.test(remoteWorkerUrl) && isAllowedGraphApiUrl(remoteWorkerUrl)) {
     return remoteWorkerUrl;
   }
-  return null;
+  return GRAPH_PATHS_URL;
 }
 
 function buildShardQueue(
@@ -388,6 +267,7 @@ async function tryLiveGraphPaths(
     return await queryDdkGraphPaths(graphApiUrl, searchOptions, { signal });
   } catch (liveErr) {
     if (signal.aborted) return null;
+    if (!serviceUnavailable(liveErr) || searchOptions.asOfYear !== undefined) throw liveErr;
     console.warn('[SixDegreesView] live graph API unavailable, falling back to browser shards', {
       source: 'ddk-search-graph-v2',
       op: 'paths',
@@ -464,6 +344,7 @@ export function SixDegreesView({
   // The same array until the choice changes: a search runs again whenever this does.
   const selectedGroups = userSelectedGroups ?? ANY_KIND;
   const [includeAssumedOpen, setIncludeAssumedOpen] = useState(false);
+  const [limits, setLimits] = useState<PathLimits>({ minHops: 1 });
   const [maxHops, setMaxHops] = useState(MOST_STEPS);
   const [loading, setLoading] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
@@ -523,11 +404,6 @@ export function SixDegreesView({
         setErrorMsg('The data is still loading. Try again in a moment.');
         return;
       }
-      if (!manifest.graphArtifacts) {
-        setProxyEndpoint(null);
-        setErrorMsg('This version of the data does not include what this search needs.');
-        return;
-      }
 
       setLoading(true);
       setErrorMsg(null);
@@ -536,9 +412,11 @@ export function SixDegreesView({
       setStatusNote(null);
 
       const candidateGraphApiUrl = resolveCandidateGraphApiUrl(manifest, remoteWorkerUrl);
-      const queue = buildShardQueue(manifest, selectedGroups, canSearchAll);
+
 
       const searchOptions = {
+        ...limits,
+        strictTransit: true,
         srcEntityId: cleanSrc,
         dstEntityId: cleanDst,
         maxHops,
@@ -560,6 +438,9 @@ export function SixDegreesView({
           setResult({ found: liveFound, searched: [] });
           return;
         }
+        if (limits.asOfYear !== undefined) throw new Error('A dated search needs the live service and all kinds of connections.');
+        if (!manifest.graphArtifacts) throw new Error('This release does not include a local graph.');
+        const queue = buildShardQueue(manifest, selectedGroups, canSearchAll);
         const searched: SearchedKind[] = [];
         for (const kind of queue) {
           const shardFamily = kind?.family ?? 'all';
@@ -583,7 +464,7 @@ export function SixDegreesView({
         if (searchSeq !== searchSeqRef.current) return;
         workerClientRef.current?.setLoadedShardKey(null);
         let nextProxyEndpoint: string | null = null;
-        if (remoteWorkerUrl) {
+        if (remoteWorkerUrl && manifest.graphArtifacts && serviceUnavailable(err)) {
           try {
             nextProxyEndpoint = buildEntitiesGraphWorkerUrl(
               remoteWorkerUrl,
@@ -599,7 +480,7 @@ export function SixDegreesView({
         if (searchSeq === searchSeqRef.current) setLoading(false);
       }
     },
-    [manifest, selectedGroups, maxHops, includeAssumedOpen, remoteWorkerUrl]
+    [manifest, selectedGroups, maxHops, includeAssumedOpen, remoteWorkerUrl, limits]
   );
 
   useEffect(() => {
@@ -642,7 +523,13 @@ export function SixDegreesView({
         onToggleGroup={toggleGroup}
         onAnyGroup={() => setUserSelectedGroups(null)}
         onToggleAssumedOpen={setIncludeAssumedOpen}
-        onMaxHopsChange={setMaxHops}
+        limits={limits}
+        onLimitsChange={(next) => {
+          setLimits(next);
+          setMaxHops((prev) => Math.max(prev, next.minHops));
+          if (next.asOfYear !== undefined) setUserSelectedGroups(null);
+        }}
+        onMaxHopsChange={(n) => setMaxHops(Math.max(n, limits.minHops))}
         onSubmit={handleSubmit}
       />
 
@@ -678,7 +565,7 @@ export function SixDegreesView({
       )}
 
       {result && !loading && (
-        <SixDegreesResultsPanel
+        <ReceiptChain
           result={result.found}
           searched={result.searched}
           maxHops={maxHops}

@@ -83,6 +83,7 @@ const NEXT_QUESTIONS_BY_DASHBOARD: Readonly<Record<string, readonly QuestionId[]
   'fcc-filings': ['rules', 'gao', 'technologyBills'],
   'gao-recommendations': ['rules', 'agencyChanges', 'leases'],
   'medicare-medicaid-drugs': ['doctorPayments', 'healthBills', 'rules'],
+  'healthcare-provider-ownership': ['doctorPayments', 'barred', 'healthBills'],
   'clinician-industry-payments': ['drugs', 'healthBills', 'barred'],
   'agency-history': ['rules', 'gao', 'orders'],
   'supreme-court-cases': ['agencyLawsuits', 'judgeGifts', 'namedLaws'],

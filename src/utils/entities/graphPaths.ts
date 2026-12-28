@@ -295,7 +295,8 @@ function searchSingleTier(
   includeAssumedOpen: boolean,
   allowedRelTypes: Uint8Array | null,
   nodeDeg: Int32Array,
-  maxPaths: number
+  maxPaths: number,
+  minHops = 1
 ): SingleTierOutput {
   const fwdDist = new Int32Array(graph.numNodes).fill(-1);
   const bwdDist = new Int32Array(graph.numNodes).fill(-1);
@@ -371,6 +372,7 @@ function searchSingleTier(
 
   const shortestHops = dF + dB;
   const found = reconstructShortestDagPaths(sIdx, tIdx, dF, dB, meetNodes, fwdParents, bwdParents, nodeDeg, maxPaths);
+  if (shortestHops < minHops) found.clear();
   if (found.size < maxPaths && shortestHops < maxHops) {
     for (let targetLen = shortestHops + 1; targetLen <= maxHops; targetLen++) {
       enumerateLongerLengthPaths(
@@ -427,6 +429,7 @@ function hydratePaths(
       const intermediateFrom = i > 0 ? fromHubClass : null;
       const hubClass = intermediateTo ?? intermediateFrom;
       hopsDetail.push({
+        ...(graph.nodeCredits && { credits: [fromIdx, toIdx].flatMap((idx) => graph.nodeCredits?.get(idx) ?? []) }),
         fromEntityId: graph.entityIds[fromIdx],
         fromName: graph.canonicalNames[fromIdx] || graph.entityIds[fromIdx],
         toEntityId: graph.entityIds[toIdx],
@@ -549,7 +552,7 @@ export function findShortestPaths(
   const allowedRelTypes = buildAllowedRelTypeBitset(graph.relTypeVocab, families, options.relationshipGroups);
   const nodeDeg = includeAssumedOpen ? graph.linkDegree : graph.strictDegree;
   const tier1 = searchSingleTier(
-    graph, sIdx, tIdx, tier1HubCap, true, maxHops, includeAssumedOpen, allowedRelTypes, nodeDeg, maxPaths
+    graph, sIdx, tIdx, tier1HubCap, true, maxHops, includeAssumedOpen, allowedRelTypes, nodeDeg, maxPaths, options.minHops
   );
 
   if (tier1.paths.length > 0) {
@@ -575,7 +578,7 @@ export function findShortestPaths(
   }
 
   const tier2 = searchSingleTier(
-    graph, sIdx, tIdx, tier2HubCap, false, maxHops, includeAssumedOpen, allowedRelTypes, nodeDeg, maxPaths
+    graph, sIdx, tIdx, tier2HubCap, Boolean(options.strictTransit), maxHops, includeAssumedOpen, allowedRelTypes, nodeDeg, maxPaths, options.minHops
   );
   if (tier2.paths.length > 0) {
     const hydrated = hydratePaths(graph, 2, tier2.paths);

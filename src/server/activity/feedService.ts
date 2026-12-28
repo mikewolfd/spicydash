@@ -1,3 +1,5 @@
+import { fetchMacro } from '../../utils/entities/graphFindings.ts';
+import { serviceUnavailable } from '../../utils/entities/graphRequest.ts';
 import type { LiveActivityFeedPayload } from '../../types/entities.ts';
 import { TtlCache } from '../../utils/ttlCache.ts';
 import { readBoundedParquetSlice, readFullTableColumns } from '../core/parquetSlice.ts';
@@ -83,6 +85,11 @@ async function computeLiveActivityFeed(
 
   return {
     releaseId: manifest.releaseId,
+    spikes: await fetchMacro().catch((error: unknown) => {
+      const state = serviceUnavailable(error) ? 'unavailable' : 'refused';
+      console.warn('[activity] Live spikes could not be published', { state });
+      return state;
+    }),
     releaseShortId: manifest.releaseShortId,
     computedAt: new Date().toISOString(),
     source: 'live',

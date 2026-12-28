@@ -1,3 +1,4 @@
+import { containsLead, safeRecordTree } from './publicRecords.ts';
 import { SPICYENTITIES_POWER_DIFF_INDEX_URL } from '../../config/catalogUrls.ts';
 import type {
   ClientRequestOptions,
@@ -297,6 +298,7 @@ export function parsePowerDiffV1(raw: unknown): PowerDiffV1 {
     throw new SpicyEntitiesClientError(`Unsupported power_diff schema_version "${String(raw.schema_version)}"`);
   }
   if (
+    !safeRecordTree(raw) || containsLead(raw) ||
     !isPlainRecord(raw.privacy) ||
     raw.privacy.audience !== 'publishable' ||
     raw.privacy.contains_private_individuals !== false

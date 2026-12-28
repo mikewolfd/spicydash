@@ -137,7 +137,7 @@ test('data gate: a dashboard that is missing, listed twice or failed to build fa
   const problemWith = async (load: () => string[]) => (await runTruthCase(combined, { ...NO_SITE, allDashboards: async () => load() }, NO_SOURCE)).problem;
   assert.equal(await problemWith(() => listDashboards({ insights })), null);
   assert.match((await problemWith(() => listDashboards({ insights: insights.slice(1) }))) ?? '', /1 missing/);
-  assert.match((await problemWith(() => listDashboards({ insights: [...insights, insights[0]] }))) ?? '', /28 shown, 27/);
+  assert.match((await problemWith(() => listDashboards({ insights: [...insights, insights[0]] }))) ?? '', /29 shown, 28/);
   assert.match((await problemWith(() => listDashboards({ insights, failedIds: ['bankruptcy-filings'] }))) ?? '', /bankruptcy-filings \(failed to build\)/);
   // What the server did on 8438731: one dashboard without a chart value took down the whole list.
   assert.match((await problemWith(() => { throw new Error('Missing dashboard measures for bankruptcy-filings'); })) ?? '', /bankruptcy-filings/);

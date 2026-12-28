@@ -17,6 +17,7 @@ import {
   TopicRules,
 } from './topic/TopicSections';
 import { AsyncState } from './ui/AsyncState';
+import { StatutoryLifecycleRail } from './ui/StatutoryLifecycleRail';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { NextQuestions } from './ui/NextQuestions';
 import { PageContents } from './ui/PageContents';
@@ -179,6 +180,8 @@ export function TopicLensView({
             </>
           )}
         </div>
+
+        {briefing && <StatutoryLifecycleRail subject={briefing.name} />}
 
         {loading && !briefing && (
           <div className="min-h-96">

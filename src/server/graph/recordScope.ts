@@ -1,3 +1,4 @@
+import { isPublicRecord, VISIBILITY_COLUMNS } from '../../utils/entities/publicRecords.ts';
 /**
  * Which part of the entities release record pages use. The release describes 21 million
  * organizations and 6 million connections, most of them state business registrations and grants.
@@ -15,7 +16,7 @@ type Row = Record<string, unknown>;
 
 export function isRecordConnection(row: Row): boolean {
   const type = str(row.relationship_type);
-  return (DIRECTORY_LINK_TYPES.has(type) || BOARD_LINK_TYPES.has(type)) && !isStateCommitteeSeat(type, row.asserted_by);
+  return isPublicRecord(row) && (DIRECTORY_LINK_TYPES.has(type) || BOARD_LINK_TYPES.has(type)) && !isStateCommitteeSeat(type, row.asserted_by);
 }
 
 /** A kind that is gone from the release was probably renamed, and its links would go missing unnoticed. */
@@ -45,7 +46,9 @@ export async function readRecordConnections(manifest: CatalogManifestCache): Pro
         rows.push(row);
         for (const id of [str(row.subject_entity_id), str(row.object_entity_id)]) if (id) ends.add(id);
       }
-    }
+    },
+    undefined,
+    [...VISIBILITY_COLUMNS, 'subject_status', 'object_status', 'subject_withdrawn', 'object_withdrawn']
   );
   assertEveryLinkType(rows);
   return { rows, ends };
@@ -57,5 +60,5 @@ export async function readRecordConnections(manifest: CatalogManifestCache): Pro
  */
 export function isRecordOrganization(row: Row, { ends }: Pick<RecordConnections, 'ends'>): boolean {
   const id = str(row.org_id);
-  return ends.has(id) || !isTier2ReferenceId(id);
+  return isPublicRecord(row) && (ends.has(id) || !isTier2ReferenceId(id));
 }

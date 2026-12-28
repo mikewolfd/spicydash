@@ -709,7 +709,7 @@ export async function openRangeParquet(
     readRow: async (row, columns) =>
       (await parquetReadObjects({
         ...base,
-        columns,
+        columns: intersectSchemaColumns(metadata, columns),
         rowStart: row,
         rowEnd: row + 1,
         useOffsetIndex: true,

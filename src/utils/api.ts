@@ -154,7 +154,7 @@ export function strictBrowserFetch(
  * Reads a UTF-8 JSON body with a strict streaming byte ceiling so oversized
  * responses are canceled before buffering everything into memory.
  */
-export async function readBoundedJson(res: Response, maxBytes: number, label = 'response'): Promise<unknown> {
+export async function readBoundedJson(res: Response, maxBytes: number, label = 'response', acceptEvents = false): Promise<unknown> {
   if (!res.body) {
     const ab = await res.arrayBuffer();
     if (ab.byteLength > maxBytes) throw new Error(`${label} exceeded ${maxBytes} byte limit.`);
@@ -183,7 +183,13 @@ export async function readBoundedJson(res: Response, maxBytes: number, label = '
     joined.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(joined)) as unknown;
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(joined);
+  if (acceptEvents && res.headers.get('content-type')?.includes('text/event-stream')) {
+    const message = text.split(/\r?\n/).find((line) => line.startsWith('data:'));
+    if (!message) throw new Error('Missing tool response');
+    return JSON.parse(message.slice(5)) as unknown;
+  }
+  return JSON.parse(text) as unknown;
 }
 
 /** Validates that a live DDK API URL uses HTTPS on an allowlisted host (or loopback HTTP in tests). */

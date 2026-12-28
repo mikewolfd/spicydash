@@ -1,3 +1,5 @@
+import { creditsOf } from '../../utils/entities/publicRecords';
+import { RecordCredits } from '../ui/RecordEvidence';
 import { useEffect, useMemo, useState } from 'react';
 import { DEFAULT_SPICYENTITIES_ORIGIN } from '../../config/catalogUrls.ts';
 import { RELATIONSHIP_GROUPS, RELATIONSHIP_LISTS, relationshipGroupOf } from '../../data/connectionGroups.ts';
@@ -37,6 +39,7 @@ import { MetaLine } from './MetaLine.tsx';
 
 export interface PowerDiffViewProps {
   manifest: PublicationV2Manifest | null;
+  latestOnly?: boolean;
 }
 
 type DiffTabId =
@@ -245,12 +248,12 @@ const releaseLabel = (release: PowerDiffV1['curr_release']): string =>
     ? `${formatReleaseName(release.release_id).toLowerCase()} (${formatRecordDate(release.published_at.slice(0, 10), 'exact_day')})`
     : formatReleaseName(release.release_id).toLowerCase();
 
-export function PowerDiffView({ manifest }: PowerDiffViewProps) {
+export function PowerDiffView({ manifest, latestOnly }: PowerDiffViewProps) {
   // A release change invalidates the selection, even if the next index fails.
-  return <PowerDiffPanel key={JSON.stringify([manifest?.releaseId, manifest?.powerDiff])} manifest={manifest} />;
+  return <PowerDiffPanel key={JSON.stringify([manifest?.releaseId, manifest?.powerDiff])} manifest={manifest} latestOnly={latestOnly} />;
 }
 
-function PowerDiffPanel({ manifest }: PowerDiffViewProps) {
+function PowerDiffPanel({ manifest, latestOnly }: PowerDiffViewProps) {
   const [entries, setEntries] = useState<PowerDiffIndexEntry[]>([]);
   const [selectedUrl, setSelectedUrl] = useState('');
   const [diff, setDiff] = useState<PowerDiffV1 | null>(null);
@@ -263,6 +266,14 @@ function PowerDiffPanel({ manifest }: PowerDiffViewProps) {
   const pointer = manifest?.powerDiff;
   useEffect(() => {
     const controller = new AbortController();
+    if (latestOnly) {
+      if (pointer?.latestUrl && pointer.latestSha256) setSelectedUrl(pointer.latestUrl);
+      else {
+        setErrorMsg('No verified comparison available.');
+        setLoading(false);
+      }
+      return;
+    }
     powerDiffChoices(pointer, expectedOrigin, { signal: controller.signal })
       .then((choices) => {
         if (controller.signal.aborted) return;
@@ -275,7 +286,7 @@ function PowerDiffPanel({ manifest }: PowerDiffViewProps) {
         setLoading(false);
       });
     return () => controller.abort();
-  }, [expectedOrigin, pointer]);
+  }, [expectedOrigin, pointer, latestOnly]);
 
   useEffect(() => {
     if (!selectedUrl) return;
@@ -408,11 +419,12 @@ function PowerDiffPanel({ manifest }: PowerDiffViewProps) {
 
       {diff && !loading && (
         <>
-          {entries.length === 0 && (
+          {!latestOnly && entries.length === 0 && (
             <p role="status" className="text-sm text-ink-secondary">
               The change history is unavailable. Showing the latest verified comparison only.
             </p>
           )}
+          <RecordCredits credits={creditsOf(diff, manifest?.attrGroups)} />
           <ChangeFigures summary={diff.summary} />
 
           <div className="space-y-3">

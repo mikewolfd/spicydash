@@ -66,7 +66,7 @@ const insightStore = new TtlCache<InsightDashboard>({
   maxEntries: 64,
 });
 
-/** Only the 26 canonical dashboard slugs are valid (greenfield — no legacy IDs). */
+/** Only canonical dashboard slugs are valid (greenfield — no legacy IDs). */
 export function isValidInsightId(id: string): boolean {
   return DASHBOARD_CATALOG_BY_SLUG.has(id);
 }
@@ -125,7 +125,7 @@ async function computeCachedSourceInsight(
       return withCardFigures({
         ...data,
         ddkTables: sources.describe(data),
-        releaseId: manifest.releaseId,
+        releaseId: data.releaseId ?? manifest.releaseId,
         title: base.title,
         kicker: base.kicker,
       });

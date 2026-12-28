@@ -1,0 +1,74 @@
+import type { DashboardExploreResponse } from '../../types/entities';
+import { isHeuristic, providerLane } from '../../utils/providerOwnership';
+import { safeRecordTree } from '../../utils/entities/publicRecords';
+import { ProvenanceBadge } from '../ui/RecordEvidence';
+import { StatusBadge } from '../ui/StatusBadge';
+import { EntityLink } from './EntityLink';
+
+/** Group the current page by owner. Every sale reads from the buyer down to the seller. */
+export function ProviderOwnershipTree({ data }: { data: DashboardExploreResponse }) {
+  const groups = new Map<string, typeof data.rows>();
+  for (const row of data.rows) {
+    const link = row.providerLink;
+    if (!link || providerLane(link) !== data.activeTab || !safeRecordTree(row)) continue;
+    const group = groups.get(link.from) ?? [];
+    group.push(row);
+    groups.set(link.from, group);
+  }
+  return (
+    <div className="space-y-4 text-sm">
+      <p className="text-ink-secondary">
+        {data.activeTab.startsWith('filings')
+          ? 'Both parties appear on the same CMS filing. This release gives no evidence grade for matching them across sources.'
+          : 'Confirmed IDs use evidence grades E1–E3. Possible matches use E4–E5. Roles with uncertain end dates are listed separately.'}
+      </p>
+      {!groups.size && (
+        <p>
+          No links to show here. Records held for review could change these results.
+          {data.activeTab === 'strict' && data.tabs?.some(({ id }) => id === 'filings') &&
+            ' Choose “Original CMS filings” to see the names and roles Medicare reported.'}
+        </p>
+      )}
+      <ul aria-label="Owners, managers and buyers on this page" className="space-y-4">
+        {[...groups].map(([id, rows]) => (
+          <li key={id} className="rounded-lg border border-line px-4 py-2 wrap-anywhere">
+            <EntityLink entityId={id} name={rows[0].cells.owner} className="inline-flex min-h-11 items-center font-semibold" />
+            <ul className="ml-2 border-l border-line-strong pl-4 divide-y divide-line">
+              {rows.map(({ id: key, cells, providerLink: link, cellSubtext }) => link && (
+                <li key={key} className="py-2">
+                  <p className="text-xs text-ink-secondary">{cells.owner} › {link.role}{link.date && ' · ' + link.date}</p>
+                  <EntityLink entityId={link.to} name={cells.provider} className="inline-flex min-h-11 items-center font-medium" />
+                  <div className="flex flex-wrap gap-2">
+                    {isHeuristic(link) && <ProvenanceBadge tier="HYPOTHESIS_SIGNAL" />}
+                    {link.assumedOpen && <StatusBadge tone="warn">May have ended</StatusBadge>}
+                  </div>
+                  {link.excluded && <p className="font-semibold text-warn-ink">Subsidiary listed as excluded by an agency</p>}
+                  {cellSubtext?.owner && <p className="text-xs text-ink-secondary">{cellSubtext.owner}</p>}
+                  <details>
+                    <summary className="min-h-11 cursor-pointer py-3 text-link">Search related records by name</summary>
+                    <p className="text-xs text-ink-secondary">Check each result. Different providers can share a name.</p>
+                    <div className="flex flex-wrap gap-x-5 text-link underline">
+                      <a className="inline-flex min-h-11 items-center"
+                        href={`#/dashboard/clinician-industry-payments?tab=payments&q=${encodeURIComponent(cells.provider)}`}>
+                        Search clinician payments
+                      </a>
+                      <a className="inline-flex min-h-11 items-center"
+                        href={`#/dashboard/awards-and-leases?tab=exclusions&q=${encodeURIComponent(cells.provider)}`}>
+                        Search exclusions
+                      </a>
+                    </div>
+                  </details>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+      <p className="flex flex-wrap gap-x-5 text-link underline">
+        <a className="inline-flex min-h-11 items-center" href="#/dashboard/clinician-industry-payments?tab=payments">Check payments to clinicians</a>
+        <a className="inline-flex min-h-11 items-center" href="#/entity/federal-agency/urn%3Aref%3Afederal-register-agency%3A45">Check CMS rules and dockets</a>
+        <a className="inline-flex min-h-11 items-center" href="#/dashboard/awards-and-leases?tab=exclusions">Look up excluded companies</a>
+      </p>
+    </div>
+  );
+}

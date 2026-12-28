@@ -400,12 +400,15 @@ export async function scanReleaseTable(
   tableName: string,
   columns: string[],
   visit: (rows: Record<string, unknown>[]) => void,
-  older?: { dateColumn: string; before: string; columns: readonly string[] }
+  older?: { dateColumn: string; before: string; columns: readonly string[] },
+  optionalColumns: readonly string[] = []
 ): Promise<void> {
   let visited = 0;
   const olderColumns = columns.filter((column) => older?.columns.includes(column));
   const parts = await openReleaseTableParts(manifest, tableName);
   for (const part of parts) {
+    const selected = optionalColumns.length ? [...new Set([...columns,
+      ...optionalColumns.filter((name) => part.meta.schema.some((field) => field.name === name))])] : columns;
     let rowStart = 0;
     let waiting: Promise<Record<string, unknown>[]>[] = [];
     let waitingRows = 0;
@@ -424,7 +427,7 @@ export async function scanReleaseTable(
       const dates = group.columns.find((c) => c.meta_data?.path_in_schema.join('.') === older?.dateColumn);
       const lastDay = formatIsoDate(dates?.meta_data?.statistics?.max_value);
       const isOlder = older !== undefined && lastDay !== '' && lastDay < older.before;
-      waiting.push(readPartRange([part], isOlder ? olderColumns : columns, rowStart, rowEnd));
+      waiting.push(readPartRange([part], isOlder ? olderColumns : selected, rowStart, rowEnd));
       waitingRows += groupRows;
       rowStart = rowEnd;
     }

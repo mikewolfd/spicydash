@@ -25,6 +25,7 @@ export interface DashboardCatalogEntry {
   relatedSlugs: readonly string[];
   searchKeywords: readonly string[];
   featured?: boolean;
+  coverageNote?: { label: string; scopeText: string; kind: 'stale' | 'partial' | 'scope' };
 }
 
 export const DASHBOARD_GROUPS: readonly DashboardGroupDefinition[] = [
@@ -46,8 +47,8 @@ export const DASHBOARD_GROUPS: readonly DashboardGroupDefinition[] = [
     id: 'companies-and-ownership',
     title: 'Companies & ownership',
     shortTitle: 'Companies & ownership',
-    summary: 'Parent-subsidiary trees, board seats, SEC corporate reports, SEC cases, and bankruptcy court filings.',
-    dashboardSlugs: ['company-ownership-and-boards', 'sec-corporate-reports', 'sec-enforcement-actions', 'bankruptcy-filings'],
+    summary: 'Parent-subsidiary trees, board seats, SEC corporate reports, SEC cases, bankruptcy filings and health care facilities.',
+    dashboardSlugs: ['company-ownership-and-boards', 'sec-corporate-reports', 'sec-enforcement-actions', 'bankruptcy-filings', 'healthcare-provider-ownership'],
   },
   {
     id: 'ethics-and-disclosures',
@@ -112,6 +113,7 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
   },
   {
     slug: 'awards-and-leases',
+    coverageNote: { kind: 'partial', label: '1 Agency Only', scopeText: 'Only the individual payments tab covers a single agency. Recipient totals cover the whole government.' },
     groupId: 'budget-and-spending',
     title: 'Federal awards, barred companies and leased buildings',
     cardSummary: 'Who receives the most federal money, who is barred from federal work, and which buildings does the government lease?',
@@ -162,7 +164,7 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
     relatedSlugs: ['lobbying-and-outside-spending', 'executive-orders-and-statements', 'former-officials-and-data-flags'],
     searchKeywords: ['fara', 'foreign agent', 'foreign principals', 'doj', 'foreign lobbying'],
   },
-  // 3. Companies & ownership (3)
+  // 3. Companies & ownership (5)
   {
     slug: 'company-ownership-and-boards',
     groupId: 'companies-and-ownership',
@@ -195,6 +197,7 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
   },
   {
     slug: 'bankruptcy-filings',
+    coverageNote: { kind: 'stale', label: '2022 Snapshot', scopeText: 'The court archive ends in September 2022.' },
     groupId: 'companies-and-ownership',
     title: 'Bankruptcy court cases, 1986 to 2022',
     cardSummary: 'How many bankruptcy cases did federal courts list as of September 2022, and which companies filed?',
@@ -202,6 +205,16 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
     legacyIds: ['insight-corporate-distress'],
     relatedSlugs: ['sec-corporate-reports', 'supreme-court-cases', 'company-ownership-and-boards'],
     searchKeywords: ['bankruptcy', 'chapter 11', 'chapter 7', 'dockets', 'courts', 'insolvency'],
+  },
+  {
+    slug: 'healthcare-provider-ownership',
+    groupId: 'companies-and-ownership',
+    title: 'Healthcare facility sales and ownership',
+    cardSummary: 'Who owns or manages Medicare and Medicaid facilities, and which facilities changed hands?',
+    primaryLegacyId: 'insight-provider-ownership',
+    legacyIds: ['insight-provider-ownership'],
+    relatedSlugs: ['clinician-industry-payments', 'medicare-medicaid-drugs', 'company-ownership-and-boards'],
+    searchKeywords: ['healthcare', 'hospital', 'ownership', 'nursing home', 'facility sales', 'CMS', 'Medicare', 'Medicaid'],
   },
   // 4. Ethics & disclosures (2)
   {
@@ -311,6 +324,7 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
   },
   {
     slug: 'medicare-medicaid-drugs',
+    coverageNote: { kind: 'scope', label: 'Gross Pre-Rebate', scopeText: 'Drug spending figures exclude the effect of rebates.' },
     groupId: 'agencies-rules-and-health',
     title: 'Medicare and Medicaid drug spending and hospitals',
     cardSummary: 'Which drugs account for the most Medicare and Medicaid spending before rebates?',

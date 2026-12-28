@@ -1,3 +1,4 @@
+import type { Attribution } from './recordEvidence.ts';
 import type { CoverageState } from './coverage.ts';
 import type { AgencyHistory } from './agencyHistory.ts';
 import type { NameAnswer } from './nameLookup.ts';
@@ -60,6 +61,7 @@ export interface InsightDashboard {
   supportingCharts?: ComparisonChartSection[];
   /** Displayed above any finding computed with an explicitly requested file preview. */
   sampleCoverage?: DashboardSample[];
+  reviewNote?: string;
   ruleTiming?: RuleTiming;
   courtCoalitions?: CourtCoalitions;
   moneySectionTitle?: string;
@@ -84,6 +86,7 @@ export interface TopicLens {
 }
 
 export interface LiveSearchMatch {
+  credits?: Attribution[];
   key: string;
   archetype: EntityArchetypeId;
   archetypeLabel: string;
@@ -230,6 +233,7 @@ export interface RecordVideos {
 }
 
 export interface LiveArchetypeDossier {
+  credits?: Attribution[];
   /** Set when this record has a topic page, which then shows in its place. */
   topicSlug?: string;
   destinations?: Record<string, CivicDestination>;
@@ -356,6 +360,8 @@ export interface ActivitySourceStatus {
 }
 
 export interface LiveActivityFeedPayload {
+  /** Read alongside the activity feed. Older feeds omit it and request live spikes in the browser. */
+  spikes?: import('./recordEvidence.ts').Finding[] | 'unavailable' | 'refused';
   releaseId: string;
   releaseShortId: string;
   computedAt: string;

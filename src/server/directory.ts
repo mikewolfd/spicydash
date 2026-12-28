@@ -1,3 +1,4 @@
+import { creditsOf, isPublicRecord } from '../utils/entities/publicRecords.ts';
 import givenNames from '../../third_party/congressional-tech/person-nicknames.json' with { type: 'json' };
 import extraGivenNames from '../data/extraGivenNames.json' with { type: 'json' };
 import type { EntityArchetypeId } from '../types/navigation.ts';
@@ -124,7 +125,7 @@ const roles: Record<string, [EntityArchetypeId, string]> = {
 export type Term = { chamber: string; state: string; district: number | null; party: string; start: string; end: string };
 export type Person = {
   id: string; name: string; role: string; bioguide: string; candidate: string; asOf: string;
-  terms: Term[]; names: Name[];
+  terms: Term[]; names: Name[]; credits?: ReturnType<typeof creditsOf>;
 };
 
 export function personType(person: Person): { archetype: EntityArchetypeId; archetypeLabel: string } {
@@ -178,14 +179,16 @@ export function indexPeople(people: Row[], members: Row[], names: DirectoryNames
   const byId = new Map<string, Person>();
   const byExternal = new Map<string, Person>();
   for (const p of people) {
-    if (p.audience !== 'publishable' || p.status !== 'active' || !p.person_id || !p.canonical_name) continue;
+    if (!isPublicRecord(p) || p.audience !== 'publishable' || p.status !== 'active' || !p.person_id || !p.canonical_name) continue;
     const member = p.bioguide_id ? membersById.get(p.bioguide_id) : undefined;
     const terms: Term[] = (Array.isArray(member?.terms) ? member.terms : []).map((t: Row) => ({
       chamber: t.chamber === 'house' ? 'House' : t.chamber === 'senate' ? 'Senate' : String(t.chamber),
       state: String(t.state ?? ''), district: t.district == null ? null : Number(t.district), party: String(t.party ?? ''),
       start: isoDate(t.start), end: isoDate(t.end),
     })).sort((a: Term, b: Term) => b.start.localeCompare(a.start));
+    const credits = creditsOf(p);
     const person: Person = {
+      ...(credits.length && { credits }),
       id: String(p.person_id), name: String(p.canonical_name), role: String(p.primary_role),
       bioguide: String(p.bioguide_id ?? ''), candidate: String(p.fec_candidate_id ?? ''),
       asOf: termsAsOf || isoDate(p.as_of), terms, names: [],
@@ -204,6 +207,7 @@ export function personMatch(person: Person): RankableSearchMatch {
   const { chamber, state, district } = latestTerm(person) ?? {};
   const isServing = isServingInCongress(person);
   return {
+    ...(person.credits && { credits: person.credits }),
     key: personPageKey(person), ...personType(person), title: person.name, subtitle: personSummary(person),
     catalog: 'spicyentities', engineGroup: 'people',
     rank: {

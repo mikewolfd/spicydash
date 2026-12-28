@@ -29,6 +29,7 @@ import { sisterLinkOfRecord } from '../utils/sisterLinks';
 import { DossierEmptyNotice } from './archetype/DossierEmptyNotice';
 import { DossierEvidenceTable } from './archetype/DossierEvidenceTable';
 import { DossierHeader, DossierLeadPlaceholder } from './archetype/DossierHeader';
+import { StatutoryLifecycleRail } from './ui/StatutoryLifecycleRail';
 import { DossierLead } from './archetype/DossierLead';
 import { DossierSources } from './archetype/DossierSources';
 import { AgencyHistorySection } from './archetype/AgencyHistorySection';
@@ -371,6 +372,7 @@ export function LiveArchetypeView({
       {opening && dossier && (
         <>
           {/* Under the header, which can be on screen already and must not move. */}
+          {archetype === 'popular-act' && <StatutoryLifecycleRail subject={dossier.title} />}
           <UnreadSourcesNotice tables={dossier.unreadTables} onRetry={state.retry} />
           <DossierEvidenceBlocks
             dossier={dossier}

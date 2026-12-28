@@ -1,3 +1,5 @@
+import type { Attribution } from '../../types/recordEvidence.ts';
+import { creditsOf, isPublicRecord, safeRecordTree } from './publicRecords.ts';
 /**
  * The connections of each name, as the build files them. The source tables are sorted by the owner
  * of a connection only, so a page would have to scan all of them to find what a company owns, and
@@ -40,6 +42,7 @@ export const MOST_CONNECTIONS_FILED = 60;
 export const FEW_CONNECTIONS = 12;
 
 export interface FiledConnection {
+  credits?: Attribution[];
   otherId: string;
   otherName: string;
   state: number;
@@ -64,6 +67,7 @@ export interface FiledConnectionGroup {
 export type FiledController = Omit<DerivedUltimateController, 'subjectEntityId'>;
 
 export interface FiledEntity {
+  credits?: Attribution[];
   name: string;
   groups: FiledConnectionGroup[];
   controller?: FiledController;
@@ -84,7 +88,7 @@ export interface PackedDetails {
  * The names whose IDs lead to this file, as columns, because equal things next to each other
  * compress better. The lists follow each other: groups by name, then connections by group.
  */
-export interface EntityConnectionFile {
+export interface EntityConnectionFile extends FiledVisibility {
   releaseId: string;
   ids: string[];
   names: string[];
@@ -220,7 +224,10 @@ export async function loadFiledName(
     allowLocalHttp: options?.allowLocalHttp,
   });
   const file = await loadConnectionForEntity(entityId, config, signal);
-  return file.names[file.ids.indexOf(entityId)];
+  const position = file.ids.indexOf(entityId);
+  if (position < 0) return undefined;
+  if (!isPublicRecord(identityAt(file, position))) throw new SpicyEntitiesClientError('Private record refused', 'security');
+  return file.names[position];
 }
 
 /** How many connections have each standing: the state without its conflict bit. */
@@ -243,9 +250,12 @@ async function completeConnection(
   const buckets = connectionBucketCountOf(config);
   const file = await loadConnectionAtBucket(found.at % buckets, config, signal);
   const position = Math.floor(found.at / buckets);
+  const identity = identityAt(file, position);
+  if (!isPublicRecord(identity)) throw new SpicyEntitiesClientError('Private record refused', 'security');
   const facts = found.facts ?? groupsAt(file, position).flatMap(({ rows }) => rows)[found.place!]?.facts;
   if (!facts) throw new Error(`The file of ${file.ids[position]} leaves out a connection that another file leads to`);
-  return { otherId: file.ids[position], otherName: file.names[position], ...facts };
+  const credits = file.creditsById?.[file.ids[position]] ?? creditsOf(identity, file.attr_groups);
+  return { otherId: file.ids[position], otherName: file.names[position], ...facts, ...(credits.length && { credits }) };
 }
 
 export async function loadFiledEntity(
@@ -260,6 +270,9 @@ export async function loadFiledEntity(
   const { releaseId } = file;
   const position = file.ids.indexOf(entityId);
   if (position < 0) return { releaseId, entity: undefined };
+  const identity = identityAt(file, position);
+  if (!isPublicRecord(identity)) throw new SpicyEntitiesClientError('Private record refused', 'security');
+  const credits = [...(file.creditsById?.[entityId] ?? creditsOf(identity, file.attr_groups))];
   const wanted = groupsAt(file, position).filter(({ type }) => !options?.skips?.(type));
   const groups = await Promise.all(
     wanted.map(async ({ type, direction, counts, rows: found }): Promise<FiledConnectionGroup> => {
@@ -268,27 +281,49 @@ export async function loadFiledEntity(
     })
   );
   const controller = file.controllers[entityId];
-  return { releaseId, entity: { name: file.names[position], groups, ...(controller && { controller }) } };
+  if (!safeRecordTree(controller)) throw new SpicyEntitiesClientError('Private record refused', 'security');
+  for (const group of groups) for (const row of group.rows) credits.push(...(row.credits ?? file.creditsById?.[row.otherId] ?? []));
+  return { releaseId, entity: { ...(credits.length && { credits }), name: file.names[position], groups, ...(controller && { controller }) } };
 }
 
 /** A name in the search files, with its number of connections. */
-export type FiledName = [entityId: string, name: string, connections: number];
+export type FiledName = [entityId: string, name: string, connections: number, credits?: Attribution[]];
 
 /** Names as columns. */
-export interface FiledNames {
+interface FiledVisibility {
+  status?: string[];
+  withdrawn?: boolean[];
+  visibility_rank?: number[];
+  attr_group_id?: (number | string)[];
+  attr_groups?: Record<string, string[]>;
+  creditsById?: Record<string, Attribution[]>;
+}
+
+function identityAt(file: FiledVisibility, index: number) {
+  return { status: file.status?.[index], withdrawn: file.withdrawn?.[index],
+    ...(file.visibility_rank && { visibility_rank: file.visibility_rank[index], attr_group_id: file.attr_group_id?.[index] }) };
+}
+
+export interface FiledNames extends FiledVisibility {
   ids: string[];
   names: string[];
   connections: number[];
+  credits?: (Attribution[] | null)[];
 }
 
 export const packNames = (entries: readonly FiledName[]): FiledNames => ({
   ids: entries.map(([id]) => id),
   names: entries.map(([, name]) => name),
   connections: entries.map(([, , connections]) => connections),
+  ...(entries.some((entry) => entry[3]?.length) && { credits: entries.map((entry) => entry[3] ?? null) }),
 });
 
-const unpackNames = ({ ids, names, connections }: FiledNames): FiledName[] =>
-  ids.map((id, i) => [id, names[i], connections[i]]);
+export const unpackNames = (file: FiledNames): FiledName[] =>
+  file.ids.flatMap((id, i): FiledName[] => {
+    const row = identityAt(file, i);
+    if (!isPublicRecord(row)) return [];
+    return [[id, file.names[i], file.connections[i], file.creditsById?.[id] ?? file.credits?.[i] ?? creditsOf(row, file.attr_groups)]];
+  });
 
 /** The most connected organizations, to start from. */
 export const EXAMPLE_NAMES_FILE = `${DEFAULT_NAMES_PREFIX}/examples`;
@@ -337,12 +372,13 @@ export function searchFilesOf(query: string): { first: string[]; more: string[] 
   return { first: files.slice(0, FILES_READ_FIRST), more: files.slice(FILES_READ_FIRST, FILES_READ_FIRST + MORE_FILES_READ) };
 }
 
-function directoryItem([entityId, name, connections]: FiledName): DirectoryEntityItem {
+function directoryItem([entityId, name, connections, credits]: FiledName): DirectoryEntityItem {
   return {
     entityId,
     canonicalName: name,
     entityKind: entityKindFromId(entityId),
     isTier2Ref: isTier2ReferenceId(entityId),
+    ...(credits?.length && { credits }),
     strictDegree: connections,
   };
 }

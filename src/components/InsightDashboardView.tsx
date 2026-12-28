@@ -156,8 +156,7 @@ export function InsightDashboardView({
       : cleanHeadline && cleanHeadline.toLowerCase() !== stableTitle.toLowerCase()
         ? cleanHeadline
         : '';
-  const leadInsight =
-    cleanHeadline.toLowerCase() === stableTitle.toLowerCase() ? '' : cleanHeadline;
+  const leadInsight = cleanHeadline.toLowerCase() === stableTitle.toLowerCase() ? '' : cleanHeadline;
 
   const { visualTables, primaryVisualTables, extraVisualTables, plainTables } = useMemo(() => {
     const visual = insight.tables.filter((section) => section.visual);
@@ -212,7 +211,6 @@ export function InsightDashboardView({
     jumpToSectionById('dashboard-live-explorer');
   }
 
-  // Said once, in the page header: every figure on the page comes from the same catalog
   const dataDateLabel = formatCatalogUpdatedLabel(insight.updatedDate);
   const primarySourceTable = insight.ddkTables[0]?.tableName;
   const pageSummary = buildDashboardAtAGlance({
@@ -240,6 +238,7 @@ export function InsightDashboardView({
         </Notice>
       ))}
       <DashboardShell
+        dashboardId={insight.id}
         kickerText={stableKicker}
         kickerClassName="text-ink-secondary"
         metaItems={[]}
@@ -248,7 +247,7 @@ export function InsightDashboardView({
         layoutMode="full-width"
         subtitle={resolvedSubtitle}
         leadInsight={leadInsight}
-        atAGlance={pageSummary}
+        atAGlance={[pageSummary, insight.reviewNote].filter(Boolean).join(' ')}
         primaryActionLabel="Explore records"
         primaryActionTargetId="dashboard-live-explorer"
         onOpenCatalogDrawer={() => onOpenCatalogDrawer()}
@@ -259,6 +258,7 @@ export function InsightDashboardView({
         shareAction={<ShareButton page={{ kind: 'dashboard', id: getCanonicalDashboardSlug(insight.id) }} title={stableTitle} />}
         extraActions={
           <CopyCitation
+            recordId={insight.id}
             source={citedSourceOfTable(insight.comparisonChart.sourceTable ?? primarySourceTable)}
             coverage={insight.updatedDate ? `site data refreshed ${insight.updatedDate}` : undefined}
             title={stableTitle}

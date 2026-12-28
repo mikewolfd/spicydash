@@ -1,3 +1,5 @@
+import type { Attribution } from '../../types/recordEvidence.ts';
+import { attributionOf, isPublicRecord } from './publicRecords.ts';
 import { relationshipGroupOf } from '../../data/connectionGroups.ts';
 import {
   CONDUIT_HUB_CLASS_CODES,
@@ -220,7 +222,7 @@ function sortNodeAdjacencySlice(
 /** What a graph knows about its names, apart from how they connect. */
 export type GraphNodeTable = Pick<
   CsrGraphIndex,
-  'numNodes' | 'strictDegree' | 'linkDegree' | 'entityKinds' | 'hubClasses' | 'entityIds' | 'canonicalNames' | 'entityToIdx'
+  'numNodes' | 'strictDegree' | 'linkDegree' | 'entityKinds' | 'hubClasses' | 'nodeCredits' | 'entityIds' | 'canonicalNames' | 'entityToIdx'
 > & { stringBytes: number };
 
 /** The connections of a graph as columns, so that millions of them need no object each. */
@@ -259,6 +261,7 @@ export function setEdgeValue(edges: EdgeColumns, column: EdgeColumnName, row: nu
 function edgeColumnsOf(rows: readonly GraphTopologyRow[]): EdgeColumns {
   const edges = createEdgeColumns(rows.length);
   rows.forEach((row, i) => {
+    if (!isPublicRecord(row)) throw new GraphValidationError('Restricted graph edge');
     for (const column of EDGE_COLUMN_NAMES) setEdgeValue(edges, column, i, row[column]);
   });
   return edges;
@@ -301,10 +304,14 @@ export function buildNodeTable(nodes: readonly GraphNodeRow[]): GraphNodeTable {
   const linkDegree = new Int32Array(numNodes);
   const hubClasses = new Uint8Array(numNodes);
   const entityToIdx = new Map<string, number>();
+  const nodeCredits = new Map<number, Attribution>();
 
   let stringBytes = 0;
   for (let i = 0; i < numNodes; i++) {
     const row = nodes[i];
+    if (!isPublicRecord(row)) throw new GraphValidationError('Restricted graph node');
+    const credit = attributionOf(row);
+    if (credit) nodeCredits.set(i, credit);
     const idx = asNonNegInt(row.node_idx, `nodes[${i}].node_idx`);
     if (idx !== i) {
       throw new GraphValidationError(
@@ -332,6 +339,7 @@ export function buildNodeTable(nodes: readonly GraphNodeRow[]): GraphNodeTable {
     linkDegree,
     entityKinds,
     hubClasses,
+    ...(nodeCredits.size && { nodeCredits }),
     entityIds,
     canonicalNames,
     entityToIdx,

@@ -238,7 +238,7 @@ describe('SearchResultsView', () => {
     const { waitFor } = await import('@testing-library/react');
     await waitFor(() =>
       assert.ok(
-        requests.includes('/test/connections/path?from=org%3Aboeing&to=org%3Afaa&maxHops=4'),
+        requests.includes('/test/connections/path?from=org%3Aboeing&to=org%3Afaa&maxHops=6'),
         requests.join(' ')
       )
     );

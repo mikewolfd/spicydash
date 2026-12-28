@@ -1,3 +1,4 @@
+import { StressTestDrawer } from '../entities/StressTestDrawer';
 import { GitBranch, Layers, Network } from 'lucide-react';
 import { useConnectionTracer } from '../../hooks/useConnectionTracer';
 import { Card } from '../ui/Card';
@@ -118,6 +119,10 @@ export function ConnectionTracerBlock({
         ) : null}
       </div>
 
+      {anchorKey && state.analysis?.found &&
+        (state.analysis.summary.closedTrianglesCount > 0 || state.analysis.keystoneBridges.length > 0) && (
+          <StressTestDrawer recordId={anchorKey} />
+        )}
       {state.isAnchored && (
         <div
           role="group"
@@ -198,6 +203,8 @@ export function ConnectionTracerBlock({
           fromValue={state.fromValue}
           toValue={state.toValue}
           maxHops={state.maxHops}
+          limits={state.limits}
+          onLimitsChange={state.onLimitsChange}
           loading={state.loading}
           slow={state.traceSlow}
           result={state.result}

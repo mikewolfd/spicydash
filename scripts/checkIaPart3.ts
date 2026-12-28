@@ -23,6 +23,7 @@ interface DestLike {
 
 interface RowLike {
   cells?: Record<string, unknown>;
+  providerLink?: { grade: string; assumedOpen: boolean };
   cellDestinations?: Record<string, DestLike>;
   rowDestination?: DestLike;
 }
@@ -237,8 +238,27 @@ export function findRowProblems(slug: string, rows: RowLike[]): GateFailure[] {
 
 export async function checkDashboardRows(get: SiteGet, failures: GateFailure[]): Promise<void> {
   for (const { slug } of DASHBOARD_CATALOG) {
-    const body = await requireSource<{ rows?: RowLike[] }>(get, `/insights/${slug}/explore?page=1&pageSize=10`, failures);
-    if (body) failures.push(...findRowProblems(slug, body.rows ?? []));
+    const url = `/insights/${slug}/explore?page=1&pageSize=10`;
+    type Sample = { rows?: RowLike[]; activeTab?: string; totalRows?: number };
+    const body = await requireSource<Sample>(get, url, failures);
+    if (!body) continue;
+    if (slug === 'healthcare-provider-ownership') {
+      if (body.activeTab !== 'strict' || body.rows?.some(({ providerLink: link }) =>
+        !link || link.assumedOpen !== false || !['E1', 'E2', 'E3'].includes(link.grade))) {
+        failures.push({ check: 'Provider identity', detail: 'Only confirmed provider IDs may appear by default' });
+      }
+      // A release may contain original filings without a single graded cross-source match.
+      if (body.totalRows === 0 && body.rows?.length === 0) {
+        const source = await requireSource<Sample>(get, url + '&tab=filings', failures);
+        if (source?.activeTab !== 'filings' || !source.rows?.length || source.rows.some(({ providerLink: link }) =>
+          link?.grade !== 'as-filed' || link.assumedOpen !== false)) {
+          failures.push({ check: 'Provider filings', detail: 'Expected separate original CMS filings with record links' });
+        }
+        failures.push(...findRowProblems(slug, source?.rows ?? []));
+        continue;
+      }
+    }
+    failures.push(...findRowProblems(slug, body.rows ?? []));
   }
 }
 

@@ -186,6 +186,11 @@ const BY_DASHBOARD: Readonly<Record<string, readonly AskAiStarter[]>> = {
   'fcc-filings': [FCC_FILERS, LOBBYING_ON_AI, HEARING_VIEWS],
   'gao-recommendations': [GAO_PATTERNS, OPEN_ADVICE, RULES_WITH_MOST_COMMENTS],
   'medicare-medicaid-drugs': [DRUG_COSTS, PAYMENTS_TO_DOCTORS, RULES_WITH_MOST_COMMENTS],
+  'healthcare-provider-ownership': [
+    ask('Which facilities changed owners?', 'Use CMS sales filings. Keep possible identity matches separate.'),
+    ask('Who controls a facility through another company?', 'Trace direct owners and indirect owners separately.'),
+    PAYMENTS_TO_DOCTORS,
+  ],
   'clinician-industry-payments': [PAYMENTS_TO_DOCTORS, DRUG_COSTS, ONE_COMPANY],
   'agency-history': [NAME_CHANGES_BY_ORDER, BUSIEST_RULE_WRITERS, OPEN_ADVICE],
   'supreme-court-cases': [JUSTICES_TOGETHER, JUDGES_TRAVEL, SUED_AGENCIES],

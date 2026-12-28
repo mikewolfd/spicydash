@@ -11,6 +11,7 @@ import { isPlainLeftClick, jumpToSectionById } from '../utils/destinationModel';
 import { formatCatalogSize } from '../utils/formatters';
 import { withGeneralQuestions } from '../utils/pageNextQuestions';
 import { AskAiButton } from './ai/AskAiButton';
+import { CoverageNote } from './ui/CoverageNote';
 import { CardChart } from './blocks/charts/CardChart';
 import { CustomAnalysisNote } from './CustomAnalysisNote';
 import { PageToolbar, type PageSearchProps } from './PageToolbar';
@@ -144,6 +145,7 @@ export function DashboardsIndexView({
                               {entry.cardSummary}
                             </p>
                           )}
+                          <CoverageNote note={entry.coverageNote} />
                           <CardChart chart={live?.comparisonChart} />
                         </div>
                         <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-link">

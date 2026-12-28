@@ -1,3 +1,4 @@
+import { safeRecordTree } from './entities/publicRecords.ts';
 /**
  * The search this site ships with: official IDs, and the names in the published name list
  * (agencies, committees, members of Congress, judges, named laws and the best-linked
@@ -76,13 +77,14 @@ const wordsOfNames = (names: readonly string[]): string[] => names.flatMap((name
 export function fileSearchNames(all: readonly SearchName[]): { always: SearchName[]; byWord: Map<string, SearchName[]> } {
   // An empty list says that no name has such a word. A missing file would be an error on the page.
   const byWord = new Map<string, SearchName[]>(FIRST_LETTERS.map((letters) => [wordFileOf(letters), []]));
-  for (const name of all.filter(isFiledByWord)) {
+  const visible = all.filter(safeRecordTree);
+  for (const name of visible.filter(isFiledByWord)) {
     const { match, also = [], codes = [] } = name;
     for (const file of new Set(wordsOfNames([match.title, ...also, ...codes]).map(wordFileOf))) {
       byWord.get(file)!.push(name);
     }
   }
-  return { always: all.filter((name) => !isFiledByWord(name)), byWord };
+  return { always: visible.filter((name) => !isFiledByWord(name)), byWord };
 }
 
 /** The files with every name that can answer a query. A match holds all the words, so the longest one is enough. */
@@ -94,7 +96,7 @@ export function wordFilesFor(query: string): string[] {
 
 async function loadNamesIn(files: readonly string[]): Promise<SearchName[]> {
   const lists = await Promise.all(files.map((file) => loadSiteFile<SearchName[]>(file)));
-  return [...new Map(lists.flat().map((name) => [searchRecordKey(name.match), name])).values()];
+  return [...new Map(lists.flat().filter(safeRecordTree).map((name) => [searchRecordKey(name.match), name])).values()];
 }
 
 const readNames = new WeakMap<RecordNames, SearchName[]>();
@@ -366,7 +368,7 @@ export const siteSearch: SearchEngine = {
     const { matches, nameAnswers, ...pages } = found;
     return {
       query,
-      matches: matches.map(toPublicSearchMatch),
+      matches: matches.filter(safeRecordTree).map(toPublicSearchMatch),
       ...pages,
       ...(nameAnswers.length > 0 ? { nameAnswers } : {}),
       ...(recognizedFormat ? { recognizedFormat } : {}),

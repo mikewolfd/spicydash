@@ -1,3 +1,5 @@
+import { safeRecordTree } from '../../utils/entities/publicRecords';
+import { RecordCredits } from '../ui/RecordEvidence';
 import { ArrowRight, ExternalLink } from 'lucide-react';
 import type { SearchDropdownItem } from '../../hooks/useSearchBarState';
 import {
@@ -28,6 +30,7 @@ export function SearchSuggestionRow({
   onSelect,
   onClose,
 }: SearchSuggestionRowProps) {
+  if (!safeRecordTree(item)) return null;
   const vis =
     item.kind === 'archetype'
       ? getArchetypeVisual(item.archetype, { isIdentifier: item.isIdentifier })
@@ -116,6 +119,7 @@ export function SearchSuggestionRow({
                 {item.matchHint}
               </span>
               <span aria-hidden="true">·</span>
+              {item.kind === 'archetype' && <RecordCredits credits={item.credits} />}
               <span className="truncate">{item.subtitle}</span>
             </div>
           </div>

@@ -64,8 +64,11 @@ export function findCatalogProblems(
   legacyIds: ReadonlySet<string>
 ): GateFailure[] {
   const out: GateFailure[] = [];
-  if (entries.length !== 27) out.push({ check: 'IA-04 (Catalog size)', detail: `Expected 27 dashboards, found ${entries.length}` });
+  if (entries.length !== 28) out.push({ check: 'IA-04 (Catalog size)', detail: `Expected 28 dashboards, found ${entries.length}` });
   if (groups.length !== 7) out.push({ check: 'IA-04 (Group count)', detail: `Expected 7 groups, found ${groups.length}` });
+  if (groups.find((g) => g.id === 'companies-and-ownership')?.dashboardSlugs.length !== 5) {
+    out.push({ check: 'IA-04 (Companies & ownership)', detail: 'Expected 5 dashboards in Companies & ownership' });
+  }
   for (const g of groups) {
     if (g.dashboardSlugs.length > 6) out.push({ check: 'IA-04 (Group size)', detail: `Group "${g.id}" has ${g.dashboardSlugs.length} dashboards (limit 6)` });
   }

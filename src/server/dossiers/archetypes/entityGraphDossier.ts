@@ -1,3 +1,4 @@
+import { creditsOf, safeRecordTree } from '../../../utils/entities/publicRecords.ts';
 import { ALL_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
 import type { LiveArchetypeDossier, RecordOpening } from '../../../types/entities.ts';
 import type { EntityArchetypeId } from '../../../types/navigation.ts';
@@ -200,6 +201,7 @@ export async function buildEntityGraphDossier(
   }
 
   const resolved = resolveEntityGraphRecord(data, spec, archetype, key);
+  if (!safeRecordTree(resolved)) return buildNotFoundDossier(spec, key, rollupMode);
   if (resolved.isUnresolvedEntity) return buildUnresolvedDossier(ctx, resolved);
 
   const { resolvedOrg, exactCommittee, person, canonicalEntityId } = resolved;
@@ -240,8 +242,10 @@ export async function buildEntityGraphDossier(
     (t) => !(hasMemberTerms && t.id === 'congressional-service')
   );
 
+  const credits = [...creditsOf(resolved), ...(person?.credits ?? []), ...(resolvedOrg?.credits ?? [])];
   return {
     ...opening,
+    ...(credits.length && { credits }),
     identifiers: identifiers.map((fact) => (finances && fact.system === 'ein' ? { ...fact, destination: finances.page } : fact)),
     key: canonicalEntityId || key,
     engineGroup: spec.engineGroup,

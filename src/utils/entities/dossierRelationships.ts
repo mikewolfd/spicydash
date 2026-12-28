@@ -3,6 +3,7 @@
  * static `entity-connections/` files are unavailable. Supports bounded row-group Range
  * lookups on 20–64 MiB v2 shards with explicit warnings and fail-closed verification.
  */
+import { creditsOf } from './publicRecords.ts';
 import { connectionDetail } from './connectionDetail.ts';
 import {
   addConnection,
@@ -40,11 +41,12 @@ import {
   SpicyEntitiesClientError,
 } from './transport.ts';
 
-type CoreEntityMap = Map<string, { name: string; kind: SpicyEntityKind }>;
+type CoreEntityMap = Map<string, { name: string; kind: SpicyEntityKind; credits: ReturnType<typeof creditsOf> }>;
 
 export type LiveParquetConnectionsResult = ConnectionLists &
   Pick<EntityDossier, 'derivedUltimateController'> & {
     entityName?: string;
+    credits?: ReturnType<typeof creditsOf>;
   };
 
 const MAX_PER_LIST = 60;
@@ -73,7 +75,7 @@ async function hydrateMissingOrgNames(
     if (!isValidEntityId(id)) continue;
     entityNameMap.set(id, {
       name: String(r.canonical_name ?? '').trim() || id,
-      kind: 'organization',
+      kind: 'organization', credits: creditsOf(r, manifest.attrGroups),
     });
   }
   return { hadGap: hydrateWarnings.length > 0, hydrateWarnings };
@@ -112,19 +114,19 @@ async function indexCoreEntities(
   for (const r of orgRows) {
     const id = String(r.org_id ?? r.entity_id ?? '').trim();
     if (isValidEntityId(id)) {
-      entityNameMap.set(id, { name: String(r.canonical_name ?? '').trim() || id, kind: 'organization' });
+      entityNameMap.set(id, { credits: creditsOf(r, manifest.attrGroups), name: String(r.canonical_name ?? '').trim() || id, kind: 'organization' });
     }
   }
   for (const r of peopleRows) {
     const id = String(r.person_id ?? r.entity_id ?? '').trim();
     if (isValidEntityId(id)) {
-      entityNameMap.set(id, { name: String(r.canonical_name ?? '').trim() || id, kind: 'person' });
+      entityNameMap.set(id, { credits: creditsOf(r, manifest.attrGroups), name: String(r.canonical_name ?? '').trim() || id, kind: 'person' });
     }
   }
   for (const r of govRows) {
     const id = String(r.gov_unit_id ?? r.entity_id ?? '').trim();
     if (isValidEntityId(id)) {
-      entityNameMap.set(id, { name: String(r.canonical_name ?? '').trim() || id, kind: 'government_unit' });
+      entityNameMap.set(id, { credits: creditsOf(r, manifest.attrGroups), name: String(r.canonical_name ?? '').trim() || id, kind: 'government_unit' });
     }
   }
 
@@ -478,12 +480,14 @@ export async function loadLiveParquetConnections(
     }
   }
 
+  const credits = [...(entityNameMap.get(resolvedId)?.credits ?? [])];
   for (const { r, direction, counterpartyId, rtype, shown } of candidateRows) {
     const cpMeta = entityNameMap.get(counterpartyId);
     if (entityNameMap.size > 0 && !cpMeta) continue;
     const list = listOfConnection(rtype, direction);
     countConnections(shown ? lists.totals : lists.hidden, list, 1);
     if (!shown || (listedIn[list] ?? 0) >= MAX_PER_LIST) continue;
+    credits.push(...creditsOf(r, manifest.attrGroups), ...(cpMeta?.credits ?? []));
     countConnections(listedIn, list, 1);
     const epCntRaw = typeof r.episode_count === 'bigint' ? Number(r.episode_count) : r.episode_count;
     addConnection(lists, list, {
@@ -517,6 +521,7 @@ export async function loadLiveParquetConnections(
 
   return {
     entityName: entityNameMap.get(resolvedId)?.name,
+    credits,
     ...lists,
     derivedUltimateController,
   };

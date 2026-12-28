@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isFailClosedClientError } from '../../utils/entities/transport.ts';
 import { loadFiledName } from '../../utils/entities/connectionFiles.ts';
 import { entitiesRouteHref, formatEntityName } from '../../utils/entities/format.ts';
 
@@ -22,7 +23,7 @@ export function EntityLink({
   );
 }
 
-/** The name behind an ID. Undefined while it loads, null when there is none to show. */
+/** The name behind an ID. Wait for the disclosure decision before rendering even the ID. */
 export function useFiledName(entityId: string): string | null | undefined {
   const [found, setFound] = useState<{ entityId: string; name: string | null } | null>(null);
   useEffect(() => {
@@ -32,9 +33,8 @@ export function useFiledName(entityId: string): string | null | undefined {
       (name) => {
         if (!controller.signal.aborted) setFound({ entityId, name: name ?? null });
       },
-      () => {
-        // Expected: the list of names can be out of reach. The page then shows the ID.
-        if (!controller.signal.aborted) setFound({ entityId, name: null });
+      (error: unknown) => {
+        if (!controller.signal.aborted) setFound({ entityId, name: isFailClosedClientError(error) ? null : entityId });
       }
     );
     return () => controller.abort();
@@ -44,5 +44,7 @@ export function useFiledName(entityId: string): string | null | undefined {
 
 /** For records that name another record by its ID only. */
 export function EntityLinkById({ entityId, className }: { entityId: string; className?: string }) {
-  return <EntityLink entityId={entityId} name={useFiledName(entityId) ?? entityId} className={className} />;
+  const name = useFiledName(entityId);
+  if (name === undefined) return <span>Checking record…</span>;
+  return name ? <EntityLink entityId={entityId} name={name} className={className} /> : <span>Record unavailable</span>;
 }

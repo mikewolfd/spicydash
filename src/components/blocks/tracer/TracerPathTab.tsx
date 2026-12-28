@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 import { GitBranch } from 'lucide-react';
 import type {
   GraphNodeSummary,
@@ -11,7 +11,8 @@ import { AsyncState } from '../../ui/AsyncState';
 import { Button } from '../../ui/Button';
 import { CardWell } from '../../ui/Card';
 import { SelectField } from '../../ui/ControlRow';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { PathControls, type PathLimits } from '../../entities/PathControls';
+import { ReceiptChain } from '../../entities/ReceiptChain';
 import { TracerNodeAutocomplete } from './TracerNodeAutocomplete';
 import {
   TracerNodeLink,
@@ -24,6 +25,8 @@ interface TracerPathTabProps {
   fromValue: string;
   toValue: string;
   maxHops: number;
+  limits?: PathLimits;
+  onLimitsChange?: (value: PathLimits) => void;
   loading: boolean;
   slow?: boolean;
   result: GraphPathResult | null;
@@ -95,6 +98,7 @@ function PathAnswer({
   result: GraphPathResult;
   anchorKey?: string;
 }) {
+  if (result.receipts) return <ReceiptChain result={result.receipts} manifest={null} maxHops={6} />;
   const chain = buildOrderedPathChain(result);
   const uniqueRoleDetails = chain ? distinctRoleDetails(chain) : [];
   const isAnchor = (nodeId: string) =>
@@ -117,10 +121,11 @@ function PathAnswer({
 
       {chain && (
         <CardWell className="mt-3">
+          <h3 className="mb-2 font-semibold">Chain of Receipts</h3>
           <div
             role="list"
             aria-label="Connection chain"
-            className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm"
+            className="grid grid-cols-1 gap-3 text-sm wrap-anywhere"
           >
             <span role="listitem">
               {renderChainNode(
@@ -134,26 +139,14 @@ function PathAnswer({
               const relLabel = formatRelationshipLabel(
                 hop.edge.relationshipType
               );
-              const isForward = hop.direction === 'forward';
               const relationTitle = `${hop.edge.subjectLabel} · ${relLabel} · ${hop.edge.objectLabel}`;
               return (
-                <Fragment key={`${hop.edge.key}-${idx}`}>
-                  <StatusBadge tone="ok" title={relationTitle}>
-                    {!isForward && <span aria-hidden="true">←</span>}
-                    <span>{relLabel}</span>
-                    {isForward && <span aria-hidden="true">→</span>}
-                  </StatusBadge>
-                  {hop.edge.conflict && (
-                    <StatusBadge tone="info">Source disagreement</StatusBadge>
-                  )}
-                  <span role="listitem">
-                    {renderChainNode(
-                      hop.nextNode,
-                      isAnchor(hop.nextNode.id),
-                      result.destinations
-                    )}
-                  </span>
-                </Fragment>
+                <div role="listitem" className="rounded-md border border-l-4 border-line bg-card p-3" key={`${hop.edge.key}-${idx}`}>
+                  <p title={relationTitle} className="text-xs text-ink-secondary">
+                    {hop.edge.subjectLabel} · {relLabel} · {hop.edge.objectLabel}
+                  </p>
+                  {renderChainNode(hop.nextNode, isAnchor(hop.nextNode.id), result.destinations)}
+                </div>
               );
             })}
           </div>
@@ -175,6 +168,8 @@ export function TracerPathTab({
   fromValue,
   toValue,
   maxHops,
+  limits,
+  onLimitsChange,
   loading,
   slow = false,
   result,
@@ -260,6 +255,8 @@ export function TracerPathTab({
             <option value={2}>Up to 2 steps</option>
             <option value={3}>Up to 3 steps</option>
             <option value={4}>Up to 4 steps</option>
+            <option value={5}>Up to 5 steps</option>
+            <option value={6}>Up to 6 steps</option>
           </SelectField>
         </div>
 
@@ -276,6 +273,9 @@ export function TracerPathTab({
             <span>{loading ? 'Tracing…' : 'Find connection'}</span>
           </Button>
         </div>
+        {limits && onLimitsChange && (
+          <div className="md:col-span-12"><PathControls limits={limits} onChange={onLimitsChange} /></div>
+        )}
       </form>
 
       {isAnchored && quickTargets.length > 0 && (

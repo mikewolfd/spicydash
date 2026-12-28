@@ -52,6 +52,7 @@ const DASHBOARD_PART_SEEDS: readonly DashboardPartSeed[] = [
   { id: 'insight-loper-bright-risk', pillar: 'rulemaking', kicker: 'Rulemaking · eCFR + Court Dockets' },
   { id: 'insight-telecom-independent', pillar: 'rulemaking', kicker: 'Rulemaking · FCC ECFS + Federal Register' },
   { id: 'insight-gao-oversight', pillar: 'rulemaking', kicker: 'Rulemaking · GAO' },
+  { id: 'insight-provider-ownership', pillar: 'healthcare', kicker: 'Medicare and Medicaid · Provider enrollment records' },
   { id: 'insight-provider-integrity', pillar: 'healthcare', kicker: 'Healthcare · CMS Open Payments' },
   { id: 'insight-judiciary-precedent', pillar: 'courts', kicker: 'Courts · SCDB + CourtListener' },
   { id: 'insight-corporate-distress', pillar: 'courts', kicker: 'Courts · CourtListener Bankruptcy + SEC' },

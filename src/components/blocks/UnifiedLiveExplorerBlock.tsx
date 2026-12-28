@@ -1,3 +1,4 @@
+import { ProviderOwnershipTree } from '../entities/ProviderOwnershipTree';
 import { useMemo } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLiveExplorer } from '../../hooks/useLiveExplorer';
@@ -178,7 +179,9 @@ export function UnifiedLiveExplorerBlock({
           variant="rows"
           rows={6}
         />
-      ) : error && !data?.rows.length ? null : (
+      ) : error && !data?.rows.length ? null : insightId === 'healthcare-provider-ownership' && data ? (
+        !loading && !error && <ProviderOwnershipTree data={data} />
+      ) : (
         <div className={loading ? 'opacity-70 transition-opacity' : ''}>
           <ResponsiveDataTable
             rows={data?.rows ?? []}

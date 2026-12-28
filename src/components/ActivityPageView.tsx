@@ -1,3 +1,4 @@
+import { ActivityRadar } from './entities/ActivityRadar';
 import { useMemo } from 'react';
 import { getStableDashboardTitle } from '../data/dashboardDirectory';
 import type { FeedStream } from '../types/navigation';
@@ -96,6 +97,7 @@ export function ActivityPageView({
         {activityFeed && (
           <>
             <ActivityLead feed={activityFeed} items={items} />
+            {activeStream === 'all' && <ActivityRadar key={activityFeed.computedAt} snapshot={activityFeed.spikes} />}
 
             <div className="flex flex-wrap gap-2" role="group" aria-label="Filter activity by kind">
               {STREAMS.map((stream) => {

@@ -21,7 +21,7 @@ export const CRS_POLICY_CROSSWALK: Record<string, PolicyCrosswalk> = {
   health: {
     ldaCodes: ['HCR', 'MMM', 'PHA', 'MED', 'ALC'],
     leadReviewOffice: { code: 'CMS' },
-    dashboardSlugs: ['medicare-medicaid-drugs', 'clinician-industry-payments', 'federal-rulemaking'],
+    dashboardSlugs: ['medicare-medicaid-drugs', 'clinician-industry-payments', 'healthcare-provider-ownership', 'federal-rulemaking'],
   },
   taxation: {
     ldaCodes: ['TAX'],

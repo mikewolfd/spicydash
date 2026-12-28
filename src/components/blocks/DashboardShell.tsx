@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { ArrowDown, Check, Database, Download } from 'lucide-react';
+import { getDashboardCatalogEntry } from '../../data/dashboardCatalog';
+import { CoverageNote } from '../ui/CoverageNote';
 import type { KeyStat } from '../../types/visualizations';
 import { isPlainLeftClick, jumpToSectionById } from '../../utils/destinationModel';
 import { Button } from '../ui/Button';
@@ -12,6 +14,7 @@ import { GlossaryText } from '../ui/TermDef';
 import { buildStatSourceCaption, currentPageHref } from './statTileProps';
 
 export interface DashboardShellProps {
+  dashboardId?: string;
   kickerText: string;
   kickerClassName?: string;
   metaItems: string[];
@@ -44,6 +47,7 @@ export interface DashboardShellProps {
 }
 
 export function DashboardShell({
+  dashboardId,
   kickerText,
   kickerClassName = 'text-link',
   metaItems,
@@ -108,6 +112,7 @@ export function DashboardShell({
               ))}
             </div>
 
+            <CoverageNote note={getDashboardCatalogEntry(dashboardId)?.coverageNote} />
             {mergedSummary && (
               <p
                 data-lead-insight={leadInsight ? undefined : 'true'}

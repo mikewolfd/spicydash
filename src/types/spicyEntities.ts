@@ -1,3 +1,4 @@
+import type { Attribution, Provenance } from './recordEvidence.ts';
 import type { FileMetaData } from 'hyparquet';
 
 export type EntitiesTab = 'dossier' | 'six-degrees' | 'power-diff';
@@ -186,6 +187,8 @@ export interface EntityShardsRemoteConfig {
 export type EntityShardsConfig = EntityShardsLocalConfig | EntityShardsRemoteConfig;
 
 export interface PublicationV2Manifest {
+  coverageLedger?: { url: string; sha256: string };
+  attrGroups?: Record<string, string[]>;
   schemaVersion: 'spicyentities.publication.v2';
   releaseId: string;
   lockSha256: string;
@@ -341,6 +344,7 @@ export type RelationshipList = RelationshipGroup | 'other';
 export type DossierList = 'parents' | 'subsidiaries' | RelationshipList;
 
 export interface EntityDossier {
+  credits?: Attribution[];
   found: boolean;
   requestedEntityId: string;
   resolvedEntityId: string;
@@ -487,6 +491,7 @@ export interface PowerDiffV1 {
 }
 
 export interface DirectoryEntityItem {
+  credits?: Attribution[];
   entityId: string;
   canonicalName: string;
   entityKind: SpicyEntityKind;
@@ -532,6 +537,7 @@ export interface CsrGraphIndex {
   readonly entityKinds: Int8Array;
   readonly hubClasses?: Uint8Array;
   readonly entityIds: readonly string[];
+  readonly nodeCredits?: ReadonlyMap<number, Attribution>;
   readonly canonicalNames: readonly string[];
   readonly entityToIdx: ReadonlyMap<string, number>;
   readonly relTypeVocab: readonly string[];
@@ -544,6 +550,10 @@ export interface BuildCsrOptions {
 }
 
 export interface SixDegreesOptions {
+  minHops?: 1 | 2;
+  strictTransit?: boolean;
+  asOfYear?: number;
+  audienceScope?: string;
   srcEntityId: string;
   dstEntityId: string;
   maxHops?: number;
@@ -557,6 +567,9 @@ export interface SixDegreesOptions {
 }
 
 export interface PathHop {
+  provenance?: Provenance;
+  recordId?: string;
+  credits?: Attribution[];
   fromEntityId: string;
   fromName: string;
   toEntityId: string;
@@ -587,6 +600,7 @@ export interface ShortestPathMatch {
 }
 
 export interface SixDegreesSearchResult {
+  truncated?: boolean;
   srcEntityId: string;
   dstEntityId: string;
   found: boolean;

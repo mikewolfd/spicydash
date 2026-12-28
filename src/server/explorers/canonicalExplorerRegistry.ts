@@ -1,3 +1,4 @@
+import { loadProviderOwnership } from '../providerOwnership.ts';
 import type { DashboardExplorerTab } from '../../types/entities.ts';
 import type {
   ExplorerDataset,
@@ -230,7 +231,8 @@ export const CANONICAL_EXPLORER_REGISTRY: Record<string, ExplorerDatasetLoader> 
   'lobbying-and-outside-spending': loadLobbyingAndOutsideSpendingExplorer,
   'campaign-committees-and-groups': loadCampaignCommitteesExplorer,
   'foreign-agent-registrations': loadForeignFootprintExplorer,
-  // 3. Companies & ownership (4)
+  // 3. Companies & ownership (5)
+  'healthcare-provider-ownership': loadProviderOwnership,
   'company-ownership-and-boards': loadCompanyOwnershipExplorer,
   'sec-corporate-reports': loadSecCorporateReportsExplorer,
   'sec-enforcement-actions': loadSecEnforcementExplorer,

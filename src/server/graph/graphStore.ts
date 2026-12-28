@@ -1,3 +1,4 @@
+import { creditsOf, isPublicRecord, VISIBILITY_COLUMNS } from '../../utils/entities/publicRecords.ts';
 import {
   CONGRESSIONAL_TECH_CATALOG_URL as CONGRESSIONAL_TECH_URL,
   REFSPEC_POINTER_URL,
@@ -97,7 +98,8 @@ async function scanOrganizationDirectoryTables(
   edgeCountByEntityId: Map<string, number>,
   people: ReturnType<typeof indexPeople>,
   names: DirectoryNames,
-  connections: RecordConnections
+  connections: RecordConnections,
+  withheld: Set<string>
 ): Promise<{
   committeeOrgIdByCode: Map<string, string>;
   inactiveNames: Map<string, string>;
@@ -162,6 +164,10 @@ async function scanOrganizationDirectoryTables(
     ],
     (rows) => {
       for (const o of rows) {
+        if (!isPublicRecord(o)) {
+          withheld.add(str(o.org_id));
+          continue;
+        }
         if (o.audience !== 'publishable' || !isRecordOrganization(o, connections)) continue;
         const orgId = str(o.org_id);
         // One source adds the word to names that already end in it
@@ -182,7 +188,9 @@ async function scanOrganizationDirectoryTables(
         const uei = str(o.uei).trim();
         const ein = str(o.ein).trim();
         const fecCommitteeId = str(o.fec_committee_id).trim();
+        const credits = creditsOf(o);
         orgMetaById.set(orgId, {
+          ...(credits.length && { credits }),
           orgId,
           canonicalName: canonicalName || orgId,
           orgKind,
@@ -198,7 +206,8 @@ async function scanOrganizationDirectoryTables(
           edgeCount: edgeCountByEntityId.get(orgId) ?? 0,
         });
       }
-    }
+    },
+    undefined, VISIBILITY_COLUMNS
   );
 
   await scanReleaseTable(
@@ -207,9 +216,10 @@ async function scanOrganizationDirectoryTables(
     ['entity_kind', 'source_system', 'source_identifier', 'person_id', 'org_id', 'valid_from', 'valid_through'],
     (rows) => {
       for (const row of rows) {
+        if (!isPublicRecord(row)) continue;
         const kind = str(row.entity_kind);
-        const sys = str(row.source_system).toLowerCase();
-        const rawId = str(row.source_identifier).trim().toLowerCase();
+        const sys = str(row.scheme ?? row.source_system).toLowerCase();
+        const rawId = str(row.identifier_value ?? row.source_identifier).trim().toLowerCase();
         if (!rawId) continue;
         if (row.valid_from && isoDate(row.valid_from) > asOf) continue;
         if (row.valid_through && isoDate(row.valid_through) < asOf) continue;
@@ -230,7 +240,8 @@ async function scanOrganizationDirectoryTables(
           }
         }
       }
-    }
+    },
+    undefined, [...VISIBILITY_COLUMNS, 'scheme', 'identifier_value']
   );
 
   for (const org of orgMetaById.values()) {
@@ -484,6 +495,7 @@ async function loadMultiCatalogFresh(
     witnesses: ctWitnessRows,
   } = congressional;
 
+  const withheld = new Set(peopleRows.filter((person) => !isPublicRecord(person)).map((person) => str(person.person_id)));
   const relRows = connections.rows;
   if (!agencyRows.length || !peopleRows.length || !atlasConceptRows.length || !relRows.length) {
     throw new Error('An essential catalog table could not be read. Please retry.');
@@ -559,11 +571,14 @@ async function loadMultiCatalogFresh(
     edgeCountByEntityId,
     people,
     names,
-    connections
+    connections,
+    withheld
   );
+  const visibleRows = withheld.size ? relRows.filter((row) =>
+    !withheld.has(str(row.subject_entity_id)) && !withheld.has(str(row.object_entity_id))) : relRows;
 
   const { edges: loadedEdges, unlinkedWitnessIds, relationshipCounts, conflictEdgeCount, maxProjectedAsOfIso } =
-    buildProjectedGraphEdges(relRows, people, orgMetaById, agencyNameByIri, committeeNameByCode, inactiveNames, committeeTitles);
+    buildProjectedGraphEdges(visibleRows, people, orgMetaById, agencyNameByIri, committeeNameByCode, inactiveNames, committeeTitles);
 
   const boardEdges = loadedEdges.filter((edge) => BOARD_LINK_TYPES.has(edge.relationshipType));
   const edges = loadedEdges.filter((edge) => !BOARD_LINK_TYPES.has(edge.relationshipType));

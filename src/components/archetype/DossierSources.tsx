@@ -1,3 +1,4 @@
+import { RecordCredits } from '../ui/RecordEvidence';
 import { Database } from 'lucide-react';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import { citedSourceOfTable } from '../../utils/citation';
@@ -23,6 +24,7 @@ export function DossierSources({ dossier, onOpenCatalogDrawer }: DossierSourcesP
         Check or cite this page
       </h2>
       {dataDateLabel && <p className="mt-1 text-xs text-ink-muted">{dataDateLabel}</p>}
+      <RecordCredits credits={dossier.credits} />
       <ControlRow className="mt-3">
         {onOpenCatalogDrawer && dossier.ddkTables.length > 0 && (
           <Button variant="secondary" onClick={() => onOpenCatalogDrawer(dossier)}>
@@ -31,6 +33,7 @@ export function DossierSources({ dossier, onOpenCatalogDrawer }: DossierSourcesP
           </Button>
         )}
         <CopyCitation
+          recordId={dossier.graphNodeId ?? dossier.key}
           source={citedSourceOfTable(dossier.servingTable) ?? citedSourceOfTable(dossier.ddkTables[0]?.tableName)}
           coverage={dataDateLabel && `site data refreshed ${dossier.dataDate}`}
           title={formatDisplayRecordTitle(dossier.title)}

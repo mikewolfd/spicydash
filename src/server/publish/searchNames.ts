@@ -87,6 +87,7 @@ function organizationMatch(org: OrgEntityMeta): RankableSearchMatch {
   const archetype = archetypeForOrgKind(org.orgKind);
   const registry = org.secCik ? 'sec' : org.uei && archetype === 'corporate-family' ? 'sam' : undefined;
   return {
+    ...(org.credits && { credits: org.credits }),
     key: org.orgId,
     archetype,
     archetypeLabel: formatOrgKindLabel(org.orgKind),

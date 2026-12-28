@@ -1,3 +1,4 @@
+import { creditsOf, safeRecordTree } from './entities/publicRecords.ts';
 import type { EntityArchetypeId } from '../types/navigation.ts';
 import type {
   CatalogStatusSummary,
@@ -10,6 +11,7 @@ import type {
   GraphNeighborhoodAnalysis,
   GraphNodeSummary,
   GraphPathResult,
+  TraceOptions,
 } from '../types/graph.ts';
 import type {
   CrsTopicsIndexPayload,
@@ -80,7 +82,11 @@ export async function fetchMultiCatalogSearch(
   query: string,
   options?: { exact?: boolean }
 ): Promise<MultiCatalogSearchResponse> {
-  return (await loadSearchEngine()).search(query, { exact: options?.exact ?? false });
+  const result = await (await loadSearchEngine()).search(query, { exact: options?.exact ?? false });
+  return { ...result, matches: result.matches.filter(safeRecordTree).map((match) => {
+    const credits = match.credits ?? creditsOf(match);
+    return credits.length ? { ...match, credits } : match;
+  }) };
 }
 
 /** Trails depend on the record type only, so they are not repeated in every record. */
@@ -106,11 +112,14 @@ export async function fetchArchetypeDossier(
   const dossier = await buildRecordPage(archetype, key, (opening) => {
     // A reader who has left also stops the reads that were still to come.
     signal?.throwIfAborted();
-    showOpening?.(opening);
+    if (!safeRecordTree(opening)) throw new ApiError('Record unavailable', NO_SUCH_RECORD);
+    if (archetype !== 'federal-judge') showOpening?.(opening);
   });
   signal?.throwIfAborted();
+  if (!safeRecordTree(dossier)) throw new ApiError('Record unavailable', NO_SUCH_RECORD);
   if (dossier.notFound) return dossier;
-  return { ...dossier, precomputedTrails: await loadTrailsFor(dossier.archetype) };
+  const credits = dossier.credits ?? creditsOf(dossier);
+  return { ...dossier, ...(credits.length && { credits }), precomputedTrails: await loadTrailsFor(dossier.archetype) };
 }
 
 /** Empty when the publisher has no summary of the bill. */
@@ -134,7 +143,7 @@ let loadFinder = async (): Promise<ConnectionFinder> => import('./connectionFind
 
 export interface ConnectionFinder {
   suggestNodes(query: string, limit: number): Promise<GraphNodeSummary[]>;
-  findPath(from: string, to: string, maxHops: number): Promise<GraphPathResult>;
+  findPath(from: string, to: string, maxHops: number, options?: TraceOptions): Promise<GraphPathResult>;
   analyzeNeighborhood(recordId: string): Promise<GraphNeighborhoodAnalysis>;
 }
 
@@ -144,17 +153,21 @@ export function provideConnectionFinder(loader: () => Promise<ConnectionFinder>)
 }
 
 export async function fetchGraphNodes(query: string, limit = 8): Promise<GraphNodeSummary[]> {
-  return (await loadFinder()).suggestNodes(query, limit);
+  return (await (await loadFinder()).suggestNodes(query, limit)).filter(safeRecordTree);
 }
 
-export async function fetchGraphPath(from: string, to: string, maxHops = 4): Promise<GraphPathResult> {
-  return (await loadFinder()).findPath(from, to, maxHops);
+export async function fetchGraphPath(from: string, to: string, maxHops = 6, options?: TraceOptions): Promise<GraphPathResult> {
+  const result = await (await loadFinder()).findPath(from, to, maxHops, options);
+  if (!safeRecordTree(result)) throw new Error('This route is unavailable.');
+  return result;
 }
 
 export async function fetchGraphNeighborhood(
   recordId: string
 ): Promise<GraphNeighborhoodAnalysis> {
-  return (await loadFinder()).analyzeNeighborhood(recordId);
+  const neighborhood = await (await loadFinder()).analyzeNeighborhood(recordId);
+  if (!safeRecordTree(neighborhood)) throw new Error('Connections unavailable');
+  return neighborhood;
 }
 
 export function fetchFederationGraph(signal?: AbortSignal): Promise<FederationGraphPayload> {

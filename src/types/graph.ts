@@ -1,3 +1,4 @@
+import type { SixDegreesSearchResult } from './spicyEntities.ts';
 import type { CivicDestination } from './navigation.ts';
 
 export interface GraphEdgeRecord {
@@ -120,7 +121,14 @@ export interface GraphNeighborhoodAnalysis {
   destinations?: Record<string, CivicDestination>;
 }
 
+export interface TraceOptions {
+  minHops: 1 | 2;
+  asOfYear?: number;
+  signal?: AbortSignal;
+}
+
 export interface GraphPathResult {
+  receipts?: SixDegreesSearchResult;
   fromId: string;
   fromLabel: string;
   toId: string;

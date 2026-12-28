@@ -1,3 +1,4 @@
+import { safeRecordTree } from './publicRecords.ts';
 /** The parts of a name's page that come straight from the entities tables. */
 import {
   AUDIENCE_REQUIRED_TABLES,
@@ -57,6 +58,7 @@ export function appendPublishableRows(
   out: TableRow[]
 ): void {
   for (const row of rows) {
+    if (!safeRecordTree(row)) continue;
     if (requireAudience || Object.hasOwn(row, 'audience')) {
       if (row.audience !== 'publishable') continue;
     }
@@ -82,7 +84,7 @@ export async function readPublishableTableRows(
   const requireAudience = AUDIENCE_REQUIRED_TABLES.has(tableName);
   const out: TableRow[] = [];
   const requestedColumns = options.columns
-    ? Array.from(new Set([...options.columns, 'audience', ...(options.keyLookup?.columns ?? [])]))
+    ? Array.from(new Set([...options.columns, 'audience', 'status', 'withdrawn', 'visibility_rank', 'attr_group_id', ...(options.keyLookup?.columns ?? [])]))
     : undefined;
 
   for (const part of table.parts) {
@@ -261,8 +263,8 @@ export async function readCrosswalk(
   const table = kind === 'government_unit' ? 'government_unit_codes' : 'entity_identifiers';
   const rows = await readRowsOfEntity(manifest, table, entityId, ID_COLUMNS[kind], options, ofKind(kind));
   for (const row of rows) {
-    const system = trimmedText(row.source_system)?.toLowerCase();
-    const value = trimmedText(row.source_identifier ?? row.identifier ?? row.code);
+    const system = trimmedText(row.scheme ?? row.source_system)?.toLowerCase();
+    const value = trimmedText(row.identifier_value ?? row.source_identifier ?? row.identifier ?? row.code);
     if (!system || !value) continue;
     addCrosswalkChip(chips, system, value, {
       isPrimary: Boolean(row.is_primary),
@@ -270,7 +272,7 @@ export async function readCrosswalk(
       validThrough: trimmedText(row.valid_through),
     });
   }
-  if (chips.size === 0 && kind !== 'government_unit') {
+  if (!manifest.tables.entities && chips.size === 0 && kind !== 'government_unit') {
     const wideTable = kind === 'person' ? 'person_crosswalk' : 'organization_crosswalk';
     if (manifest.tables[wideTable]) {
       const wideRows = await readRowsOfEntity(manifest, wideTable, entityId, ID_COLUMNS[kind], options);

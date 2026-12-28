@@ -3,6 +3,7 @@ import type { EntityArchetypeId } from '../types/navigation';
 import type {
   GraphNeighborhoodAnalysis,
   GraphPathResult,
+  TraceOptions,
   NetworkClusterId,
   WeightedNetworkLink,
 } from '../types/graph';
@@ -77,12 +78,13 @@ function parseTracerCluster(raw: string | null | undefined): NetworkClusterId | 
   return raw && VALID_CLUSTERS.has(raw) ? (raw as NetworkClusterId) : null;
 }
 
-const TRACER_PARAM_KEYS = ['tr_t', 'tr_cl', 'tr_h', 'tr_f', 'tr_fi', 'tr_to', 'tr_ti'] as const;
+const TRACER_PARAM_KEYS = ['tr_t', 'tr_cl', 'tr_h', 'tr_min', 'tr_year', 'tr_f', 'tr_fi', 'tr_to', 'tr_ti'] as const;
 
 interface TracerUrlState {
   tab: TracerTab | null;
   cluster: NetworkClusterId | 'all';
   hops: number;
+  limits: TraceOptions;
   from: string;
   fromId: string | null;
   to: string;
@@ -92,11 +94,16 @@ interface TracerUrlState {
 /** Tracer state in the address. A missing parameter means the default value. */
 function readTracerUrlParams(): TracerUrlState {
   const p = readHashQueryParams();
+  const year = Number(p.get('tr_year'));
   const rawHops = Number.parseInt(p.get('tr_h') || '', 10);
   return {
     tab: parseTracerTab(p.get('tr_t')),
     cluster: parseTracerCluster(p.get('tr_cl')) ?? 'all',
-    hops: rawHops >= 2 && rawHops <= 4 ? rawHops : 4,
+    limits: {
+      minHops: p.get('tr_min') === '2' ? 2 : 1,
+      asOfYear: Number.isInteger(year) && year >= 1900 && year <= new Date().getUTCFullYear() ? year : undefined,
+    },
+    hops: rawHops >= 2 && rawHops <= 6 ? rawHops : 6,
     from: p.get('tr_f') ?? '',
     fromId: p.get('tr_fi') || null,
     to: p.get('tr_to') ?? '',
@@ -136,7 +143,7 @@ function useCorridorGroups(
 }
 
 /** Runs one path search at a time; a newer search or `cancel` drops the older answer. */
-function usePathTrace(maxHops: number) {
+function usePathTrace(maxHops: number, limits: TraceOptions) {
   const controllerRef = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState(false);
   const traceSlow = useSlowLoading(loading);
@@ -153,7 +160,7 @@ function usePathTrace(maxHops: number) {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchGraphPath(start, target, maxHops);
+      const res = await fetchGraphPath(start, target, maxHops, { ...limits, signal: controller.signal });
       if (!controller.signal.aborted) setResult(res);
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -209,7 +216,8 @@ export function useConnectionTracer({
   const [toValue, setToValueState] = useState(initialUrl.to || initialTo || '');
   const [toNodeId, setToNodeIdState] = useState<string | null>(initialUrl.toId);
   const [maxHops, setMaxHopsState] = useState(initialUrl.hops);
-  const path = usePathTrace(maxHops);
+  const [limits, setLimits] = useState<TraceOptions>(initialUrl.limits);
+  const path = usePathTrace(maxHops, limits);
   const fromEditedRef = useRef(false);
   const [summary, setSummary] = useState<GraphSummaryResponse | null>(null);
   const [summaryError, setSummaryError] = useState(false);
@@ -240,8 +248,9 @@ export function useConnectionTracer({
     writeHashQueryParams({ tr_ti: nodeId });
   };
   const setMaxHops = (hops: number) => {
+    path.clear();
     setMaxHopsState(hops);
-    writeHashQueryParams({ tr_h: hops === 4 ? null : String(hops) });
+    writeHashQueryParams({ tr_h: hops === 6 ? null : String(hops) });
   };
 
   useEffect(() => {
@@ -250,6 +259,8 @@ export function useConnectionTracer({
       setActiveTabState(url.tab ?? (isAnchored ? 'corridors' : 'trace'));
       setSelectedClusterState(url.cluster);
       setMaxHopsState(url.hops);
+      setLimits(url.limits);
+      path.clear();
       if (!isAnchored) {
         setFromValueState(url.from);
         setFromNodeIdState(url.fromId);
@@ -385,6 +396,12 @@ export function useConnectionTracer({
     setToNodeId,
     maxHops,
     setMaxHops,
+    limits,
+    onLimitsChange: (next: TraceOptions) => {
+      path.clear();
+      setLimits(next);
+      writeHashQueryParams({ tr_min: next.minHops === 2 ? '2' : null, tr_year: next.asOfYear?.toString() ?? null });
+    },
     ...path.state,
     summary,
     summaryError,

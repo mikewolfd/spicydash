@@ -1,3 +1,6 @@
+import type { Attribution } from '../../types/recordEvidence.ts';
+import { attributionOf, isPublicRecord, VISIBILITY_COLUMNS } from '../../utils/entities/publicRecords.ts';
+import { readEntityBlocks } from '../core/entityBlocks.ts';
 /**
  * Files every connection under both of its names, and lists the names for search
  * (see utils/entities/connectionFiles.ts). Uses bounded per-entity Top-K accumulation
@@ -12,7 +15,6 @@ import readline from 'node:readline';
 import type {
   ClientRequestOptions,
   EntityShardsMode,
-  PublicationArtifactPin,
   PublicationV2Manifest,
 } from '../../types/spicyEntities.ts';
 import {
@@ -31,7 +33,6 @@ import {
 } from '../../utils/entities/shardConfig.ts';
 import {
   isValidEntityId,
-  openRangeParquet,
   SpicyEntitiesClientError,
 } from '../../utils/entities/transport.ts';
 import {
@@ -51,6 +52,8 @@ import { resolvePublishedEntityShards } from './entityShardResolver.ts';
 import type { SiteFiles } from './siteFiles.ts';
 
 export interface FileConnectionsOptions extends ClientRequestOptions {
+  /** Preserve credit for licensed relationships before converting them to compact columns. */
+  recordCredit?: (row: PublishRow) => void;
   /** Spill directed edges into bucketed temp files when projected_relationships exceeds this row count. */
   spillThresholdRows?: number;
   /** Number of temp spill buckets dividing ENTITY_CONNECTION_FILES (power of 2 in [1, 64]). */
@@ -62,6 +65,7 @@ export interface FileConnectionsOptions extends ClientRequestOptions {
 }
 
 const CONNECTION_COLUMNS = [
+  ...VISIBILITY_COLUMNS, 'subject_status', 'object_status', 'subject_withdrawn', 'object_withdrawn',
   'relationship_key',
   'relationship_type',
   'subject_entity_id',
@@ -134,7 +138,7 @@ export function createConnectionTable(names: ReadonlyMap<string, string>, _mostR
   return {
     /** Leaves out a connection to a name that is not in the public data. */
     addConnection(row: PublishRow): boolean {
-      if (row.audience !== 'publishable') return false;
+      if (row.audience !== 'publishable' || !isPublicRecord(row)) return false;
       const subjectPos = dir.positions.get(String(row.subject_entity_id ?? '').trim());
       const objectPos = dir.positions.get(String(row.object_entity_id ?? '').trim());
       const type = trimmedText(row.relationship_type);
@@ -196,23 +200,6 @@ export function createConnectionTable(names: ReadonlyMap<string, string>, _mostR
       return collector.finish();
     },
   };
-}
-
-/** Rows of a file, one block at a time. Each block has its own limit on bytes. */
-async function* readBlocks(
-  pin: PublicationArtifactPin,
-  origin: string,
-  columns: string[],
-  options: ClientRequestOptions
-): AsyncGenerator<PublishRow[]> {
-  const { metadata } = await openRangeParquet(pin, origin, options);
-  let rowStart = 0;
-  for (const group of metadata.row_groups) {
-    const rowEnd = rowStart + Number(group.num_rows);
-    const file = await openRangeParquet(pin, origin, { ...options, metadata });
-    yield await file.readRows(columns, { rowStart, rowEnd });
-    rowStart = rowEnd;
-  }
 }
 
 async function collectRows(blocks: AsyncGenerator<PublishRow[]>): Promise<PublishRow[]> {
@@ -409,15 +396,16 @@ async function fileConnectionsSpilled(
     // Pass 1: stream all projected_relationships into bucketed temp edge files, tracking only degrees + needed keys.
     try {
       for (const part of connections.parts) {
-        for await (const rows of readBlocks(part, manifest.origin, CONNECTION_COLUMNS, options)) {
+        for await (const rows of readEntityBlocks(part, manifest.origin, CONNECTION_COLUMNS, options)) {
           for (const row of rows) {
-            if (row.audience !== 'publishable') continue;
+            if (row.audience !== 'publishable' || !isPublicRecord(row)) continue;
             const key = String(row.relationship_key ?? '');
-            if (neededKeys.has(key)) publicKeys.add(key);
             const subjectPos = dir.positions.get(String(row.subject_entity_id ?? '').trim());
             const objectPos = dir.positions.get(String(row.object_entity_id ?? '').trim());
             const type = trimmedText(row.relationship_type);
             if (subjectPos === undefined || objectPos === undefined || type === null) continue;
+            if (neededKeys.has(key)) publicKeys.add(key);
+            options.recordCredit?.(row);
             let typeId = typeIds.get(type);
             if (typeId === undefined) {
               typeId = typeTexts.push(type) - 1;
@@ -549,7 +537,7 @@ export async function fileConnections(
   const connections = manifest.tables.projected_relationships;
   if (!connections) throw new Error('The entities data has no connections');
   const controlPin = manifest.derivedTables?.ultimate_controllers;
-  const controllers = controlPin ? await collectRows(readBlocks(controlPin, manifest.origin, [], options)) : [];
+  const controllers = controlPin ? (await collectRows(readEntityBlocks(controlPin, manifest.origin, [], options))).filter(isPublicRecord) : [];
   const neededKeys = new Set(
     controllers.flatMap((row) =>
       Array.isArray(row.supporting_relationship_keys) ? (row.supporting_relationship_keys as string[]) : []
@@ -567,11 +555,13 @@ export async function fileConnections(
   const table = createConnectionTable(names);
   let filed = 0;
   for (const part of connections.parts) {
-    for await (const rows of readBlocks(part, manifest.origin, CONNECTION_COLUMNS, options)) {
+    for await (const rows of readEntityBlocks(part, manifest.origin, CONNECTION_COLUMNS, options)) {
       for (const row of rows) {
         const key = String(row.relationship_key ?? '');
-        if (row.audience === 'publishable' && neededKeys.has(key)) publicKeys.add(key);
-        if (table.addConnection(row)) filed++;
+        if (!table.addConnection(row)) continue;
+        if (neededKeys.has(key)) publicKeys.add(key);
+        options.recordCredit?.(row);
+        filed++;
       }
     }
   }
@@ -610,12 +600,46 @@ export async function buildEntityConnectionFiles(
   const nodes = manifest.graphArtifacts?.nodes;
   if (!nodes) throw new Error('The entities data has no list of names');
   const names = new Map<string, string>();
-  for await (const rows of readBlocks(nodes, manifest.origin, ['entity_id', 'canonical_name'], options)) {
+  const credits = new Map<string, Attribution[]>();
+  const withheld = new Set<string>();
+  const addCredit = (id: string, credit: Attribution) => {
+    const list = credits.get(id);
+    if (!list) credits.set(id, [credit]);
+    else if (!list.some((c) => c.group === credit.group)) list.push(credit);
+  };
+  for await (const rows of readEntityBlocks(nodes, manifest.origin, ['entity_id', 'canonical_name', ...VISIBILITY_COLUMNS], options)) {
     for (const row of rows) {
       const id = String(row.entity_id ?? '').trim();
-      if (isValidEntityId(id)) names.set(id, trimmedText(row.canonical_name) ?? id);
+      if (!isValidEntityId(id) || withheld.has(id)) continue;
+      if (!isPublicRecord(row)) {
+        withheld.add(id);
+        names.delete(id);
+        credits.delete(id);
+        continue;
+      }
+      names.set(id, trimmedText(row.canonical_name) ?? id);
+      const credit = attributionOf(row, manifest.attrGroups);
+      if (credit) addCredit(id, credit);
     }
   }
-  await fileConnections(files, manifest, names, options);
+  await fileConnections({
+    async addPage(name, content) {
+      if (!credits.size) return files.addPage(name, content);
+      const { ids, others } = content as { ids: string[]; others?: (number | string)[] };
+      const creditsById = Object.fromEntries([...ids, ...(others ?? [])].flatMap((id) => {
+        const credit = typeof id === 'string' && credits.get(id);
+        return credit ? [[id, credit]] : [];
+      }));
+      await files.addPage(name, { ...content as object, creditsById });
+    },
+  }, manifest, names, {
+    ...options,
+    recordCredit(row) {
+      const credit = attributionOf(row, manifest.attrGroups);
+      if (!credit) return;
+      addCredit(String(row.subject_entity_id).trim(), credit);
+      addCredit(String(row.object_entity_id).trim(), credit);
+    },
+  });
   await files.addPage(ENTITY_SHARDS_CONFIG_FILE, shardsConfig);
 }

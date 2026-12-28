@@ -1,3 +1,4 @@
+import { buildProviderOwnership } from '../../providerOwnership.ts';
 import type { DashboardSample, InsightDashboard } from '../../../types/entities.ts';
 import { findSourceTable } from '../../../utils/sourceTableNames.ts';
 import {
@@ -51,6 +52,7 @@ export const EXTENDED_INSIGHT_REGISTRY: Record<
   'insight-loper-bright-risk': buildLoperBrightRiskInsight,
   'insight-telecom-independent': buildTelecomIndependentInsight,
   'insight-gao-oversight': buildGaoOversightInsight,
+  'insight-provider-ownership': buildProviderOwnership,
   'insight-provider-integrity': buildProviderIntegrityInsight,
   'insight-judiciary-precedent': buildJudiciaryPrecedentInsight,
   'insight-corporate-distress': buildCorporateDistressInsight,

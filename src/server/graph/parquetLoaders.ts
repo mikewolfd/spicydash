@@ -1,4 +1,5 @@
-import { parquetReadObjects } from 'hyparquet';
+import { VISIBILITY_COLUMNS } from '../../utils/entities/publicRecords.ts';
+import { parquetMetadataAsync, parquetReadObjects } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
 import { asRawString as str } from '../../utils/civicPrimitives.ts';
 import { ddkFetchArrayBuffer, ddkFetchJsonWithMeta } from '../../utils/ddkFetch.ts';
@@ -101,7 +102,10 @@ export async function readParquetFromUrl(
       timeoutMs: PARQUET_FETCH_TIMEOUT_MS,
       retries: 2,
     });
-    return parquetReadObjects({ file, compressors, columns });
+    if (!columns.includes('status')) return parquetReadObjects({ file, compressors, columns });
+    const metadata = await parquetMetadataAsync(file, { geoparquet: false });
+    const visibility = VISIBILITY_COLUMNS.filter((name) => metadata.schema.some((field) => field.name === name));
+    return parquetReadObjects({ file, metadata, compressors, columns: [...new Set([...columns, ...visibility])] });
   });
 }
 

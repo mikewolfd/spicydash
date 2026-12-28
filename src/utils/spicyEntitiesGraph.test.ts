@@ -969,3 +969,19 @@ test('extractEgoNetwork builds 1-hop family clusters, ranks 2-hop shared neighbo
     director_of: 'incoming',
   });
 });
+
+test('a two-step minimum still finds an indirect route when the direct link fills the path limit', () => {
+  const graph = buildCsrGraph([
+    makeNode(0, 'org:src', 'Owner', 2, 2),
+    makeNode(1, 'org:mid', 'Parent', 2, 2),
+    makeNode(2, 'org:dst', 'Provider', 2, 2),
+  ], [
+    { edge_idx: 0, src_idx: 0, dst_idx: 2, rel_type_id: 0, flags: STRICT },
+    { edge_idx: 1, src_idx: 0, dst_idx: 1, rel_type_id: 0, flags: STRICT },
+    { edge_idx: 2, src_idx: 1, dst_idx: 2, rel_type_id: 0, flags: STRICT },
+  ], ['subsidiary_of']);
+  const options = { srcEntityId: 'org:src', dstEntityId: 'org:dst', strictTransit: true, maxPaths: 1 };
+  assert.deepEqual(findShortestPaths(graph, options).paths[0]?.entityIds, ['org:src', 'org:dst']);
+  const indirect = findShortestPaths(graph, { ...options, minHops: 2 });
+  assert.deepEqual(indirect.paths[0]?.entityIds, ['org:src', 'org:mid', 'org:dst']);
+});

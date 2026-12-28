@@ -1,8 +1,14 @@
+import type { SixDegreesOptions } from '../types/spicyEntities.ts';
+import { GRAPH_PATHS_URL } from '../config/catalogUrls.ts';
+import { queryDdkGraphPaths } from './entities/ddkGraphClient.ts';
+import { serviceUnavailable } from './entities/graphRequest.ts';
+import { isValidEntityId } from './entities/transport.ts';
 /** Answers the connection finder in the browser, from the published relationship file. */
 import type {
   GraphNeighborhoodAnalysis,
   GraphNodeSummary,
   GraphPathResult,
+  TraceOptions,
 } from '../types/graph.ts';
 import {
   destinationsOf,
@@ -29,13 +35,44 @@ export async function suggestNodes(query: string, limit: number): Promise<GraphN
   return (await loadConnections()).graph.searchNodes(query.trim(), limit);
 }
 
+async function entityPath(options: SixDegreesOptions, signal?: AbortSignal) {
+  try {
+    return await queryDdkGraphPaths(GRAPH_PATHS_URL, options, { signal });
+  } catch (error) {
+    if (!serviceUnavailable(error) || signal?.aborted || options.asOfYear !== undefined) throw error;
+    console.warn('[connectionFinder] live graph unavailable', { source: 'graph', op: 'paths', errorClass: 'unavailable' });
+    // The directory lacks conduit classifications. Only the release graph can enforce the same transit rules.
+    const [{ fetchPublicationV2 }, { openGraphSession }] = await Promise.all([
+      import('./entities/manifest.ts'), import('./entities/graphSession.ts'),
+    ]);
+    const manifest = await fetchPublicationV2(undefined, { signal });
+    const session = await openGraphSession(manifest, 'all', { signal });
+    const result = await session.findPaths({ ...options, strictTransit: true });
+    result.hubCapExplanation = 'Searched the published graph. ' + result.hubCapExplanation;
+    return result;
+  }
+}
+
 export async function findPath(
   from: string,
   to: string,
-  maxHops: number
+  maxHops: number,
+  options: TraceOptions = { minHops: 1 }
 ): Promise<GraphPathResult> {
-  const index = await loadConnections();
+  const index = isValidEntityId(from.trim()) && isValidEntityId(to.trim()) ? null : await loadConnections();
+  const start = index?.graph.resolveNode(from.trim());
+  const target = index?.graph.resolveNode(to.trim());
+  const srcEntityId = start?.id ?? from.trim();
+  const dstEntityId = target?.id ?? to.trim();
+  if (isValidEntityId(srcEntityId) && isValidEntityId(dstEntityId)) {
+    const receipts = await entityPath({ srcEntityId, dstEntityId, maxHops,
+      minHops: options.minHops, asOfYear: options.asOfYear }, options.signal);
+    return { fromId: srcEntityId, toId: dstEntityId, fromLabel: start?.label ?? from, toLabel: target?.label ?? to,
+      found: receipts.found, hopCount: receipts.paths[0]?.hops ?? 0, note: receipts.hubCapExplanation, edges: [], receipts };
+  }
+  if (!index || options.asOfYear !== undefined || options.minHops === 2) throw new Error('These filters require the live graph.');
   const path = index.graph.findBidirectionalShortestPath(from.trim(), to.trim(), maxHops);
+  if (path.edges.some((edge) => edge.conflict)) throw new Error('Disputed connection refused.');
   return { ...path, destinations: destinationsOf(index, path.edges.flatMap((e) => [e.subjectId, e.objectId])) };
 }
 

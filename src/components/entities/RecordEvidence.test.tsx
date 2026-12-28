@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { DASHBOARD_CATALOG, getDashboardsInGroup } from '../../data/dashboardCatalog.ts';
+import { installTestDom, uninstallTestDom } from '../../test/domSetup.ts';
+import type { DashboardExploreResponse } from '../../types/entities.ts';
+import type { Finding } from '../../types/recordEvidence.ts';
+import { normalizeDdkSearchResponse } from '../../utils/ddkSearchEngine.ts';
+import { parseWitnessPack } from '../../utils/entities/witnessPack.ts';
+import { WitnessList } from '../VerifyAndCiteDrawer.tsx';
+import { SearchSuggestionRow } from '../search/SearchSuggestionRow.tsx';
+import { CoverageNote } from '../ui/CoverageNote.tsx';
+import { StatutoryLifecycleRail } from '../ui/StatutoryLifecycleRail.tsx';
+import { ProviderOwnershipTree } from './ProviderOwnershipTree.tsx';
+import { Spikes } from './ActivityRadar.tsx';
+import { EntityProfile, type EntityProfileProps } from './EntityProfile.tsx';
+
+describe('public record safeguards', () => {
+  beforeEach(() => installTestDom());
+  afterEach(async () => {
+    (await import('@testing-library/react')).cleanup();
+    uninstallTestDom();
+  });
+
+  it('renders credit for a v=1 search hit and suppresses withdrawn suggestions and dossier headings', () => {
+    const [candidate] = normalizeDdkSearchResponse({
+      rows: [{ dataset: 'entities', key: 'person:sample', title: 'Public name', visibility_rank: 1, attr_group_id: 8 }],
+      attr_groups: { 8: ['Public filings archive'] },
+    }).candidates;
+    const item = { kind: 'archetype' as const, archetype: candidate.match.archetype, entityKey: candidate.match.key,
+      title: candidate.match.title, categoryLabel: 'Official', matchHint: 'Record', id: 'a', subtitle: '', credits: candidate.match.credits };
+    const props = { optionId: 'opt', isActive: false, onHover() {}, onSelect() {}, onClose() {} };
+    const visible = renderToStaticMarkup(<SearchSuggestionRow {...props} item={item} />);
+    assert.match(visible, /CC-BY-NC-4.0 · Public filings archive · Attribution group 8/);
+    const planted = { ...item, title: 'Planted Judge', status: 'withdrawn' };
+    assert.equal(renderToStaticMarkup(<SearchSuggestionRow {...props} item={planted} />), '');
+    for (const status of [{ status: 'withdrawn' }, { withdrawn: true }, { references: [{ withdrawn: true }] }]) {
+      const denied = { dossier: { canonicalName: 'Planted Judge', ...status } } as unknown as EntityProfileProps;
+      const html = renderToStaticMarkup(<EntityProfile {...denied} />);
+      assert.doesNotMatch(html, /Planted Judge|Verify/);
+      assert.match(html, /unavailable/);
+    }
+  });
+
+  it('shows only the requested provider evidence and withholds protected endpoints', () => {
+    const row = (grade: string, provider: string, extra = {}) => ({
+      id: provider, cells: { owner: 'Example Parent', provider },
+      providerLink: { from: 'org:owner', to: 'org:clinic', role: 'Indirect owner of', date: '', grade, assumedOpen: false, ...extra },
+    });
+    const rows = [row('E2', 'Example & Co', { excluded: true }), row('E4', 'Possible Clinic'),
+      row('E3', 'Ended Clinic', { assumedOpen: true }), row('E1', 'Protected Clinic', { withdrawn: true }), row('E6', 'Unknown')];
+    const render = (activeTab: string) => renderToStaticMarkup(
+      <ProviderOwnershipTree data={{ activeTab, rows } as unknown as DashboardExploreResponse} />
+    );
+    const strict = render('strict');
+    assert.match(strict, /Subsidiary listed as excluded by an agency/);
+    assert.match(strict, /tab=payments&amp;q=Example%20%26%20Co/);
+    assert.doesNotMatch(strict, /Possible Clinic|Ended Clinic|Protected Clinic|Unknown|Check Before Citing/);
+    const leads = render('leads');
+    assert.match(leads, /Possible Clinic/);
+    assert.match(leads, /Unverified Lead — Check Before Citing/);
+    assert.doesNotMatch(leads, /as excluded by an agency|Protected Clinic/);
+    assert.match(render('open'), /Ended Clinic.*May have ended/);
+  });
+
+  it('keeps leads out of the default activity DOM and limits stress tests to clusters', async () => {
+    const { render, fireEvent } = await import('@testing-library/react');
+    const findings: Finding[] = [
+      { id: 'official', title: 'Posted by the agency', provenance: 'ASSERTED' },
+      { id: 'computed', title: 'Calculated from two filings', provenance: 'DERIVED', cluster: 'cycle' },
+      { id: 'possible', title: 'Planted suggestion', provenance: 'HYPOTHESIS_SIGNAL' },
+    ];
+    const page = render(<Spikes findings={findings} />);
+    assert.doesNotMatch(page.container.innerHTML, /Planted suggestion|HYPOTHESIS_SIGNAL|Check Before Citing/);
+    assert.equal(page.getAllByText('Check if this holds up').length, 1);
+    assert.ok(page.getByText('Official Record'));
+    assert.ok(page.getByText('Computed Connection'));
+    fireEvent.click(page.getByRole('checkbox'));
+    assert.ok(page.getByText('Planted suggestion'));
+    assert.ok(page.getByText('Unverified Lead — Check Before Citing'));
+    assert.ok(page.getByText('Verify Primary Records'));
+    fireEvent.click(page.getByRole('checkbox'));
+    assert.doesNotMatch(page.container.innerHTML, /Planted suggestion/);
+  });
+
+  it('disables verified copying for a mixed packet and points to the unmodified primary record', () => {
+    const witness = { quote: 'Original  wording', page_anchor: 'p.3-4', provenance: 'ASSERTED', source_url: 'https://www.cms.gov/report' };
+    const pack = parseWitnessPack({ magic: 'FSPG0001', release_sha256: 'b'.repeat(64), page_anchored_count: 2,
+      hypothesis_bleed_count: 0, items: [witness, { ...witness, provenance: 'HYPOTHESIS_SIGNAL' }] }, 'doc');
+    const markup = renderToStaticMarkup(<WitnessList pack={pack} />);
+    assert.match(markup, /<button [^>]*disabled[^>]*>Copy Verified Citation/);
+    assert.match(markup, /Verify Primary Records · p.3-4/);
+    assert.match(markup, /Original  wording/);
+    assert.match(markup, /Unverified Lead — Check Before Citing/);
+  });
+
+  it('limits exceptions to the three affected dashboards and renders the five links in order', () => {
+    assert.equal(DASHBOARD_CATALOG.length, 28);
+    assert.equal(getDashboardsInGroup('companies-and-ownership').length, 5);
+    const expected = new Map([['awards-and-leases', '1 Agency Only'], ['bankruptcy-filings', '2022 Snapshot'],
+      ['medicare-medicaid-drugs', 'Gross Pre-Rebate']]);
+    for (const { slug, coverageNote } of DASHBOARD_CATALOG) {
+      const markup = renderToStaticMarkup(<CoverageNote note={coverageNote} />);
+      assert.equal(coverageNote?.label, expected.get(slug));
+      if (!expected.has(slug)) assert.equal(markup, '', slug);
+    }
+    const rail = renderToStaticMarkup(<StatutoryLifecycleRail subject="Health & Labor" />);
+    assert.equal(rail.match(/<a /g)?.length, 5);
+    assert.match(rail, /01.*Statute.*02.*Bills.*03.*Federal Rules.*04.*Public Comments.*05.*Court Challenges/);
+  });
+});

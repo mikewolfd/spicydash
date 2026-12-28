@@ -1,3 +1,4 @@
+import { checkGraphAccess } from './graphRequest.ts';
 import { ALLOWED_DDK_HOSTS, SPICYENTITIES_PUBLICATION_URL } from '../../config/catalogUrls.ts';
 import {
   FORBIDDEN_INTERNAL_TABLES,
@@ -480,6 +481,8 @@ export function parsePublicationV2(
   if (!isPlainRecord(raw)) {
     throw new SpicyEntitiesClientError('publication.v2.json must be a JSON object');
   }
+  checkGraphAccess(raw);
+  if (isPlainRecord(raw.graphArtifacts)) checkGraphAccess(raw.graphArtifacts);
   if (raw.schemaVersion !== 'spicyentities.publication.v2') {
     throw new SpicyEntitiesClientError(
       `Unsupported schemaVersion "${String(raw.schemaVersion)}"; expected "spicyentities.publication.v2"`
@@ -531,6 +534,11 @@ export function parsePublicationV2(
       typeof raw.statutoryNotice === 'string' && raw.statutoryNotice.trim()
         ? raw.statutoryNotice.trim()
         : 'Public publishable SpicyEntities release. Excludes private individuals, campaign contribution edges, and financial disclosures.',
+    ...(isPlainRecord(raw.coverageLedger) && typeof raw.coverageLedger.sha256 === 'string' && HEX64_RE.test(raw.coverageLedger.sha256)
+      ? { coverageLedger: { url: assertSameOriginUrl(raw.coverageLedger.url, origin, 'coverage ledger', allowLocalHttp), sha256: raw.coverageLedger.sha256 } }
+      : {}),
+    ...(isPlainRecord(raw.attr_groups) ? { attrGroups: Object.fromEntries(Object.entries(raw.attr_groups)
+      .filter((entry): entry is [string, string[]] => Array.isArray(entry[1]) && entry[1].every((id) => typeof id === 'string'))) } : {}),
     privacyAudit: raw.privacyAudit as { passed: true; [key: string]: unknown },
     tables,
     searchEntities:

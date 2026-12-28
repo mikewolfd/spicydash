@@ -1,0 +1,188 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { GRAPH_MACRO_URL, GRAPH_PATHS_URL } from '../../config/catalogUrls.ts';
+import { createDdkSearchEngine, normalizeDdkSearchResponse } from '../ddkSearchEngine.ts';
+import { providerLane, providerLink } from '../providerOwnership.ts';
+import { unpackNames } from './connectionFiles.ts';
+import { queryDdkGraphPaths } from './ddkGraphClient.ts';
+import { buildNodeTable } from './graphCore.ts';
+import { fetchMacro, stressTest } from './graphFindings.ts';
+import { checkGraphAccess, MAX_FSGX_RANGE, PrivateGraphError, serviceUnavailable } from './graphRequest.ts';
+import { creditLine, safeRecordTree } from './publicRecords.ts';
+import { loadWitnessPack, parseWitnessPack } from './witnessPack.ts';
+
+const options = { srcEntityId: 'org:first', dstEntityId: 'org:last' };
+const ref = (id: string) => ({ dataset: 'entities', key: [id] });
+const hop = (id: string) => ({ target: ref(id), direction: 'out', edgeId: 'CMS:owner_of', provenance: 'ASSERTED' });
+const serve = (value: unknown): typeof fetch => async () => Response.json(value);
+
+test('a historical path request nests policy and skips direct links even if the server returns them', async () => {
+  const result = await queryDdkGraphPaths(GRAPH_PATHS_URL, { ...options, maxHops: 10, minHops: 2, asOfYear: 2024 }, {
+    fetchImpl: async (url, init) => {
+      assert.equal(new URL(String(url)).pathname, '/v1/graph/paths');
+      assert.equal(init?.method, 'POST');
+      assert.deepEqual(JSON.parse(String(init.body)), {
+        action: 'paths', catalogId: 'spicyentities', start: ref('org:first'), target: ref('org:last'),
+        direction: 'both', minHops: 2, maxHops: 6, currentOnly: false, asOfYear: 2024, limit: 5,
+        fsgxPolicy: { blockConduitTransit: true, allowConduitEndpoints: true, excludeSentinels: true },
+      });
+      return Response.json({ truncated: true, paths: [
+        { hops: [hop('org:last')] },
+        { hops: [{ ...hop('org:mid'), edgeState: { current: false } }, hop('org:last')] },
+      ] });
+    },
+  });
+  assert.deepEqual(result.paths.map((path) => path.entityIds), [['org:first', 'org:mid', 'org:last']]);
+  assert.equal(result.truncated, true);
+});
+
+test('private graph and oversized range errors never permit fallback', async () => {
+  checkGraphAccess({ headerBytes: MAX_FSGX_RANGE, sliceBytes: MAX_FSGX_RANGE });
+  assert.throws(() => checkGraphAccess({ headerBytes: MAX_FSGX_RANGE + 1 }), /16 MiB/);
+  assert.throws(() => checkGraphAccess({ sliceBytes: -1 }), /16 MiB/);
+  let reads = 0;
+  const fetchImpl = async () => { reads++; return new Response(null, { status: 403 }); };
+  const privateError = (error: unknown) => error instanceof PrivateGraphError && error.status === 403 && !serviceUnavailable(error);
+  await assert.rejects(queryDdkGraphPaths(GRAPH_PATHS_URL, { ...options, audienceScope: 'enclave_private' }, { fetchImpl }), privateError);
+  assert.equal(reads, 0);
+  await assert.rejects(queryDdkGraphPaths(GRAPH_PATHS_URL, options, { fetchImpl }), privateError);
+  await assert.rejects(queryDdkGraphPaths(GRAPH_PATHS_URL, options, {
+    fetchImpl: serve({ paths: [], handle: { audienceScope: 'enclave_private' } }),
+  }), privateError);
+  await assert.rejects(queryDdkGraphPaths(GRAPH_PATHS_URL, options, {
+    fetchImpl: serve({ paths: [], handle: { sliceBytes: MAX_FSGX_RANGE + 1 } }),
+  }), /16 MiB/);
+});
+
+test('withdrawn judges cannot reappear through a local search duplicate, alias, or a filed suggestion', async () => {
+  const judge = { dataset: 'entities', key: 'person:planted', title: 'Planted Protected Judge' };
+  const local = normalizeDdkSearchResponse({ rows: [judge] }).candidates[0].match;
+  const engine = createDdkSearchEngine({
+    fallback: { search: async (query) => ({ query, matches: [local], dashboards: [], topics: [] }) },
+    fetchImpl: serve({ rows: [judge, { ...judge, status: 'withdrawn' }, { ...judge, key: 'person:alternate', withdrawn: true }] }),
+  });
+  const result = await engine.search('Planted', { exact: false });
+  assert.equal(result.matches.length, 0);
+  assert.doesNotMatch(JSON.stringify(result), /Protected Judge|person:planted/);
+  const hits = unpackNames({
+    ids: ['person:a', 'person:b', 'person:c', 'person:d'], names: ['Planted', 'Planted', 'Public', 'Credit'],
+    status: ['withdrawn', 'active', 'active', 'active'], withdrawn: [false, true, false, false],
+    visibility_rank: [0, 1, 0, 1], attr_group_id: [0, 7, 0, 7], attr_groups: { 7: ['Regional registry'] },
+    connections: [9, 7, 5, 4],
+  });
+  assert.deepEqual(hits.map((hit) => hit[1]), ['Public', 'Credit']);
+  assert.equal(creditLine(hits[0][3]![0]), 'CC0-1.0 · Public domain');
+  assert.equal(creditLine(hits[1][3]![0]), 'CC-BY-NC-4.0 · Regional registry · Attribution group 7');
+  for (const invalid of [{ visibility_rank: 1 }, { visibility_rank: 2 }, { visibility_rank: null }, { status: ' Withdrawn ' }]) {
+    assert.equal(safeRecordTree(invalid), false);
+  }
+});
+
+test('one withdrawn endpoint removes the whole route, including its labels and receipts', async () => {
+  const planted = { ...ref('person:judge'), status: 'withdrawn', label: 'Planted Judge' };
+  const { paths } = await queryDdkGraphPaths(GRAPH_PATHS_URL, options, {
+    fetchImpl: serve({ paths: [
+      { hops: [hop('person:judge'), hop('org:last')] },
+      { hops: [{ ...hop('person:judge'), target: planted }, hop('org:last')] },
+      { hops: [{ ...hop('org:mid'), target: { ...ref('org:mid'), conduit: true } }, hop('org:last')] },
+      { hops: [{ ...hop('org:last'), edgeState: { withdrawn: true } }] },
+      { hops: [{ ...hop('org:last'), target: { ...ref('org:last'), sentinel: true } }] },
+      { hops: [{ ...hop('org:last'), target: { ...ref('org:last'), visibility_rank: 1, attr_group_id: 3 } }] },
+    ] }),
+  });
+  assert.equal(paths.length, 1);
+  assert.doesNotMatch(JSON.stringify(paths), /judge|Planted/);
+  assert.equal(paths[0].hopsDetail[0].credits?.[0].group, '3');
+  const node = { node_idx: 0, canonical_name: 'Planted Judge', entity_id: 'person:judge',
+    entity_kind: 1, strict_degree: 0, link_degree: 0, withdrawn: true };
+  assert.throws(() => buildNodeTable([node]), /Restricted/);
+});
+
+test('CMS matches keep strict, assumed-open, heuristic and ungraded records separate', () => {
+  const base = { audience: 'publishable', relationship_type: 'cms_indirect_owner_of', subject_entity_id: 'org:a',
+    object_entity_id: 'org:b', assumed_open: false, conflict: false, evidence_grade: 'E2' };
+  const lane = (row: Record<string, unknown>) => {
+    const link = providerLink({ ...base, ...row });
+    return link && providerLane(link);
+  };
+  for (const evidence_grade of ['E1', 'E2', 'E3']) {
+    assert.equal(lane({ evidence_grade }), 'strict');
+    assert.equal(lane({ evidence_grade, assumed_open: true }), 'open');
+  }
+  for (const evidence_grade of ['E4', 'E5']) {
+    assert.equal(lane({ evidence_grade }), 'leads');
+    assert.equal(lane({ evidence_grade, assumed_open: true }), 'leads-open');
+  }
+  assert.equal(lane({ evidence_grade: null, subject_system: 'cms_pac_id', object_system: 'cms_pac_id',
+    asserted_by: 'cms:enrollment', subject_identifier: '123', object_identifier: '456' }), 'filings');
+  for (const row of [{ conflict: true }, { conflict: null }, { evidence_grade: null }, { object_status: 'withdrawn' },
+    { assumed_open: null }, { evidence_grade: 'E6' }, { provenance: 'HYPOTHESIS_SIGNAL' }]) assert.equal(lane(row), undefined);
+});
+
+test('the macro request suppresses global counts and refuses unknown tiers and withdrawn names', async () => {
+  const result = await fetchMacro({ fetchImpl: async (url, init) => {
+    assert.equal(String(url), GRAPH_MACRO_URL);
+    assert.equal(init?.method, 'POST');
+    assert.deepEqual(JSON.parse(String(init.body)), {
+      collection: 'spicyentities', top_k: 20, sort_by: 'surprise', include_global_pills: false, resolve_ids: true,
+    });
+    const spike = { title: 'Finding', provenance: 'DERIVED' };
+    return Response.json({ magic: 'FSMA0001', spikes: [
+      { ...spike, id: 'one', cluster: 'hub', projection: 'one_mode' },
+      { ...spike, id: 'two', provenance: 'UNKNOWN' }, { ...spike, id: 'three', subject: { withdrawn: true } },
+      { ...spike, id: 'four', item: { provenance: 'HYPOTHESIS_SIGNAL' } },
+    ] });
+  } });
+  assert.deepEqual(result.map((row) => [row.id, row.provenance, row.oneMode]),
+    [['one', 'DERIVED', true], ['four', 'HYPOTHESIS_SIGNAL', false]]);
+  await assert.rejects(fetchMacro({ fetchImpl: async () => new Response(null, { status: 501 }) }), serviceUnavailable);
+});
+
+test('stress tests require a one-mode projection and return plain verdicts', async () => {
+  let calls = 0;
+  const fetchImpl: typeof fetch = async (_, init) => {
+    calls++;
+    const body = JSON.parse(String(init?.body));
+    if (body.action === 'expand_bridge') {
+      assert.equal(body.include_semantic, false);
+      return Response.json({ verdict: 'true_bridge' });
+    }
+    assert.equal(body.flow_mode, 'f_conflict');
+    return Response.json({ cyclic_fraction: 0.375, filing_id: 'Filing 16' });
+  };
+  await assert.rejects(stressTest('a', 'expand_bridge', false, { fetchImpl }), /one-mode/);
+  assert.equal(calls, 0);
+  assert.equal((await stressTest('a', 'expand_bridge', true, { fetchImpl })).label, 'True bridge');
+  await assert.rejects(stressTest('a', 'expand_bridge', true, { fetchImpl: serve({ bipartite: true, verdict: 'true_bridge' }) }));
+  await assert.rejects(stressTest('a', 'expand_bridge', true, {
+    fetchImpl: serve({ projection: 'bipartite', result: { verdict: 'true_bridge' } }),
+  }));
+  const cut = await stressTest('a', 'pinpoint_knot_cut', false, { fetchImpl });
+  assert.equal(cut.detail, 'Filing 16');
+  assert.doesNotMatch(JSON.stringify(cut), /0.375/);
+  for (const [verdict, label] of [['resilient_core', 'Multi-Record Pattern'], ['relation_driven', 'Source-Field Quirk'],
+    ['load_bearing_hub', 'Single-Hub Artifact']]) {
+    assert.equal((await stressTest('a', 'what_if_remove', false, { fetchImpl: serve({ verdict }) })).detail, label);
+  }
+});
+
+test('witness packs preserve exact quotes, page numbers, and the release digest and fail closed on bleed', async () => {
+  const item = { provenance: 'ASSERTED', quote: 'One  line.\nNext line.', page_start: 9, page_end: 12,
+    source_url: 'https://www.cms.gov/report.pdf' };
+  const pack = { magic: 'FSPG0001', record_id: 'f', release_sha256: 'a'.repeat(64), page_anchored_count: 1,
+    hypothesis_bleed_count: 0, items: [item] };
+  const loaded = await loadWitnessPack('f', 'DERIVED', { fetchImpl: async (_, init) => {
+    assert.equal(JSON.parse(String(init?.body)).params.name, 'graph_witness_pack');
+    const response = { result: { structuredContent: pack } };
+    return new Response('event: message\ndata: ' + JSON.stringify(response) + '\n\n', { headers: { 'content-type': 'text/event-stream' } });
+  } });
+  assert.ok(loaded.citation?.includes(item.quote));
+  assert.ok(loaded.citation?.includes('p.9-12'));
+  assert.ok(loaded.citation?.includes(pack.release_sha256));
+  for (const invalid of [{ hypothesis_bleed_count: 1 }, { hypothesis_bleed_count: undefined }, { page_anchored_count: 0 },
+    { release_sha256: 'a' }, { items: [{ ...item, status: 'withdrawn' }] }, { record_id: 'wrong' }]) {
+    assert.throws(() => parseWitnessPack({ ...pack, ...invalid }, 'f'));
+  }
+  assert.equal(parseWitnessPack(pack, 'f', 'HYPOTHESIS_SIGNAL').citation, undefined);
+  assert.equal(parseWitnessPack({ ...pack, items: [{ ...item, provenance: 'HYPOTHESIS_SIGNAL' }] }, 'f').citation, undefined);
+});

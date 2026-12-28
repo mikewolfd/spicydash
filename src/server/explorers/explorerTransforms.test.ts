@@ -66,9 +66,9 @@ const SAMPLE_ROWS: TestRow[] = [
   },
 ];
 
-test('CANONICAL_EXPLORER_REGISTRY covers all 26 canonical dashboards 1-to-1 with loader functions', () => {
+test('CANONICAL_EXPLORER_REGISTRY covers all 28 canonical dashboards 1-to-1 with loader functions', () => {
   const dirIds = PUBLISHED_DASHBOARDS.map((d) => d.id).sort();
-  assert.equal(dirIds.length, 27);
+  assert.equal(dirIds.length, 28);
   assert.deepEqual(Object.keys(CANONICAL_EXPLORER_REGISTRY).sort(), dirIds);
   for (const id of dirIds) {
     assert.equal(typeof CANONICAL_EXPLORER_REGISTRY[id], 'function');

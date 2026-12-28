@@ -1,5 +1,5 @@
 /**
- * Client for live `ddk-search-graph-v2` `/api/graph` path and neighbor queries.
+ * Client for live `ddk-search-graph-v2` `/v1/graph/paths` queries.
  *
  * Used by `SixDegreesView` when a manifest advertises `graphArtifacts.graphApiUrl`
  * (or an explicit endpoint is passed), degrading cleanly to browser-side `csr-slim-v1`
@@ -12,14 +12,12 @@ import type {
   SixDegreesOptions,
   SixDegreesSearchResult,
 } from '../../types/spicyEntities.ts';
-import { isAllowedDdkEndpointUrl, readBoundedJson, strictBrowserFetch } from '../api.ts';
-import { discardBody } from '../ddkFetch.ts';
+import { isAllowedDdkEndpointUrl } from '../api.ts';
+import { checkGraphAccess, postGraph, type GraphRequestOptions } from './graphRequest.ts';
+import { containsLead, creditsOf, provenanceOf, safeRecordTree } from './publicRecords.ts';
 import { countOf } from '../joinNames.ts';
 import { classifyRelationshipFamily, DEFAULT_MAX_HOPS, DEFAULT_TIER1_HUB_CAP, DEFAULT_TIER2_HUB_CAP } from './graphCore.ts';
-import { isPlainRecord } from './transport.ts';
-
-const DEFAULT_GRAPH_TIMEOUT_MS = 4_000;
-const MAX_GRAPH_RESPONSE_BYTES = 2 * 1024 * 1024;
+import { isPlainRecord, isValidEntityId } from './transport.ts';
 
 interface DdkGraphNodeRef {
   dataset: string;
@@ -34,6 +32,8 @@ interface DdkGraphHop {
   target: DdkGraphNodeRef;
   edgeState?: {
     current?: boolean;
+    assumedOpen?: boolean;
+    assumed_open?: boolean;
     asserted?: boolean;
     conflict?: boolean;
     quarantined?: boolean;
@@ -52,6 +52,18 @@ function relTypeFromEdgeId(edgeId: string): string {
 
 function entityIdOfNodeRef(ref: DdkGraphNodeRef): string {
   return String(ref.key[0] ?? '').trim();
+}
+
+function withheldIds(rawPaths: unknown[]): Set<string> {
+  const withheld = new Set<string>();
+  // A second path may repeat the same entity without its withdrawal flag.
+  for (const path of rawPaths) {
+    if (!isRecord(path) || !Array.isArray(path.hops)) continue;
+    for (const node of [path.start, ...path.hops.map((hop: unknown) => isRecord(hop) ? hop.target : undefined)]) {
+      if (isRecord(node) && Array.isArray(node.key) && !safeRecordTree(node)) withheld.add(String(node.key[0]).trim());
+    }
+  }
+  return withheld;
 }
 
 function translateGraphPaths(
@@ -80,12 +92,19 @@ function translateGraphPaths(
   if (payload.unread === true && payload.paths.length === 0) {
     throw new Error('Live graph search was incomplete.');
   }
-  const serverNote = typeof payload.note === 'string' && payload.note.trim() ? ` ${payload.note.trim()}` : '';
+  const { paths: rawPaths, ...metadata } = payload;
+  if (!safeRecordTree(metadata)) throw new Error('This graph is unavailable.');
+  const truncated = Boolean(payload.truncated || payload.unread);
+  const lead = containsLead(metadata);
+  const withheld = withheldIds(rawPaths);
 
   const paths: ShortestPathMatch[] = [];
-  for (const rawPath of payload.paths) {
-    if (!isRecord(rawPath) || !Array.isArray(rawPath.hops)) continue;
+  for (const rawPath of rawPaths) {
+    if (withheld.has(options.srcEntityId) || !isRecord(rawPath) || !Array.isArray(rawPath.hops)) continue;
+    if ((isRecord(rawPath.start) && (rawPath.start.sentinel || (Array.isArray(rawPath.start.key) &&
+        String(rawPath.start.key[0]) !== options.srcEntityId))) || !safeRecordTree(rawPath) || rawPath.hops.length < (options.minHops ?? 1) || rawPath.hops.length > maxHops) continue;
     let prevId = options.srcEntityId;
+    let prevName = isRecord(rawPath.start) && typeof rawPath.start.label === 'string' ? rawPath.start.label : prevId;
     const entityIds: string[] = [prevId];
     const hopsDetail: PathHop[] = [];
     let skippedUnsafe = false;
@@ -96,12 +115,15 @@ function translateGraphPaths(
         skippedUnsafe = true;
         break;
       }
-      if (hop.edgeState?.conflict || hop.edgeState?.quarantined) {
+      const assumedOpen = Boolean(hop.edgeState?.assumedOpen || hop.edgeState?.assumed_open);
+      if (hop.edgeState?.conflict || hop.edgeState?.quarantined || (!includeAssumedOpen && assumedOpen) ||
+          (options.asOfYear === undefined && !includeAssumedOpen && hop.edgeState?.current === false)) {
         skippedUnsafe = true;
         break;
       }
       const nextId = entityIdOfNodeRef(hop.target as DdkGraphNodeRef);
-      if (!nextId) {
+      if (withheld.has(nextId) || !isValidEntityId(nextId) || entityIds.includes(nextId) || hop.target.dataset !== 'entities' ||
+          hop.target.sentinel || (i < rawPath.hops.length - 1 && hop.target.conduit)) {
         skippedUnsafe = true;
         break;
       }
@@ -112,7 +134,12 @@ function translateGraphPaths(
           : nextId;
       hopsDetail.push({
         fromEntityId: prevId,
-        fromName: prevId,
+        fromName: prevName,
+        recordId: hop.edgeId,
+        credits: creditsOf([hop, i === 0 ? [metadata, rawPath.start] : undefined], payload.attr_groups),
+        provenance: lead || containsLead(hop) || provenanceOf(rawPath) === 'HYPOTHESIS_SIGNAL' ? 'HYPOTHESIS_SIGNAL' :
+          provenanceOf(hop) ?? provenanceOf(hop.edgeState) ?? provenanceOf(rawPath) ??
+          (hop.edgeState?.asserted === true ? 'ASSERTED' : hop.edgeState?.asserted === false ? 'DERIVED' : undefined),
         toEntityId: nextId,
         toName: nextLabel,
         edgeIdx: i,
@@ -121,13 +148,14 @@ function translateGraphPaths(
         family: classifyRelationshipFamily(relationshipType),
         direction: hop.direction === 'in' ? -1 : 1,
         flags: hop.edgeState?.current === false ? 0 : 1,
-        assumedOpen: false,
+        assumedOpen,
       });
       entityIds.push(nextId);
       prevId = nextId;
+      prevName = nextLabel;
     }
 
-    if (skippedUnsafe || hopsDetail.length === 0) continue;
+    if (skippedUnsafe || prevId !== options.dstEntityId || hopsDetail.length === 0) continue;
     paths.push({
       tier: 1,
       hops: hopsDetail.length,
@@ -142,13 +170,14 @@ function translateGraphPaths(
 
   return {
     ...base,
+    truncated,
     found: paths.length > 0,
     tierUsed: paths.length > 0 ? 1 : null,
     hubCapUsed: paths.length > 0 ? base.tier1HubCap : null,
     hubCapExplanation:
       paths.length > 0
-        ? `Answered by the live connection graph service.${serverNote}`
-        : `No route within ${countOf(maxHops, 'step')} was returned by the live connection graph service.${serverNote}`,
+        ? `Answered by the live connection graph service.`
+        : `No route within ${countOf(maxHops, 'step')} was returned by the live connection graph service.`,
     paths,
   };
 }
@@ -156,14 +185,13 @@ function translateGraphPaths(
 export async function queryDdkGraphPaths(
   graphApiUrl: string,
   options: SixDegreesOptions,
-  requestOptions: {
-    catalogId?: string;
-    timeoutMs?: number;
-    fetchImpl?: typeof fetch;
-    signal?: AbortSignal;
-    allowLocalHttp?: boolean;
-  } = {}
+  requestOptions: GraphRequestOptions & { catalogId?: string } = {}
 ): Promise<SixDegreesSearchResult> {
+  checkGraphAccess(options);
+  if (options.minHops !== undefined && ![1, 2].includes(options.minHops)) throw new RangeError('Invalid minimum steps');
+  if (options.asOfYear !== undefined && (!Number.isSafeInteger(options.asOfYear) || options.asOfYear < 1 || options.asOfYear > 9999)) {
+    throw new RangeError('Invalid year');
+  }
   if (!isAllowedGraphApiUrl(graphApiUrl, requestOptions.allowLocalHttp ?? false)) {
     throw new Error('Disallowed graph API URL.');
   }
@@ -205,39 +233,15 @@ export async function queryDdkGraphPaths(
     target: { dataset: 'entities', key: [options.dstEntityId] },
     direction: 'both',
     maxHops,
-    currentOnly: !options.includeAssumedOpen,
+    minHops: options.minHops ?? 1,
+    currentOnly: options.asOfYear === undefined ? !options.includeAssumedOpen : false,
+    asOfYear: options.asOfYear,
+    fsgxPolicy: { blockConduitTransit: true, allowConduitEndpoints: true, excludeSentinels: true },
     limit: options.maxPaths ?? 5,
   };
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), requestOptions.timeoutMs ?? DEFAULT_GRAPH_TIMEOUT_MS);
-  const onOuterAbort = () => controller.abort(requestOptions.signal?.reason);
-  requestOptions.signal?.addEventListener('abort', onOuterAbort, { once: true });
-
-  try {
-    const res = await strictBrowserFetch(
-      graphApiUrl,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(body),
-        redirect: 'error',
-        signal: controller.signal,
-      },
-      requestOptions.fetchImpl
-    );
-    if (res.redirected || (res.status >= 300 && res.status < 400)) {
-      await discardBody(res);
-      throw new Error('Graph API redirect refused.');
-    }
-    if (!res.ok) {
-      await discardBody(res);
-      throw new Error(`HTTP ${res.status}`);
-    }
-    const payload = await readBoundedJson(res, MAX_GRAPH_RESPONSE_BYTES, 'Graph API response');
-    return translateGraphPaths(payload, options, performance.now() - startedAt);
-  } finally {
-    clearTimeout(timeout);
-    requestOptions.signal?.removeEventListener('abort', onOuterAbort);
-  }
+  const target = new URL(graphApiUrl);
+  if (target.pathname.replace(/\/$/, '') === '/api/graph') target.pathname = '/v1/graph/paths';
+  const payload = await postGraph(target.href, body, requestOptions);
+  return translateGraphPaths(payload, options, performance.now() - startedAt);
 }

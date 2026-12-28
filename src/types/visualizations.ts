@@ -1,3 +1,4 @@
+import type { ProviderLink } from './providerOwnership.ts';
 import type { CoverageState } from './coverage.ts';
 import type {
   CivicDestination,
@@ -65,6 +66,7 @@ export interface DataTableColumn {
 }
 
 export interface DataTableRow {
+  providerLink?: ProviderLink;
   id: string;
   cells: Record<string, string>;
   cellSubtext?: Record<string, string>;

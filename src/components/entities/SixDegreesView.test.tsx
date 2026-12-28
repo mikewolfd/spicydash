@@ -126,7 +126,7 @@ describe('SixDegreesView (live mount with seed-v73 graphArtifacts.active)', () =
     uninstallTestDom();
   });
 
-  it('executes exactly one search with zero re-render loops and renders Tier-2 conduit badges visibly', async () => {
+  it('blocks routes through intermediaries even when the live service is unavailable', async () => {
     const { render, screen, waitFor } = await import('@testing-library/react');
     const { container } = render(
       <SixDegreesView
@@ -138,10 +138,8 @@ describe('SixDegreesView (live mount with seed-v73 graphArtifacts.active)', () =
       />
     );
 
-    await screen.findByText('Sanctioned Entity Co');
-    await waitFor(() => {
-      assert.match(container.textContent ?? '', /Passes through 2 shared intermediaries/);
-    });
+    await screen.findByText(/No connection found within/);
+    await waitFor(() => assert.doesNotMatch(container.textContent ?? '', /Passes through|Treasury OFAC|Delaware Filing Agent/));
 
     // Give React an extra tick to verify no runaway re-render loop or repeat fetches occur
     await new Promise((resolve) => setTimeout(resolve, 40));
@@ -155,28 +153,21 @@ describe('SixDegreesView (live mount with seed-v73 graphArtifacts.active)', () =
     );
     assert.deepEqual(consoleErrors, [], `Unexpected console.error calls: ${consoleErrors.join('\n')}`);
 
-    const text = container.textContent ?? '';
-    assert.match(text, /Passes through 2 shared intermediaries/);
-    assert.match(text, /Registered agent/);
-    assert.match(text, /Government body/);
-    assert.match(text, /Treasury OFAC/);
-    assert.match(text, /Delaware Filing Agent/);
-    assert.doesNotMatch(text, /Legislative chamber/);
   });
 
-  it('renders Fund custodian conduit badge for a fund_custodian Tier-2 path with a single search', async () => {
+  it('allows a custodian as the endpoint and identifies its role', async () => {
     const { render, screen } = await import('@testing-library/react');
     const { container } = render(
       <SixDegreesView
         manifest={v73ActiveManifest}
         srcEntityId="org:01_donor"
-        dstEntityId="org:07_custodian_target"
+        dstEntityId="org:06_custodian"
         examples={[]}
         onUpdateQuery={() => undefined}
       />
     );
 
-    await screen.findByText('Custodian Only Fund');
+    await screen.findByText('Global Custody Bank');
     await new Promise((resolve) => setTimeout(resolve, 40));
 
     assert.equal(topoFetchCount, 1);
@@ -184,7 +175,7 @@ describe('SixDegreesView (live mount with seed-v73 graphArtifacts.active)', () =
     assert.deepEqual(consoleErrors, []);
 
     const text = container.textContent ?? '';
-    assert.match(text, /Passes through 1 shared intermediary/);
+    assert.doesNotMatch(text, /Passes through/);
     assert.match(text, /Fund custodian/);
     assert.match(text, /Global Custody Bank/);
   });

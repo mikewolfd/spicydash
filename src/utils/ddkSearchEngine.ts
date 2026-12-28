@@ -1,3 +1,4 @@
+import { creditsOf, safeRecordTree } from './entities/publicRecords.ts';
 /**
  * Live `ddk-search-graph-v2` search engine adapter backed by `https://ddk.spicygov.ai/api/search`.
  *
@@ -190,7 +191,7 @@ function formatSnippetSubtitle(raw: string, archetypeLabel: string, dateText: st
 export function normalizeDdkSearchResponse(
   payload: unknown,
   fallbackCatalog: SearchCatalog = 'spicygov'
-): { candidates: DdkSearchRowCandidate[]; coverageLabels: string[]; degraded: boolean } {
+): { candidates: DdkSearchRowCandidate[]; coverageLabels: string[]; degraded: boolean; withheld?: Set<string> } {
   if (!isPlainRecord(payload)) return { candidates: [], coverageLabels: [], degraded: false };
   const rawList = Array.isArray(payload.results)
     ? payload.results
@@ -202,6 +203,7 @@ export function normalizeDdkSearchResponse(
   const degraded = Boolean(payload.degraded || payload.unread || skipped);
   const candidates: DdkSearchRowCandidate[] = [];
   const coverage = new Set<string>();
+  const withheld = new Set<string>();
 
   for (let i = 0; i < rawList.length; i++) {
     const row = rawList[i];
@@ -218,6 +220,10 @@ export function normalizeDdkSearchResponse(
     const key = extractKeyText(row, locator);
     if (!dataset || !key || isPlaceholderEntityKey(key)) continue;
 
+    if (!safeRecordTree(row)) {
+      withheld.add(key);
+      continue;
+    }
     const route = resolveEntityArchetype(dataset, key);
     if (!route) continue;
     const spec = ARCHETYPE_BY_ID.get(route.archetype);
@@ -251,6 +257,7 @@ export function normalizeDdkSearchResponse(
         ? 'Matched text in public records'
         : 'Matched live public records';
 
+    const credits = creditsOf(row, payload.attr_groups);
     coverage.add(route.coverageLabel);
     candidates.push({
       score: rawScore,
@@ -264,12 +271,14 @@ export function normalizeDdkSearchResponse(
         subtitle,
         catalog,
         matchReason,
+        ...(credits.length && { credits }),
         rank: { listPlace: i },
       },
     });
   }
 
-  return { candidates, coverageLabels: [...coverage], degraded };
+  return { candidates: candidates.filter(({ match }) => !withheld.has(match.key)), coverageLabels: [...coverage], degraded,
+    ...(withheld.size && { withheld }) };
 }
 
 function isPinnedFallbackMatch(match: LiveSearchMatch, normQ: string): boolean {
@@ -297,7 +306,9 @@ export function mergeSearchMatchesSafely(
   const merged: LiveSearchMatch[] = [];
   const catalogCounts = new Map<string, number>();
 
+  const activeCredits = new Map(liveCandidates.flatMap(({ match }) => match.credits?.length ? [[match.key, match.credits] as const] : []));
   const pushIfNew = (match: LiveSearchMatch, enforceCap: boolean): boolean => {
+    if (!safeRecordTree(match)) return false;
     const recKey = searchRecordKey(match);
     if (seen.has(recKey)) return false;
     if (enforceCap) {
@@ -308,7 +319,8 @@ export function mergeSearchMatchesSafely(
       catalogCounts.set(match.catalog, (catalogCounts.get(match.catalog) ?? 0) + 1);
     }
     seen.add(recKey);
-    merged.push(match);
+    const credits = activeCredits.get(match.key);
+    merged.push(credits ? { ...match, credits } : match);
     return true;
   };
 
@@ -426,7 +438,8 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
       const query = rawQuery.trim();
       const exact = Boolean(searchOptions?.exact);
       if (query.length < MIN_QUERY_CHARS || buildUnsupportedQueryMessage(parseStructuredQuery(query))) {
-        return fallback.search(rawQuery, { exact });
+        const local = await fallback.search(rawQuery, { exact });
+        return { ...local, matches: local.matches.filter(safeRecordTree) };
       }
 
       const fallbackPromise = fallback.search(rawQuery, { exact });
@@ -449,7 +462,9 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
         }
       }
 
-      const local = await fallbackPromise;
+      const fallbackResult = await fallbackPromise;
+      const local = { ...fallbackResult, matches: fallbackResult.matches.filter((m) =>
+        safeRecordTree(m) && !live?.withheld?.has(m.key) && !m.groupedSamRegistrations?.some((item) => live?.withheld?.has(item.key))) };
       if (!live || live.candidates.length === 0) return local;
 
       const matches = mergeSearchMatchesSafely(local.matches, live.candidates, {

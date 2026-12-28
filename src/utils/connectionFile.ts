@@ -1,3 +1,4 @@
+import { safeRecordTree } from './entities/publicRecords.ts';
 /**
  * Every published relationship in one compact file, for the connection finder. Names and types
  * are written once and relationships point to them, because the plain list is many times larger.
@@ -84,6 +85,7 @@ export function packConnections(
     return words.size - 1;
   };
   for (const edge of edges) {
+    if (!safeRecordTree(edge)) continue;
     file.subjects.push(nodeOf(edge.subjectId, edge.subjectLabel, edge.subjectKind));
     file.objects.push(nodeOf(edge.objectId, edge.objectLabel, edge.objectKind));
     file.flags.push(

@@ -25,6 +25,7 @@ export type SearchDropdownItem =
       subtitle: string;
       categoryLabel: string;
       matchHint: string;
+      credits?: MultiCatalogSearchResponse['matches'][number]['credits'];
       archetype: EntityArchetypeId;
       entityKey: string;
       isIdentifier?: boolean;
@@ -91,6 +92,7 @@ function recordItem(m: MultiCatalogSearchResponse['matches'][number]): SearchDro
     id: `live-${m.archetype}-${m.key}`,
     title: m.title,
     subtitle: m.subtitle,
+    credits: m.credits,
     categoryLabel: m.archetypeLabel,
     matchHint: m.externalLabel || (m.conflictFlag ? 'Source data flag' : 'Directory record'),
     archetype: m.archetype,

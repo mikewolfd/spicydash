@@ -24,6 +24,7 @@ const EXTENDED_IDS = [
   'insight-loper-bright-risk',
   'insight-telecom-independent',
   'insight-gao-oversight',
+  'insight-provider-ownership',
   'insight-provider-integrity',
   'insight-judiciary-precedent',
   'insight-corporate-distress',

@@ -1,3 +1,4 @@
+import type { Attribution } from '../../types/recordEvidence.ts';
 import type {
   CatalogStatusSummary,
   FederationGraphPayload,
@@ -135,6 +136,7 @@ export interface CongressionalChannelRow {
 }
 
 export interface OrgEntityMeta {
+  credits?: Attribution[];
   orgId: string;
   canonicalName: string;
   orgKind: string;

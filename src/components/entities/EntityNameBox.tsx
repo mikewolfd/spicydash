@@ -1,3 +1,4 @@
+import { creditLine, safeRecordTree } from '../../utils/entities/publicRecords.ts';
 import { useState } from 'react';
 import { Building2, Landmark, User, type LucideIcon } from 'lucide-react';
 import type { DirectoryEntityItem, SpicyEntityKind } from '../../types/spicyEntities.ts';
@@ -46,7 +47,7 @@ export function EntityNameBox({
 }) {
   const [open, setOpen] = useState(false);
   const { hits, status } = useEntitySearch(open && !isChosen ? value : '');
-  const items = value.trim() ? hits : examples;
+  const items = (value.trim() ? hits : examples).filter(safeRecordTree);
   return (
     <SuggestionBox
       id={id}
@@ -65,6 +66,7 @@ export function EntityNameBox({
         detail: [
           item.isTier2Ref ? 'Less certain' : item.entityKind === 'organization' ? '' : formatEntityKind(item.entityKind),
           countOf(item.strictDegree, 'connection'),
+          ...item.credits?.map(creditLine) ?? [],
         ]
           .filter(Boolean)
           .join(' · '),

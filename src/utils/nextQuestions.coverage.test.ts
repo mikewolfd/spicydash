@@ -5,8 +5,8 @@ import type { LiveArchetypeDossier } from '../types/entities.ts';
 import { getDashboardNextQuestions } from './dashboardNextQuestions.ts';
 import { buildRecordNextQuestions } from './recordNextQuestions.ts';
 
-test('V2 all 27 dashboards and court-case/court profiles have non-template next questions', () => {
-  assert.equal(DASHBOARD_CATALOG.length, 27);
+test('V2 all 28 dashboards and court-case/court profiles have non-template next questions', () => {
+  assert.equal(DASHBOARD_CATALOG.length, 28);
   for (const entry of DASHBOARD_CATALOG) {
     const questions = getDashboardNextQuestions(entry.slug);
     assert.ok(questions.length >= 2 && questions.length <= 3, `Expected 2–3 questions for ${entry.slug}`);

@@ -1,3 +1,4 @@
+import { isPublicRecord, creditsOf } from './publicRecords.ts';
 /**
  * Opens one kind of connection for searching. When loading all names into JS RAM would exceed the
  * eager-name memory budget (or the file exceeds the single-download cap), only the names a result
@@ -296,7 +297,7 @@ export async function openGraphSession(
     const [nodes, { edges, vocab }] = await Promise.all([
       readVerifiedParquet(pins.nodes, manifest.origin, {
         ...options,
-        columns: ['node_idx', 'entity_id', 'entity_kind', 'canonical_name', 'strict_degree', 'link_degree', 'hub_class'],
+        columns: ['node_idx', 'entity_id', 'entity_kind', 'canonical_name', 'strict_degree', 'link_degree', 'hub_class', 'status', 'withdrawn', 'visibility_rank', 'attr_group_id'],
         label: `graph_nodes(${family})`,
       }),
       readTopology(),
@@ -326,6 +327,7 @@ export async function openGraphSession(
 }
 
 interface NodeLabel {
+  credits?: ReturnType<typeof creditsOf>;
   entityId: string;
   canonicalName: string;
 }
@@ -411,7 +413,8 @@ async function openNameFile(
       const waiting = [...new Set(indices)].sort((a, b) => a - b);
       const readNext = async (): Promise<void> => {
         for (let idx = waiting.shift(); idx !== undefined; idx = waiting.shift()) {
-          const row = await file.readRow(idx, ['node_idx', 'entity_id', 'canonical_name']);
+          const row = await file.readRow(idx, ['node_idx', 'entity_id', 'canonical_name', 'status', 'withdrawn', 'visibility_rank', 'attr_group_id']);
+          if (!isPublicRecord(row)) throw new SpicyEntitiesClientError('Restricted graph node', 'security');
           const entityId = String(row?.entity_id ?? '');
           if (Number(row?.node_idx) !== idx || !entityId) {
             throw new SpicyEntitiesClientError(
@@ -419,7 +422,8 @@ async function openNameFile(
               'integrity'
             );
           }
-          labels.set(idx, { entityId, canonicalName: String(row?.canonical_name ?? '') || entityId });
+          const credits = creditsOf(row);
+          labels.set(idx, { entityId, ...(credits.length && { credits }), canonicalName: String(row?.canonical_name ?? '') || entityId });
         }
       };
       await Promise.all(Array.from({ length: LABEL_READS_AT_ONCE }, readNext));
@@ -591,6 +595,7 @@ function nameThePaths(
               const to = labelFor(labels, hop.toEntityId);
               return {
                 ...hop,
+                ...((from.credits?.length || to.credits?.length) && { credits: [...(from.credits ?? []), ...(to.credits ?? [])] }),
                 fromEntityId: from.entityId,
                 fromName: from.canonicalName,
                 toEntityId: to.entityId,

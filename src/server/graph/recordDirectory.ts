@@ -1,3 +1,4 @@
+import { safeRecordTree } from '../../utils/entities/publicRecords.ts';
 /**
  * The part of the directory that one record page needs, as published files. The whole directory
  * holds 900,000 organizations and every relationship, which is far too much for a browser. CI
@@ -138,6 +139,7 @@ export function assembleDirectory(
   entries: readonly DirectoryEntry[],
   linkLists: LinkLists = {}
 ): RecordDirectory {
+  if (!safeRecordTree(entries)) throw new Error('This record is unavailable.');
   const people: RecordDirectory['people'] = { byId: new Map(), byExternal: new Map() };
   const orgMetaById = new Map<string, OrgEntityMeta>();
   const externalEntityIdMap = new Map<string, string>();

@@ -1,3 +1,5 @@
+import { safeRecordTree } from '../../utils/entities/publicRecords';
+import { RecordCredits } from '../ui/RecordEvidence';
 import { useState } from 'react';
 import { ChevronDown, ChevronUp, ExternalLink as ExternalLinkIcon, RotateCcw } from 'lucide-react';
 import type { EntityArchetypeId } from '../../types/navigation';
@@ -54,6 +56,7 @@ export function groupDuplicateCorporateMatches(matches: LiveSearchMatch[]): Grou
   const corpGroupIndex = new Map<string, number>();
 
   for (const m of matches) {
+    if (!safeRecordTree(m)) continue;
     if (m.archetype === 'corporate-family' && !m.externalUrl) {
       const normTitle = normalizeAliasKey(formatDisplayRecordTitle(m.title));
       if (normTitle) {
@@ -263,6 +266,7 @@ function DirectoryMatchCard({ match, isTop = false, onOpenArchetype }: Directory
         >
           <TitleText text={displayTitle} />
         </div>
+        <RecordCredits credits={match.credits} />
         <div className="mt-1 text-xs text-ink-secondary">{match.subtitle}</div>
         <MatchReason match={match} />
       </div>

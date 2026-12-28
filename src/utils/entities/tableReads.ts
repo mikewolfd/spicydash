@@ -1,3 +1,4 @@
+import { safeRecordTree } from './publicRecords.ts';
 /** Reads the rows of one name from the entities tables, without downloading a table to find them. */
 import type { RowGroup } from 'hyparquet';
 import { AUDIENCE_REQUIRED_TABLES } from '../../data/spicyEntitiesMeta.ts';
@@ -210,7 +211,7 @@ export async function readBoundedMatchingParquetRows(
 /** Only rows that readers may see. */
 export function keepPublishable(tableName: string, rows: readonly TableRow[]): TableRow[] {
   const mustSay = AUDIENCE_REQUIRED_TABLES.has(tableName);
-  return rows.filter((row) => (mustSay || Object.hasOwn(row, 'audience') ? row.audience === 'publishable' : true));
+  return rows.filter((row) => safeRecordTree(row) && (mustSay || Object.hasOwn(row, 'audience') ? row.audience === 'publishable' : true));
 }
 
 export const isSmallPart = (part: PublicationPartPin, options: ClientRequestOptions): boolean =>
@@ -223,6 +224,14 @@ export async function openPart(
   options: ClientRequestOptions
 ): Promise<PartFile> {
   const label = `${tableName}/${part.partId}`;
+  const matched = (rows: TableRow[]) => {
+    if (['entities', 'entity_resolution', 'entity_redirects', 'people', 'organizations'].includes(tableName) &&
+        rows.some((row) => !safeRecordTree(row))) {
+      // A withdrawal must stop the lookup. A plain miss would let a cached name take its place.
+      throw new SpicyEntitiesClientError('Record unavailable', 'security');
+    }
+    return keepPublishable(tableName, rows);
+  };
   if (isSmallPart(part, options)) {
     const { rows, metadata } = await readVerifiedParquet(part, manifest.origin, { ...options, label });
     const columns = new Set(metadata.schema.map(({ name }) => name));
@@ -231,7 +240,7 @@ export async function openPart(
       bounds: () => undefined,
       find: async (column, values) => {
         const wanted = new Set(values);
-        return keepPublishable(tableName, rows).filter((row) => wanted.has(String(row[column] ?? '').trim()));
+        return matched(rows.filter((row) => wanted.has(String(row[column] ?? '').trim())));
       },
     };
   }
@@ -256,7 +265,7 @@ export async function openPart(
           : statToUtf8Bytes(lastStats?.max, false);
       return minBytes !== null && maxBytes !== null ? [minBytes, maxBytes] : undefined;
     },
-    find: async (column, values) => keepPublishable(tableName, await file.findRows(column, values, [])),
+    find: async (column, values) => matched(await file.findRows(column, values, [])),
   };
 }
 

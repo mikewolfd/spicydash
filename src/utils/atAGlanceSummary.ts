@@ -113,6 +113,9 @@ export const DASHBOARD_MEANINGS: Readonly<Record<string, DashboardMeaning>> = {
   'sec-enforcement-actions': {
     text: 'The Securities and Exchange Commission (SEC) enforces the rules for stocks and other investments. It can sue in federal court, decide a case itself, or stop trading in a stock for a short time. It cannot send anyone to prison.',
   },
+  'healthcare-provider-ownership': {
+    text: 'A company can control a facility through another owner or manage it without owning it. A missing match cannot rule out an owner or an exclusion.',
+  },
   'bankruptcy-filings': {
     text: 'About 99 in 100 of these cases were filed from 1986 to September 2022. The records come from a court archive copied on September 19, 2022, and have not been updated since, so they cannot show recent trends.',
     facts: (figure) => [

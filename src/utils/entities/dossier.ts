@@ -1,3 +1,4 @@
+import { creditsOf } from './publicRecords.ts';
 /** One name's page, put together from the build's file of connections and a few rows of the entities tables. */
 import type {
   ClientRequestOptions,
@@ -145,13 +146,30 @@ export async function loadEntityDossier(
     return { id, kind, filed, live, name };
   };
 
+  // Resolve the public identity before using a name cached in a relationship file.
+  const readIdentity = async (entityId: string) => {
+    if (!manifest.tables.entities) {
+      if (!manifest.tables.entity_resolution) return undefined;
+      const kind = entityKindFromId(entityId) === 'government_unit' ? 'gov_unit' : entityKindFromId(entityId);
+      const [status] = await readRowsOfEntity(manifest, 'entity_resolution', entityId, ['entity_id'], options,
+        ({ partitionValues }) => !partitionValues.entity_kind || partitionValues.entity_kind === kind);
+      return status;
+    }
+    const [identity] = await readRowsOfEntity(manifest, 'entities', entityId, ['entity_id'], options);
+    if (!identity) throw new SpicyEntitiesClientError('This record is unavailable.', 'security');
+    return identity;
+  };
+  const requestedIdentity = await readIdentity(requestedId);
   let resolution = await followMerge(manifest, requestedId, options);
   let parts = await readParts(resolution.resolvedId);
   if (parts.name === undefined) {
     resolution = await lookUpMissingEntity(manifest, resolution, options);
     if (resolution.resolutionStatus === 'redirected') parts = await readParts(resolution.resolvedId);
   }
-  const { id, kind, filed, live, name } = parts;
+  const { id, kind, filed, live } = parts;
+  const identity = id === requestedId ? requestedIdentity : await readIdentity(id);
+  const name = trimmedText(identity?.canonical_name) ?? parts.name;
+  const credits = [...creditsOf(identity, manifest.attrGroups), ...(filed?.entity?.credits ?? []), ...(live?.credits ?? [])];
   const found = name !== undefined;
   const nameOf = async (relatedId: string): Promise<string | undefined> => {
     try {
@@ -173,6 +191,7 @@ export async function loadEntityDossier(
 
   return {
     found,
+    ...(credits.length && { credits }),
     requestedEntityId: requestedId,
     resolvedEntityId: id,
     entityKind: kind,

@@ -91,7 +91,7 @@ describe('useConnectionTracer', () => {
       window.history.replaceState(null, '', '#/search?q=boeing');
       window.dispatchEvent(new Event('popstate'));
     });
-    assert.equal(tracer.current.maxHops, 4);
+    assert.equal(tracer.current.maxHops, 6);
     assert.equal(tracer.current.selectedCluster, 'all');
     assert.equal(tracer.current.fromValue, '');
   });

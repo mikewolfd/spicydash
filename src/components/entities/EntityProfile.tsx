@@ -1,3 +1,6 @@
+import { VerifyAndCiteDrawer } from '../VerifyAndCiteDrawer';
+import { safeRecordTree } from '../../utils/entities/publicRecords';
+import { RecordCredits } from '../ui/RecordEvidence';
 import { useEffect } from 'react';
 import { RELATIONSHIP_GROUPS, relationshipGroupOf } from '../../data/connectionGroups.ts';
 import type {
@@ -131,7 +134,12 @@ export function currentGroupsOf(dossier: EntityDossier): string[] {
 
 const sectionIdOf = (list: DossierList): string => `entity-${list}`;
 
-export function EntityProfile({
+export function EntityProfile(props: EntityProfileProps) {
+  if (!safeRecordTree(props.dossier)) return <Notice tone="warn">This record is unavailable.</Notice>;
+  return <PublicEntityProfile {...props} />;
+}
+
+function PublicEntityProfile({
   manifest,
   dossier,
   includeAssumedOpen,
@@ -184,6 +192,8 @@ export function EntityProfile({
         </Notice>
       )}
 
+      <RecordCredits credits={dossier.credits} />
+      <VerifyAndCiteDrawer recordId={id} />
       <EntityProfileHeader
         dossier={dossier}
         includesEnded={includesEnded}
