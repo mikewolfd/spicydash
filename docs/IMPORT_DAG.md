@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **921** (696 app/script, 225 tests) |
-| Total lines of code | **170,007** |
+| Total lines of code | **169,989** |
 | Total internal edges | **5124** (4032 runtime/side-effect/dynamic, 1092 type-only, 83 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **2** |
@@ -22,7 +22,7 @@ flowchart TD
   L0_config["L0 config\n4 files · 117 lines"]
   L1_types["L1 types\n13 files · 2,486 lines"]
   L2_data["L2 data\n34 files · 5,367 lines"]
-  L3_utils["L3 utils\n192 files · 44,001 lines"]
+  L3_utils["L3 utils\n192 files · 43,983 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n25 files · 4,756 lines"]
   L4_server_core["L4 server-core\n11 files · 1,978 lines"]
@@ -4359,7 +4359,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/utils/ddkBridge.ts`
-- **Layer:** L3 utils · **Lines:** 681 · **Fan-out:** 8 · **Fan-in:** 20
+- **Layer:** L3 utils · **Lines:** 663 · **Fan-out:** 8 · **Fan-in:** 20
 - **Imports (internal):** `src/config/catalogUrls.ts`, `src/types/catalog.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/api.ts`, `src/utils/tableCsv.ts`, `src/utils/ttlCache.ts`
 - **Imported by:** `scripts/check-schemas.ts`, `src/App.tsx`, `src/components/AboutView.tsx`, `src/components/archetype/EvidenceTableControls.tsx`, `src/components/blocks/CatalogTablesBlock.tsx`, `src/components/blocks/DataTableBlock.tsx`, `src/components/DdkEtlDrawer.tsx`, `src/components/Header.tsx`, `src/components/home/HomeCatalogAccessStrip.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/hooks/useCivicAppBootstrap.ts`, `src/hooks/useDdkDrawerState.ts`, `src/server/discovery.test.ts`, `src/server/publish/sitePages.ts`, `src/server/publishedSummaries.test.ts`, `src/utils/dashboardUx.test.ts`, `src/utils/ddkBridge.test.ts`, `src/utils/downloadFile.ts`, `src/utils/drawerSnippetBuilder.ts`, `src/utils/tableCsv.test.ts`
 
