@@ -17,8 +17,8 @@ test('a relationship says what the other name is to the page’s own', () => {
   assert.equal(formatEntityRelLabel('trustee_of', 'subject'), 'Trustee of');
   // Every row so far is a subcommittee of Congress and its committee.
   assert.equal(formatEntityRelLabel('state_chamber_of', 'subject'), 'Part of');
-  // Most of these filings are Canadian, and the published files have no note that says so.
-  for (const type of ['state_lobbyist_at', 'state_lobbies_for']) assert.match(formatEntityRelLabel(type, 'subject'), /Canadian/);
+  // Releases up to seed-v73 file Canadian lobbying under the state types.
+  for (const type of ['state_lobbyist_at', 'state_lobbies_for', 'canada_lobbyist_at', 'canada_lobbies_for']) assert.match(formatEntityRelLabel(type, 'subject'), /Canadian/);
 });
 
 test('between two names, a relationship reads from the first to the second', () => {

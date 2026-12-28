@@ -82,11 +82,14 @@ const ENTITY_DIRECTIONAL_LABELS: Readonly<
     fromSubject: 'Lobbyist-connected PAC registered with',
     fromObject: 'Lobbyist-connected PAC',
   },
-  // These two hold the filings of US states, of a few cities and counties, and of the Canadian government alike.
+  // Up to release seed-v73, these two also hold the filings of the Canadian government.
   // Lobbyists are listed with their clients and with their own employers.
   state_lobbies_for: { fromSubject: 'State, local or Canadian lobbying client', fromObject: 'State, local or Canadian lobbying firm' },
   state_lobbyist_at: { fromSubject: 'State, local or Canadian lobbyist for', fromObject: 'State, local or Canadian lobbyist' },
   state_lobbied_bill: { fromSubject: 'Lobbied state bill', fromObject: 'State bill lobbied by' },
+  canada_lobbies_for: { fromSubject: 'Canadian lobbying client', fromObject: 'Canadian lobbying firm' },
+  canada_lobbyist_at: { fromSubject: 'Canadian lobbyist for', fromObject: 'Canadian lobbyist' },
+  canada_lobbied_institution: { fromSubject: 'Lobbied Canadian institution', fromObject: 'Lobbied by' },
   lobbied_bill_sponsored_by: {
     fromSubject: 'Lobbied bill sponsored by',
     fromObject: 'Sponsored bill lobbied by',
@@ -267,6 +270,9 @@ const RELATION_PHRASES: Readonly<Record<string, string>> = {
   state_lobbies_for: 'State, local or Canadian lobbying for',
   state_lobbyist_at: 'State, local or Canadian lobbyist for',
   state_lobbied_bill: 'Lobbied state bill',
+  canada_lobbies_for: 'Canadian lobbying for',
+  canada_lobbyist_at: 'Canadian lobbyist for',
+  canada_lobbied_institution: 'Lobbied Canadian institution',
   lobbied_bill_sponsored_by: 'Lobbied bill sponsored by',
   sponsored_official_travel: 'Sponsored official travel for',
   supports_candidate: 'Spent supporting candidate',

@@ -74,9 +74,9 @@ function rangeOwned(range: string): string | null {
   return from ? `${from} to ${to} owned` : null;
 }
 
-/** The release cuts a long text, often inside a word. A space at the cut is lost, so the text can be one shorter. */
+/** Older releases cut a long text, often inside a word. A space at the cut is lost, so the text can be one shorter. */
 const withEllipsis = (text: string, cutAt: number): string => {
-  if (text.length < cutAt - 1) return text;
+  if (text.length !== cutAt && text.length !== cutAt - 1) return text;
   return `${text.length < cutAt ? text : text.replace(/\s+\S*$/, '')}…`;
 };
 
