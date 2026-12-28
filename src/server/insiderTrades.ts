@@ -7,6 +7,7 @@ import { normalizeDisplayName } from '../utils/displayNormalization.ts';
 import { composeSecFilingUrl } from '../utils/secFilingUrl.ts';
 import { formatUsdCompact } from '../utils/formatters.ts';
 import type { LookupTable } from './core/lookupFiles.ts';
+import { LARGE_OWNER, mergeJointReports, type ReportedTrade } from './insiderJointReports.ts';
 import { createPriceCheck, isMarketPriced } from './insiderPrices.ts';
 import { scanReleaseTable } from './core/parquetSlice.ts';
 import { NOT_AVAILABLE, NOT_REPORTED } from './reportedText.ts';
@@ -25,6 +26,8 @@ export const INSIDER_TRADES: LookupTable = {
     'price_per_share',
     'price_may_be_per_depositary_share',
     'shares_owned_after',
+    'ownership',
+    'nature_of_ownership',
     'is_planned_10b5_1',
     'is_restated',
     'owner_cik',
@@ -55,15 +58,11 @@ export interface InsiderTrade {
   url: string;
 }
 
-/** With the shares that the owner had left after the first line, which tells copies of a report apart. */
-type GroupedTrade = InsiderTrade & { firstLeft: number | null };
-
 const PURCHASE = 'P';
 const SALE = 'S';
 const isPurchaseOrSale = (row: Record<string, unknown>): boolean =>
   (row.trade_code === PURCHASE || row.trade_code === SALE) && row.is_restated !== true;
 
-const LARGE_OWNER = '10% owner';
 /** Titles that only point to another part of the report. */
 const NO_TITLE = /^(?:\(?see\b.*|officer|other|n\/?a|none|-+)$/i;
 
@@ -78,31 +77,17 @@ function describeRole(row: Record<string, unknown>): string {
   return roles.join(', ') || 'Other insider';
 }
 
-/**
- * Funds under one roof, and the directors they appoint, often report the same trade in separate
- * reports. Reports are taken to be such copies when the day, shares, price and shares left are the
- * same and one of them is from a large owner. Two officers alone are not, because both can buy the
- * same number of shares in one offering.
- */
-function mergeJointOwners(trades: Iterable<GroupedTrade>): InsiderTrade[] {
-  const groups = new Map<string, GroupedTrade[]>();
-  for (const trade of trades) {
-    const key = [trade.cik, trade.traded, trade.bought, trade.shares, trade.value, trade.firstLeft].join('|');
-    const group = groups.get(key);
-    if (group) group.push(trade);
-    else groups.set(key, [trade]);
-  }
-  return [...groups.values()].flatMap((group) => {
-    const owner = group.find((trade) => trade.role.includes(LARGE_OWNER));
-    if (!owner || group.length === 1) return group;
-    const people = group.reduce((sum, trade) => sum + trade.alsoReportedBy + 1, 0);
-    return [{ ...owner, alsoReportedBy: people - 1 }];
-  });
+function addHolding(trade: ReportedTrade, row: Record<string, unknown>, shares: number): void {
+  if (s(row.ownership) !== 'I') trade.heldDirectly += shares;
+  const left = asOptionalNumber(row.shares_owned_after);
+  if (left !== null) trade.left.add(left);
+  const through = s(row.nature_of_ownership).trim().toLowerCase();
+  if (through) trade.heldThrough.add(through);
 }
 
 /** Purchases and sales, one for each person, day and report, newest first. */
 export function collectInsiderTrades(rows: readonly Record<string, unknown>[]): InsiderTrade[] {
-  const trades = new Map<string, GroupedTrade>();
+  const trades = new Map<string, ReportedTrade>();
   const isUsablePrice = createPriceCheck(rows);
   for (const row of rows) {
     if (!isPurchaseOrSale(row)) continue;
@@ -115,10 +100,11 @@ export function collectInsiderTrades(rows: readonly Record<string, unknown>[]): 
     if (known) {
       known.shares += shares;
       known.value = known.value === null || value === null ? null : known.value + value;
+      addHolding(known, row, shares);
       continue;
     }
     const cik = s(row.issuer_cik);
-    trades.set(id, {
+    const added: ReportedTrade = {
       id,
       cik,
       bought: row.trade_code === PURCHASE,
@@ -131,11 +117,15 @@ export function collectInsiderTrades(rows: readonly Record<string, unknown>[]): 
       shares,
       value,
       planned: row.is_planned_10b5_1 === true,
-      firstLeft: asOptionalNumber(row.shares_owned_after),
       url: composeSecFilingUrl(cik, accession),
-    });
+      heldDirectly: 0,
+      left: new Set(),
+      heldThrough: new Set(),
+    };
+    addHolding(added, row, shares);
+    trades.set(id, added);
   }
-  return mergeJointOwners(trades.values()).sort(
+  return mergeJointReports(trades.values()).sort(
     (a, b) => (b.traded || b.filed).localeCompare(a.traded || a.filed) || (b.value ?? 0) - (a.value ?? 0)
   );
 }

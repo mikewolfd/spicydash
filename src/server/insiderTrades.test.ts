@@ -13,6 +13,9 @@ const trade = (over: Record<string, unknown> = {}) => ({
   shares: 100,
   price_per_share: 200,
   price_may_be_per_depositary_share: false,
+  shares_owned_after: 500,
+  ownership: 'D',
+  nature_of_ownership: null,
   is_planned_10b5_1: null,
   is_restated: false,
   owner_cik: '1',
@@ -58,15 +61,48 @@ describe('insider trades', () => {
     const fund = { owner_relationship: 'TenPercentOwner', owner_title: null };
     const pair = collectInsiderTrades([
       trade({ ...fund, accession: '0000000001-26-000001', owner_name: 'Fund LP' }),
-      trade({ ...fund, accession: '0000000001-26-000002', owner_name: 'Fund GP LLC' }),
+      trade({ ...fund, accession: '0000000001-26-000002', owner_cik: '2', owner_name: 'Fund GP LLC' }),
     ]);
     const apart = collectInsiderTrades([
       trade({ ...fund, accession: '0000000001-26-000001', owner_name: 'Fund LP', shares_owned_after: 5 }),
-      trade({ ...fund, accession: '0000000001-26-000002', owner_name: 'Other Fund', shares_owned_after: 900 }),
+      trade({ ...fund, accession: '0000000001-26-000002', owner_cik: '2', owner_name: 'Other Fund', shares_owned_after: 900 }),
     ]);
     assert.equal(apart.length, 2);
     assert.deepEqual(pair.map((t) => describeInsiderTrade(t).who), ['Fund LP and 1 other']);
-    assert.equal(collectInsiderTrades([trade(), trade({ accession: '0000000001-26-000003' })]).length, 2);
+    assert.equal(collectInsiderTrades([trade(), trade({ accession: '0000000001-26-000003', owner_cik: '3' })]).length, 2);
+  });
+
+  it('counts a trade once when others report it through a fund, a spouse or a trust', () => {
+    const count = (first: Record<string, unknown>, second: Record<string, unknown>) =>
+      collectInsiderTrades([
+        trade({ accession: '0000000001-26-000001', owner_cik: '1', ...first }),
+        trade({ accession: '0000000001-26-000002', owner_cik: '2', ...second }),
+      ]).length;
+    const director = { owner_relationship: 'Director', ownership: 'I', nature_of_ownership: 'See footnote' };
+    assert.equal(count(director, director), 1);
+    // The company pays each director the same number of shares.
+    assert.equal(count({}, { ...director, shares_owned_after: 90 }), 2);
+    // The fund's report has a line for each holder, and its manager's report has one for all.
+    const fund = { accession: '0000000001-26-000001', owner_cik: '1' };
+    const byHolder = collectInsiderTrades([
+      trade({ ...fund, shares: 60, shares_owned_after: 600 }),
+      trade({ ...fund, shares: 40, shares_owned_after: 400 }),
+      trade({ ...director, accession: '0000000001-26-000002', owner_cik: '2', shares_owned_after: 1000 }),
+    ]);
+    assert.equal(byHolder.length, 1);
+    // Both sold all they had.
+    assert.equal(count({ ...director, shares_owned_after: 0 }, { ...director, shares_owned_after: 0 }), 1);
+    assert.equal(
+      count({ ...director, shares_owned_after: 0 }, { ...director, shares_owned_after: 0, nature_of_ownership: 'By trust' }),
+      2
+    );
+    // Shares in each one's own name are two trades, even when a shared plan sells the same odd number for both.
+    assert.equal(count({ shares: 90_631 }, { shares: 90_631 }), 2);
+  });
+
+  it('names one person who reports a trade twice only once', () => {
+    const [only, ...rest] = collectInsiderTrades([trade(), trade({ accession: '0000320193-26-000002' })]);
+    assert.deepEqual([describeInsiderTrade(only).who, rest.length], ['Smith Jane', 0]);
   });
 
   it('puts the newest trades and both counts on the company page, and nothing when there are none', () => {

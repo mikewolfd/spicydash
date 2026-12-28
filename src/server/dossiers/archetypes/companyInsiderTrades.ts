@@ -37,7 +37,7 @@ export function buildInsiderTrades(
           'Shares of this company that its directors, officers and owners of more than 10% reported buying or selling. Insiders sell for many reasons, such as taxes or a home, so a sale alone says little.',
         sourceTable: INSIDER_TRADES.table,
         totalMatches: trades.length,
-        scopeNote: `${shown}Covers reports since 2023. The SEC releases them once a quarter, so the newest trades can be about three months old. Grants, gifts, options and shares withheld for taxes are left out. A value is “Not available” when the report has no price, or one that doesn’t fit the company’s other trades. Names are as the SEC lists them, with a person’s last name first.`,
+        scopeNote: `${shown}Covers reports since 2023. Insiders have two business days to report a trade, and we add new reports every business day. Grants, gifts, options and shares withheld for taxes are left out. A value is “Not available” when the report has no price, or one that doesn’t fit the company’s other trades. Names are as the SEC lists them, with a person’s last name first.`,
         ...(coverage ? { coverage } : {}),
         columns: [
           { key: 'date', label: 'Trade date', mono: true },
