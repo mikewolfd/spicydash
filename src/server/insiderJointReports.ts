@@ -18,7 +18,7 @@ export interface ReportedTrade extends InsiderTrade {
 }
 
 const countShared = <T>(a: ReadonlySet<T>, b: ReadonlySet<T>): number => [...a].filter((item) => b.has(item)).length;
-const sum = (numbers: Iterable<number>): number => [...numbers].reduce((total, n) => total + n, 0);
+const addUp = (numbers: Iterable<number>): number => [...numbers].reduce((total, n) => total + n, 0);
 
 /**
  * Whether both reports leave the same shares. A couple's reports have some lines of their own, and a
@@ -26,7 +26,7 @@ const sum = (numbers: Iterable<number>): number => [...numbers].reduce((total, n
  */
 function leavesTheSame(a: ReportedTrade, b: ReportedTrade): boolean {
   if (a.left.size === 0 || b.left.size === 0) return false;
-  return countShared(a.left, b.left) * 2 >= Math.min(a.left.size, b.left.size) || Math.round(sum(a.left) - sum(b.left)) === 0;
+  return countShared(a.left, b.left) * 2 >= Math.min(a.left.size, b.left.size) || Math.round(addUp(a.left) - addUp(b.left)) === 0;
 }
 
 /** Whether two reports with the same company, day, shares and value are about one trade. */
@@ -48,7 +48,7 @@ function mergeReports(reports: ReportedTrade[]): InsiderTrade {
     const owner = ownerCik || who;
     peopleByOwner.set(owner, Math.max(peopleByOwner.get(owner) ?? 0, alsoReportedBy + 1));
   }
-  const people = sum(peopleByOwner.values());
+  const people = addUp(peopleByOwner.values());
   const main = reports.find((report) => report.role.includes(LARGE_OWNER)) ?? reports[0];
   return { ...main, alsoReportedBy: people - 1 };
 }
