@@ -167,7 +167,7 @@ export function parseLiveCatalogGraph(raw: RawCatalogDdk): LiveCatalogGraph {
 /**
  * Relationships copied from catalog.ddk.json so join queries work immediately, before
  * the 4.5MB catalog file finishes streaming. Every entry must exist in the current
- * release (last compared on 2026-12-22); drop any the catalog no longer publishes.
+ * release (last compared on 2026-12-28); drop any the catalog no longer publishes.
  */
 export const FALLBACK_CATALOG_RELATIONSHIPS: CatalogRelationship[] = [
   {
@@ -225,15 +225,6 @@ export const FALLBACK_CATALOG_RELATIONSHIPS: CatalogRelationship[] = [
     meaning: 'Links federal contract transactions to SAM.gov entity profiles.',
   },
   {
-    id: 'rel:usaspending_awards:awarding_agency_code:cbo_spending_detail:tin',
-    sourceTable: 'usaspending_awards',
-    sourceFields: ['awarding_agency_code'],
-    targetTable: 'cbo_spending_detail',
-    targetFields: ['tin'],
-    resolution: 'required',
-    meaning: 'Links agency contract awards to CBO spending accounts.',
-  },
-  {
     id: 'rel:irs527_eains:election_authority_id_number:fec_committees:committee_id',
     sourceTable: 'irs527_eains',
     sourceFields: ['election_authority_id_number'],
@@ -259,15 +250,6 @@ export const FALLBACK_CATALOG_RELATIONSHIPS: CatalogRelationship[] = [
     targetFields: ['npi'],
     resolution: 'unresolved_allowed',
     meaning: 'Links SAM.gov excluded providers to Medicare provider NPIs.',
-  },
-  {
-    id: 'rel:person_identity_decisions:external_native_id:lobbying_activity_lobbyists:lobbyist_id',
-    sourceTable: 'person_identity_decisions',
-    sourceFields: ['external_native_id'],
-    targetTable: 'lobbying_activity_lobbyists',
-    targetFields: ['lobbyist_id'],
-    resolution: 'required',
-    meaning: 'Links public officials and hearing witnesses to Senate LDA lobbyists.',
   },
   {
     id: 'rel:court_people:fjc_id:fjc_judges:jid_raw',
