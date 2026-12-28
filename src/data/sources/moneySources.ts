@@ -327,12 +327,12 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
     },
     otherTables: [],
     knownLimits: [
-      'Reports since 2023 are here. The SEC releases them once a quarter, so the newest trades can be about three months old.',
+      'Reports since 2023 are here. Insiders have two business days to report a trade, and we add new reports every business day.',
       'The count includes grants, gifts and shares withheld for taxes. Company pages list only purchases and sales. Options are left out.',
       'The value of a trade is its shares times its price. It says “Not available” where the price is more than 10 times what the company’s other reports show, or is for a different kind of share.',
-      'Some funds report one trade in several reports. We count those with the same day, shares, price and remaining holding once, but others may appear twice.',
+      'Some funds report one trade in several reports. We count those with the same day, shares, price and remaining holding once. The SEC does not link such reports, so a few may still appear twice.',
     ],
-    mainLimit: 'Trades reported since 2023, released once a quarter.',
+    mainLimit: 'Trades reported since 2023, added every business day.',
     dashboards: ['sec-corporate-reports'],
   },
   {

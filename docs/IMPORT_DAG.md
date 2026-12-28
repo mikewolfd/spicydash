@@ -6,11 +6,11 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 
 | Metric | Value |
 | --- | --- |
-| Total source files scanned | **920** (695 app/script, 225 tests) |
-| Total lines of code | **169,909** |
-| Total internal edges | **5122** (4031 runtime/side-effect/dynamic, 1091 type-only, 83 dynamic) |
+| Total source files scanned | **921** (696 app/script, 225 tests) |
+| Total lines of code | **170,007** |
+| Total internal edges | **5124** (4032 runtime/side-effect/dynamic, 1092 type-only, 83 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
-| All-edge dependency cycles (incl. type-only) | **1** |
+| All-edge dependency cycles (incl. type-only) | **2** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
 | Unresolved local specifiers | **0** |
 | Files exceeding CL-SPEC-1 hard ceiling (>800 lines) | **0** |
@@ -26,7 +26,7 @@ flowchart TD
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n25 files · 4,756 lines"]
   L4_server_core["L4 server-core\n11 files · 1,978 lines"]
-  L5_server_domain["L5 server-domain\n367 files · 66,384 lines"]
+  L5_server_domain["L5 server-domain\n368 files · 66,482 lines"]
   L5_ui_components["L5 ui-components\n211 files · 32,163 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 393 lines"]
@@ -87,7 +87,8 @@ flowchart TD
 
 - **Runtime cycles:** None (strict DAG at runtime).
 
-### Additional Cycles Including Type-Only Edges (1)
+### Additional Cycles Including Type-Only Edges (2)
+- (2 files) `src/server/insiderJointReports.ts` ↔ `src/server/insiderTrades.ts`
 - (2 files) `src/utils/explorerBlocks.ts` ↔ `src/utils/explorerPages.ts`
 
 ## CL-SPEC-1 Layer Violations (Non-Test)
@@ -3323,21 +3324,26 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imports (internal):** `src/utils/civicPrimitives.ts`
 - **Imported by:** `src/server/explorers/datasets/moneyAndOffices.test.ts`, `src/server/explorers/datasets/officeSpendingExplorer.ts`, `src/server/insights/core/scorecardsInsight.ts`, `src/server/insights/extended/officeSpending.ts`
 
+### `src/server/insiderJointReports.ts`
+- **Layer:** L5 server-domain · **Lines:** 72 · **Fan-out:** 1 · **Fan-in:** 1
+- **Imports (internal):** `src/server/insiderTrades.ts` *(type)*
+- **Imported by:** `src/server/insiderTrades.ts`
+
 ### `src/server/insiderPrices.ts`
 - **Layer:** L5 server-domain · **Lines:** 71 · **Fan-out:** 1 · **Fan-in:** 1
 - **Imports (internal):** `src/utils/civicPrimitives.ts`
 - **Imported by:** `src/server/insiderTrades.ts`
 
 ### `src/server/insiderTrades.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 91 · **Fan-out:** 3 · **Fan-in:** 0
+- **Layer:** L5 server-domain · **Lines:** 127 · **Fan-out:** 3 · **Fan-in:** 0
 - **Imports (internal):** `src/server/dossiers/archetypes/companyInsiderTrades.ts`, `src/server/explorers/datasets/insiderTradesExplorer.ts`, `src/server/insiderTrades.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/server/insiderTrades.ts`
-- **Layer:** L5 server-domain · **Lines:** 190 · **Fan-out:** 8 · **Fan-in:** 5
-- **Imports (internal):** `src/server/core/lookupFiles.ts` *(type)*, `src/server/core/parquetSlice.ts`, `src/server/insiderPrices.ts`, `src/server/reportedText.ts`, `src/utils/civicPrimitives.ts`, `src/utils/displayNormalization.ts`, `src/utils/formatters.ts`, `src/utils/secFilingUrl.ts`
-- **Imported by:** `src/server/dossiers/archetypes/companyInsiderTrades.ts`, `src/server/explorers/datasets/insiderTradesExplorer.ts`, `src/server/insiderTrades.test.ts`, `src/server/insights/extended/corporateDistress.ts`, `src/server/publish/lookupTables.ts`
+- **Layer:** L5 server-domain · **Lines:** 180 · **Fan-out:** 9 · **Fan-in:** 6
+- **Imports (internal):** `src/server/core/lookupFiles.ts` *(type)*, `src/server/core/parquetSlice.ts`, `src/server/insiderJointReports.ts`, `src/server/insiderPrices.ts`, `src/server/reportedText.ts`, `src/utils/civicPrimitives.ts`, `src/utils/displayNormalization.ts`, `src/utils/formatters.ts`, `src/utils/secFilingUrl.ts`
+- **Imported by:** `src/server/dossiers/archetypes/companyInsiderTrades.ts`, `src/server/explorers/datasets/insiderTradesExplorer.ts`, `src/server/insiderJointReports.ts` *(type)*, `src/server/insiderTrades.test.ts`, `src/server/insights/extended/corporateDistress.ts`, `src/server/publish/lookupTables.ts`
 
 ### `src/server/insightBuilders.test.ts`
 - **Layer:** L5 server-domain · **Lines:** 508 · **Fan-out:** 10 · **Fan-in:** 0
