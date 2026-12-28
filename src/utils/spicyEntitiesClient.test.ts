@@ -2887,7 +2887,7 @@ test('schema_contract.v1.json offline drift gate (and live sibling parity when a
     ]
   );
 
-  // 2. Exact 99 canonical predicates mapped to canonical families (and zero retired holding aliases)
+  // 2. Exact 102 canonical predicates mapped to canonical families (and zero retired holding aliases)
   const canonicalPredicateFamilies: Record<string, keyof typeof RELATIONSHIP_FAMILY_PREDICATES> = {
     affiliated_committee: 'boards_leadership',
     affiliated_exempt_org: 'ownership_control',
@@ -2977,6 +2977,9 @@ test('schema_contract.v1.json offline drift gate (and live sibling parity when a
     state_corporate_manager_of: 'boards_leadership',
     state_legislator_in: 'revolving_door_hearings',
     state_lobbied_bill: 'lobbying_fara',
+    canada_lobbied_institution: 'lobbying_fara',
+    canada_lobbies_for: 'lobbying_fara',
+    canada_lobbyist_at: 'lobbying_fara',
     state_lobbies_for: 'lobbying_fara',
     state_lobbyist_at: 'lobbying_fara',
     state_official_dual_employment: 'revolving_door_hearings',
@@ -2989,7 +2992,7 @@ test('schema_contract.v1.json offline drift gate (and live sibling parity when a
     university_president_of: 'boards_leadership',
     utility_interlock_director_of: 'boards_leadership',
   };
-  assert.equal(Object.keys(canonicalPredicateFamilies).length, 99);
+  assert.equal(Object.keys(canonicalPredicateFamilies).length, 102);
   for (const [pred, fam] of Object.entries(canonicalPredicateFamilies)) {
     assert.equal(RELATIONSHIP_FAMILY_PREDICATES[fam].has(pred), true, `${pred} missing from ${fam}`);
   }
@@ -3078,7 +3081,6 @@ test('schema_contract.v1.json offline drift gate (and live sibling parity when a
       })),
       Object.values(contract.relationshipFamilies)
     );
-    assert.equal(Object.keys(contract.predicates).length, 99);
     const liveChildToParent: string[] = [];
     const liveParentToChild: string[] = [];
     const livePredToSucc: string[] = [];

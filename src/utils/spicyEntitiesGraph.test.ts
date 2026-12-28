@@ -612,7 +612,7 @@ test('deploy/entities-graph worker enforces strict path allowlist, bounded Range
   );
 });
 
-test('classifyRelationshipFamily pins all 124 canonical seed-v73 predicates across 6 families with 0 other fallthroughs', () => {
+test('classifyRelationshipFamily pins all 127 canonical predicates across 6 families with 0 other fallthroughs', () => {
   const expectedAll: Record<string, keyof typeof RELATIONSHIP_FAMILY_PREDICATES> = {
     // lobbying_fara (25)
     affiliated_organization: 'lobbying_fara',
@@ -637,6 +637,9 @@ test('classifyRelationshipFamily pins all 124 canonical seed-v73 predicates acro
     represents_foreign_principal: 'lobbying_fara',
     sponsored_official_travel: 'lobbying_fara',
     state_lobbied_bill: 'lobbying_fara',
+    canada_lobbied_institution: 'lobbying_fara',
+    canada_lobbies_for: 'lobbying_fara',
+    canada_lobbyist_at: 'lobbying_fara',
     state_lobbies_for: 'lobbying_fara',
     state_lobbyist_at: 'lobbying_fara',
     union_persuader_for: 'lobbying_fara',
@@ -747,7 +750,7 @@ test('classifyRelationshipFamily pins all 124 canonical seed-v73 predicates acro
   };
 
   const predicates = Object.keys(expectedAll);
-  assert.equal(predicates.length, 124);
+  assert.equal(predicates.length, 127);
   assert.equal(Object.keys(RELATIONSHIP_FAMILY_PREDICATES).length, 6);
   for (const [predicate, expectedFamily] of Object.entries(expectedAll)) {
     const actual = classifyRelationshipFamily(predicate);
