@@ -76,6 +76,9 @@ export function provideSearchEngine(loader: () => Promise<SearchEngine>): void {
   loadSearchEngine = loader;
 }
 
+// Default to the live DDK search adapter, which degrades to static siteSearch shards when offline.
+provideSearchEngine(async () => (await import('./ddkSearchEngine.ts')).ddkSearchEngine);
+
 export async function fetchMultiCatalogSearch(
   query: string,
   options?: { exact?: boolean }

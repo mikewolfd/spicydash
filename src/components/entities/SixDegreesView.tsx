@@ -11,6 +11,7 @@ import type {
   SixDegreesSearchResult,
 } from '../../types/spicyEntities.ts';
 import { loadEdgeReceipts } from '../../utils/entities/dossier.ts';
+import { isAllowedGraphApiUrl, queryDdkGraphPaths } from '../../utils/entities/ddkGraphClient.ts';
 import {
   formatEntitiesErrorForReader,
   formatEntityName,
@@ -338,6 +339,35 @@ function SixDegreesSearchForm({
   );
 }
 
+function resolveCandidateGraphApiUrl(
+  manifest: PublicationV2Manifest,
+  remoteWorkerUrl?: string
+): string | null {
+  const advertised = manifest.graphArtifacts?.graphApiUrl;
+  if (advertised && isAllowedGraphApiUrl(advertised)) return advertised;
+  if (remoteWorkerUrl && /\/api\/graph\/?$/i.test(remoteWorkerUrl) && isAllowedGraphApiUrl(remoteWorkerUrl)) {
+    return remoteWorkerUrl;
+  }
+  return null;
+}
+
+async function tryLiveGraphPaths(
+  graphApiUrl: string | null,
+  searchOptions: Parameters<typeof queryDdkGraphPaths>[1]
+): Promise<SixDegreesSearchResult | null> {
+  if (!graphApiUrl) return null;
+  try {
+    return await queryDdkGraphPaths(graphApiUrl, searchOptions);
+  } catch (liveErr) {
+    console.warn('[SixDegreesView] live graph API unavailable, falling back to browser shards', {
+      source: 'ddk-search-graph-v2',
+      op: 'paths',
+      errorClass: liveErr instanceof Error ? liveErr.name : 'UnknownError',
+    });
+    return null;
+  }
+}
+
 async function querySixDegreesPaths(
   manifest: PublicationV2Manifest,
   shardFamily: RelationshipFamily | 'all',
@@ -475,6 +505,7 @@ export function SixDegreesView({
       setStatusNote(null);
 
       const { active, familyShards } = manifest.graphArtifacts;
+      const candidateGraphApiUrl = resolveCandidateGraphApiUrl(manifest, remoteWorkerUrl);
       const hasOneKind = selectedGroups.length === 1;
       // A chosen kind is a part of one file. For any kind, each file is searched as a whole.
       const kinds: SearchedKind[] =
@@ -497,6 +528,14 @@ export function SixDegreesView({
       };
 
       try {
+        const liveFound =
+          selectedGroups.length === 0 ? await tryLiveGraphPaths(candidateGraphApiUrl, searchOptions) : null;
+        if (liveFound) {
+          if (searchSeq !== searchSeqRef.current) return;
+          setStatusNote(null);
+          setResult({ found: liveFound, searched: [] });
+          return;
+        }
         const searched: SearchedKind[] = [];
         for (const kind of queue) {
           const shardFamily = kind?.family ?? 'all';

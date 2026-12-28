@@ -1,4 +1,4 @@
-import { SPICYENTITIES_PUBLICATION_URL } from '../../config/catalogUrls.ts';
+import { ALLOWED_DDK_HOSTS, SPICYENTITIES_PUBLICATION_URL } from '../../config/catalogUrls.ts';
 import {
   FORBIDDEN_INTERNAL_TABLES,
   FORBIDDEN_TABLE_PREFIXES,
@@ -9,6 +9,7 @@ import type {
   ActiveCsrArtifactsPin,
   ClientRequestOptions,
   ControlStatus,
+  CsrSlimArtifactsPin,
   DerivedUltimateController,
   DerivedUltimateControllersPin,
   FamilyCsrShardPin,
@@ -184,6 +185,80 @@ function parseTablePin(
   return { tableName, audience: 'publishable', rows: raw.rows, bytes: raw.bytes, partitionKeys, parts };
 }
 
+function parseCsrSlimSection(
+  rawSlim: unknown,
+  baseUrl: string,
+  origin: string,
+  allowLocalHttp: boolean
+): CsrSlimArtifactsPin {
+  if (!isPlainRecord(rawSlim)) {
+    throw new SpicyEntitiesClientError('graphArtifacts.slim must be an object');
+  }
+  if (rawSlim.audience !== undefined && rawSlim.audience !== 'publishable') {
+    throw new SpicyEntitiesClientError(
+      `Fail-closed privacy refusal: graphArtifacts.slim.audience=${String(rawSlim.audience)}`,
+      'security'
+    );
+  }
+  const artifact = parseArtifactPin(
+    rawSlim.artifact ?? rawSlim,
+    'graphArtifacts.slim.artifact',
+    baseUrl,
+    origin,
+    allowLocalHttp
+  );
+  const nodeIdShardsPrefix =
+    typeof rawSlim.nodeIdShardsPrefix === 'string' && rawSlim.nodeIdShardsPrefix.trim()
+      ? validateRelativePath(rawSlim.nodeIdShardsPrefix.trim(), 'graphArtifacts.slim.nodeIdShardsPrefix')
+      : undefined;
+  let familyCodes: Record<string, RelationshipFamily> | undefined;
+  if (rawSlim.familyCodes !== undefined) {
+    if (!isPlainRecord(rawSlim.familyCodes)) {
+      throw new SpicyEntitiesClientError('graphArtifacts.slim.familyCodes must be an object');
+    }
+    familyCodes = {};
+    for (const [code, fam] of Object.entries(rawSlim.familyCodes)) {
+      if (!/^\d+$/.test(code) || typeof fam !== 'string' || !RELATIONSHIP_FAMILY_IDS.has(fam as RelationshipFamily)) {
+        throw new SpicyEntitiesClientError(`Invalid graphArtifacts.slim.familyCodes entry "${code}"`);
+      }
+      familyCodes[code] = fam as RelationshipFamily;
+    }
+  }
+  return {
+    artifact,
+    ...(nodeIdShardsPrefix ? { nodeIdShardsPrefix } : {}),
+    ...(familyCodes ? { familyCodes } : {}),
+  };
+}
+
+function parseGraphApiUrl(rawUrl: unknown, allowLocalHttp: boolean): string | undefined {
+  if (rawUrl === undefined) return undefined;
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
+    throw new SpicyEntitiesClientError('graphArtifacts.graphApiUrl must be a non-empty string');
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    // Expected: convert malformed URL into SpicyEntitiesClientError.
+    throw new SpicyEntitiesClientError(`graphArtifacts.graphApiUrl: malformed URL "${rawUrl}"`);
+  }
+  if (!isAllowedProtocol(parsed, allowLocalHttp) || parsed.username || parsed.password) {
+    throw new SpicyEntitiesClientError('graphArtifacts.graphApiUrl must use HTTPS without credentials', 'security');
+  }
+  const isLoopback =
+    allowLocalHttp &&
+    parsed.protocol === 'http:' &&
+    (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost');
+  if (!isLoopback && !ALLOWED_DDK_HOSTS.has(parsed.hostname)) {
+    throw new SpicyEntitiesClientError(
+      `graphArtifacts.graphApiUrl host "${parsed.hostname}" is not allowlisted`,
+      'security'
+    );
+  }
+  return parsed.href;
+}
+
 function parseGraphArtifactsSection(
   rawGa: unknown,
   baseUrl: string,
@@ -234,6 +309,11 @@ function parseGraphArtifactsSection(
       ),
     };
   }
+  const slim =
+    rawGa.slim !== undefined
+      ? parseCsrSlimSection(rawGa.slim, baseUrl, origin, allowLocalHttp)
+      : undefined;
+  const graphApiUrl = parseGraphApiUrl(rawGa.graphApiUrl, allowLocalHttp);
   const familyShards: Partial<Record<RelationshipFamily, FamilyCsrShardPin>> = {};
 
   if (rawGa.familyShards !== undefined) {
@@ -264,7 +344,15 @@ function parseGraphArtifactsSection(
       familyShards[fam] = { family: fam, topology: topoPin, nodes: nodesPin };
     }
   }
-  return { audience: 'publishable', topology, nodes, ...(active ? { active } : {}), familyShards };
+  return {
+    audience: 'publishable',
+    topology,
+    nodes,
+    ...(active ? { active } : {}),
+    ...(slim ? { slim } : {}),
+    ...(graphApiUrl ? { graphApiUrl } : {}),
+    familyShards,
+  };
 }
 
 function parseDerivedTablesSection(

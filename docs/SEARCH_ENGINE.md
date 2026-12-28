@@ -91,6 +91,8 @@ The key is the part an engine is most likely to get wrong, because a wrong one o
 
 Two lookups do not go through the engine. The connection tracer finds its two names in its own file (`src/utils/connectionFinder.ts`), and the filter boxes inside dashboard tables search only their own table.
 
-## The built-in search
+## The built-in search and live DDK adapter
 
-`src/utils/siteSearch.ts` is a stand-in. It knows official ID numbers, and the names in one published file: agencies, committees, members of Congress, judges, named laws, countries and the best-linked organizations. A second file holds the records that a page description marks with `inSearch`, such as unions and large nonprofits. It does not know bill titles, court case names, or other people and companies, and the results page says so.
+`src/utils/multiCatalogClient.ts` wires `src/utils/ddkSearchEngine.ts` by default through `provideSearchEngine()`. That adapter queries `https://ddk.spicygov.ai/api/search` (`ddk-search-graph-v2` / cross-catalog search), normalizes route-verified records across catalogs with a quota-bounded round-robin merge so no single large catalog crowds out sibling catalogs, and reports live record coverage (such as bill titles, court cases, hearings, and entities) when present. If the live endpoint is offline, slow, or returns unusable data, it degrades seamlessly to `src/utils/siteSearch.ts`.
+
+`src/utils/siteSearch.ts` is the static fallback. It knows official ID numbers, and the names in one published file: agencies, committees, members of Congress, judges, named laws, countries and the best-linked organizations. A second file holds the records that a page description marks with `inSearch`, such as unions and large nonprofits. It does not know bill titles, court case names, or other people and companies, and the results page says so.

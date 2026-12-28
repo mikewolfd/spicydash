@@ -115,11 +115,22 @@ export interface ActiveCsrArtifactsPin {
   nodes: PublicationArtifactPin;
 }
 
+export interface CsrSlimArtifactsPin {
+  artifact: PublicationArtifactPin;
+  nodeIdShardsPrefix?: string;
+  /** Optional mapping from 6-bit familyCode to RelationshipFamily name when advertised. */
+  familyCodes?: Record<string, RelationshipFamily>;
+}
+
 export interface PublicationGraphArtifacts {
   audience: 'publishable';
   topology: PublicationArtifactPin;
   nodes: PublicationArtifactPin;
   active?: ActiveCsrArtifactsPin;
+  /** Optional gzip-compressed csr-slim-v1 (CSSM0001, <= 48 MiB RAM) bundle. */
+  slim?: CsrSlimArtifactsPin;
+  /** Optional live ddk-search-graph-v2 POST /api/graph endpoint URL. */
+  graphApiUrl?: string;
   familyShards: Partial<Record<RelationshipFamily, FamilyCsrShardPin>>;
 }
 

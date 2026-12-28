@@ -4,6 +4,12 @@
  * endpoint updates only ever touch one file.
  */
 export const DDK_CATALOG_WEB_URL = 'https://ddk.spicygov.ai/';
+/** Live federated DDK search endpoint (`ddk-search-graph-v2` / cross-catalog). */
+export const DDK_SEARCH_API_URL = 'https://ddk.spicygov.ai/api/search';
+/** Live DDK exact-key resolution endpoint. */
+export const DDK_RESOLVE_API_URL = 'https://ddk.spicygov.ai/api/resolve';
+/** Live DDK graph neighbors and shortest-path endpoint. */
+export const DDK_GRAPH_API_URL = 'https://ddk.spicygov.ai/api/graph';
 /** The address people add to an AI assistant. The bare spicygov.ai/mcp address is a web page, not this service. */
 export const AI_CONNECTION_URL = 'https://mcp.spicygov.ai/mcp';
 /** The list of every public table, short enough for an AI app to read. */

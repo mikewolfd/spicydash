@@ -20,6 +20,20 @@ import type {
   SixDegreesSearchResult,
 } from '../../types/spicyEntities.ts';
 import {
+  biBfsShortestPath,
+  csrSlimFitsInBrowser,
+  fetchCsrSlimGraph,
+  fetchCsrSlimNodeId,
+  findSharedAncestors,
+  MAX_CSR_SLIM_RAM_BYTES,
+  resolveCsrSlimFamilyCodes,
+  type CsrSlimBiBfsOptions,
+  type CsrSlimBiBfsResult,
+  type CsrSlimGraph,
+  type CsrSlimSharedAncestorOptions,
+  type CsrSlimSharedAncestorResult,
+} from './csrSlim.ts';
+import {
   buildNodeTable,
   connectGraphNodes,
   createEdgeColumns,
@@ -134,9 +148,69 @@ export function fitsInBrowser(
   return pinsFitInBrowser(shardPins(manifest, family, maxRamBytes), maxRamBytes);
 }
 
-/** Whether at least one connection file (all kinds or a single family) fits in the browser memory budget. */
+export interface CsrSlimSession {
+  readonly graph: CsrSlimGraph;
+  readonly releaseId: string;
+  findPathsByIndex: (startIdx: number, targetIdx: number, options?: CsrSlimBiBfsOptions) => CsrSlimBiBfsResult | null;
+  findPathsByFamilies: (
+    startIdx: number,
+    targetIdx: number,
+    families: readonly RelationshipFamily[],
+    options?: Omit<CsrSlimBiBfsOptions, 'allowedFamilies'>
+  ) => CsrSlimBiBfsResult | null;
+  sharedAncestors: (nodeA: number, nodeB: number, options?: CsrSlimSharedAncestorOptions) => CsrSlimSharedAncestorResult[];
+  resolveNodeId: (nodeIdx: number, options?: ClientRequestOptions) => Promise<string>;
+}
+
+/** Whether at least one connection file (slim bundle, all kinds, or a single family) fits in browser memory. */
 export function hasBrowserLoadableGraphShard(manifest: PublicationV2Manifest | null): boolean {
-  return Boolean(manifest?.graphArtifacts) && loadableFamilies(manifest).length > 0;
+  const ga = manifest?.graphArtifacts;
+  if (!ga) return false;
+  if (csrSlimFitsInBrowser(ga.slim, MAX_CSR_SLIM_RAM_BYTES)) return true;
+  if (ga.graphApiUrl) return true;
+  return loadableFamilies(manifest).length > 0;
+}
+
+/**
+ * Opens a `csr-slim-v1` (`CSSM0001`, `<= 48 MiB`, native gzip) session when advertised by
+ * `manifest.graphArtifacts.slim`. Callers that only need index-based BiBFS/LCA or lazy
+ * `shard_XXXX.ids.gz` hydration can use this directly without downloading v1 Parquet shards.
+ */
+export async function openCsrSlimSession(
+  manifest: PublicationV2Manifest,
+  options: OpenGraphSessionOptions = {}
+): Promise<CsrSlimSession> {
+  const slim = manifest.graphArtifacts?.slim;
+  if (!slim) {
+    throw new SpicyEntitiesClientError('This publication does not include a csr-slim-v1 graph bundle.');
+  }
+  const maxRamBytes = Math.min(options.maxGraphRamBytes ?? MAX_CSR_SLIM_RAM_BYTES, MAX_CSR_SLIM_RAM_BYTES);
+  const graph = await fetchCsrSlimGraph(slim, manifest.origin, { ...options, maxRamBytes });
+  const shardsPrefix = slim.nodeIdShardsPrefix ?? 'csr_node_ids';
+  return {
+    graph,
+    releaseId: graph.header.release_id || manifest.releaseId,
+    findPathsByIndex: (startIdx, targetIdx, bfsOptions = {}) =>
+      biBfsShortestPath(graph, startIdx, targetIdx, bfsOptions),
+    findPathsByFamilies: (startIdx: number, targetIdx: number, families: readonly RelationshipFamily[], bfsOptions = {}) => {
+      const mapped = resolveCsrSlimFamilyCodes(slim, families);
+      return biBfsShortestPath(graph, startIdx, targetIdx, {
+        ...bfsOptions,
+        ...(mapped ? { allowedFamilies: mapped } : {}),
+      });
+    },
+    sharedAncestors: (nodeA, nodeB, lcaOptions = {}) =>
+      findSharedAncestors(graph, nodeA, nodeB, lcaOptions),
+    resolveNodeId: (nodeIdx, reqOptions = {}) =>
+      fetchCsrSlimNodeId(
+        graph.header,
+        manifest.baseUrl,
+        shardsPrefix,
+        manifest.origin,
+        nodeIdx,
+        { ...options, ...reqOptions }
+      ),
+  };
 }
 
 /** The kinds of connection to offer: those that this browser can search. */
@@ -187,6 +261,10 @@ export async function openGraphSession(
   family: ShardFamily,
   options: OpenGraphSessionOptions = {}
 ): Promise<GraphSession> {
+  // When a manifest advertises a csr-slim-v1 bundle alongside an explicit Parquet fallback,
+  // validate the slim pin fits in <= 48 MiB; reverse entityId -> nodeIdx lookup still requires
+  // the Parquet node table or live /api/resolve service, so fall through transparently here
+  // while callers needing index-based BiBFS/LCA call `openCsrSlimSession`.
   const maxRamBytes = Math.min(options.maxGraphRamBytes ?? MAX_GRAPH_RAM_BYTES, MAX_GRAPH_RAM_BYTES);
   const maxParquetBytes = Math.min(options.maxParquetBytes ?? MAX_PARQUET_BYTES, MAX_PARQUET_BYTES);
   const pins = shardPins(manifest, family, maxRamBytes);
