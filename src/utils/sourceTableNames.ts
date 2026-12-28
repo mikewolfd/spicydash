@@ -14,6 +14,7 @@ const SOURCE_TABLES: Readonly<Record<string, SourceTableName>> = {
   administration_policy_statements: { title: 'White House policy statements', source: 'White House SAP' },
   agency_anchors: { title: 'Matching agency IDs', source: 'Federal Register' },
   agency_events: { title: 'Agency reorganization history', source: 'Federal Register' },
+  rulemaking_lifecycles: { title: 'Proposed rules and their outcomes', source: 'Federal Register' },
   agency_lifecycle_stats: { title: 'Agency rulemaking timelines', source: 'Federal Register' },
   agency_registry_aliases: { title: 'Agency alternate names', source: 'Federal Register and Regulations.gov' },
   agency_registry_current_successors: { title: 'Agency successor map', source: 'Federal Register' },

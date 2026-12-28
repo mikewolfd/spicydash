@@ -34,6 +34,9 @@ export const SPICYGOV_POINTER_URL =
 /** Backwards-compatible alias for the primary SpicyGov release pointer. */
 export const DDK_POINTER_URL = SPICYGOV_POINTER_URL;
 
+export const DAD_POINTER_URL =
+  'https://dad.spicygov.ai/ddk-catalogs/eavs-clc/current.json';
+
 export const REFSPEC_POINTER_URL =
   'https://data.spicygov.ai/ddk-catalogs/refspec/current.json';
 
@@ -81,6 +84,7 @@ export const ALLOWED_DDK_HOSTS: ReadonlySet<string> = new Set([
   'ddk.spicygov.ai',
   'congressional-data.spicygov.ai',
   'civictechdc-data.spicygov.ai',
+  'dad.spicygov.ai',
   'data.spicy-regs.dev',
   'unitedstates.github.io',
   'www.federalregister.gov',

@@ -367,10 +367,10 @@ function buildHearingsWitnessesMerged(base: InsightDashboard, parts: PartsMap): 
   });
 }
 
-const MERGED_BUILDERS: Record<
+const MERGED_BUILDERS: Partial<Record<
   string,
   (base: InsightDashboard, parts: PartsMap) => InsightDashboard | null
-> = {
+>> = {
   'lobbying-and-outside-spending': buildLobbyingMerged,
   'campaign-committees-and-groups': buildCampaignCommitteesMerged,
   'company-ownership-and-boards': buildCompanyOwnershipMerged,
@@ -401,17 +401,23 @@ export function buildCanonicalDashboardFromParts(
   base: InsightDashboard,
   parts: PartsMap
 ): InsightDashboard | null {
-  const customBuilder = MERGED_BUILDERS[slug];
-  if (customBuilder) {
-    return customBuilder(base, parts);
-  }
   const entry = getDashboardCatalogEntry(slug);
   if (!entry) return null;
+  const customBuilder = MERGED_BUILDERS[slug];
   const source = parts.get(entry.primaryLegacyId);
-  if (!source) return null;
-  return {
+  const page = customBuilder ? customBuilder(base, parts) : source && {
     ...source,
     ...applyCanonicalMeta(source, slug),
-    dataSource: 'live',
+    dataSource: 'live' as const,
+  };
+  if (!page) return null;
+  const inputs = customBuilder ? getRequiredLegacyIdsForSlug(slug) : [entry.primaryLegacyId];
+  const sampleCoverage = inputs.flatMap((id) => parts.get(id)?.sampleCoverage ?? []);
+  if (!sampleCoverage.length) return page;
+  return {
+    ...page,
+    sampleCoverage,
+    cardHeadline: `Sampled data · ${page.cardHeadline}`,
+    cardSummary: `${page.cardSummary} Some figures use a sample.`,
   };
 }

@@ -7,13 +7,11 @@ import {
   formatIsoDate,
   formatUtcShortDate,
 } from '../../../utils/civicPrimitives.ts';
-import { titleCaseOrg } from '../core/coreTypes.ts';
-import { openReleaseTable } from '../../core/parquetSlice.ts';
+import { openReleaseTable, scanReleaseTable } from '../../core/parquetSlice.ts';
 import { INSIDER_TRADES, readNewestYearOfTrades, type YearOfTrades } from '../../insiderTrades.ts';
 import { docketCoverage } from '../../publishedSummaries.ts';
 import { countStat, shareOf } from '../insightStats.ts';
 import {
-  makeBars,
   readableSpan,
   yearSpan,
   type ExtendedInsightContext,
@@ -49,12 +47,6 @@ const SEC_FORM_NAMES: Readonly<Record<string, string>> = {
 };
 
 const NO_FORM = 'Unspecified';
-/** With this many companies or fewer, the page names each one, because the data is a sample. */
-const FEW_COMPANIES = 5;
-/** Far more than the source holds. Reading all of it is what makes the counts true. */
-const MOST_FILINGS = 3_000_000;
-const MOST_ISSUER_FILES = 200_000;
-
 function secFormLabel(form: string): string {
   const name = SEC_FORM_NAMES[form];
   return name ? `${name} (Form ${form})` : `Form ${form}`;
@@ -65,22 +57,46 @@ interface FormCount {
   reports: number;
   /** Later versions that correct a report. The SEC gives them a form of their own: "10-K/A" corrects a "10-K". */
   corrections: number;
-  dates: string[];
+  first: string;
+  last: string;
 }
 
-/** Every form with its corrections, the most common first. */
-function countForms(rows: Record<string, unknown>[]): FormCount[] {
-  const byForm = new Map<string, FormCount>();
-  for (const row of rows) {
-    const filed = str(row.form, NO_FORM);
-    const form = filed.replace(/\/A$/, '');
-    const known = byForm.get(form) ?? { form, reports: 0, corrections: 0, dates: [] };
-    byForm.set(form, known);
-    if (filed === form) known.reports += 1;
-    else known.corrections += 1;
-    known.dates.push(formatIsoDate(row.filing_date));
+/** Reduces row groups without retaining filing rows or a list of every date. */
+export class FilingCounts {
+  private forms = new Map<string, FormCount>();
+  private issuers = new Set<string>();
+  private missingIssuer = 0;
+
+  add(rows: Record<string, unknown>[]) {
+    for (const row of rows) {
+      const cik = str(row.cik);
+      if (cik) this.issuers.add(cik);
+      else this.missingIssuer++;
+      const filed = str(row.form, NO_FORM);
+      const form = filed.replace(/\/A$/, '') || NO_FORM;
+      const count = this.forms.get(form) ?? { form, reports: 0, corrections: 0, first: '', last: '' };
+      if (row.is_amendment === true || filed !== form) count.corrections++;
+      else count.reports++;
+      const date = formatIsoDate(row.filing_date);
+      if (date && (!count.first || date < count.first)) count.first = date;
+      if (date > count.last) count.last = date;
+      this.forms.set(form, count);
+    }
   }
-  return [...byForm.values()].sort((a, b) => b.reports - a.reports || a.form.localeCompare(b.form));
+
+  finish(totalRows: number) {
+    const byForm = [...this.forms.values()].sort((a, b) => b.reports - a.reports || a.form.localeCompare(b.form));
+    const counted = byForm.reduce((n, f) => n + f.reports + f.corrections, 0);
+    if (counted !== totalRows) throw new Error(`Incomplete sec_filings: counted ${counted} of ${totalRows}`);
+    return { totalRows, byForm, issuers: this.issuers.size, missingIssuer: this.missingIssuer };
+  }
+}
+
+function summarizeFilings(slice: ExtendedTableSlice) {
+  if (slice.sampled) throw new Error('Cannot summarize a sample of sec_filings');
+  const counts = new FilingCounts();
+  counts.add(slice.rows);
+  return counts.finish(slice.totalRows);
 }
 
 function secFormTable(forms: FormCount[], scope: string): DataTableSection {
@@ -91,17 +107,17 @@ function secFormTable(forms: FormCount[], scope: string): DataTableSection {
     subtitle: scope,
     columns: [
       { key: 'form', label: 'Form' },
-      { key: 'count', label: 'Reports', align: 'right' },
+      { key: 'count', label: 'Original reports', align: 'right' },
       { key: 'amendments', label: 'Corrections filed later', align: 'right' },
       { key: 'dates', label: 'Filing dates' },
     ],
-    rows: forms.map(({ form, reports, corrections, dates }) => ({
+    rows: forms.map(({ form, reports, corrections, first, last }) => ({
       id: `sec-form-${form}`,
       cells: {
         form: secFormLabel(form),
         count: reports.toLocaleString('en-US'),
         amendments: corrections.toLocaleString('en-US'),
-        dates: readableSpan(dates),
+        dates: readableSpan([first, last]),
       },
       sortValues: { count: reports, amendments: corrections },
     })),
@@ -134,35 +150,29 @@ export function transformCorporateDistress(
   base: InsightDashboard,
   releaseId: string,
   updatedDate: string,
-  filings: ExtendedTableSlice,
+  input: ExtendedTableSlice | ReturnType<FilingCounts['finish']>,
   bankruptcy: BankruptcyArchive,
   secFactsTotal: number,
-  companyNames: string[] = [],
+  issuerSourceCount?: number,
   insiders?: YearOfTrades
 ): InsightDashboard {
   const copied = formatUtcShortDate(bankruptcy.date, bankruptcy.date);
-  const issuers = new Set(filings.rows.map((r) => str(r.cik)).filter(Boolean)).size;
-  const isSample = issuers <= FEW_COMPANIES;
-  const companies =
-    isSample && companyNames.length === issuers && issuers > 0
-      ? companyNames.map(titleCaseOrg).join(' and ')
-      : countOf(issuers, 'company', 'companies');
-  const dates = readableSpan(filings.rows.map((r) => formatIsoDate(r.filing_date)));
-  const secScope = isSample
-    ? `Covers ${companies} only, ${dates}. Other public companies are not in this data.`
-    : `Covers ${companies} that file annual or quarterly reports, ${dates}. Most other forms are not in this data.`;
-  const byForm = countForms(filings.rows);
+  const filings = 'rows' in input ? summarizeFilings(input) : input;
+  const { byForm, issuers, missingIssuer } = filings;
+  const companies = countOf(issuers, 'company', 'companies');
+  const dates = byForm.flatMap((form) => [form.first, form.last]);
+  const secScope = `All filings in this release, ${readableSpan(dates)}, including corrections.` +
+    (issuerSourceCount == null ? '' : ` The SEC source files identify ${countOf(issuerSourceCount, 'issuer')}.`) +
+    (missingIssuer ? ` ${countOf(missingIssuer, 'filing')} without a company number.` : '');
   const topForm = byForm[0];
   const filingsCount = filings.totalRows.toLocaleString('en-US');
   const commonForm =
     topForm && topForm.reports > 1
       ? `. ${topForm.reports.toLocaleString('en-US')} of them are ${secFormLabel(topForm.form).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`
       : '';
-  const years = yearSpan(filings.rows.map((r) => formatIsoDate(r.filing_date)));
-  const headline = !topForm
-    ? `${filingsCount} SEC filings are on record for ${companies}`
-    : isSample
-    ? `Only ${companies} ${issuers === 1 ? 'is' : 'are'} covered so far: ${countOf(filings.totalRows, 'report', 'reports')} filed with the SEC, ${years}${commonForm}`
+  const years = yearSpan(dates);
+  const headline = !topForm || missingIssuer
+    ? `${filingsCount} SEC filings are on record, with ${companies} identified`
     : `${companies} filed ${countOf(filings.totalRows, 'report', 'reports')} with the SEC, ${years}${commonForm}`;
   const open = bankruptcy.withoutClosingDate;
   const openShare = open == null ? null : shareOf(open, bankruptcy.docketsCount);
@@ -218,7 +228,7 @@ export function transformCorporateDistress(
         label: 'SEC financial facts',
         value: secFactsTotal,
         plainNote: 'Single reported numbers, such as total assets on one date',
-        scopeNote: isSample ? `From ${companies} only` : 'Revenue, net income, assets and earnings per share',
+        scopeNote: 'Revenue, net income, assets and earnings per share',
         stafferNote: 'sec_reported_facts · rows',
       }),
       ...(insiders ? insiderStats(insiders) : []),
@@ -230,17 +240,19 @@ export function transformCorporateDistress(
     comparisonChart: {
       id: 'distress-sec-forms',
       title: `What ${companies} filed with the SEC`,
-      subtitle: `${secScope} Corrections filed later are not in the bars.`,
+      subtitle: `${secScope} Each correction is counted separately from the original report.`,
       sourceTable: 'sec_filings',
-      primarySeriesName: 'SEC filings',
+      primarySeriesName: 'Original reports',
+      secondarySeriesName: 'Corrections',
       unit: 'count',
-      points: makeBars(
-        byForm.map((f) => ({
-          label: secFormLabel(f.form),
-          value: f.reports,
-          tableFilter: f.form === NO_FORM ? undefined : { tab: 'sec', filter: f.form },
-        }))
-      ),
+      points: byForm.map(({ form, reports, corrections }) => ({
+        label: secFormLabel(form),
+        primaryValue: reports,
+        primaryLabel: reports.toLocaleString('en-US'),
+        secondaryValue: corrections,
+        secondaryLabel: corrections.toLocaleString('en-US'),
+        tableFilter: form === NO_FORM ? undefined : { tab: 'sec', filter: form },
+      })),
     },
     tables: [secFormTable(byForm, secScope)],
   };
@@ -274,9 +286,19 @@ export async function buildCorporateDistressInsight(
 ): Promise<InsightDashboard> {
   const archive = 'courtlistener_bankruptcy_dockets';
   const facts = ctx.count('sec_reported_facts');
-  const [filings, issuers, { meta }, insiders] = await Promise.all([
-    ctx.read('sec_filings', ['form', 'filing_date', 'cik'], MOST_FILINGS),
-    ctx.read('sec_issuer_sources', ['cik', 'kind', 'metadata_json'], MOST_ISSUER_FILES),
+  const filings = new FilingCounts();
+  const sourceIssuers = new Set<string>();
+  ctx.sources.add('sec_filings', 'All filings by company, form, amendment status and filing date');
+  ctx.sources.add('sec_issuer_sources', 'Distinct company numbers across all SEC source files');
+  const [, , { meta }, insiders] = await Promise.all([
+    scanReleaseTable(ctx.manifest, 'sec_filings', ['form', 'filing_date', 'cik', 'is_amendment'],
+      (rows) => filings.add(rows)),
+    scanReleaseTable(ctx.manifest, 'sec_issuer_sources', ['cik'], (rows) => {
+      for (const row of rows) {
+        const cik = str(row.cik);
+        if (cik) sourceIssuers.add(cik);
+      }
+    }),
     openReleaseTable(ctx.manifest, archive),
     readNewestYearOfTrades(ctx.manifest, ['accession', 'filing_date', 'trade_code', 'is_restated']),
   ]);
@@ -287,7 +309,7 @@ export async function buildCorporateDistressInsight(
     ctx.base,
     ctx.releaseId,
     ctx.updatedDate,
-    filings,
+    filings.finish(ctx.manifest.tableRowCounts.sec_filings),
     {
       docketsCount: Number(meta.num_rows),
       date,
@@ -296,7 +318,7 @@ export async function buildCorporateDistressInsight(
       withoutClosingDate: countBlanks(meta, 'date_terminated'),
     },
     facts.totalRows,
-    [...secCompanyNames(issuers.rows).values()].sort((a, b) => a.localeCompare(b)),
+    sourceIssuers.size,
     insiders
   );
 }

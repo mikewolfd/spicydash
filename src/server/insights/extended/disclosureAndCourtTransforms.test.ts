@@ -12,7 +12,7 @@ import { transformJudicialRecusal } from './judicialRecusal.ts';
 import { transformJudiciaryPrecedent } from './judiciaryPrecedent.ts';
 import { transformLoperBrightRisk } from './loperBrightRisk.ts';
 import { transformOfficeSpending } from './officeSpending.ts';
-import { transformProviderIntegrity } from './providerIntegrity.ts';
+import { ClinicianCohort, statePaymentRates, transformProviderIntegrity } from './providerIntegrity.ts';
 import { buildExtendedLiveInsight, warnNearCeiling } from './registry.ts';
 import { transformTelecomIndependent } from './telecomIndependent.ts';
 import { transformThreeBranchTrading } from './threeBranchTrading.ts';
@@ -410,4 +410,31 @@ test('a table missing from the release rejects the build before any file is read
     /Missing catalog count for gao_reports/
   );
   assert.equal(reads, 0);
+});
+
+test('payment rates use distinct active individuals in the same year and intersect paid NPIs', () => {
+  const cohort = new ClinicianCohort(2024);
+  const provider = { benefit_year: 2024, state: 'OH', entity_type: 'I', services: 2, npi: '1234567890' };
+  cohort.providers([provider, provider, { ...provider, npi: '1234567891' },
+    { ...provider, npi: '1234567892', entity_type: 'O' }, { ...provider, npi: '1234567893', services: 0 },
+    { ...provider, npi: '1234567894', benefit_year: 2023 }]);
+  const paid = { aggregation_level: 'recipients', program_year: 2024, npi: provider.npi, general_amount_usd: 4 };
+  cohort.recipients([paid, paid, { ...paid, npi: '9876543210' }, { ...paid, npi: '1234567891', program_year: 2023 }]);
+  assert.deepEqual(statePaymentRates(160, cohort.counts().get('OH')), { active: 2, perClinician: 80, paidShare: 50 });
+  assert.deepEqual(statePaymentRates(160, cohort.counts().get('NY')), { active: null, perClinician: null, paidShare: null });
+});
+
+test('Congress stays separate even when the matter flag is blank, with exact five-year and missing-date handling', () => {
+  const rec = { listed_open: true, last_seen: '2026-12-27', agency: 'Congress' };
+  const out = transformGaoOversight(base('insight-gao-oversight'), 'r', '2026-12-28', table([
+    { ...rec, publication_date: '2021-12-26', recommendation_kind: 'matter' },
+    { ...rec, publication_date: '2021-12-27' }, rec,
+    { ...rec, agency: 'Younger', publication_date: '2025-01-01' },
+    { ...rec, agency: 'Older', publication_date: '2010-01-01' },
+    { ...rec, listed_open: false, publication_date: '2000-01-01' },
+  ]), 5);
+  const [congress, older, younger] = out.comparisonChart.points;
+  assert.deepEqual(congress.backlog, { congress: true, open: 3, dated: 2, olderShare: 50 });
+  assert.equal(congress.primaryValue, 1826.5);
+  assert.deepEqual([older.label, younger.label, younger.backlog?.olderShare], ['Older', 'Younger', 0]);
 });

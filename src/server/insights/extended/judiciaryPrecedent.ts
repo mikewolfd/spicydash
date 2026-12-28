@@ -7,7 +7,7 @@ import {
 } from '../../../utils/civicPrimitives.ts';
 import { normalizeCaseName } from '../../../utils/displayNormalization.ts';
 import { fmtCourtVote } from '../../reportedText.ts';
-import { justiceAgreementTable } from './justiceAgreement.ts';
+import { justiceAgreementTable, courtCoalitions } from './justiceAgreement.ts';
 import { countStat, shareOf } from '../insightStats.ts';
 import {
   formatDateOrFallback,
@@ -72,6 +72,7 @@ export function transformJudiciaryPrecedent(
           formatIsoDate(a.date_decision)
         )
     );
+  const coalitions = courtCoalitions(scdbCases.rows, justiceVotes);
   const eras = chiefJusticeEras(scdbCases.rows);
   const terms = spanOf(scdbCases.rows.map((r) => str(r.term)));
   const alterations = eras.reduce((sum, era) => sum + era.altered, 0);
@@ -108,6 +109,7 @@ export function transformJudiciaryPrecedent(
     releaseId,
     dataSource: 'live',
     cardHeadline: headline,
+    courtCoalitions: coalitions,
     cardSummary: `${headline}.${top ? ` The ${top.chief} Court did so most often, ${top.altered.toLocaleString('en-US')} times.` : ''}`,
     stats: [
       countStat({
@@ -176,6 +178,8 @@ export async function buildJudiciaryPrecedentInsight(
       'date_decision',
       'maj_votes',
       'min_votes',
+      'law_type',
+      'issue_area',
       'precedent_alteration',
       'us_cite',
     ],

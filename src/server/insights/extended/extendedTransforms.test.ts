@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DASHBOARD_DIRECTORY_BY_ID } from '../../../data/dashboardDirectory.ts';
-import type { InsightDashboard } from '../../../types/entities.ts';
+import type { DashboardSample, InsightDashboard } from '../../../types/entities.ts';
 import { pickStats } from '../insightStats.ts';
 import { transformBillDiffs } from './billDiffs.ts';
 import { transformContractingAtlas } from './contractingAtlas.ts';
-import { transformCorporateDistress } from './corporateDistress.ts';
+import { FilingCounts, transformCorporateDistress } from './corporateDistress.ts';
 import { transformExecLegFriction } from './execLegFriction.ts';
 import { EXTENDED_LIVE_INSIGHT_IDS } from './extendedHelpers.ts';
 import { transformGaoOversight } from './gaoOversight.ts';
 import { transformNonprofitGrantFlow } from './nonprofitGrantFlow.ts';
-import { withCardFigures } from '../../dashboardSources.ts';
+import { DashboardSources, withCardFigures } from '../../dashboardSources.ts';
 import { buildCanonicalDashboardFromParts } from '../mergedInsights.ts';
-import { EXTENDED_INSIGHT_REGISTRY } from './registry.ts';
+import { checkedExtendedRead, EXTENDED_INSIGHT_REGISTRY } from './registry.ts';
 
 function baseDashboard(id: string): InsightDashboard {
   const found = DASHBOARD_DIRECTORY_BY_ID.get(id);
@@ -193,7 +193,7 @@ test('orders, open recommendations and SEC filings are counted from the rows giv
   assert.equal(distress.stats[0].value, '5,000');
   assert.match(distress.stats[0].scopeNote ?? '', /^12 have no filing date/);
   assert.equal(distress.tables[0].rows[0].cells.form, 'Annual report (Form 10-K)');
-  assert.match(distress.cardHeadline, /^Only 1 company is covered so far: 1 report filed with the SEC, 2026$/);
+  assert.match(distress.cardHeadline, /^1 company filed 1 report with the SEC, 2026$/);
   assert.equal(distress.stats[0].numericValue, 5000);
 
   const bankruptcy = buildCanonicalDashboardFromParts(
@@ -203,4 +203,50 @@ test('orders, open recommendations and SEC filings are counted from the rows giv
   );
   assert.ok(bankruptcy, 'Expected bankruptcy-filings merged dashboard');
   assert.ok(withCardFigures(bankruptcy).comparisonChart.points.length > 0);
+});
+
+test('extended reads reject over-limit and incomplete data unless a preview is deliberate and documented', async () => {
+  const manifest = {
+    releaseId: 'r', releaseShortId: 'r', updatedDate: '', tableRowCounts: { filings: 3 }, byTableName: {},
+  };
+  const notes: DashboardSample[] = [];
+  const sources = new DashboardSources();
+  const read = (ceiling: number, preview?: { allowSampled: true; sampleReason: string }) =>
+    checkedExtendedRead(manifest, sources, notes, 'filings', ceiling, preview, async () => ({
+      rows: [{}, {}], totalRows: 3, sampled: true, end: 'tail',
+      coverage: { state: 'partial_sample', loadedRows: 2, sourceTotalRows: 3, matchedInSample: 2, reason: 'tail' },
+    }));
+  await assert.rejects(read(2), /full-table limit/);
+  await assert.rejects(read(3), /Incomplete/);
+  await assert.rejects(read(2, { allowSampled: true, sampleReason: '  ' }), /sample reason/);
+  const preview = await read(2, { allowSampled: true, sampleReason: 'Examples only' });
+  assert.deepEqual(preview.coverage, {
+    state: 'partial_sample', loadedRows: 2, sourceTotalRows: 3, matchedInSample: 2,
+    tableName: 'filings', title: 'filings', reason: 'Last 2 of 3 rows in file order. Examples only',
+  });
+  assert.deepEqual(notes, [preview.coverage]);
+  const short = checkedExtendedRead(manifest, sources, notes, 'filings', 3, undefined, async () => ({
+    rows: [], totalRows: 3, sampled: false, end: 'tail', coverage: { state: 'complete', count: 3 },
+  }));
+  await assert.rejects(short, /Incomplete/);
+});
+
+test('SEC totals include late row groups, amendments, missing forms and each issuer exactly once', () => {
+  const counts = new FilingCounts();
+  counts.add(Array.from({ length: 10_000 }, (_, i) => ({ form: i < 8 ? String(i) : '10-K', filing_date: '2024-02-02', cik: '1' })));
+  assert.throws(() => counts.finish(10_003), /counted 10000 of 10003/);
+  counts.add([
+    { form: '10-K/A', filing_date: '2026-01-01', cik: '1' },
+    { form: '4', is_amendment: true, cik: '2' },
+    { form: null, filing_date: '2001-01-01', cik: '3' },
+  ]);
+  const filings = counts.finish(10_003);
+  const page = transformCorporateDistress(baseDashboard('insight-corporate-distress'), 'r', 'd', filings,
+    { docketsCount: 1, date: '2026-01-01', missing: 0, laterDate: false }, 0);
+  assert.match(page.cardHeadline, /3 companies filed 10,003 reports with the SEC, 2001 to 2026/);
+  assert.equal(page.tables[0].rows.reduce((n, row) =>
+    n + Number(row.sortValues?.count) + Number(row.sortValues?.amendments), 0), filings.totalRows);
+  assert.equal(page.comparisonChart.points.reduce((n, point) =>
+    n + point.primaryValue + (point.secondaryValue ?? 0), 0), filings.totalRows);
+  assert.equal(filings.byForm.reduce((n, form) => n + form.corrections, 0), 2);
 });

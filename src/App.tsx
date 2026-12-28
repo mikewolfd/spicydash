@@ -1,3 +1,4 @@
+import { SISTER_SITES } from './data/sisterSites';
 import { SITE_INDEPENDENCE_NOTE } from './data/siteName';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { Header, type HeaderSection, type NavigableHeaderSection } from './components/Header';
@@ -316,6 +317,11 @@ function AppFooter({
           </ExternalLink>
         </nav>
       </div>
+      <nav aria-label="Related sites" className="mx-auto flex max-w-6xl flex-wrap gap-x-5 border-t border-line-subtle px-4 py-3 sm:px-6">
+        {Object.values(SISTER_SITES).map((site) => (
+          <ExternalLink key={site.url} href={site.url} compact>{site.name}</ExternalLink>
+        ))}
+      </nav>
     </footer>
   );
 }

@@ -147,6 +147,7 @@ export interface PublicationDerivedTables {
 export interface PublicationPowerDiffPointer {
   audience: 'publishable';
   indexUrl?: string;
+  indexSha256?: string;
   latestUrl?: string;
   latestSha256?: string;
   latestBytes?: number;

@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  DEFAULT_SPICYENTITIES_ORIGIN,
-  SPICYENTITIES_POWER_DIFF_INDEX_URL,
-} from '../../config/catalogUrls.ts';
+import { DEFAULT_SPICYENTITIES_ORIGIN } from '../../config/catalogUrls.ts';
 import { RELATIONSHIP_GROUPS, RELATIONSHIP_LISTS, relationshipGroupOf } from '../../data/connectionGroups.ts';
 import type {
   PowerDiffEdgeChange,
@@ -19,7 +16,7 @@ import {
   formatMergeReason,
   formatReleaseName,
 } from '../../utils/entities/format.ts';
-import { fetchPowerDiff, fetchPowerDiffIndex } from '../../utils/entities/powerDiff.ts';
+import { fetchPowerDiff, powerDiffChoices } from '../../utils/entities/powerDiff.ts';
 import { countOf } from '../../utils/joinNames.ts';
 import { formatRecordDate } from '../../utils/recordDates.ts';
 import { AsyncState } from '../ui/AsyncState.tsx';
@@ -249,66 +246,54 @@ const releaseLabel = (release: PowerDiffV1['curr_release']): string =>
     : formatReleaseName(release.release_id).toLowerCase();
 
 export function PowerDiffView({ manifest }: PowerDiffViewProps) {
+  // A release change invalidates the selection, even if the next index fails.
+  return <PowerDiffPanel key={JSON.stringify([manifest?.releaseId, manifest?.powerDiff])} manifest={manifest} />;
+}
+
+function PowerDiffPanel({ manifest }: PowerDiffViewProps) {
   const [entries, setEntries] = useState<PowerDiffIndexEntry[]>([]);
   const [selectedUrl, setSelectedUrl] = useState('');
   const [diff, setDiff] = useState<PowerDiffV1 | null>(null);
-  const [activeTab, setActiveTab] = useState<DiffTabId>('ownership');
+  const [chosenTab, setActiveTab] = useState<DiffTabId | null>(null);
   const [filterQuery, setFilterQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const indexUrl = manifest?.powerDiff?.indexUrl ?? SPICYENTITIES_POWER_DIFF_INDEX_URL;
-  const expectedOrigin = useMemo(() => {
-    try {
-      return new URL(indexUrl).origin;
-    } catch {
-      // Expected: fall back to the default SpicyEntities catalog origin.
-      return DEFAULT_SPICYENTITIES_ORIGIN;
-    }
-  }, [indexUrl]);
-
+  const expectedOrigin = manifest?.origin ?? DEFAULT_SPICYENTITIES_ORIGIN;
+  const pointer = manifest?.powerDiff;
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    setErrorMsg(null);
-
-    fetchPowerDiffIndex(indexUrl, { signal: controller.signal })
-      .then((idx) => {
+    powerDiffChoices(pointer, expectedOrigin, { signal: controller.signal })
+      .then((choices) => {
         if (controller.signal.aborted) return;
-        setEntries(idx.entries);
-        if (idx.entries.length > 0) setSelectedUrl(idx.entries[0].url);
-        else if (manifest?.powerDiff?.latestUrl) setSelectedUrl(manifest.powerDiff.latestUrl);
-        else setLoading(false);
+        setEntries(choices.entries);
+        setSelectedUrl(choices.selectedUrl);
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
-        if (manifest?.powerDiff?.latestUrl) {
-          setEntries([]);
-          setSelectedUrl(manifest.powerDiff.latestUrl);
-        } else {
-          setErrorMsg(formatEntitiesErrorForReader(err, 'the list of changes'));
-          setLoading(false);
-        }
+        setErrorMsg(formatEntitiesErrorForReader(err, 'the list of changes'));
+        setLoading(false);
       });
-
     return () => controller.abort();
-  }, [indexUrl, manifest]);
+  }, [expectedOrigin, pointer]);
 
   useEffect(() => {
     if (!selectedUrl) return;
     const controller = new AbortController();
     const selectedEntry = entries.find((e) => e.url === selectedUrl);
     setLoading(true);
+    setDiff(null);
     setErrorMsg(null);
 
     const expectedSha256 =
       selectedEntry?.sha256 ??
-      (selectedUrl === manifest?.powerDiff?.latestUrl ? manifest?.powerDiff?.latestSha256 : undefined);
+      (selectedUrl === pointer?.latestUrl ? pointer?.latestSha256 : undefined);
 
     fetchPowerDiff(selectedUrl, expectedOrigin, { signal: controller.signal, expectedSha256 })
       .then((payload) => {
         if (!controller.signal.aborted) {
           setDiff(payload);
+          setActiveTab(null);
           setLoading(false);
         }
       })
@@ -321,7 +306,7 @@ export function PowerDiffView({ manifest }: PowerDiffViewProps) {
       });
 
     return () => controller.abort();
-  }, [selectedUrl, entries, expectedOrigin, manifest]);
+  }, [selectedUrl, entries, expectedOrigin, pointer]);
 
   const tabCounts = useMemo<Record<DiffTabId, number>>(() => {
     if (!diff) {
@@ -342,9 +327,10 @@ export function PowerDiffView({ manifest }: PowerDiffViewProps) {
     };
   }, [diff]);
 
-  /** A kind without changes has nothing to open. */
-  const kinds = DIFF_TABS.filter(({ id }) => tabCounts[id] > 0);
+  /** Lobbying also explains which links are still under review. */
+  const kinds = DIFF_TABS.filter(({ id }) => id === 'lobbying' || tabCounts[id] > 0);
 
+  const activeTab = chosenTab ?? kinds.find(({ id }) => tabCounts[id] > 0)?.id ?? 'lobbying';
   const normalizedFilter = filterQuery.trim().toLowerCase();
 
   const filteredBucketRows = useMemo(() => {
@@ -415,13 +401,18 @@ export function PowerDiffView({ manifest }: PowerDiffViewProps) {
       {loading && <AsyncState kind="loading" subject="the list of changes" variant="cards" rows={3} />}
 
       {errorMsg && !loading && (
-        <Notice tone="warn" title="The list of changes did not load">
+        <Notice tone="warn" title="The change feed is unavailable">
           <p>{errorMsg}</p>
         </Notice>
       )}
 
       {diff && !loading && (
         <>
+          {entries.length === 0 && (
+            <p role="status" className="text-sm text-ink-secondary">
+              The change history is unavailable. Showing the latest verified comparison only.
+            </p>
+          )}
           <ChangeFigures summary={diff.summary} />
 
           <div className="space-y-3">
@@ -430,7 +421,7 @@ export function PowerDiffView({ manifest }: PowerDiffViewProps) {
                 <FilterChip
                   key={kind.id}
                   label={kind.label}
-                  count={tabCounts[kind.id]}
+                  count={tabCounts[kind.id] || undefined}
                   selected={activeTab === kind.id}
                   onClick={() => setActiveTab(kind.id)}
                 />
@@ -446,6 +437,12 @@ export function PowerDiffView({ manifest }: PowerDiffViewProps) {
             />
           </div>
 
+          {activeTab === 'lobbying' && (
+            <p role="note" className="rounded-md bg-warn-bg px-3 py-2 text-sm text-warn-ink">
+              Senate Lobbying Disclosure Act (LDA) filing links are published. Only affiliated organization
+              links are held pending verification across filings.
+            </p>
+          )}
           {activeTab === 'redirects_splits' ? (
             <RecordChanges redirects={filteredRedirects} splits={filteredSplits} />
           ) : (

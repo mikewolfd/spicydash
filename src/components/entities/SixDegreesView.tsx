@@ -554,8 +554,8 @@ export function SixDegreesView({
           selectedGroups.length === 0
             ? await tryLiveGraphPaths(candidateGraphApiUrl, searchOptions, liveController.signal)
             : null;
+        if (searchSeq !== searchSeqRef.current) return;
         if (liveFound) {
-          if (searchSeq !== searchSeqRef.current) return;
           setStatusNote(null);
           setResult({ found: liveFound, searched: [] });
           return;

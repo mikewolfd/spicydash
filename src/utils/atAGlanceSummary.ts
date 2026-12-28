@@ -149,18 +149,18 @@ export const DASHBOARD_MEANINGS: Readonly<Record<string, DashboardMeaning>> = {
   'federal-rulemaking': {
     text: 'The White House checks many important rules before agencies can publish them. A long review can mean that a rule is complex, disputed or on hold.',
     facts: (figure) => [
-      about(figure('proposal-to-final-median'), (value) => `Half of finished rules took more than ${value} from proposal to final rule.`),
+      about(figure('proposal-to-final-median'), (value) => `An estimated half of proposals at least three years old reached a final rule within ${value}.`),
     ],
   },
   'fcc-filings': {
     text: 'The Federal Communications Commission (FCC) takes public comments on its own website, so they do not appear with comments on other federal rules. Mass comment campaigns can raise the count for one case.',
   },
   'gao-recommendations': {
-    text: 'The Government Accountability Office (GAO) checks how agencies spend money and tells them what to fix. A recommendation stays open until GAO agrees it was carried out.',
+    text: 'The Government Accountability Office (GAO) asks agencies to fix problems and flags matters that may require Congress to change the law. We compare the ages of these open items separately.',
     facts: (figure) => [about(figure('priority'), (value) => `GAO marks ${value} of the open ones as a priority.`)],
   },
   'medicare-medicaid-drugs': {
-    text: 'Drug makers later pay back part of these costs as rebates, so the final cost to Medicare is lower.',
+    text: 'The Centers for Medicare & Medicaid Services (CMS) reports gross spending before rebates. Medicaid has statutory rebates. Medicare Part D has discounts and other payments called direct and indirect remuneration (DIR). Rebates can range from 20% to over 50% for some drugs. Net costs are unknown.',
     facts: (figure) => [
       about(figure('part-b-total'), (value, stat) => `Drugs given in clinics are counted separately and cost ${value}${stat.periodLabel ? ` in ${stat.periodLabel}` : ''}.`),
     ],

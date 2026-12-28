@@ -14,6 +14,7 @@ import { buildCandidateMatchesDossier } from '../dossierContext.ts';
 import { kindKey, type FiledTable, type LookupTable } from '../../core/lookupFiles.ts';
 import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
 import { readFiledRows, readKeyedRows } from '../keyedReads.ts';
+import { SCDB_ISSUE_AREAS } from '../../justiceNames.ts';
 import { buildJusticeVotesTable, JUSTICE_VOTE_COLUMNS } from './justiceVotes.ts';
 import { NOT_REPORTED, fmtCourtVote, unnamedRecord } from '../../reportedText.ts';
 
@@ -37,24 +38,6 @@ export const SUPREME_COURT_CASES: FiledTable = {
     kindKey('term', s(row.term)),
   ],
   rowsPerFile: 80,
-};
-
-/** Issue areas as defined in the Supreme Court Database codebook. */
-const SCDB_ISSUE_AREAS: Record<number, string | undefined> = {
-  1: 'Criminal procedure',
-  2: 'Civil rights',
-  3: 'First Amendment',
-  4: 'Due process',
-  5: 'Privacy',
-  6: 'Attorneys',
-  7: 'Unions',
-  8: 'Economic activity',
-  9: 'Judicial power',
-  10: 'Federalism',
-  11: 'Interstate relations',
-  12: 'Federal taxation',
-  13: 'Miscellaneous',
-  14: 'Private action',
 };
 
 /** Outcome direction as defined in the Supreme Court Database codebook. */

@@ -143,6 +143,7 @@ export interface OiraReviewRow {
   stage?: string | null;
   review_status?: string | null;
   received_date?: string | Date | null;
+  concluded_date?: string | Date | null;
   review_days?: number | bigint | string | null;
   economically_significant?: boolean | string | null;
   major?: boolean | string | null;
@@ -154,14 +155,6 @@ export interface OiraMeetingRow {
   rin?: string | null;
   agency_code?: string | null;
   requestor_organization?: string | null;
-}
-
-export interface AgencyLifecycleStatRow {
-  agency_code?: string | null;
-  stratum?: string | null;
-  rules?: number | bigint | null;
-  finals?: number | bigint | null;
-  median_days?: number | bigint | null;
 }
 
 export interface CmsPartDRow {

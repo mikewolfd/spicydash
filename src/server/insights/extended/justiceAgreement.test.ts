@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { justiceAgreementTable, rankJusticePairs } from './justiceAgreement.ts';
+import { classifySixThree, courtCoalitions, justiceAgreementTable, rankJusticePairs } from './justiceAgreement.ts';
 
 const JUSTICES = ['JGRoberts', 'CThomas', 'SAAlito', 'SSotomayor', 'EKagan'];
 /** Thomas and Alito always dissent together; the last case is unanimous. */
@@ -27,4 +27,29 @@ test('justice pairs are ranked on split decisions of the newest term only', () =
 test('a term with too few split decisions shows no ranking', () => {
   assert.deepEqual(justiceAgreementTable(cases.slice(0, 3), votes), []);
   assert.match(justiceAgreementTable(cases, votes)[0].subtitle, /same side in 100% of cases/);
+});
+
+test('a 6–3 count alone cannot establish a bloc, and each justice must cast one known vote in that case', () => {
+  const names = ['JGRoberts', 'CThomas', 'NMGorsuch', 'SAAlito', 'ACBarrett', 'BMKavanaugh', 'SSotomayor', 'KBJackson', 'EKagan'];
+  const bloc = names.map((justice_name, i) => ({ justice_name, majority: i < 6 ? 2 : 1 }));
+  const cross = bloc.map((row, i) => ({ ...row, majority: i === 1 ? 1 : i === 8 ? 2 : row.majority }));
+  assert.equal(classifySixThree(bloc), 'bloc');
+  assert.equal(classifySixThree(cross), 'cross');
+  assert.equal(classifySixThree(bloc.slice(1)), 'unknown');
+  assert.equal(classifySixThree([...bloc, bloc[0]]), 'unknown');
+  assert.equal(classifySixThree([...bloc.slice(1), { justice_name: 'New', majority: 2 }]), 'unknown');
+  const split = { chief: 'Roberts', maj_votes: 6, min_votes: 3, term: 2020 };
+  const result = courtCoalitions([
+    { ...split, case_id: 'old', term: 2019 },
+    { ...split, case_id: 'one', law_type: 2, issue_area: 1 },
+    { ...split, case_id: 'two', law_type: 6 },
+    { ...split, case_id: 'no-votes' },
+    { ...split, case_id: 'close', maj_votes: 5, min_votes: 4 },
+  ], [...bloc.map((row) => ({ ...row, case_id: 'one' })), ...cross.map((row) => ({ ...row, case_id: 'two' }))]);
+  assert.deepEqual(result.earlier, { decisions: 1, sixThree: 1 });
+  assert.deepEqual(result.recent, { decisions: 4, sixThree: 3 });
+  assert.deepEqual(result.cases.map((c) => [c.coalition, c.law]), [
+    ['bloc', 'Constitutional'], ['cross', 'Statutory'], ['unknown', 'Other'],
+  ]);
+  assert.equal(result.cases[0].issue, 'Criminal procedure');
 });

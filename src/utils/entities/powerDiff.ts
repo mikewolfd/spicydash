@@ -5,6 +5,7 @@ import type {
   PowerDiffIndexEntry,
   PowerDiffSplitItem,
   PowerDiffV1,
+  PublicationPowerDiffPointer,
 } from '../../types/spicyEntities.ts';
 import {
   assertSameOriginUrl,
@@ -363,7 +364,7 @@ export function parsePowerDiffV1(raw: unknown): PowerDiffV1 {
 
 export async function fetchPowerDiffIndex(
   indexUrl = SPICYENTITIES_POWER_DIFF_INDEX_URL,
-  options: ClientRequestOptions = {}
+  options: ClientRequestOptions & { expectedSha256?: string } = {}
 ): Promise<PowerDiffIndex> {
   const allowLocalHttp = options.allowLocalHttp ?? false;
   const parsed = new URL(indexUrl);
@@ -372,6 +373,7 @@ export async function fetchPowerDiffIndex(
     signal: options.signal,
     maxBytes: MAX_MANIFEST_BYTES,
     expectedOrigin: parsed.origin,
+    expectedSha256: options.expectedSha256,
     allowLocalHttp,
     label: 'power_diff/index.json',
   });
@@ -393,4 +395,25 @@ export async function fetchPowerDiff(
     label: 'power_diff.v1.json',
   });
   return parsePowerDiffV1(raw);
+}
+
+/** Never substitute another file after an invalid index, a privacy refusal or a failed digest. */
+export async function powerDiffChoices(
+  pointer: PublicationPowerDiffPointer | undefined,
+  origin: string,
+  options: ClientRequestOptions
+): Promise<{ entries: PowerDiffIndexEntry[]; selectedUrl: string }> {
+  const indexUrl = assertSameOriginUrl(pointer?.indexUrl ?? SPICYENTITIES_POWER_DIFF_INDEX_URL, origin, 'Change history');
+  try {
+    const { entries } = await fetchPowerDiffIndex(indexUrl, { ...options, expectedSha256: pointer?.indexSha256 });
+    if (entries.length) return { entries, selectedUrl: entries[0].url };
+  } catch (error) {
+    // A missing file or network failure can fall back only to a pinned public comparison.
+    if (options.signal?.aborted || !(error instanceof TypeError ||
+      (error instanceof SpicyEntitiesClientError && error.code === 'unavailable'))) throw error;
+  }
+  if (!pointer?.latestUrl || !pointer.latestSha256 || !HEX64_RE.test(pointer.latestSha256)) {
+    throw new SpicyEntitiesClientError('No verified comparison available');
+  }
+  return { entries: [], selectedUrl: assertSameOriginUrl(pointer.latestUrl, origin, 'Latest changes') };
 }

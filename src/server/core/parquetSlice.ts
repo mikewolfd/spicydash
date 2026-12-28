@@ -402,6 +402,7 @@ export async function scanReleaseTable(
   visit: (rows: Record<string, unknown>[]) => void,
   older?: { dateColumn: string; before: string; columns: readonly string[] }
 ): Promise<void> {
+  let visited = 0;
   const olderColumns = columns.filter((column) => older?.columns.includes(column));
   const parts = await openReleaseTableParts(manifest, tableName);
   for (const part of parts) {
@@ -409,7 +410,10 @@ export async function scanReleaseTable(
     let waiting: Promise<Record<string, unknown>[]>[] = [];
     let waitingRows = 0;
     const visitWaiting = async (): Promise<void> => {
-      for (const rows of await Promise.all(waiting)) visit(rows);
+      for (const rows of await Promise.all(waiting)) {
+        visited += rows.length;
+        visit(rows);
+      }
       waiting = [];
       waitingRows = 0;
     };
@@ -426,6 +430,7 @@ export async function scanReleaseTable(
     }
     await visitWaiting();
   }
+  if (visited !== manifest.tableRowCounts[tableName]) throw new Error('Incomplete release table ' + tableName);
 }
 
 /**

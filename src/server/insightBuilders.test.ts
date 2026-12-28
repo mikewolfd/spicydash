@@ -154,15 +154,15 @@ test('buildHealthcareInsight strictly uses all_manufacturers for Part D + Medica
   );
 
   assert.equal(result.dataSource, 'live');
-  // A Part D drug that Medicaid does not list stays in the ranking, marked as not matched.
-  assert.equal(result.comparisonChart.points[1].meta, 'BMS Primarycare');
-  assert.match(result.cardSummary, /Medicaid spending is not available for Part D only/);
-  assert.equal(result.tables[0].rows.length, result.comparisonChart.points.length);
-  assert.equal(result.tables[0].rows[0].cells.medicaid, 'Not matched');
-  assert.ok(result.tables[0].rows[1].cells.drug.startsWith('Eliquis'));
-  assert.equal(result.tables[0].rows[1].cells.total, '$22.06B');
-  assert.ok(result.tables[0].rows[2].cells.drug.startsWith('Humira(Cf) Pen'));
-  assert.equal(result.tables[0].rows[2].cells.total, '$8.50B');
+  // An unmatched drug has no combined amount and sits outside the matched ranking.
+  assert.equal(result.comparisonChart.points[0].meta, 'BMS Primarycare');
+  assert.match(result.cardSummary, /1 drug has only a Part D amount/);
+  assert.equal(result.tables[0].rows.length, result.comparisonChart.points.length + 1);
+  assert.equal(result.tables[0].rows[2].cells.medicaid, 'Unknown');
+  assert.ok(result.tables[0].rows[0].cells.drug.startsWith('Eliquis'));
+  assert.equal(result.tables[0].rows[0].cells.total, '$22.06B');
+  assert.ok(result.tables[0].rows[1].cells.drug.startsWith('Humira(Cf) Pen'));
+  assert.equal(result.tables[0].rows[1].cells.total, '$8.50B');
   // Part B must be in its own separate table, never merged into Part D + Medicaid
   assert.equal(result.tables[1].id, 'cms-part-b-biologics-live');
   assert.ok(result.tables[1].rows[0].cells.drug.startsWith('Keytruda'));
@@ -221,7 +221,7 @@ test('buildMoneyInsight, buildRulemakingInsight, buildRevolvingDoorInsight, and 
       { rin: '1557-AF63', meeting_date: '2024-01-01', meeting_status: 'Completed' },
       { rin: '1557-AF63', meeting_date: '2024-03-01', meeting_status: 'Cancelled' },
     ],
-    [{ agency_code: null, stratum: 'all', rules: 35449, finals: 26057, median_days: 259 }],
+    [{ proposal_form: 'proposed', proposal_date: '2020-01-01', final_date: '2020-09-16', outcome: 'final' }],
     ctx,
     [{ resource_iri: 'urn:agency:145', fr_id: '145', short_name: 'EPA', parent: '',
        regulations_gov_codes: ['EPA'], name: 'Environmental Protection Agency', slug: 'environmental-protection-agency' }]
@@ -230,11 +230,11 @@ test('buildMoneyInsight, buildRulemakingInsight, buildRevolvingDoorInsight, and 
   assert.deepEqual(rules.tables[0].rows[0].cellDestinations?.agency, { kind: 'none' });
   assert.equal(rules.dataSource, 'live');
   assert.equal(rules.stats[0].value, '1');
-  assert.equal(rules.stats[1].value, '92 days');
+  assert.equal(rules.stats[1].value, '91 days');
   assert.equal(rules.stats[3].value, '1');
   assert.ok(!('meetings' in rules.tables[0].rows[0].cells));
-  assert.equal(rules.comparisonChart.points[0].primaryValue, 92);
-  assert.equal(rules.comparisonChart.points[0].meta, '30 reviews · 1 marked major or economically significant');
+  assert.equal(rules.comparisonChart.points[0].primaryValue, 91);
+  assert.deepEqual(rules.comparisonChart.points[0].quantiles, { median: 91, q1: 91, q3: 93, p90: 93 });
 
   const revolving = buildRevolvingDoorInsight(
     baseOf('insight-revolving-door'),

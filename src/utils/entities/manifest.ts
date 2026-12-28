@@ -410,7 +410,14 @@ function parsePowerDiffSection(
     );
   }
   let indexUrl: string | undefined;
+  let indexSha256: string | undefined;
   if (isPlainRecord(rawPd.index)) {
+    if (rawPd.index.sha256 !== undefined) {
+      if (typeof rawPd.index.sha256 !== 'string' || !HEX64_RE.test(rawPd.index.sha256)) {
+        throw new SpicyEntitiesClientError('powerDiff.index.sha256 is invalid');
+      }
+      indexSha256 = rawPd.index.sha256;
+    }
     const p = rawPd.index.path ? validateRelativePath(rawPd.index.path, 'powerDiff.index.path') : undefined;
     indexUrl =
       rawPd.index.url !== undefined
@@ -446,7 +453,7 @@ function parsePowerDiffSection(
       latestBytes = rawPd.latest.bytes;
     }
   }
-  return { audience: 'publishable', indexUrl, latestUrl, latestSha256, latestBytes };
+  return { audience: 'publishable', indexUrl, indexSha256, latestUrl, latestSha256, latestBytes };
 }
 
 /**

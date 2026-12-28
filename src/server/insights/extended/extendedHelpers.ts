@@ -1,3 +1,4 @@
+import type { CoverageState } from '../../../types/coverage.ts';
 import type { CivicDestination } from '../../../types/navigation.ts';
 import type { ComparisonPoint } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
@@ -38,6 +39,7 @@ export interface ExtendedTableSlice {
   rows: Record<string, unknown>[];
   totalRows: number;
   sampled: boolean;
+  coverage?: CoverageState;
 }
 
 export interface ExtendedInsightContext {
@@ -50,8 +52,9 @@ export interface ExtendedInsightContext {
   read: (
     table: string,
     columns: string[],
-    ceiling: number
-  ) => Promise<ExtendedTableSlice>;
+    ceiling: number,
+    preview?: { allowSampled: true; sampleReason: string }
+  ) => Promise<ExtendedTableSlice & { coverage: CoverageState }>;
 }
 
 export type ExtendedInsightBuilder = (

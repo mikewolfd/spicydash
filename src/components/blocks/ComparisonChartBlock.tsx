@@ -5,6 +5,7 @@ import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { SectionHeader } from '../ui/SectionHeader';
 import { BarLineComboChart } from './charts/BarLineComboChart';
+import { GaoBacklogChart } from './charts/GaoBacklogChart';
 import { HorizontalComparisonChart } from './charts/HorizontalComparisonChart';
 import { PolarizationDumbbellChart } from './charts/PolarizationDumbbellChart';
 import { StackedCompositionChart } from './charts/StackedCompositionChart';
@@ -55,56 +56,60 @@ export function ComparisonChartBlock({
         }
       />
 
-      <div className="mt-4 flex flex-wrap items-center gap-4 font-sans text-xs text-ink-secondary">
-        <span className="inline-flex items-center gap-1.5">
-          <svg width="10" height="10" aria-hidden="true" className="shrink-0">
-            {isDumbbell ? (
-              <circle cx="5" cy="5" r="4" fill="var(--color-chart-1)" />
-            ) : (
-              <rect width="10" height="10" rx="2" fill="var(--color-chart-1)" />
-            )}
-          </svg>
-          <span><GlossaryText text={chart.primarySeriesName} as="label" /></span>
-        </span>
-        {chart.secondarySeriesName && (
+      {chart.variant !== 'gao-backlog' && (
+        <div className="mt-4 flex flex-wrap items-center gap-4 font-sans text-xs text-ink-secondary">
           <span className="inline-flex items-center gap-1.5">
             <svg width="10" height="10" aria-hidden="true" className="shrink-0">
               {isDumbbell ? (
-                <circle cx="5" cy="5" r="4" fill="var(--color-chart-2)" />
+                <circle cx="5" cy="5" r="4" fill="var(--color-chart-1)" />
               ) : (
-                <rect width="10" height="10" rx="2" fill="var(--color-chart-2)" />
+                <rect width="10" height="10" rx="2" fill="var(--color-chart-1)" />
               )}
             </svg>
-            <span><GlossaryText text={chart.secondarySeriesName} as="label" /></span>
+            <span><GlossaryText text={chart.primarySeriesName} as="label" /></span>
           </span>
-        )}
-        {chart.lineSeriesName && (
-          <span className="inline-flex items-center gap-1.5">
-            <svg width="18" height="10" aria-hidden="true" className="shrink-0">
-              <line
-                x1="0"
-                y1="5"
-                x2="18"
-                y2="5"
-                stroke={chart.lineSeriesColor ?? 'var(--color-chart-4)'}
-                strokeWidth="2"
-                strokeDasharray="4 2"
-              />
-              <circle
-                cx="9"
-                cy="5"
-                r="3"
-                fill="var(--color-card)"
-                stroke={chart.lineSeriesColor ?? 'var(--color-chart-4)'}
-                strokeWidth="1.75"
-              />
-            </svg>
-            <span><GlossaryText text={chart.lineSeriesName} as="label" /></span>
-          </span>
-        )}
-      </div>
+          {chart.secondarySeriesName && (
+            <span className="inline-flex items-center gap-1.5">
+              <svg width="10" height="10" aria-hidden="true" className="shrink-0">
+                {isDumbbell ? (
+                  <circle cx="5" cy="5" r="4" fill="var(--color-chart-2)" />
+                ) : (
+                  <rect width="10" height="10" rx="2" fill="var(--color-chart-2)" />
+                )}
+              </svg>
+              <span><GlossaryText text={chart.secondarySeriesName} as="label" /></span>
+            </span>
+          )}
+          {chart.lineSeriesName && (
+            <span className="inline-flex items-center gap-1.5">
+              <svg width="18" height="10" aria-hidden="true" className="shrink-0">
+                <line
+                  x1="0"
+                  y1="5"
+                  x2="18"
+                  y2="5"
+                  stroke={chart.lineSeriesColor ?? 'var(--color-chart-4)'}
+                  strokeWidth="2"
+                  strokeDasharray="4 2"
+                />
+                <circle
+                  cx="9"
+                  cy="5"
+                  r="3"
+                  fill="var(--color-card)"
+                  stroke={chart.lineSeriesColor ?? 'var(--color-chart-4)'}
+                  strokeWidth="1.75"
+                />
+              </svg>
+              <span><GlossaryText text={chart.lineSeriesName} as="label" /></span>
+            </span>
+          )}
+        </div>
+      )}
 
-      {isCombo ? (
+      {chart.variant === 'gao-backlog' ? (
+        <GaoBacklogChart points={chart.points} onExploreFilter={onExploreFilter} />
+      ) : isCombo ? (
         <BarLineComboChart chart={chart} onOpenRecordId={onOpenRecordId} />
       ) : chart.variant === 'stacked-composition' ? (
         <StackedCompositionChart chart={chart} />

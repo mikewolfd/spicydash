@@ -26,4 +26,22 @@ export const SISTER_SITES = {
     credit:
       'Its hearing records come from Congressional Tech, a Civic Tech DC project in partnership with the American Governance Institute.',
   },
+  reference: {
+    name: 'RefSpec',
+    url: 'https://ref.formspec.org/',
+    about: 'Look up the official names, definitions and codes used across government records.',
+    credit: 'The reference dictionary links each definition to its source.',
+  },
+  regulations: {
+    name: 'SpicyRegs',
+    url: 'https://app.spicy-regs.dev/feed',
+    about: 'Follow proposed rules, notices and final rules as agencies publish them.',
+    credit: 'The feed draws on the Federal Register.',
+  },
+  entities: {
+    name: 'SpicyGov Entities',
+    url: 'https://spicygov.ai/entities/',
+    about: 'Trace ownership, lobbying and other connections between organizations.',
+    credit: 'Part of SpicyGov. Each connection points back to the records behind it.',
+  },
 } as const satisfies Record<string, SisterSite>;

@@ -1,6 +1,6 @@
-import type { DataTableSection } from '../../../types/visualizations.ts';
+import type { DataTableSection, CourtCoalitions } from '../../../types/visualizations.ts';
 import { asNumber as num, asOptionalNumber, asString as str } from '../../../utils/civicPrimitives.ts';
-import { justiceSurname } from '../../justiceNames.ts';
+import { justiceSurname, SCDB_ISSUE_AREAS } from '../../justiceNames.ts';
 import { rankedBars, shareOf } from '../insightStats.ts';
 
 type SourceRow = Record<string, unknown>;
@@ -106,4 +106,68 @@ export function justiceAgreementTable(cases: SourceRow[], votes: SourceRow[]): D
       })),
     },
   ];
+}
+
+// Appointing president's party for the post-2020 Roberts Court. A new justice needs
+// an explicit assignment before any case involving that justice can be classified.
+const REPUBLICAN_APPOINTEES = new Set(['Roberts', 'Thomas', 'Alito', 'Gorsuch', 'Kavanaugh', 'Barrett']);
+const DEMOCRATIC_APPOINTEES = new Set(['Breyer', 'Sotomayor', 'Kagan', 'Jackson']);
+
+type Split = CourtCoalitions['cases'][number];
+
+export function classifySixThree(votes: SourceRow[]): Split['coalition'] {
+  const seen = new Set<string>();
+  let republican = 0, majority = 0, republicanMajority = 0;
+  for (const row of votes) {
+    const name = justiceSurname(str(row.justice_name));
+    const side = asOptionalNumber(row.majority);
+    const isRepublican = REPUBLICAN_APPOINTEES.has(name);
+    if (seen.has(name) || (!isRepublican && !DEMOCRATIC_APPOINTEES.has(name)) ||
+        (side !== DISSENT && side !== MAJORITY)) return 'unknown';
+    seen.add(name);
+    if (isRepublican) republican++;
+    if (side === MAJORITY) {
+      majority++;
+      if (isRepublican) republicanMajority++;
+    }
+  }
+  if (seen.size !== 9 || majority !== 6 || republican !== 6) return 'unknown';
+  return republicanMajority === 6 ? 'bloc' : 'cross';
+}
+
+/** SCDB lawType 1/2 are the Constitution and amendments, 3/6 are federal statutes. */
+function legalBasis(raw: unknown): Split['law'] {
+  switch (asOptionalNumber(raw)) {
+    case 1: case 2: return 'Constitutional';
+    case 3: case 6: return 'Statutory';
+    default: return 'Other';
+  }
+}
+
+export function courtCoalitions(cases: SourceRow[], votes: SourceRow[]): CourtCoalitions {
+  const earlier = { decisions: 0, sixThree: 0 };
+  const recent = { decisions: 0, sixThree: 0 };
+  const split: SourceRow[] = [];
+  const byId = new Map<string, SourceRow[]>();
+  for (const row of cases) {
+    const term = asOptionalNumber(row.term);
+    if (term == null || str(row.chief) !== 'Roberts') continue;
+    const era = term >= 2020 ? recent : earlier;
+    era.decisions++;
+    if (num(row.maj_votes) !== 6 || num(row.min_votes) !== 3) continue;
+    era.sixThree++;
+    if (term < 2020) continue;
+    split.push(row);
+    const id = str(row.case_id);
+    if (id) byId.set(id, []);
+  }
+  for (const vote of votes) byId.get(str(vote.case_id))?.push(vote);
+  return {
+    earlier, recent,
+    cases: split.map((row) => ({
+      coalition: classifySixThree(byId.get(str(row.case_id)) ?? []),
+      law: legalBasis(row.law_type),
+      issue: SCDB_ISSUE_AREAS[num(row.issue_area)] ?? 'Issue not reported',
+    })),
+  };
 }

@@ -1,3 +1,4 @@
+import type { CoverageState } from './coverage.ts';
 import type { AgencyHistory } from './agencyHistory.ts';
 import type { NameAnswer } from './nameLookup.ts';
 import type { PrecomputedTrail } from './catalog.ts';
@@ -21,6 +22,8 @@ import type {
   DataTableSection,
   KeyStat,
   LifecycleStage,
+  RuleTiming,
+  CourtCoalitions,
   MoneyItem,
   ScorecardItem,
 } from './visualizations.ts';
@@ -30,6 +33,11 @@ export interface CivicRecord {
   id: string;
   name: string;
 }
+
+export type DashboardSample = Extract<CoverageState, { state: 'partial_sample' }> & {
+  tableName: string;
+  title: string;
+};
 
 export interface InsightDashboard {
   id: string;
@@ -50,6 +58,10 @@ export interface InsightDashboard {
   comparisonChart: ComparisonChartSection;
   /** Charts of the other sources on a merged page, shown after the page chart. */
   supportingCharts?: ComparisonChartSection[];
+  /** Displayed above any finding computed with an explicitly requested file preview. */
+  sampleCoverage?: DashboardSample[];
+  ruleTiming?: RuleTiming;
+  courtCoalitions?: CourtCoalitions;
   moneySectionTitle?: string;
   moneySectionNote?: string;
   moneyItems?: MoneyItem[];

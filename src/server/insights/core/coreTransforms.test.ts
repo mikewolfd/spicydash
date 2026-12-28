@@ -5,10 +5,12 @@ import type { InsightDashboard } from '../../../types/entities.ts';
 import { pickStats } from '../insightStats.ts';
 import { buildBudgetInsight } from './budgetInsight.ts';
 import { candidateNameInOrder, titleCaseOrg, type LiveBuildContext } from './coreTypes.ts';
+import { aggregateCombinedDrugs } from './drugSpending.ts';
 import { buildHealthcareInsight } from './healthcareInsight.ts';
 import { aggregateFecOutsideSpending, aggregateLobbyingMetrics } from './moneyTransforms.ts';
 import { trackedSpendersTable } from './moneyTables.ts';
 import { aggregateOutsideSpending } from './outsideSpending.ts';
+import { kaplanMeier, overdueReviews, ruleCohort } from './ruleTiming.ts';
 import { buildRulemakingInsight } from './rulemakingInsight.ts';
 import { buildScorecardsInsight } from './scorecardsInsight.ts';
 
@@ -141,7 +143,7 @@ test('a budget with only totals says nothing about the parts, and never $0', () 
   assert.doesNotMatch(JSON.stringify(out), /\$0\b|\b0% of spending/);
 });
 
-test('a costly Medicare drug that Medicaid does not list stays in the ranking', () => {
+test('a full outer join keeps unmatched drugs out of combined totals and Part D costs separate', () => {
   const drug = (brand_name: string, total_spending_usd: number) => ({
     benefit_year: 2024,
     brand_name,
@@ -155,21 +157,50 @@ test('a costly Medicare drug that Medicaid does not list stays in the ranking', 
     base('insight-healthcare'),
     [drug('Medicare Only', 50_000_000_000), drug('Eliquis', 20_770_000_000)],
     [],
-    [{ ...drug('Eliquis', 1_290_000_000) }],
+    [drug('Eliquis', 1_290_000_000), drug('Medicaid Only', 60_000_000_000)],
     [],
     [],
     1,
     1,
     ctx
   );
-  const [first, second] = out.tables[0].rows;
-  assert.deepEqual([first.cells.drug, first.cells.medicaid], ['Medicare Only (Medicare Only generic)', 'Not matched']);
-  assert.equal(second.cells.total, '$22.06B');
+  const [matched, medicare, medicaid] = out.tables[0].rows;
+  assert.deepEqual([medicare.cells.medicaid, medicare.cells.total], ['Unknown', 'Unknown']);
+  assert.deepEqual([medicaid.cells.partD, medicaid.cells.total, medicaid.cells.perPatient],
+    ['Unknown', 'Unknown', 'Not reported']);
+  assert.equal(medicaid.cells.medicaid, '$60B');
+  assert.equal(medicaid.sortValues?.total, undefined);
+  assert.equal(matched.cells.total, '$22.06B');
+  assert.equal(matched.sortValues?.perPatient, 20_770_000);
   assert.equal(out.stats[0].value, '$70.77B');
-  assert.match(out.comparisonChart.subtitle, /Medicaid spending is not available for Medicare Only/);
+  assert.equal(pickStats(out, ['top-drugs-combined'])[0].numericValue, 22_060_000_000);
+  assert.deepEqual(out.comparisonChart.points.map((point) => point.label), ['Eliquis (Eliquis generic)']);
+  const visual = out.tables[0].visual;
+  assert.ok(visual?.kind === 'bubble-scatter');
+  assert.deepEqual(visual.points.map((point) => point.sizeValue), [20_770_000_000, 50_000_000_000]);
 });
 
-test('the proposal-to-final time is attributed to finished rules only, and offices have names', () => {
+test('a Medicaid-only release can be shown without a fabricated Part D total or patient estimate', () => {
+  const drug = { benefit_year: 2024, brand_name: 'A', generic_name: 'B', aggregation_level: 'all_manufacturers', total_spending_usd: 42 };
+  const page = buildHealthcareInsight(base('insight-healthcare'), [], [], [drug], [], [], 0, 0, ctx);
+  assert.equal(page.comparisonChart.sourceTable, 'cms_medicaid_drug_spending');
+  assert.equal(page.comparisonChart.points[0].primaryValue, 42);
+  assert.deepEqual(pickStats(page, ['part-d-total', 'top-drugs-combined']), []);
+  assert.equal(page.tables[0].rows[0].cells.total, 'Unknown');
+  assert.ok(!page.tables[0].visual);
+});
+
+test('duplicate manufacturers cannot multiply Medicaid totals and a real zero differs from unknown', () => {
+  const drug = { brand_name: 'A', generic_name: 'B', benefit_year: 2024, aggregation_level: 'all_manufacturers' };
+  const drugs = aggregateCombinedDrugs(
+    [{ ...drug, total_spending_usd: 4 }, { ...drug, total_spending_usd: 9 },
+      { ...drug, aggregation_level: 'manufacturer', total_spending_usd: 13, manufacturer_name: 'Maker' }],
+    [{ ...drug, total_spending_usd: 0 }, { ...drug, generic_name: '', total_spending_usd: 50 },
+      { ...drug, benefit_year: 2023, total_spending_usd: 800 }], 2024);
+  assert.deepEqual(drugs.map((d) => [d.partDUsd, d.medicaidUsd, d.totalUsd]), [[13, 0, 13], [null, 50, null]]);
+});
+
+test('proposal-to-final time includes unfinished rules and offices have names', () => {
   const out = buildRulemakingInsight(
     base('insight-rulemaking'),
     [
@@ -185,13 +216,17 @@ test('the proposal-to-final time is attributed to finished rules only, and offic
       { rin: '2070-AL33', agency_code: 'OCSPP', title: 'Sunset Dates', review_status: 'Under Review', received_date: '2025-11-24' },
     ],
     [],
-    [{ agency_code: null, stratum: 'all', rules: 35515, finals: 26074, median_days: 259 }],
+    [
+      { proposal_form: 'proposed', proposal_date: '2020-01-01', final_date: '2020-01-31', outcome: 'final' },
+      { proposal_form: 'proposed', proposal_date: '2020-01-01', outcome: 'censored' },
+    ],
     ctx,
     []
   );
   const median = out.stats.find((s) => s.label === 'Proposal-to-final median');
-  assert.match(median?.plainNote ?? '', /^Half of 26,074 finished rules/);
-  assert.match(median?.scopeNote ?? '', /^9,441 rules without a final version are not counted/);
+  assert.equal(median?.numericValue, 30);
+  assert.equal(out.ruleTiming?.proposed.federal.count, 2);
+  assert.equal(out.ruleTiming?.proposed.federal.p90, null);
   assert.equal(out.tables[0].rows[0].cells.agency, 'Office of Chemical Safety and Pollution Prevention');
 });
 
@@ -263,4 +298,39 @@ test('scorecards lead with the party gap, and one member is never a group averag
   assert.match(out.comparisonChart.subtitle, /Senate Independents \(1\)/);
   const atLarge = out.tables[0].rows.find((r) => r.cells.lawmaker === 'Rep. Member A000001');
   assert.equal(atLarge?.cells.seat, 'R · AK at large (House)');
+});
+
+test('Kaplan–Meier uses tied censors in the risk set and never invents an unreached percentile', () => {
+  const curve = kaplanMeier([{ days: 2, event: true }, { days: 2, event: false },
+    { days: 3, event: true }, { days: 4, event: false }]);
+  assert.deepEqual(curve.steps, [[2, 0.25], [3, 0.625]]);
+  assert.deepEqual([curve.q1, curve.median, curve.q3, curve.p90], [2, 3, null, null]);
+  assert.equal(kaplanMeier([{ days: 50, event: false }]).median, null);
+});
+
+test('three-year rule cohorts separate advance notices and censor pending or withdrawn rules at last observation', () => {
+  const row = { agency_code: 'DOT', proposal_form: 'proposed', proposal_date: '2021-03-01', censor_date: '2024-03-01' };
+  const rows = [
+    { ...row, outcome: 'final', final_date: '2021-03-11' },
+    { ...row, outcome: 'censored' },
+    { ...row, outcome: 'withdrawn', withdrawal_date: '2021-03-05' },
+    { ...row, outcome: 'final', proposal_date: '2021-03-02', final_date: '2021-03-03' },
+    { ...row, proposal_form: 'advance_proposed', outcome: 'censored' },
+    { ...row, proposal_form: 'correction', outcome: 'censored' },
+  ];
+  const cohort = ruleCohort(rows, 'proposed', '2026-01-01', String);
+  assert.equal(cohort.federal.count, 3);
+  assert.equal(cohort.withdrawn, 1);
+  assert.deepEqual(cohort.federal.steps, [[10, 0.5]]);
+  assert.equal(cohort.agencies[0].median, 10);
+  assert.equal(ruleCohort(rows, 'advance_proposed', '2026-01-01', String).federal.count, 1);
+});
+
+test('OIRA age counts use strict nested thresholds and only pending reviews', () => {
+  const asOf = '2026-12-31';
+  const rows = [90, 91, 120, 121, 365, 366].map((days) => ({
+    received_date: new Date(Date.parse(asOf) - days * 86_400_000), review_status: 'Under Review',
+  }));
+  const strip = overdueReviews([...rows, { ...rows[5], review_status: 'Concluded', review_days: 60 }], asOf);
+  assert.deepEqual([strip.over90, strip.over120, strip.overYear], [5, 3, 1]);
 });

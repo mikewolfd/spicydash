@@ -60,7 +60,7 @@ const distress = (withoutClosingDate: number | null) =>
     },
     { docketsCount: 34_653_306, date: '2022-09-19', missing: 75_389, laterDate: true, withoutClosingDate },
     142,
-    ['Apple Inc.', 'MICROSOFT CORP']
+    2
   );
 
 test('the bankruptcy page loads with raw counts, the right date and a real comparison', () => {
@@ -81,12 +81,12 @@ test('the SEC page says in its headline that it covers two companies', () => {
   const page = merge('sec-corporate-reports', [distress(null)]);
   assert.equal(
     page.cardHeadline,
-    'Only Apple Inc. and Microsoft Corp. are covered so far: 3 reports filed with the SEC, 2023 to 2024. 2 of them are insider trades (Form 4)'
+    '2 companies filed 3 reports with the SEC, 2023 to 2024. 2 of them are insider trades (Form 4)'
   );
   assert.deepEqual(page.stats.map((s) => s.label), ['SEC filings', 'SEC financial facts']);
 });
 
-test('with many companies the SEC page counts them and says which forms are left out', () => {
+test('the SEC page distinguishes filing companies from the source file population', () => {
   const filings = Array.from({ length: 8 }, (_, i) => ({
     form: i < 5 ? '8-K' : '10-K', filing_date: `2025-0${i + 1}-03`, cik: String(i), is_amendment: false,
   }));
@@ -97,11 +97,11 @@ test('with many companies the SEC page counts them and says which forms are left
     { rows: filings, totalRows: 8, sampled: false },
     { docketsCount: 1, date: '2022-09-19', missing: 0, laterDate: false },
     9,
-    filings.map((_, i) => `Company ${i}`)
+    9
   );
   const page = merge('sec-corporate-reports', [wide]);
   assert.equal(page.cardHeadline, '8 companies filed 8 reports with the SEC, 2025. 5 of them are major events (Form 8-K)');
-  assert.match(page.plainSummary ?? '', /^Covers 8 companies that file annual or quarterly reports, .*Most other forms are not in this data\.$/);
+  assert.match(page.plainSummary ?? '', /^All filings in this release, .*identify 9 issuers\.$/);
 });
 
 test('figures are chosen by key, whatever their order or wording', () => {
@@ -183,4 +183,18 @@ test('text never mentions a source that did not load', () => {
   ]);
   assert.equal(page.plainSummary, 'Political groups filed 2,436 reports.');
   assert.equal(page.cardHeadline, 'Finding of insight-nonprofit-grant-flow');
+});
+
+test('a merged page carries the contributing sample through to the headline and omits unrelated samples', () => {
+  const sample = {
+    state: 'partial_sample' as const, loadedRows: 2, sourceTotalRows: 4, matchedInSample: 2,
+    tableName: 'example', title: 'Example data', reason: 'Last 2 of 4 rows in file order. Preview only.',
+  };
+  const page = merge('lobbying-and-outside-spending', [
+    part('insight-money-influence', { stats: [count('outside-spending', 'Outside spending', 10)] }),
+    part('insight-fec-fara-enforcement', { sampleCoverage: [sample] }),
+    part('insight-nonprofit-grant-flow', { sampleCoverage: [{ ...sample, tableName: 'unrelated' }] }),
+  ]);
+  assert.deepEqual(page.sampleCoverage, [sample]);
+  assert.match(page.cardHeadline, /Sampled data/);
 });

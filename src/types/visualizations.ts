@@ -228,6 +228,8 @@ export interface DataTableSection {
 }
 
 export interface ComparisonPoint {
+  quantiles?: TimeQuantiles;
+  backlog?: { congress: boolean; olderShare: number; dated: number; open: number };
   label: string;
   meta?: string;
   callout?: string;
@@ -253,6 +255,7 @@ export interface ComparisonChartSection {
     | 'vertical-grouped'
     | 'bar-line-combo'
     | 'stacked-composition'
+    | 'gao-backlog'
     | 'polarization-dumbbell';
   /** Said under the card's bars when they count some amounts more than once. */
   overlapNote?: string;
@@ -267,4 +270,48 @@ export interface ComparisonChartSection {
   usdPerUnit?: number;
   points: ComparisonPoint[];
   sourceTable?: string;
+}
+
+export interface TimeQuantiles {
+  q1: number | null;
+  median: number | null;
+  q3: number | null;
+  p90: number | null;
+}
+
+export interface RuleCurve extends TimeQuantiles {
+  count: number;
+  events: number;
+  observedDays: number;
+  steps: [day: number, finalizedShare: number][];
+}
+
+export interface RuleCohort {
+  federal: RuleCurve;
+  agencies: (RuleCurve & { code: string; name: string })[];
+  withdrawn: number;
+  excluded: number;
+}
+
+export interface RuleTiming {
+  proposed: RuleCohort;
+  advance_proposed: RuleCohort;
+  reviews: {
+    asOf: string;
+    dated: number;
+    over90: number;
+    over120: number;
+    overYear: number;
+    overdue: { days: number; title: string }[];
+  };
+}
+
+export interface CourtCoalitions {
+  earlier: { decisions: number; sixThree: number };
+  recent: { decisions: number; sixThree: number };
+  cases: {
+    coalition: 'bloc' | 'cross' | 'unknown';
+    law: 'Constitutional' | 'Statutory' | 'Other';
+    issue: string;
+  }[];
 }

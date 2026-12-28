@@ -34,6 +34,7 @@ export type SpicyEntitiesClientErrorCode =
   | 'validation'
   | 'security'
   | 'integrity'
+  | 'unavailable'
   | 'range_unavailable';
 
 export class SpicyEntitiesClientError extends Error {
@@ -238,7 +239,8 @@ export async function fetchStrictBytes(
   }
   if (!response.ok) {
     await discardBody(response);
-    throw new SpicyEntitiesClientError(`${label}: HTTP ${response.status}`);
+    const unavailable = [404, 408, 410, 429].includes(response.status) || response.status >= 500;
+    throw new SpicyEntitiesClientError(`${label}: HTTP ${response.status}`, unavailable ? 'unavailable' : 'validation');
   }
 
   const clHeader = response.headers.get('content-length');
@@ -275,8 +277,8 @@ export async function fetchStrictJson(
   options: FetchStrictOptions
 ): Promise<unknown> {
   const bytes = await fetchStrictBytes(url, options);
-  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   try {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     return JSON.parse(text) as unknown;
   } catch (error) {
     throw new SpicyEntitiesClientError(

@@ -1,6 +1,6 @@
 import { SISTER_SITES, type SisterSite } from '../data/sisterSites.ts';
 import type { LiveArchetypeDossier } from '../types/entities.ts';
-import { US_STATE_BY_ABBR } from './districtParser.ts';
+import { parseDistrictCode } from './districtParser.ts';
 
 /** One line that sends a reader to the page of a sister site that carries on from this one. */
 export interface SisterLink {
@@ -63,15 +63,36 @@ function hearingLink(key: string, congressEventId?: string): SisterLink | undefi
 
 type RecordFacts = Pick<LiveArchetypeDossier, 'archetype' | 'key' | 'congressEventId'>;
 
-/** The line for a record's page, or nothing where neither site has more on it. */
+/** The line for a record's page, when another site has more on it. */
 export function sisterLinkOfRecord({ archetype, key, congressEventId }: RecordFacts): SisterLink | undefined {
   if (archetype === 'bill-diff') return billLink(key);
   if (archetype === 'hearing-video') return hearingLink(key, congressEventId);
   if (archetype === 'place-district') {
-    const state = key.slice(0, 2).toUpperCase();
-    const name = US_STATE_BY_ABBR[state]?.name;
-    if (!name || PLACES_WITHOUT_PAGE.has(state)) return undefined;
-    return electionsLink(`places/${state.toLowerCase()}/`, state === 'DC' ? `the ${name}` : name);
+    const place = parseDistrictCode(key);
+    if (!place || PLACES_WITHOUT_PAGE.has(place.stateAbbr)) return undefined;
+    const { stateAbbr, stateName, districtPadded } = place;
+    const path = `places/${stateAbbr.toLowerCase()}/`;
+    return electionsLink(districtPadded ? `${path}districts/${districtPadded}` : path,
+      stateAbbr === 'DC' ? `the ${stateName}` : stateName);
+  }
+  if (archetype === 'member-of-congress' && /^[A-Z]\d{6}$/i.test(key)) {
+    const site = SISTER_SITES.congress;
+    return { site, question: 'How did this member vote?', action: 'See votes and bills',
+      url: `${site.url}lawmakers/${key.toUpperCase()}/` };
+  }
+  if (archetype === 'federal-rule') {
+    const site = SISTER_SITES.regulations;
+    return { site, question: 'What else are agencies proposing?', action: 'Browse the latest rules', url: site.url };
+  }
+  if (['popular-act', 'federal-agency', 'atlas-concept'].includes(archetype) && key.trim()) {
+    const site = SISTER_SITES.reference;
+    const lookup = key.startsWith('urn:ref:') ? 'record/?id=' : 'search/?q=';
+    return { site, question: 'How do official sources define this?', action: 'Look up the name and its sources',
+      url: site.url + lookup + encodeURIComponent(key) };
+  }
+  if (archetype === 'corporate-family') {
+    const site = SISTER_SITES.entities;
+    return { site, question: 'Which organizations are connected?', action: 'Explore the filings', url: site.url };
   }
   return undefined;
 }

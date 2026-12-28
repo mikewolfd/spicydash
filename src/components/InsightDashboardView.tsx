@@ -15,9 +15,11 @@ import { citedSourceOfTable } from '../utils/citation';
 import { formatCatalogUpdatedLabel } from '../utils/formatters';
 import { CatalogTablesBlock } from './blocks/CatalogTablesBlock';
 import { ComparisonChartBlock } from './blocks/ComparisonChartBlock';
+import { CourtCoalitionsBlock } from './blocks/CourtCoalitionsBlock';
 import { DashboardShell } from './blocks/DashboardShell';
 import { DataTableBlock } from './blocks/DataTableBlock';
 import { ProportionalBarBlock } from './blocks/ProportionalBarBlock';
+import { RuleTimingBlock } from './blocks/RuleTimingBlock';
 import { ScorecardListBlock } from './blocks/ScorecardListBlock';
 import { TakeawaysBlock } from './blocks/TakeawaysBlock';
 import { HowWeCountedBlock } from './blocks/HowWeCountedBlock';
@@ -185,10 +187,6 @@ export function InsightDashboardView({
       : stat
   );
 
-  function handleOpenRecordId(queryOrId: string) {
-    onSubmitSearch(queryOrId);
-  }
-
   function handleExportCsv() {
     try {
       const { filename, rowCount } = downloadKeyFigures(insight);
@@ -236,6 +234,11 @@ export function InsightDashboardView({
           {missingParts.length === 1 ? 'its' : 'their'} figures and tables are missing from this page.
         </Notice>
       )}
+      {insight.sampleCoverage?.map((sample) => (
+        <Notice key={`${sample.tableName}-${sample.reason}`} tone="warn" title="Some figures use a sample" className="mt-4">
+          {sample.title} · {sample.reason}
+        </Notice>
+      ))}
       <DashboardShell
         kickerText={stableKicker}
         kickerClassName="text-ink-secondary"
@@ -264,12 +267,14 @@ export function InsightDashboardView({
         stats={normalizedStats}
         mainColumn={
           <>
+            {insight.courtCoalitions && <CourtCoalitionsBlock data={insight.courtCoalitions} />}
+            {insight.ruleTiming && <RuleTimingBlock timing={insight.ruleTiming} />}
             {[insight.comparisonChart, ...(insight.supportingCharts ?? [])].map((chart) => (
               <ComparisonChartBlock
                 key={`${insight.id}-${chart.id}`}
                 chart={chart}
                 fallbackSourceTable={primarySourceTable}
-                onOpenRecordId={handleOpenRecordId}
+                onOpenRecordId={onSubmitSearch}
                 onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
                 onExploreFilter={handleExploreFilter}
               />
@@ -293,7 +298,7 @@ export function InsightDashboardView({
                 key={`${insight.id}-${section.id}`}
                 section={section}
                 fallbackSourceTable={primarySourceTable}
-                onOpenRecordId={handleOpenRecordId}
+                onOpenRecordId={onSubmitSearch}
                 onOpenCatalogTable={(tableName) =>
                   onOpenCatalogDrawer(tableName)
                 }
@@ -319,7 +324,7 @@ export function InsightDashboardView({
                   return next;
                 })
               }
-              onOpenRecordId={handleOpenRecordId}
+              onOpenRecordId={onSubmitSearch}
               onOpenCatalogDrawer={onOpenCatalogDrawer}
               fallbackSourceTable={primarySourceTable}
             />
@@ -327,7 +332,7 @@ export function InsightDashboardView({
             <PlainTablesSection
               key={`${insight.id}-plain-tables`}
               tables={plainTables}
-              onOpenRecordId={handleOpenRecordId}
+              onOpenRecordId={onSubmitSearch}
               onOpenCatalogDrawer={onOpenCatalogDrawer}
               fallbackSourceTable={primarySourceTable}
             />

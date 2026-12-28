@@ -1,4 +1,5 @@
-import type { InsightDashboard } from '../../../types/entities.ts';
+import type { DashboardSample, InsightDashboard } from '../../../types/entities.ts';
+import { findSourceTable } from '../../../utils/sourceTableNames.ts';
 import {
   describeCoverage,
   readBoundedParquetSlice,
@@ -92,6 +93,7 @@ export async function buildExtendedLiveInsight(
   // A count, a complete ranking and a file preview are different operations.
   // Keep an explicit ceiling for each scan. A larger release must never turn a
   // ranking into an unlabelled sample or a count into a file download.
+  const sampleCoverage: DashboardSample[] = [];
   const countedTables: string[] = [];
   const ctx: ExtendedInsightContext = {
     base,
@@ -105,29 +107,53 @@ export async function buildExtendedLiveInsight(
       countedTables.push(table);
       return { totalRows };
     },
-    read: async (table: string, columns: string[], ceiling: number) => {
-      const size = manifest.tableRowCounts[table];
-      if (size > ceiling) {
-        throw new Error(
-          `${table} exceeds the full-table limit of ${ceiling} rows`
-        );
-      }
-      warnNearCeiling(table, size, ceiling);
-      sources.reserve(table);
-      const result = await readBoundedParquetSlice(
-        manifest,
-        table,
-        columns,
-        ceiling,
-        ceiling
-      );
-      sources.add(table, describeCoverage(table, result, size));
-      return result;
-    },
+    read: (table, columns, ceiling, preview) => checkedExtendedRead(
+      manifest, sources, sampleCoverage, table, ceiling, preview,
+      () => readBoundedParquetSlice(manifest, table, columns, ceiling, ceiling, { fromHead: false })
+    ),
   };
 
   const insight = await builder(ctx);
   // Listed after the tables that were read, which are the page's main sources.
   for (const table of countedTables) sources.count(table, manifest.tableRowCounts);
-  return insight;
+  return sampleCoverage.length ? { ...insight, sampleCoverage } : insight;
+}
+
+/** Check both the declared size and the actual read. Only an intentional preview may be short. */
+export async function checkedExtendedRead(
+  manifest: ExtendedManifestView,
+  sources: DashboardSources,
+  sampleCoverage: DashboardSample[],
+  table: string,
+  ceiling: number,
+  preview: Parameters<ExtendedInsightContext['read']>[3],
+  load: () => ReturnType<typeof readBoundedParquetSlice>
+): ReturnType<ExtendedInsightContext['read']> {
+  const size = manifest.tableRowCounts[table];
+  if (!Number.isSafeInteger(size) || size < 0) throw new Error(`Missing catalog count for ${table}`);
+  if (!Number.isSafeInteger(ceiling) || ceiling < 1) throw new Error(`Invalid row limit for ${table}`);
+  const reason = preview?.allowSampled === true ? preview.sampleReason?.trim() : '';
+  if (preview && !reason) throw new Error(`Missing sample reason for ${table}`);
+  if (!reason && size > ceiling) throw new Error(`${table} exceeds the full-table limit of ${ceiling} rows`);
+  if (!reason) warnNearCeiling(table, size, ceiling);
+  sources.reserve(table);
+  const result = await load();
+  const scope = describeCoverage(table, result, size, Boolean(reason));
+  if (result.rows.length !== Math.min(size, ceiling)) throw new Error(`Short read for ${table}`);
+  if (!result.sampled) {
+    sources.add(table, scope);
+    return result;
+  }
+  const coverage: DashboardSample = {
+    tableName: table,
+    title: findSourceTable(table)?.title ?? table.replaceAll('_', ' '),
+    state: 'partial_sample',
+    loadedRows: result.rows.length,
+    sourceTotalRows: size,
+    matchedInSample: result.rows.length,
+    reason: `${scope}. ${reason}`,
+  };
+  sources.add(table, coverage.reason);
+  sampleCoverage.push(coverage);
+  return { ...result, coverage };
 }

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { DAD_POINTER_URL } from '../config/catalogUrls.ts';
+import { isAllowedDdkEndpointUrl } from './api.ts';
 import { DASHBOARD_CATALOG } from '../data/dashboardCatalog.ts';
 import { sisterLinkOfDashboard, sisterLinkOfRecord, sisterLinkOfTopic } from './sisterLinks.ts';
 
@@ -19,11 +21,15 @@ test('a hearing links to its own page when its meeting is known, else to the hea
   assert.equal(sisterLinkOfRecord({ archetype: 'hearing-video', key: 'CHRG-115hhrg1' }), undefined);
 });
 
-test('a state and its districts link to the elections of the state', () => {
+test('district links preserve the district and state links stay at the state level', () => {
   assert.equal(sisterLinkOfRecord({ archetype: 'place-district', key: 'OH' })?.url, 'https://vote.civictechdc.org/places/oh/');
   assert.equal(sisterLinkOfRecord({ archetype: 'place-district', key: 'NJ-05' })?.question, 'How were elections run in New Jersey?');
   assert.equal(sisterLinkOfRecord({ archetype: 'place-district', key: 'GU-00' }), undefined);
-  assert.equal(sisterLinkOfRecord({ archetype: 'federal-agency', key: 'OH' }), undefined);
+  for (const key of ['OH-01', 'oh-1', 'OH-3901']) {
+    assert.equal(sisterLinkOfRecord({ archetype: 'place-district', key })?.url,
+      'https://vote.civictechdc.org/places/oh/districts/01');
+  }
+  assert.equal(sisterLinkOfRecord({ archetype: 'place-district', key: 'OH-99' }), undefined);
 });
 
 test('only topics about voting link to the elections site', () => {
@@ -35,4 +41,20 @@ test('only topics about voting link to the elections site', () => {
 test('three dashboards carry a line', () => {
   const slugs = DASHBOARD_CATALOG.map(({ slug }) => slug).filter(sisterLinkOfDashboard);
   assert.deepEqual(slugs.sort(), ['campaign-committees-and-groups', 'hearings-and-witnesses', 'lobbying-and-outside-spending']);
+});
+
+test('sister links use known routes, encode references, and never widen the DDK host allowlist', () => {
+  assert.equal(isAllowedDdkEndpointUrl(DAD_POINTER_URL), true);
+  assert.equal(isAllowedDdkEndpointUrl('https://dad.spicygov.ai.example.com/'), false);
+  assert.equal(isAllowedDdkEndpointUrl('http://dad.spicygov.ai/'), false);
+  assert.equal(sisterLinkOfRecord({ archetype: 'member-of-congress', key: 'B001319' })?.url,
+    'https://congress.spicygov.ai/lawmakers/B001319/');
+  assert.equal(sisterLinkOfRecord({ archetype: 'member-of-congress', key: '../x' }), undefined);
+  assert.equal(sisterLinkOfRecord({ archetype: 'federal-rule', key: '2070-AL33' })?.url, 'https://app.spicy-regs.dev/feed');
+  assert.equal(sisterLinkOfRecord({ archetype: 'corporate-family', key: 'org:1' })?.url, 'https://spicygov.ai/entities/');
+  for (const archetype of ['popular-act', 'federal-agency', 'atlas-concept'] as const) {
+    assert.equal(sisterLinkOfRecord({ archetype, key: 'A & B' })?.url, 'https://ref.formspec.org/search/?q=A%20%26%20B');
+  }
+  assert.equal(sisterLinkOfRecord({ archetype: 'federal-agency', key: 'urn:ref:agency:1' })?.url,
+    'https://ref.formspec.org/record/?id=urn%3Aref%3Aagency%3A1');
 });
