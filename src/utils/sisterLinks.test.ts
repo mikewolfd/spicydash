@@ -27,9 +27,23 @@ test('district links preserve the district and state links stay at the state lev
   assert.equal(sisterLinkOfRecord({ archetype: 'place-district', key: 'GU-00' }), undefined);
   for (const key of ['OH-01', 'oh-1', 'OH-3901']) {
     assert.equal(sisterLinkOfRecord({ archetype: 'place-district', key })?.url,
-      'https://vote.civictechdc.org/places/oh/districts/01');
+      'https://vote.civictechdc.org/places/oh/districts/1');
   }
   assert.equal(sisterLinkOfRecord({ archetype: 'place-district', key: 'OH-99' }), undefined);
+});
+
+test('at-large districts use their published slug and Puerto Rico has only a territory page', () => {
+  for (const [key, path] of [
+    ['AK-00', 'ak/districts/at-large'],
+    ['AK-AL', 'ak/districts/at-large'],
+    ['DC-00', 'dc/districts/at-large'],
+    ['DC-AL', 'dc/districts/at-large'],
+    ['PR', 'pr/'],
+    ['PR-00', 'pr/'],
+  ]) {
+    assert.equal(sisterLinkOfRecord({ archetype: 'place-district', key })?.url,
+      `https://vote.civictechdc.org/places/${path}`, key);
+  }
 });
 
 test('only topics about voting link to the elections site', () => {

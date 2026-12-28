@@ -37,7 +37,9 @@ export function CourtCoalitionsBlock({ data }: { data: CourtCoalitions }) {
       <div className="space-y-2 text-sm" aria-live="polite">
         {cases.length === 0 ? <p>No 6–3 decisions in this selection.</p> : (
           <>
-            <p className="font-semibold">Of {cases.length} decisions since the 2020 term, {cross} had a majority with appointees of both parties.</p>
+            <p className="font-semibold">
+              Of {missing > 0 ? `${bloc + cross} classified 6–3 decisions` : `${cases.length} decisions`} since the 2020 term, {cross} had a majority with appointees of both parties.
+            </p>
             <div aria-hidden="true" className="grid max-w-80 grid-cols-10 gap-1.5 py-1">
               {Array.from({ length: bloc + cross }, (_, i) => (
                 <svg key={i} viewBox="0 0 20 20" className="aspect-square w-full text-ink">
@@ -48,7 +50,7 @@ export function CourtCoalitionsBlock({ data }: { data: CourtCoalitions }) {
             </div>
             <p><strong>{bloc} solid squares</strong> · All six Republican appointees formed the majority. All three Democratic appointees dissented.</p>
             <p><strong>{cross} open circles</strong> · Appointees of both parties joined the majority.</p>
-            {missing > 0 && <p>{missing} decisions could not be classified from the individual votes and are omitted from the chart.</p>}
+            {missing > 0 && <p>The chart omits {missing} {missing === 1 ? 'decision' : 'decisions'} we could not classify from the individual votes.</p>}
           </>
         )}
       </div>

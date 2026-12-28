@@ -65,6 +65,7 @@ function FinalizationCurve({ timing }: { timing: RuleTiming }) {
               className="block h-44 w-full touch-pan-y cursor-crosshair border-b border-l border-line-strong"
               onPointerDown={(event) => {
                 const box = event.currentTarget.getBoundingClientRect();
+                if (!box.width) return;
                 setDay(Math.max(0, Math.min(HORIZON, Math.round(HORIZON * (event.clientX - box.left) / box.width))));
               }}>
               <path d="M0 50H1095" stroke="var(--color-line-strong)" vectorEffect="non-scaling-stroke" />

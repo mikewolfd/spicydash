@@ -70,10 +70,12 @@ export function sisterLinkOfRecord({ archetype, key, congressEventId }: RecordFa
   if (archetype === 'place-district') {
     const place = parseDistrictCode(key);
     if (!place || PLACES_WITHOUT_PAGE.has(place.stateAbbr)) return undefined;
-    const { stateAbbr, stateName, districtPadded } = place;
+    const { stateAbbr, stateName, districtNum } = place;
     const path = `places/${stateAbbr.toLowerCase()}/`;
-    return electionsLink(districtPadded ? `${path}districts/${districtPadded}` : path,
-      stateAbbr === 'DC' ? `the ${stateName}` : stateName);
+    const district = districtNum != null && stateAbbr !== 'PR'
+      ? `districts/${districtNum === 0 ? 'at-large' : String(districtNum)}`
+      : '';
+    return electionsLink(path + district, stateAbbr === 'DC' ? `the ${stateName}` : stateName);
   }
   if (archetype === 'member-of-congress' && /^[A-Z]\d{6}$/i.test(key)) {
     const site = SISTER_SITES.congress;

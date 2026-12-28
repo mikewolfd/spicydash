@@ -50,6 +50,45 @@ afterEach(async () => {
   uninstallTestDom();
 });
 
+it('ignores a pointer on a zero-width rule curve and resumes scrubbing once it has a width', async (t) => {
+  const { RuleTimingBlock } = await import('../RuleTimingBlock');
+  const cohort = {
+    federal: { count: 1, events: 0, observedDays: 1095, steps: [], median: null, q1: null, q3: null, p90: null },
+    agencies: [], withdrawn: 0, excluded: 0,
+  };
+  const reviews = { asOf: '2026-12-23', dated: 0, over90: 0, over120: 0, overYear: 0, overdue: [] };
+  const { container, getByRole, fireEvent } = await renderNode(
+    <RuleTimingBlock timing={{ proposed: cohort, advance_proposed: cohort, reviews }} />
+  );
+  const curve = container.querySelector('svg[viewBox="0 0 1095 100"]');
+  assert.ok(curve);
+  const slider = getByRole('slider', { name: 'Days since notice' });
+  let width = 0;
+  t.mock.method(curve, 'getBoundingClientRect', () => ({ left: 10, width }));
+  fireEvent.pointerDown(curve, { clientX: 110 });
+  assert.match(slider.getAttribute('aria-valuetext') ?? '', /^365 days/);
+  width = 200;
+  fireEvent.pointerDown(curve, { clientX: 110 });
+  assert.match(slider.getAttribute('aria-valuetext') ?? '', /^548 days/);
+});
+
+it('counts only classified decisions in the coalition comparison and updates the wording after filtering', async () => {
+  const { CourtCoalitionsBlock } = await import('../CourtCoalitionsBlock');
+  const { getByText, getByRole, fireEvent } = await renderNode(
+    <CourtCoalitionsBlock data={{
+      earlier: { decisions: 0, sixThree: 0 }, recent: { decisions: 3, sixThree: 3 },
+      cases: [
+        { coalition: 'bloc', law: 'Statutory', issue: 'Civil rights' },
+        { coalition: 'cross', law: 'Statutory', issue: 'Civil rights' },
+        { coalition: 'unknown', law: 'Other', issue: 'Civil rights' },
+      ],
+    }} />
+  );
+  assert.ok(getByText(/^Of 2 classified 6–3 decisions since the 2020 term, 1 had a majority/));
+  fireEvent.click(getByRole('button', { name: 'Statutory' }));
+  assert.ok(getByText(/^Of 2 decisions since the 2020 term, 1 had a majority/));
+});
+
 describe('bars', () => {
   it('draws amounts below zero to the left of zero and nothing for zero', async () => {
     const { ProportionalBarBlock } = await import('../ProportionalBarBlock');

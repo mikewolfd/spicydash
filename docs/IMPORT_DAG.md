@@ -7,8 +7,8 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **933** (705 app/script, 228 tests) |
-| Total lines of code | **173,229** |
-| Total internal edges | **5198** (4092 runtime/side-effect/dynamic, 1106 type-only, 84 dynamic) |
+| Total lines of code | **173,287** |
+| Total internal edges | **5200** (4094 runtime/side-effect/dynamic, 1106 type-only, 86 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **2** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -22,12 +22,12 @@ flowchart TD
   L0_config["L0 config\n4 files · 127 lines"]
   L1_types["L1 types\n13 files · 2,557 lines"]
   L2_data["L2 data\n34 files · 5,385 lines"]
-  L3_utils["L3 utils\n197 files · 46,133 lines"]
+  L3_utils["L3 utils\n197 files · 46,149 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n25 files · 4,756 lines"]
   L4_server_core["L4 server-core\n11 files · 1,983 lines"]
   L5_server_domain["L5 server-domain\n370 files · 67,033 lines"]
-  L5_ui_components["L5 ui-components\n215 files · 32,541 lines"]
+  L5_ui_components["L5 ui-components\n215 files · 32,583 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 401 lines"]
   L7_root_config["L7 root-config\n1 files · 38 lines"]
@@ -726,8 +726,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/blocks/ComparisonChartBlock.tsx`
 
 ### `src/components/blocks/charts/honestCharts.test.tsx`
-- **Layer:** L5 ui-components · **Lines:** 421 · **Fan-out:** 14 · **Fan-in:** 0
-- **Imports (internal):** `src/components/blocks/charts/HorizontalComparisonChart.tsx` *(dyn)*, `src/components/blocks/charts/PolarizationDumbbellChart.tsx` *(dyn)*, `src/components/blocks/ComparisonChartBlock.tsx` *(dyn)*, `src/components/blocks/DashboardShell.tsx` *(dyn)*, `src/components/blocks/ProportionalBarBlock.tsx` *(dyn)*, `src/components/blocks/ScorecardListBlock.tsx` *(dyn)*, `src/components/blocks/statTileProps.ts` *(dyn)*, `src/components/blocks/visualizers/BubbleScatterVisual.tsx` *(dyn)*, `src/components/blocks/visualizers/CoverageGridVisual.tsx` *(dyn)*, `src/components/blocks/visualizers/DumbbellVisual.tsx` *(dyn)*, `src/components/blocks/visualizers/StackedSplitVisual.tsx` *(dyn)*, `src/components/ui/StatTile.tsx` *(dyn)*, `src/test/domSetup.ts`, `src/types/visualizations.ts` *(type)*
+- **Layer:** L5 ui-components · **Lines:** 460 · **Fan-out:** 16 · **Fan-in:** 0
+- **Imports (internal):** `src/components/blocks/charts/HorizontalComparisonChart.tsx` *(dyn)*, `src/components/blocks/charts/PolarizationDumbbellChart.tsx` *(dyn)*, `src/components/blocks/ComparisonChartBlock.tsx` *(dyn)*, `src/components/blocks/CourtCoalitionsBlock.tsx` *(dyn)*, `src/components/blocks/DashboardShell.tsx` *(dyn)*, `src/components/blocks/ProportionalBarBlock.tsx` *(dyn)*, `src/components/blocks/RuleTimingBlock.tsx` *(dyn)*, `src/components/blocks/ScorecardListBlock.tsx` *(dyn)*, `src/components/blocks/statTileProps.ts` *(dyn)*, `src/components/blocks/visualizers/BubbleScatterVisual.tsx` *(dyn)*, `src/components/blocks/visualizers/CoverageGridVisual.tsx` *(dyn)*, `src/components/blocks/visualizers/DumbbellVisual.tsx` *(dyn)*, `src/components/blocks/visualizers/StackedSplitVisual.tsx` *(dyn)*, `src/components/ui/StatTile.tsx` *(dyn)*, `src/test/domSetup.ts`, `src/types/visualizations.ts` *(type)*
 - **Imports (external):** `@testing-library/react`, `node:assert/strict`, `node:test`, `react`
 - **Imported by:** *(none)*
 
@@ -776,10 +776,10 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/blocks/tracer/tracer.test.tsx` *(dyn)*, `src/components/LiveArchetypeView.tsx`, `src/components/SearchResultsView.tsx` *(dyn)*
 
 ### `src/components/blocks/CourtCoalitionsBlock.tsx`
-- **Layer:** L5 ui-components · **Lines:** 63 · **Fan-out:** 5 · **Fan-in:** 1
+- **Layer:** L5 ui-components · **Lines:** 65 · **Fan-out:** 5 · **Fan-in:** 2
 - **Imports (internal):** `src/components/ui/Card.tsx`, `src/components/ui/ControlRow.tsx`, `src/components/ui/FilterChip.tsx`, `src/components/ui/SectionHeader.tsx`, `src/types/visualizations.ts` *(type)*
 - **Imports (external):** `react`
-- **Imported by:** `src/components/InsightDashboardView.tsx`
+- **Imported by:** `src/components/blocks/charts/honestCharts.test.tsx` *(dyn)*, `src/components/InsightDashboardView.tsx`
 
 ### `src/components/blocks/DashboardShell.tsx`
 - **Layer:** L5 ui-components · **Lines:** 259 · **Fan-out:** 10 · **Fan-in:** 2
@@ -846,10 +846,10 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/blocks/DataTableBlock.tsx`
 
 ### `src/components/blocks/RuleTimingBlock.tsx`
-- **Layer:** L5 ui-components · **Lines:** 130 · **Fan-out:** 6 · **Fan-in:** 1
+- **Layer:** L5 ui-components · **Lines:** 131 · **Fan-out:** 6 · **Fan-in:** 2
 - **Imports (internal):** `src/components/ui/Card.tsx`, `src/components/ui/ControlRow.tsx`, `src/components/ui/FilterChip.tsx`, `src/components/ui/SectionHeader.tsx`, `src/types/visualizations.ts` *(type)*, `src/utils/civicPrimitives.ts`
 - **Imports (external):** `react`
-- **Imported by:** `src/components/InsightDashboardView.tsx`
+- **Imported by:** `src/components/blocks/charts/honestCharts.test.tsx` *(dyn)*, `src/components/InsightDashboardView.tsx`
 
 ### `src/components/blocks/ScorecardListBlock.tsx`
 - **Layer:** L5 ui-components · **Lines:** 94 · **Fan-out:** 4 · **Fan-in:** 2
@@ -5075,13 +5075,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/build-share-pages.ts`, `src/components/ShareButton.tsx`, `src/utils/sharePages.test.ts`
 
 ### `src/utils/sisterLinks.test.ts`
-- **Layer:** L3 utils · **Lines:** 61 · **Fan-out:** 4 · **Fan-in:** 0
+- **Layer:** L3 utils · **Lines:** 75 · **Fan-out:** 4 · **Fan-in:** 0
 - **Imports (internal):** `src/config/catalogUrls.ts`, `src/data/dashboardCatalog.ts`, `src/utils/api.ts`, `src/utils/sisterLinks.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/utils/sisterLinks.ts`
-- **Layer:** L3 utils · **Lines:** 108 · **Fan-out:** 3 · **Fan-in:** 5
+- **Layer:** L3 utils · **Lines:** 110 · **Fan-out:** 3 · **Fan-in:** 5
 - **Imports (internal):** `src/data/sisterSites.ts`, `src/types/entities.ts` *(type)*, `src/utils/districtParser.ts`
 - **Imported by:** `src/components/AppMainRouter.tsx`, `src/components/LiveArchetypeView.tsx`, `src/components/SisterSites.tsx` *(type)*, `src/components/TopicLensView.tsx`, `src/utils/sisterLinks.test.ts`
 
