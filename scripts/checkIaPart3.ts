@@ -243,19 +243,32 @@ export async function checkDashboardRows(get: SiteGet, failures: GateFailure[]):
     const body = await requireSource<Sample>(get, url, failures);
     if (!body) continue;
     if (slug === 'healthcare-provider-ownership') {
-      if (body.activeTab !== 'strict' || body.rows?.some(({ providerLink: link }) =>
-        !link || link.assumedOpen !== false || !['E1', 'E2', 'E3'].includes(link.grade))) {
-        failures.push({ check: 'Provider identity', detail: 'Only confirmed provider IDs may appear by default' });
-      }
-      // A release may contain original filings without a single graded cross-source match.
-      if (body.totalRows === 0 && body.rows?.length === 0) {
-        const source = await requireSource<Sample>(get, url + '&tab=filings', failures);
-        if (source?.activeTab !== 'filings' || !source.rows?.length || source.rows.some(({ providerLink: link }) =>
-          link?.grade !== 'as-filed' || link.assumedOpen !== false)) {
-          failures.push({ check: 'Provider filings', detail: 'Expected separate original CMS filings with record links' });
+      const sample = body as Sample & { tabs?: Array<{ id?: string }> };
+      const rows = sample.rows ?? [];
+      if (sample.activeTab === 'strict') {
+        if (rows.some(({ providerLink: link }) =>
+          !link || link.assumedOpen !== false || !['E1', 'E2', 'E3'].includes(link.grade))) {
+          failures.push({ check: 'Provider identity', detail: 'Only confirmed provider IDs may appear by default' });
         }
-        failures.push(...findRowProblems(slug, source?.rows ?? []));
-        continue;
+        // A release may contain original filings without a single graded cross-source match.
+        if (sample.totalRows === 0 && rows.length === 0) {
+          const source = await requireSource<Sample>(get, url + '&tab=filings', failures);
+          if (source?.activeTab !== 'filings' || !source.rows?.length || source.rows.some(({ providerLink: link }) =>
+            link?.grade !== 'as-filed' || link.assumedOpen !== false)) {
+            failures.push({ check: 'Provider filings', detail: 'Expected separate original CMS filings with record links' });
+          }
+          failures.push(...findRowProblems(slug, source?.rows ?? []));
+          continue;
+        }
+      } else if (sample.activeTab === 'filings') {
+        if (sample.tabs?.some(({ id }) => id === 'strict')) {
+          failures.push({ check: 'Provider identity', detail: 'Confirmed matches exist, so the default view must open on strict' });
+        } else if (!rows.length || rows.some(({ providerLink: link }) =>
+          !link || link.assumedOpen !== false || link.grade !== 'as-filed')) {
+          failures.push({ check: 'Provider filings', detail: 'Default filings view must hold only non-assumed as-filed CMS records' });
+        }
+      } else {
+        failures.push({ check: 'Provider identity', detail: 'Only confirmed matches or as-filed CMS records may appear by default' });
       }
     }
     failures.push(...findRowProblems(slug, body.rows ?? []));

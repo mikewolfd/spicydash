@@ -7,8 +7,8 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **959** (725 app/script, 234 tests) |
-| Total lines of code | **178,086** |
-| Total internal edges | **5453** (4314 runtime/side-effect/dynamic, 1139 type-only, 91 dynamic) |
+| Total lines of code | **178,180** |
+| Total internal edges | **5454** (4315 runtime/side-effect/dynamic, 1139 type-only, 91 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **2** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -26,13 +26,13 @@ flowchart TD
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n26 files · 4,850 lines"]
   L4_server_core["L4 server-core\n12 files · 2,006 lines"]
-  L5_server_domain["L5 server-domain\n373 files · 68,047 lines"]
-  L5_ui_components["L5 ui-components\n226 files · 33,879 lines"]
+  L5_server_domain["L5 server-domain\n373 files · 68,081 lines"]
+  L5_ui_components["L5 ui-components\n226 files · 33,900 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 402 lines"]
   L7_root_config["L7 root-config\n1 files · 38 lines"]
   L7_test_helper["L7 test-helper\n4 files · 243 lines"]
-  L7_tooling_script["L7 tooling/script\n54 files · 11,783 lines"]
+  L7_tooling_script["L7 tooling/script\n54 files · 11,822 lines"]
   L2_data -->|1| L0_config
   L2_data -->|19| L1_types
   L3_utils -->|20| L0_config
@@ -60,7 +60,7 @@ flowchart TD
   L5_ui_components -->|13| L0_config
   L5_ui_components -->|179| L1_types
   L5_ui_components -->|61| L2_data
-  L5_ui_components -->|310| L3_utils
+  L5_ui_components -->|311| L3_utils
   L5_ui_components -->|3| L4_context
   L5_ui_components -->|40| L4_hooks
   L5_ui_components -->|1| L6_composition_root
@@ -173,7 +173,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/browserGates.test.ts`, `scripts/check-ia.ts`, `scripts/check-page-weight.ts`, `scripts/check-ux.ts`, `scripts/check-visual.ts`, `scripts/checkIaPart3.ts`, `scripts/iaDomChecks.ts` *(type)*, `scripts/uxRules.ts` *(type)*
 
 ### `scripts/browserGates.test.ts`
-- **Layer:** L7 tooling/script · **Lines:** 498 · **Fan-out:** 10 · **Fan-in:** 0
+- **Layer:** L7 tooling/script · **Lines:** 524 · **Fan-out:** 10 · **Fan-in:** 0
 - **Imports (internal):** `scripts/browserGate.ts`, `scripts/check-ia.ts`, `scripts/check-ux.ts`, `scripts/check-visual.ts`, `scripts/checkIaPart3.ts`, `scripts/checkSite.ts`, `scripts/iaDomChecks.ts`, `scripts/sampleRecords.ts`, `scripts/uxRules.ts`, `scripts/visualAuditBrowserScript.ts`
 - **Imports (external):** `happy-dom`, `node:assert/strict`, `node:events`, `node:fs`, `node:os`, `node:path`, `node:test`, `node:vm`
 - **Imported by:** *(none)*
@@ -293,7 +293,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/browserGates.test.ts`
 
 ### `scripts/checkIaPart3.ts`
-- **Layer:** L7 tooling/script · **Lines:** 397 · **Fan-out:** 8 · **Fan-in:** 2
+- **Layer:** L7 tooling/script · **Lines:** 410 · **Fan-out:** 8 · **Fan-in:** 2
 - **Imports (internal):** `scripts/browserGate.ts`, `scripts/checkSite.ts` *(type)*, `scripts/sampleRecords.ts`, `scripts/uxScanners.ts`, `src/data/dashboardCatalog.ts`, `src/types/entities.ts` *(type)*, `src/utils/dossierAppearsIn.ts`, `src/utils/homepageFormatting.ts`
 - **Imports (external):** `playwright`
 - **Imported by:** `scripts/browserGates.test.ts`, `scripts/check-ia.ts`
@@ -1167,8 +1167,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/entities/EntitiesExplorerView.tsx`, `src/components/entities/PowerDiffView.test.tsx`, `src/utils/spicyEntitiesClient.test.ts`
 
 ### `src/components/entities/ProviderOwnershipTree.tsx`
-- **Layer:** L5 ui-components · **Lines:** 75 · **Fan-out:** 6 · **Fan-in:** 2
-- **Imports (internal):** `src/components/entities/EntityLink.tsx`, `src/components/ui/RecordEvidence.tsx`, `src/components/ui/StatusBadge.tsx`, `src/types/entities.ts` *(type)*, `src/utils/entities/publicRecords.ts`, `src/utils/providerOwnership.ts`
+- **Layer:** L5 ui-components · **Lines:** 77 · **Fan-out:** 7 · **Fan-in:** 2
+- **Imports (internal):** `src/components/entities/EntityLink.tsx`, `src/components/ui/RecordEvidence.tsx`, `src/components/ui/StatusBadge.tsx`, `src/types/entities.ts` *(type)*, `src/utils/entities/publicRecords.ts`, `src/utils/providerOwnership.ts`, `src/utils/recordDates.ts`
 - **Imported by:** `src/components/blocks/UnifiedLiveExplorerBlock.tsx`, `src/components/entities/RecordEvidence.test.tsx`
 
 ### `src/components/entities/ReceiptChain.tsx`
@@ -1177,7 +1177,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/blocks/tracer/TracerPathTab.tsx`, `src/components/entities/SixDegreesView.tsx`
 
 ### `src/components/entities/RecordEvidence.test.tsx`
-- **Layer:** L5 ui-components · **Lines:** 149 · **Fan-out:** 13 · **Fan-in:** 0
+- **Layer:** L5 ui-components · **Lines:** 168 · **Fan-out:** 13 · **Fan-in:** 0
 - **Imports (internal):** `src/components/entities/ActivityRadar.tsx`, `src/components/entities/EntityProfile.tsx`, `src/components/entities/ProviderOwnershipTree.tsx`, `src/components/search/SearchSuggestionRow.tsx`, `src/components/ui/CoverageNote.tsx`, `src/components/ui/StatutoryLifecycleRail.tsx`, `src/components/VerifyAndCiteDrawer.tsx`, `src/data/dashboardCatalog.ts`, `src/test/domSetup.ts`, `src/types/entities.ts` *(type)*, `src/types/recordEvidence.ts` *(type)*, `src/utils/ddkSearchEngine.ts`, `src/utils/entities/witnessPack.ts`
 - **Imports (external):** `@testing-library/react`, `node:assert/strict`, `node:test`, `react-dom/server`
 - **Imported by:** *(none)*
@@ -3862,13 +3862,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/publish/sitePages.ts`
 
 ### `src/server/providerOwnership.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 29 · **Fan-out:** 2 · **Fan-in:** 0
+- **Layer:** L5 server-domain · **Lines:** 50 · **Fan-out:** 2 · **Fan-in:** 0
 - **Imports (internal):** `src/server/providerOwnership.ts`, `src/types/providerOwnership.ts` *(type)*
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/server/providerOwnership.ts`
-- **Layer:** L5 server-domain · **Lines:** 168 · **Fan-out:** 12 · **Fan-in:** 3
+- **Layer:** L5 server-domain · **Lines:** 181 · **Fan-out:** 12 · **Fan-in:** 3
 - **Imports (internal):** `src/server/core/entityBlocks.ts`, `src/server/dashboardSources.ts`, `src/server/explorers/explorerCore.ts` *(type)*, `src/server/insights/extended/extendedHelpers.ts` *(type)*, `src/types/providerOwnership.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/entities/format.ts`, `src/utils/entities/manifest.ts`, `src/utils/entities/publicRecords.ts`, `src/utils/entities/transport.ts`, `src/utils/providerOwnership.ts`, `src/utils/ttlCache.ts`
 - **Imported by:** `src/server/explorers/canonicalExplorerRegistry.ts`, `src/server/insights/extended/registry.ts`, `src/server/providerOwnership.test.ts`
 
@@ -5115,9 +5115,9 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/utils/recordDates.ts`
-- **Layer:** L3 utils · **Lines:** 54 · **Fan-out:** 2 · **Fan-in:** 19
+- **Layer:** L3 utils · **Lines:** 54 · **Fan-out:** 2 · **Fan-in:** 20
 - **Imports (internal):** `src/types/graph.ts` *(type)*, `src/utils/homepageFormatting.ts`
-- **Imported by:** `src/components/archetype/AgencyHistorySection.tsx`, `src/components/entities/EntitiesExplorerView.tsx`, `src/components/entities/EntityProfile.tsx`, `src/components/entities/PowerDiffView.tsx`, `src/components/search/NameAnswerCard.tsx`, `src/server/crsTopicSummary.ts`, `src/server/dossiers/archetypes/billDiffDossier.ts`, `src/server/dossiers/archetypes/memberOfCongressDossier.ts`, `src/server/explorers/datasets/preFlaggedConflictsExplorer.ts`, `src/server/explorers/datasets/revolvingDoorExplorer.ts`, `src/server/explorers/explorerCore.ts`, `src/server/insights/expanded/preFlaggedConflictsExpandedInsight.ts`, `src/server/topicBriefing.ts`, `src/utils/entities/format.ts`, `src/utils/profileAtAGlance.ts`, `src/utils/recordDates.test.ts`, `src/utils/recordNextQuestions.ts`, `src/utils/relationshipGrouping.ts`, `src/utils/relationshipPages.ts`
+- **Imported by:** `src/components/archetype/AgencyHistorySection.tsx`, `src/components/entities/EntitiesExplorerView.tsx`, `src/components/entities/EntityProfile.tsx`, `src/components/entities/PowerDiffView.tsx`, `src/components/entities/ProviderOwnershipTree.tsx`, `src/components/search/NameAnswerCard.tsx`, `src/server/crsTopicSummary.ts`, `src/server/dossiers/archetypes/billDiffDossier.ts`, `src/server/dossiers/archetypes/memberOfCongressDossier.ts`, `src/server/explorers/datasets/preFlaggedConflictsExplorer.ts`, `src/server/explorers/datasets/revolvingDoorExplorer.ts`, `src/server/explorers/explorerCore.ts`, `src/server/insights/expanded/preFlaggedConflictsExpandedInsight.ts`, `src/server/topicBriefing.ts`, `src/utils/entities/format.ts`, `src/utils/profileAtAGlance.ts`, `src/utils/recordDates.test.ts`, `src/utils/recordNextQuestions.ts`, `src/utils/relationshipGrouping.ts`, `src/utils/relationshipPages.ts`
 
 ### `src/utils/recordNextQuestions.ts`
 - **Layer:** L3 utils · **Lines:** 273 · **Fan-out:** 12 · **Fan-in:** 5
