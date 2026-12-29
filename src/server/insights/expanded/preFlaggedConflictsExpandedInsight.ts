@@ -66,10 +66,10 @@ function disagreementsTable(
 ): DataTableSection {
   return {
     ...base.tables[0],
-    title: 'Records where two sources disagree',
-    subtitle: `Shows ${Math.min(DISAGREEMENT_ROWS, disagreements.length)} of ${disagreements.length.toLocaleString('en-US')} disagreements. Current records come first, then the newest.`,
+    title: 'Records that conflict with another public record',
+    subtitle: `Shows ${Math.min(DISAGREEMENT_ROWS, disagreements.length)} of ${disagreements.length.toLocaleString('en-US')} records. Current ones come first, then the newest.`,
     scopeNote:
-      'Two public files give different values or dates for the same link. This is not a finding of wrongdoing.',
+      'Another public record gives a different name or date for the same thing. This is not a finding of wrongdoing.',
     sourceTable: ctx.relationshipsTable,
     totalMatches: disagreements.length,
     columns: [
@@ -117,8 +117,8 @@ export function hydratePreFlaggedConflictsInsight(
   const headline =
     topOffice && topOfficeShare != null
       ? `${Math.round(topOfficeShare)}% of the ${peopleCount} people who listed a past federal job in lobbying filings once worked for the ${topOffice.label.replace(/^The /, '')}`
-      : `${disagreements.length.toLocaleString('en-US')} records have two sources that disagree`;
-  const summary = `${headline}. Separately, ${disagreements.length.toLocaleString('en-US')} records are flagged because two public sources disagree${nowSuffix}. That is not a finding of misconduct.`;
+      : `${disagreements.length.toLocaleString('en-US')} records conflict with another public record`;
+  const summary = `${headline}. Separately, ${disagreements.length.toLocaleString('en-US')} records conflict with another public record${nowSuffix}. That is not a finding of misconduct.`;
 
   return {
     ...base,

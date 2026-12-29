@@ -58,7 +58,8 @@ export function transformTelecomIndependent(
     };
   });
 
-  const byBureau = topNames(normalizedFcc.flatMap(({ bureaus }) => bureaus)).slice(0, 7);
+  const allBureaus = topNames(normalizedFcc.flatMap(({ bureaus }) => bureaus));
+  const byBureau = allBureaus.slice(0, 7);
 
   const isoDay = (date: string): string => (/^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '');
   const recentFcc = [...normalizedFcc]
@@ -148,7 +149,7 @@ export function transformTelecomIndependent(
       id: 'fcc-filings-by-bureau',
       sourceTable: 'fcc_filings',
       title: 'FCC filings by bureau',
-      subtitle: `Filings received ${dates}. A filing in cases of several bureaus counts once for each of them.`,
+      subtitle: `${byBureau.length < allBureaus.length ? `The ${byBureau.length} largest. ` : ''}Filings received ${dates}. A filing in cases of several bureaus counts once for each of them.`,
       primarySeriesName: 'Filings',
       unit: 'count',
       points: makeBars(

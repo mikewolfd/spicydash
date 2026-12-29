@@ -353,7 +353,7 @@ export function buildMemberTradeDisclosures(
         ...statBase,
         value: 'None found',
         scopeNote: `${chamberName} reports filed in ${yearText}`,
-        plainNote: ['No stock trade report was found under this member’s office for these years.', unmatchedNote]
+        plainNote: ['No stock trade report was found under this member’s office.', unmatchedNote]
           .filter(Boolean)
           .join(' '),
       },

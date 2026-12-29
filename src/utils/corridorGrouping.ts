@@ -82,8 +82,8 @@ export function assignBridgeIdentityKeys(
 }
 
 /**
- * Joins a relationship label with an anchor institution name cleanly without
- * awkward double prepositions (e.g. "Testified for FCC", "Former official at FCC").
+ * Says what a connector is to the name at the center. Some labels end in a preposition whose object
+ * can be either side, so a colon joins them: "FCC: Former official".
  */
 export function formatAnchorRolePhrase(
   relToAnchor: string,
@@ -93,10 +93,7 @@ export function formatAnchorRolePhrase(
   const anchor = anchorLabel.trim();
   if (!rel) return anchor;
   if (!anchor) return rel;
-  if (/\b(for|of|with|at|to|on|in)$/i.test(rel)) {
-    return `${rel} ${anchor}`;
-  }
-  return `${rel} at ${anchor}`;
+  return `${anchor}: ${rel}`;
 }
 
 function mergeRoleDetails(a?: string, b?: string): string | undefined {

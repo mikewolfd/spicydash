@@ -226,7 +226,7 @@ export function describeAwardCoverage(rows: ExplorerRow[], raw: Record<string, u
       : years.length === 1
         ? ` in fiscal year ${years[0]}`
         : ` in fiscal years ${years[0]} to ${years[years.length - 1]}`;
-  return `Award payments and changes from ${source}${period}. Awards from other agencies are not included.`;
+  return `Awards and changes from ${source}${period}. Awards from other agencies are not included.`;
 }
 
 /** One row per building. The source repeats a building, with its full size, for each of its leases. */
@@ -302,7 +302,7 @@ async function loadRecipientsTab(ctx: ExplorerLoaderContext): Promise<ExplorerDa
     columns: [
       { key: 'recipient', label: 'Recipient' },
       { key: 'level', label: 'What the total covers' },
-      { key: 'total', label: 'Awards, trailing 12 months', align: 'right', mono: true },
+      { key: 'total', label: 'Awards, past 12 months', align: 'right', mono: true },
       { key: 'uei', label: 'SAM.gov UEI', mono: true },
     ],
     decorateRow: (row) => linkAwardRecipientRow(row, multi),

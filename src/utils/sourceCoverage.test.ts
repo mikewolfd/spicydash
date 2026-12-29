@@ -113,7 +113,7 @@ describe('source coverage', () => {
     ];
     assert.equal(
       describeSourcesLead(sources, (id) => id, ASOF),
-      '1 of these 3 sources have a record from the last 30 days. judges is the furthest behind: it stops in 2022. votes goes back the furthest, to 1990.'
+      '1 of these 3 sources have a record from the last 30 days. Of those we can count by year, judges stops earliest, in 2022. votes goes back the furthest, to 1990.'
     );
     assert.equal(describeSourcesLead([coverage({})], (id) => id, ASOF), null);
   });

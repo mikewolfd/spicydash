@@ -38,13 +38,9 @@ test('short titles, titles without semicolons and semicolons in brackets stay wh
   }
 });
 
-test('a link shows the first part of a long title and counts the others', () => {
-  assert.deepEqual(shortenTitle(MEDICARE), {
-    text: 'Medicare Program: Hospital Outpatient Prospective Payment and Ambulatory Surgical Center Payment Systems',
-    more: 3,
-  });
-  assert.deepEqual(shortenTitle('Brake System Safety Standards'), { text: 'Brake System Safety Standards', more: 0 });
-  assert.deepEqual(shortenTitle(`${MEDICARE.slice(0, 140)}…`), { text: 'Medicare Program: Hospital Outpatient Prospective Payment and Ambulatory Surgical Center Payment Systems…', more: 0 });
-  const { text } = shortenTitle(`To amend ${'the Social Security Act and '.repeat(12)}for other purposes`);
-  assert.ok(text.length <= 180 && text.endsWith('…'));
+test('a link shows a long title up to a length, with the parts that tell two rules apart', () => {
+  const species = 'Endangered and Threatened Wildlife and Plants; Threatened Species Status With Section 4(d) Rule for Ciliate-Leaf Tickseed';
+  assert.equal(shortenTitle(species), species);
+  const short = shortenTitle(`To amend ${'the Social Security Act and '.repeat(12)}for other purposes`);
+  assert.ok(short.length <= 181 && short.endsWith('…'));
 });

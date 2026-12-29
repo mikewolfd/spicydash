@@ -6,7 +6,6 @@ import type {
   NextQuestionLink,
   TopicLens,
 } from '../types/entities.ts';
-import { truncateText } from './civicPrimitives.ts';
 import { getDashboardNextQuestions } from './dashboardNextQuestions.ts';
 import { buildDestinationHref } from './destinationModel.ts';
 import { normalizeSearchText } from './searchMatching.ts';
@@ -122,9 +121,9 @@ export function buildActivityNextQuestions(items: LiveActivityItem[]): NextQuest
     if (item.targetInsightId && !seen.has(item.targetInsightId)) {
       seen.add(item.targetInsightId);
       dashboards.push({
-        question: `What is the bigger picture behind “${truncateText(item.title, 70)}”?`,
+        question: `What else is in “${getStableDashboardTitle(item.targetInsightId)}”?`,
         href: `#/dashboard/${encodeURIComponent(item.targetInsightId)}`,
-        hint: `See ${getStableDashboardTitle(item.targetInsightId)}.`,
+        hint: 'Open the dashboard behind that activity.',
       });
     }
   }

@@ -429,9 +429,9 @@ const RECORD_CASES: TruthCase[] = [
   },
   {
     covers: 'hearing-video',
-    what: 'Held date',
+    what: 'Date held',
     shown: async (site) => {
-      const held = await recordFigure('hearing-video', 'Held date')(site);
+      const held = await recordFigure('hearing-video', 'Date held')(site);
       return held?.kind === 'figure' ? { kind: 'text', text: printedDay(held.text) } : null;
     },
     truth: async (source) =>
@@ -616,7 +616,7 @@ const DASHBOARD_CASES: TruthCase[] = [
   {
     covers: 'foreign-agent-registrations',
     what: 'foreign clients without an end date on file',
-    shown: dashboardFigure('foreign-agent-registrations', 'No termination reported'),
+    shown: dashboardFigure('foreign-agent-registrations', 'No end date reported'),
     truth: async (source) => (await source.rows('fara_foreign_principals', ['termination_date'])).filter((r) => !day(r.termination_date)).length,
   },
   {

@@ -1,6 +1,7 @@
 import type { LiveArchetypeDossier } from '../../types/entities';
 import type { DataTableRow, DataTableSection } from '../../types/visualizations';
 import { formatReadableDate } from '../../utils/homepageFormatting';
+import { truncateText } from '../../utils/civicPrimitives';
 import { spellOutDates } from '../../utils/readerText';
 import { readNumberCell } from '../blocks/table/sortTableRows';
 
@@ -157,7 +158,13 @@ function buildBillVotesChart(dossier: LiveArchetypeDossier): RecordChart | null 
       return {
         id: r.id,
         label: `${r.cells.chamber}: ${r.cells.title}`,
-        sublabel: `${spellOutDates(r.cells.date)} · ${r.cells.result}`,
+        sublabel: [
+          spellOutDates(r.cells.date),
+          // An early vote can have been on another bill's text, and a tie needs its reason.
+          r.cells.result,
+          / broke the tie/.test(r.cellSubtext?.result ?? '') ? r.cellSubtext!.result : '',
+          r.cellSubtext?.title ? truncateText(r.cellSubtext.title, 90, '…') : '',
+        ].filter(Boolean).join(' · '),
         segments: [
           { label: 'Yes', value: readCell(r, 'yes'), valueLabel: r.cells.yes, color: YES_COLOR },
           { label: 'No', value: readCell(r, 'no'), valueLabel: r.cells.no, color: NO_COLOR },
@@ -178,7 +185,7 @@ function buildBillVotesChart(dossier: LiveArchetypeDossier): RecordChart | null 
     kind: 'split',
     sourceTable: tbl.sourceTable,
     id: 'bill-votes-split',
-    title: deciding.length > 0 ? 'How the deciding votes went' : 'How the latest votes went',
+    title: deciding.length > 0 ? 'How the main votes went' : 'How the latest votes went',
     finding:
       yes === no
         ? `${which} was tied at ${formatCount(yes)}.${all}`
@@ -226,7 +233,7 @@ function buildCosponsorChart(dossier: LiveArchetypeDossier): RecordChart | null 
     title: 'Who signed on, by party',
     finding:
       majorCount === 2
-        ? `Members of both major parties are among the ${describeCount(total, 'cosponsor')}.`
+        ? `The ${describeCount(total, 'cosponsor')} come from both major parties. The text can change after members sign on.`
         : segments.length === 1
           ? `All ${describeCount(total, 'cosponsor')} are ${segments[0].label === 'Others' ? 'outside the two major parties' : segments[0].label}.`
           : `Only one of the two major parties is among the ${describeCount(total, 'cosponsor')}.`,
@@ -390,7 +397,7 @@ function buildReviewLengthChart(dossier: LiveArchetypeDossier): RecordChart | nu
     .slice(0, MAX_BARS)
     .map((r) => ({
       id: r.id,
-      label: `${r.cells.stage}, received ${r.cells.received}`,
+      label: `${r.cells.stage}, received ${spellOutDates(r.cells.received)}`,
       value: readCell(r, 'days'),
       valueLabel: describeCount(readCell(r, 'days'), 'day'),
     }));
@@ -414,7 +421,7 @@ function buildOutsideSpendingChart(dossier: LiveArchetypeDossier): RecordChart |
   const rows = tbl.rows.slice(0, MAX_SPLIT_ROWS).map((r): SplitRow => ({
     id: r.id,
     label: `${r.cells.cycle} election cycle`,
-    sublabel: `${r.cells.total} in all`,
+    sublabel: `${r.cells.total} on the candidates followed`,
     segments: [
       { label: 'Against', value: readCell(r, 'oppose'), valueLabel: r.cells.oppose, color: AGAINST_COLOR },
       { label: 'In support', value: readCell(r, 'support'), valueLabel: r.cells.support, color: FOR_COLOR },
@@ -485,7 +492,7 @@ function buildElectionChart(dossier: LiveArchetypeDossier): RecordChart | null {
     title: 'How close the general elections were',
     finding:
       rows.length > 1
-        ? `The closest was ${rows[closest].label.slice(0, 4)}, decided by ${margins[closest].toFixed(1)} percentage points. District lines can change between elections.`
+        ? `The closest was ${rows[closest].label.slice(0, 4)}, decided by ${margins[closest].toFixed(1)} percentage points. Earlier races may cover a different area.`
         : `Decided by ${margins[0].toFixed(1)} percentage points.`,
     rows,
   };
@@ -533,7 +540,7 @@ function build527Chart(dossier: LiveArchetypeDossier): RecordChart | null {
     sourceTable: tbl.sourceTable,
     id: 'irs527-spending',
     title: 'Reported spending by period',
-    finding: `The most reported for one of these periods was ${most.valueLabel}. Newest period first.`,
+    finding: `${tbl.rows.length > spent.length ? `The ${spent.length} newest periods` : 'Every period'}, newest first. The most was ${most.valueLabel}.`,
     bars: spent,
   };
 }

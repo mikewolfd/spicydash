@@ -42,7 +42,8 @@ export function ListedConnectionRow({
       relation={formatEntityRelLabel(item.relationshipType, item.direction === 'outgoing' ? 'subject' : 'object')}
       badges={<ConnectionBadges assumedOpen={item.assumedOpen} conflict={item.conflict} />}
       meta={[
-        item.roleDetail,
+        // The periods are folded into one row, which keeps the role of one: a chair then would read as the chair now.
+        !(item.relationshipType === 'committee_member' && (item.episodeCount ?? 1) > 1) && item.roleDetail,
         formatEntityDateSpan(item.validFrom, item.validThrough, item.isCurrent, item.datePrecision, item.assertedBy, item.assumedOpen),
         ...formatEntityEpisodeMeta({ episodeCount: item.episodeCount }),
         item.assertedBy && formatEntitySource(item.assertedBy),

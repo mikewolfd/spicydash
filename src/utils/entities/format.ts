@@ -154,7 +154,7 @@ const ENTITY_DIRECTIONAL_LABELS: Readonly<
   telecom_holding_subsidiary_of: { fromSubject: 'Telecom parent company', fromObject: 'Telecom subsidiary' },
   broadcast_licensee_of: { fromSubject: 'Broadcast station licensed', fromObject: 'Broadcast licensee' },
   nuclear_licensee_of: { fromSubject: 'Nuclear plant licensed', fromObject: 'Nuclear plant licensee' },
-  epa_tri_parent_of: { fromSubject: 'EPA TRI facility of parent', fromObject: 'EPA TRI facility' },
+  epa_tri_parent_of: { fromSubject: 'EPA TRI facility of parent', fromObject: 'Site that reports to the EPA' },
   cms_ma_parent_of: {
     fromSubject: 'CMS Medicare Advantage plan of',
     fromObject: 'CMS Medicare Advantage plan',
@@ -267,7 +267,8 @@ const RELATION_PHRASES: Readonly<Record<string, string>> = {
   lobbyist_connected_pac: 'Lobbyist-connected PAC registered with',
   lobbyist_conviction_recorded: 'Lobbyist conviction disclosed for',
   state_chamber_of: 'Part of',
-  state_lobbies_for: 'State, local or Canadian lobbying for',
+  state_lobbies_for: 'Lobbied a state, local or Canadian government for',
+  affiliated_exempt_org: 'Is affiliated with',
   state_lobbyist_at: 'State, local or Canadian lobbyist for',
   state_lobbied_bill: 'Lobbied state bill',
   canada_lobbies_for: 'Canadian lobbying for',
@@ -366,10 +367,12 @@ const SOURCE_PUBLISHERS: ReadonlyArray<readonly [prefix: string, publisher: stri
   ['fjc', 'Federal Judicial Center'],
   ['gao', 'GAO'],
   ['gleif', 'GLEIF'],
+  ['gsa', 'GSA'],
   ['irs', 'IRS'],
   ['lda', 'Senate lobbying reports'],
   ['ofac', 'Treasury sanctions list'],
   ['opm', 'OPM'],
+  ['pcaob', 'PCAOB audit reports'],
   ['pudl', 'SEC annual reports'],
   ['ror', 'ROR'],
   ['sam', 'SAM.gov'],
@@ -421,6 +424,8 @@ export function formatEntityDateSpan(
   const known = precision ?? undefined;
   // SEC insider reports with no stated end: the last date is that of the newest report, not of the end.
   if (through && assumedOpen) return `Last reported ${formatRecordDate(through, known)}`;
+  // A year alone, stored as its first and last day: a degree of 1997 did not run from January to December.
+  if (from && through && from.slice(4, 10) === '-01-01' && through.slice(0, 10) === `${from.slice(0, 4)}-12-31`) return from.slice(0, 4);
   if (from && through) return formatRecordDateRange(from, through, known);
   if (from) return `${firstDateWord(assertedBy) ?? (isCurrent ? 'Since' : 'From')} ${formatRecordDate(from, known)}`;
   if (through) return `Through ${formatRecordDate(through, known)}`;
@@ -431,6 +436,7 @@ const DATE_BASIS_WORDS: Readonly<Record<string, string>> = {
   observed_span: 'Dates are of the first and last filing we have',
   stated: 'Dates are as the filing states them',
   filing_effective_date: 'Dates are when the filing took effect',
+  filing_period: 'Dates are of the periods the filings cover',
 };
 
 /** How sure the dates of a connection are. A date known to the day needs no remark. */
@@ -447,7 +453,8 @@ export function formatEntityEpisodeMeta(item: {
     parts.push(`Date precision: ${item.datePrecision.replace(/_/g, ' ')}`);
   }
   if (item.dateBasis) parts.push(DATE_BASIS_WORDS[item.dateBasis] ?? `Date basis: ${item.dateBasis.replace(/_/g, ' ')}`);
-  if (item.endKind) {
+  // A stated end needs no remark either.
+  if (item.endKind && item.endKind !== 'exact') {
     const end = item.endKind.replace(/_/g, ' ');
     parts.push(/assumed/.test(end) ? 'No end reported, may have ended' : /^open\b/.test(end) ? 'No end reported' : `End: ${end}`);
   }

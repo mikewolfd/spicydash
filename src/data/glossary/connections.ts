@@ -21,7 +21,7 @@ export const CONNECTION_TERMS: GlossaryEntry[] = [
   },
   {
     term: 'Less certain',
-    definition: 'A name known from a weaker source, such as a state company registration, with no federal record confirming it. It is kept apart from the others.',
+    definition: 'A name that we could not match to a confirmed company or person. It may be the same as another name here, but we keep it apart.',
     prosePattern: '(?<![\\w-])Less certain(?: identity)?(?![\\w-])',
   },
   {

@@ -22,8 +22,8 @@ import { NOT_REPORTED, fmtReportedUsd } from '../../reportedText.ts';
 
 const NONPROFIT_TABS: DashboardExplorerTab[] = [
   { id: 'orgs', label: 'IRS 527 organizations', sourceTable: 'irs527_form8871' },
-  { id: 'contributions', label: 'Contributions (Schedule A)', sourceTable: 'irs527_contributions' },
-  { id: 'expenditures', label: 'Expenditures (Schedule B)', sourceTable: 'irs527_expenditures' },
+  { id: 'contributions', label: 'Donations to 527 groups', sourceTable: 'irs527_contributions' },
+  { id: 'expenditures', label: 'Spending by 527 groups', sourceTable: 'irs527_expenditures' },
 ];
 
 /** The contribution and expenditure tables hold millions of rows, so these tabs show a sample. */

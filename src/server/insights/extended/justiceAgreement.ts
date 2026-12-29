@@ -171,7 +171,7 @@ export function courtCoalitions(cases: SourceRow[], votes: SourceRow[]): CourtCo
       const side = (code: number) => votes.flatMap(vote =>
         asOptionalNumber(vote.majority) === code ? [justiceSurname(str(vote.justice_name))] : []);
       return {
-        caseId, caseName: normalizeCaseName(str(row.case_name)), term: num(row.term),
+        caseId, caseName: normalizeCaseName(str(row.case_name), 'people'), term: num(row.term),
         dateDecision: formatIsoDate(row.date_decision), usCite: str(row.us_cite), docket: str(row.docket),
         majorityJustices: side(MAJORITY), dissentJustices: side(DISSENT),
         coalition: classifySixThree(votes),
