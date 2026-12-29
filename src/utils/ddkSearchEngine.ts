@@ -514,6 +514,22 @@ export function buildLiveCoverageNote(coverageLabels: readonly string[], degrade
   return `Live search included ${list}.${partial}`;
 }
 
+function waitForRetry(delayMs: number, signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted();
+  if (delayMs <= 0) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, delayMs);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): SearchEngine {
   const endpointUrl = options.endpointUrl ?? DDK_SEARCH_API_URL;
   const allowLocalHttp = options.allowLocalHttp ?? false;
@@ -565,10 +581,9 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
       fetchImpl
     );
     let res = await ask();
-    if (BRIEF_OUTAGE.has(res.status)) {
+    if (!res.redirected && BRIEF_OUTAGE.has(res.status)) {
       await discardBody(res);
-      await new Promise((resolve) => { setTimeout(resolve, retryDelayMs); });
-      deadline.throwIfAborted();
+      await waitForRetry(retryDelayMs, deadline);
       res = await ask();
     }
     if (res.redirected || (res.status >= 300 && res.status < 400)) {

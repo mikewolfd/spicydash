@@ -4,6 +4,7 @@ import type { MultiCatalogSearchResponse, SearchEngine } from '../types/entities
 import {
   buildLiveCoverageNote,
   createDdkSearchEngine,
+  DEFAULT_FAILURE_COOLDOWN_MS,
   isAllowedSearchEndpointUrl,
   mergeSearchMatchesSafely,
   normalizeDdkSearchResponse,
@@ -534,6 +535,87 @@ describe('search visibility and availability across requests', () => {
     assert.equal(calls, 2);
     assert.deepEqual(answer.matches.map((m) => m.key), [visible.key]);
     assert.equal(Boolean(answer.degraded), false);
+  });
+
+  it('aborts immediately during the retry wait without stalling or calling again', async () => {
+    const controller = new AbortController();
+    let calls = 0;
+    const engine = createDdkSearchEngine({
+      fallback: makeFallback([other]),
+      retryDelayMs: 5_000,
+      useCache: false,
+      fetchImpl: async () => {
+        calls += 1;
+        setTimeout(() => controller.abort(), 20);
+        return new Response(null, { status: 503 });
+      },
+    });
+    const startedAt = Date.now();
+    await assert.rejects(
+      engine.search('cancelled', { exact: false, signal: controller.signal }),
+      { name: 'AbortError' }
+    );
+    assert.equal(calls, 1);
+    assert.ok(Date.now() - startedAt < 1_000, 'abort stalled on retry delay');
+  });
+
+  it('fails closed without retrying when a 500, 502, or 503 response was redirected', async () => {
+    const origWarn = console.warn;
+    console.warn = () => undefined;
+    try {
+      for (const status of [500, 502, 503]) {
+        let calls = 0;
+        const engine = createDdkSearchEngine({
+          fallback: makeFallback([other]),
+          retryDelayMs: 0,
+          useCache: false,
+          fetchImpl: async () => {
+            calls += 1;
+            const res = new Response(null, { status });
+            Object.defineProperty(res, 'redirected', { value: true });
+            return res;
+          },
+        });
+        const answer = await engine.search('redirected-outage', { exact: false });
+        assert.equal(calls, 1, String(status));
+        assert.equal(answer.degraded, true, String(status));
+        assert.equal(answer.matches[0]?.key, other.key, String(status));
+      }
+    } finally {
+      console.warn = origWarn;
+    }
+  });
+
+  it('resumes live search once the failure cooldown expires', async () => {
+    let clock = 10_000;
+    let calls = 0;
+    const origWarn = console.warn;
+    console.warn = () => undefined;
+    try {
+      const engine = createDdkSearchEngine({
+        fallback: makeFallback([other]),
+        cooldownMs: DEFAULT_FAILURE_COOLDOWN_MS,
+        retryDelayMs: 0,
+        now: () => clock,
+        useCache: false,
+        fetchImpl: async () => {
+          calls += 1;
+          return calls <= 2 ? new Response(null, { status: 503 }) : Response.json({ rows: [visible] });
+        },
+      });
+      assert.equal((await engine.search('outage', { exact: false })).degraded, true);
+      assert.equal(calls, 2);
+      clock += DEFAULT_FAILURE_COOLDOWN_MS - 1;
+      assert.equal((await engine.search('cooling', { exact: false })).degraded, true);
+      assert.equal(calls, 2);
+      clock += 2;
+      const recovered = await engine.search('recovered', { exact: false });
+      assert.equal(calls, 3);
+      assert.equal(Boolean(recovered.degraded), false);
+      assert.deepEqual(recovered.matches.map((m) => m.key), [visible.key]);
+    } finally {
+      console.warn = origWarn;
+    }
   });
 
   it('warns about a table that was not searched, not about one with an older index or long rows', async () => {
