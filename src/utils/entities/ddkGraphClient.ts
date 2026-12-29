@@ -25,6 +25,8 @@ interface DdkGraphNodeRef {
   external?: boolean;
   conduit?: boolean;
   sentinel?: boolean;
+  assumedOpen?: boolean;
+  assumed_open?: boolean;
   label?: string;
 }
 
@@ -58,8 +60,8 @@ function graphEndpoint(url: string, action: 'paths' | 'neighbors') {
     endpoint.pathname = endpoint.pathname.replace(/\/graph\/(paths|neighbors)\/?$/, `/graph/${action}`);
   }
   const legacy = endpoint.pathname.startsWith('/v1/graph/');
-  // The catalog-scoped row worker rejects FSGX options with 501. Always
-  // enforce sentinel and conduit rules again when reading the returned nodes.
+  // The catalog-scoped worker rejects FSGX options with 501. We can use
+  // direct links, but longer routes still need proof of enforcement.
   const rowWorker = endpoint.origin === DDK_ROW_SEARCH_ORIGIN && !legacy;
   return { href: endpoint.href, legacy, fsgxPolicy: rowWorker ? undefined : GRAPH_POLICY };
 }
@@ -85,10 +87,25 @@ function isGraphHop(hop: unknown): hop is DdkGraphHop {
     (hop.edgeState === undefined || isRecord(hop.edgeState));
 }
 
-function usableEdge(hop: DdkGraphHop, includeAssumedOpen: boolean, historical: boolean): boolean {
+/** An affirmative flag on either the edge or its target takes precedence. */
+function assumedOpenFlag({ edgeState, target }: DdkGraphHop): boolean | undefined | null {
+  const flags = [edgeState?.assumedOpen, edgeState?.assumed_open, target.assumedOpen, target.assumed_open];
+  if (flags.some((flag) => flag !== undefined && typeof flag !== 'boolean')) return null;
+  return flags.includes(true) ? true : flags.includes(false) ? false : undefined;
+}
+
+function usableEdge(
+  hop: unknown,
+  options: Pick<SixDegreesOptions, 'includeAssumedOpen' | 'asOfYear'> = {},
+  legacy = false
+): hop is DdkGraphHop {
+  if (!isGraphHop(hop)) return false;
   const state = hop.edgeState;
-  if (state?.conflict || state?.quarantined) return false;
-  return includeAssumedOpen || (!state?.assumedOpen && !state?.assumed_open && (historical || state?.current !== false));
+  const assumedOpen = assumedOpenFlag(hop);
+  if (assumedOpen === null || state?.conflict || state?.quarantined) return false;
+  // Without an explicit flag, an assumed-open link could look like a verified one.
+  if (options.includeAssumedOpen) return legacy || assumedOpen !== undefined;
+  return !assumedOpen && (options.asOfYear !== undefined || state?.current !== false);
 }
 
 function relTypeFromEdgeId(edgeId: string): string {
@@ -101,21 +118,37 @@ function entityIdOfNodeRef(ref: DdkGraphNodeRef): string {
   return String(ref.key[0] ?? '').trim();
 }
 
-function withheldIds(rawPaths: unknown[]): Set<string> {
+// A catalog row can have several key columns. In the entity graph, a
+// withdrawal follows the entity ID across both legacy and current node types.
+function neighborKey(dataset: unknown, key: unknown[]): string {
+  return dataset === 'entities' ? String(key[0]).trim() : `${dataset}:${JSON.stringify(key)}`;
+}
+
+function withheldIds(rawPaths: unknown[], neighbors = false): Set<string> {
   const withheld = new Set<string>();
   // A second path may repeat the same entity without its withdrawal flag.
   for (const path of rawPaths) {
     if (!isRecord(path) || !Array.isArray(path.hops)) continue;
     for (const node of [path.start, ...path.hops.map((hop: unknown) => isRecord(hop) ? hop.target : undefined)]) {
-      if (isRecord(node) && Array.isArray(node.key) && !safeRecordTree(node)) withheld.add(String(node.key[0]).trim());
+      if (isRecord(node) && Array.isArray(node.key) && !safeRecordTree(node)) {
+        withheld.add(neighbors ? neighborKey(node.dataset, node.key) : String(node.key[0]).trim());
+      }
     }
   }
   return withheld;
 }
 
+// Echoing the request is not evidence that the service enforced it. Older
+// viewers can omit all the flags that identify a prohibited intermediate.
+function confirmedPolicy(policy: unknown): boolean {
+  return isRecord(policy) && policy.enforced === true &&
+    policy.blockConduitTransit === true && policy.excludeSentinels === true;
+}
+
 function translateGraphPaths(
   payload: unknown,
   options: SixDegreesOptions,
+  legacy: boolean,
   elapsedMs: number
 ): SixDegreesSearchResult {
   const maxHops = Math.max(0, Math.min(DEFAULT_MAX_HOPS, Math.trunc(options.maxHops ?? DEFAULT_MAX_HOPS)));
@@ -136,13 +169,14 @@ function translateGraphPaths(
   if (!isRecord(payload) || !Array.isArray(payload.paths)) {
     throw new Error('Malformed graph paths response.');
   }
-  const { paths: rawPaths, ...metadata } = payload;
+  // filteredWithheld counts omitted paths. It is not a record visibility flag.
+  const { paths: rawPaths, filteredWithheld, ...metadata } = payload;
   if (!safeRecordTree(metadata) ||
       (payload.start !== undefined && !matchesEntity(payload.start, options.srcEntityId)) ||
       (payload.target !== undefined && !matchesEntity(payload.target, options.dstEntityId))) {
     throw new Error('This graph is unavailable.');
   }
-  if (payload.unread === true && !rawPaths.length && !payload.filteredWithheld) {
+  if (payload.unread === true && !rawPaths.length && !filteredWithheld) {
     throw new SpicyEntitiesClientError('Live graph search was incomplete.', 'unavailable');
   }
   const truncated = Boolean(payload.truncated || payload.more || payload.unread);
@@ -150,14 +184,17 @@ function translateGraphPaths(
   const withheld = withheldIds(rawPaths);
 
   const paths: ShortestPathMatch[] = [];
-  let directOnly = rawPaths.length > 0 && !payload.filteredWithheld;
+  const policyConfirmed = legacy || confirmedPolicy(metadata.fsgxPolicy);
+  let refused = Boolean(filteredWithheld) || withheld.size > 0;
   for (const rawPath of rawPaths) {
-    if (withheld.has(options.srcEntityId) || !isRecord(rawPath) || !Array.isArray(rawPath.hops) ||
-        !safeRecordTree(rawPath) || rawPath.hops.length > maxHops || (isRecord(rawPath.start) &&
-          (rawPath.start.sentinel || (Array.isArray(rawPath.start.key) && rawPath.start.key[0] !== options.srcEntityId)))) {
-      directOnly = false;
+    if (!safeRecordTree(rawPath)) {
+      refused = true;
       continue;
     }
+    if (withheld.has(options.srcEntityId) || !isRecord(rawPath) || !Array.isArray(rawPath.hops) ||
+        rawPath.hops.length > maxHops || rawPath.hops.length < (options.minHops ?? 1) ||
+        (rawPath.hops.length > 1 && !policyConfirmed) || (isRecord(rawPath.start) &&
+          (rawPath.start.sentinel || (Array.isArray(rawPath.start.key) && rawPath.start.key[0] !== options.srcEntityId)))) continue;
     let prevId = options.srcEntityId;
     const start = rawPath.start ?? payload.start;
     let prevName = isRecord(start) && typeof start.label === 'string' ? start.label : prevId;
@@ -167,11 +204,11 @@ function translateGraphPaths(
 
     for (let i = 0; i < rawPath.hops.length; i++) {
       const hop: unknown = rawPath.hops[i];
-      if (!isGraphHop(hop) || !usableEdge(hop, includeAssumedOpen, options.asOfYear !== undefined)) {
+      if (!usableEdge(hop, options, legacy)) {
         skippedUnsafe = true;
         break;
       }
-      const assumedOpen = Boolean(hop.edgeState?.assumedOpen || hop.edgeState?.assumed_open);
+      const assumedOpen = assumedOpenFlag(hop) === true;
       const nextId = entityIdOfNodeRef(hop.target);
       if (withheld.has(nextId) || !isValidEntityId(nextId) || entityIds.includes(nextId) || !matchesEntity(hop.target, nextId) ||
           (i < rawPath.hops.length - 1 && hop.target.conduit)) {
@@ -203,12 +240,7 @@ function translateGraphPaths(
       prevName = nextLabel;
     }
 
-    if (skippedUnsafe || prevId !== options.dstEntityId || hopsDetail.length === 0) {
-      directOnly = false;
-      continue;
-    }
-    if (hopsDetail.length < (options.minHops ?? 1)) continue;
-    directOnly = false;
+    if (skippedUnsafe || prevId !== options.dstEntityId || hopsDetail.length === 0) continue;
     paths.push({
       tier: 1,
       hops: hopsDetail.length,
@@ -221,9 +253,11 @@ function translateGraphPaths(
     });
   }
 
-  // A shortest-path service that returned only direct links cannot establish
-  // whether a longer route exists. The published graph can answer this query.
-  if (directOnly) throw new SpicyEntitiesClientError('Indirect paths unavailable.', 'unavailable');
+  // Rejected shortest paths cannot rule out a longer eligible connection.
+  // A privacy refusal, unlike an inconclusive search, must never trigger another lookup.
+  if (rawPaths.length && !paths.length && !refused) {
+    throw new SpicyEntitiesClientError('No live route could be verified.', 'unavailable');
+  }
 
   return {
     ...base,
@@ -301,7 +335,7 @@ export async function queryDdkGraphPaths(
   };
 
   const payload = await postGraph(endpoint.href, body, requestOptions);
-  return translateGraphPaths(payload, options, performance.now() - startedAt);
+  return translateGraphPaths(payload, options, endpoint.legacy, performance.now() - startedAt);
 }
 
 /** A page of direct links. The tracer's ranked two-hop analysis still comes from its published file. */
@@ -323,12 +357,12 @@ export async function queryDdkGraphNeighbors(
       payload.node.dataset !== node.dataset || JSON.stringify(payload.node.key) !== JSON.stringify(node.key)) {
     throw new Error('Malformed graph neighbors response.');
   }
-  const { neighbors, ...metadata } = payload;
+  const { neighbors, filteredWithheld: _omitted, ...metadata } = payload;
   if (!safeRecordTree(metadata) || payload.node.sentinel) throw new Error('This graph is unavailable.');
-  const withheld = withheldIds([{ hops: neighbors }]);
+  const withheld = withheldIds([{ hops: neighbors }], true);
   const visible = neighbors.filter((hop): hop is DdkGraphHop =>
-    isGraphHop(hop) && safeRecordTree(hop) && usableEdge(hop, false, false) &&
-    !withheld.has(entityIdOfNodeRef(hop.target))
+    usableEdge(hop) && safeRecordTree(hop) &&
+    !withheld.has(neighborKey(hop.target.dataset, hop.target.key))
   );
   return {
     neighbors: visible,

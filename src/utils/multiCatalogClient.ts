@@ -21,6 +21,7 @@ import type {
   MemberVotesPayload,
   MultiCatalogSearchResponse,
   SearchEngine,
+  SearchOptions,
   ShowOpening,
   TopicBriefingPayload,
 } from '../types/entities.ts';
@@ -73,9 +74,19 @@ export function fetchLiveActivity(signal?: AbortSignal): Promise<LiveActivityFee
 /** Loaded on the first search: it is not needed to show a page. */
 let loadSearchEngine = async (): Promise<SearchEngine> => (await import('./siteSearch.ts')).siteSearch;
 
+let isMatchVisible: SearchEngine['isMatchVisible'];
+
 /** Puts another search engine behind the search box. docs/SEARCH_ENGINE.md says what it must return. */
 export function provideSearchEngine(loader: () => Promise<SearchEngine>): void {
   loadSearchEngine = loader;
+  isMatchVisible = undefined;
+}
+
+/** Shared previews and cached answers can predate a withdrawal on a different query. */
+export function recheckSearchResponse(answer: MultiCatalogSearchResponse): MultiCatalogSearchResponse {
+  if (!isMatchVisible) return answer;
+  const matches = answer.matches.filter(isMatchVisible);
+  return matches.length === answer.matches.length ? answer : { ...answer, matches };
 }
 
 function publicSearchResponse(result: MultiCatalogSearchResponse): MultiCatalogSearchResponse {
@@ -87,11 +98,15 @@ function publicSearchResponse(result: MultiCatalogSearchResponse): MultiCatalogS
 
 export async function fetchMultiCatalogSearch(
   query: string,
-  options?: { exact?: boolean; onLocal?: (response: MultiCatalogSearchResponse) => void }
+  options?: Partial<SearchOptions>
 ): Promise<MultiCatalogSearchResponse> {
   const onLocal = options?.onLocal;
-  const result = await (await loadSearchEngine()).search(query, {
+  const engine = await loadSearchEngine();
+  options?.signal?.throwIfAborted();
+  isMatchVisible = engine.isMatchVisible;
+  const result = await engine.search(query, {
     exact: options?.exact ?? false,
+    signal: options?.signal,
     onLocal: onLocal && ((local) => onLocal(publicSearchResponse(local))),
   });
   return publicSearchResponse(result);

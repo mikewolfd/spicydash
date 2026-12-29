@@ -125,7 +125,7 @@ test('both eager and range-read graph nodes credit the named source behind each 
   }
 });
 
-test('live 404, 500 and 501 responses share one pinned graph, but a 403 or dated request never reuses it', async (t) => {
+test('404, 500, 501 and unconfirmed two-hop answers share a pinned graph, but a 403 or dated request never reuses it', async (t) => {
   const { nodes, topology } = manifest.graphArtifacts!;
   const publication = {
     schemaVersion: 'spicyentities.publication.v2', releaseId: 'test-release', lockSha256: 'a'.repeat(64),
@@ -140,6 +140,10 @@ test('live 404, 500 and 501 responses share one pinned graph, but a 403 or dated
   t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     if (String(input) === GRAPH_PATHS_URL) {
       liveReads++;
+      if (status === 200) return Response.json({ paths: [{ hops: ['org:unverified', 'org:omega'].map((id) => ({
+        edgeId: 'owner_of', direction: 'out', target: { dataset: 'organizations', key: [id], external: false },
+        edgeState: { current: true, conflict: false, quarantined: false, asserted: true },
+      })) }] });
       return new Response(null, { status });
     }
     if (String(input) === SPICYENTITIES_PUBLICATION_URL) {
@@ -153,13 +157,13 @@ test('live 404, 500 and 501 responses share one pinned graph, but a 403 or dated
   assert.equal(short.found, false);
   assert.equal(longer.hopCount, 2);
   assert.equal(longer.manifest?.releaseId, publication.releaseId);
-  for (status of [500, 501]) {
+  for (status of [500, 501, 200]) {
     assert.equal((await trace(4)).manifest, longer.manifest);
   }
   await assert.rejects(findPath('org:alpha', 'org:omega', 2, { minHops: 1, asOfYear: 2024 }), { code: 'unavailable' });
   status = 403;
   await assert.rejects(trace(3), { status: 403 });
-  assert.equal(liveReads, 6);
+  assert.equal(liveReads, 7);
   assert.equal(manifestReads, 1);
   assert.deepEqual(wholeFileReads.sort(), [nodes.url, topology.url].sort());
 });

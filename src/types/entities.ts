@@ -136,6 +136,10 @@ export interface SitePageMatch {
 /** What the pages read from search. docs/SEARCH_ENGINE.md explains each field. */
 export interface MultiCatalogSearchResponse {
   query: string;
+  /** Local matches are ready while additional catalogs are still answering. */
+  livePending?: boolean;
+  /** At least one requested source could not answer completely. */
+  degraded?: boolean;
   /** Best match first. */
   matches: LiveSearchMatch[];
   /** Best match first. */
@@ -155,14 +159,18 @@ export interface MultiCatalogSearchResponse {
   intentNote?: { modifier: string; label: string; href: string };
 }
 
-/** Answers searches. All matching happens behind this, none in the browser. */
+export interface SearchOptions {
+  /** Ask for the words as typed, without a spelling correction. */
+  exact: boolean;
+  signal?: AbortSignal;
+  /** A usable local answer while live records are loading. Only the returned answer is final. */
+  onLocal?: (response: MultiCatalogSearchResponse) => void;
+}
+
 export interface SearchEngine {
-  /** `exact` asks for the words as typed, without a spelling correction. */
-  search(query: string, options: {
-    exact: boolean;
-    /** A usable local answer while live records are loading. Only the returned answer is final. */
-    onLocal?: (response: MultiCatalogSearchResponse) => void;
-  }): Promise<MultiCatalogSearchResponse>;
+  /** Recheck earlier answers after another query reports a withdrawal. */
+  isMatchVisible?: (match: LiveSearchMatch) => boolean;
+  search(query: string, options: SearchOptions): Promise<MultiCatalogSearchResponse>;
 }
 
 export interface ExecutiveOrderSection {

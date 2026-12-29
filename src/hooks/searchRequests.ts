@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { classifyFetchError, type SafeErrorInfo } from '../utils/userSafeError';
 import type { MultiCatalogSearchResponse } from '../types/entities';
-import { fetchMultiCatalogSearch } from '../utils/multiCatalogClient';
+import { fetchMultiCatalogSearch, recheckSearchResponse } from '../utils/multiCatalogClient';
 import { TtlCache } from '../utils/ttlCache';
 
 /** One store for the search box suggestions and the results page, so the same words are asked once. */
@@ -18,42 +18,67 @@ export function readLoadedSearch(
   query: string,
   exact = false
 ): MultiCatalogSearchResponse | undefined {
-  return searchResponses.get(searchKey(query, exact));
+  const answer = searchResponses.get(searchKey(query, exact));
+  return answer && recheckSearchResponse(answer);
 }
 
 type ShowAnswer = (response: MultiCatalogSearchResponse) => void;
-interface PendingPreview {
-  answer?: MultiCatalogSearchResponse;
+interface PendingSearch {
+  controller: AbortController;
+  preview?: MultiCatalogSearchResponse;
   listeners: Set<ShowAnswer>;
+  result: Promise<MultiCatalogSearchResponse>;
 }
 
-// A reader may submit a suggestion after the local answer and before DDK finishes.
-// Replay that preview to the results page, but cache only the final answer.
-const previews = new TtlCache<PendingPreview>({ ttlMs: 30_000, maxEntries: 40 });
+const pending = new TtlCache<PendingSearch>({ ttlMs: 30_000, maxEntries: 40 });
 
-export function loadSearch(query: string, exact = false, onLocal?: ShowAnswer): Promise<MultiCatalogSearchResponse> {
+function startSearch(key: string, query: string, exact: boolean): PendingSearch {
+  const controller = new AbortController();
+  const request: PendingSearch = {
+    controller,
+    listeners: new Set(),
+    result: fetchMultiCatalogSearch(query, {
+      exact,
+      signal: controller.signal,
+      onLocal(answer) {
+        request.preview = answer;
+        for (const show of request.listeners) show(answer);
+      },
+    }).then((answer) => {
+      controller.signal.throwIfAborted();
+      if (pending.get(key) === request && !answer.degraded) searchResponses.set(key, answer);
+      return answer;
+    }).finally(() => {
+      if (pending.get(key) === request) pending.delete(key);
+    }),
+  };
+  pending.set(key, request);
+  return request;
+}
+
+// The search box and results page can join or leave in either order. Only the
+// last reader cancels the live fetch. Never let its cleanup evict a newer retry.
+export async function loadSearch(query: string, exact = false, onLocal?: ShowAnswer, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const loaded = readLoadedSearch(query, exact);
+  if (loaded) return loaded;
   const key = searchKey(query, exact);
-  const result = searchResponses.getOrLoad(key, async () => {
-    const preview: PendingPreview = { listeners: new Set() };
-    previews.set(key, preview);
-    try {
-      return await fetchMultiCatalogSearch(query, {
-        exact,
-        onLocal(answer) {
-          preview.answer = answer;
-          for (const show of preview.listeners) show(answer);
-        },
-      });
-    } finally {
-      previews.delete(key);
-    }
+  const request = pending.get(key) ?? startSearch(key, query, exact);
+  const show = (answer: MultiCatalogSearchResponse) => onLocal?.(answer);
+  request.listeners.add(show);
+  return new Promise<MultiCatalogSearchResponse>((resolve, reject) => {
+    const cancel = () => {
+      request.listeners.delete(show);
+      if (!request.listeners.size) {
+        if (pending.get(key) === request) pending.delete(key);
+        request.controller.abort();
+      }
+      reject(signal?.reason);
+    };
+    signal?.addEventListener('abort', cancel, { once: true });
+    request.result.then(resolve, reject).finally(() => signal?.removeEventListener('abort', cancel));
+    if (request.preview) show(recheckSearchResponse(request.preview));
   });
-  const preview = previews.get(key);
-  if (onLocal && preview) {
-    if (preview.answer) onLocal(preview.answer);
-    else preview.listeners.add(onLocal);
-  }
-  return result;
 }
 
 interface SearchOutcome {
@@ -77,20 +102,22 @@ export function useSearchRequest(query: string | null, exact: boolean, mode: 're
 
   useEffect(() => {
     if (!enabled || query === null || loaded) return;
-    let active = true;
+    const controller = new AbortController();
+    const { signal } = controller;
     const timer = setTimeout(() => {
       const show = (response: MultiCatalogSearchResponse) => {
-        if (active) setSettled({ key: requestKey, response });
+        if (!signal.aborted) setSettled({ key: requestKey, response });
       };
-      loadSearch(query, exact, show).then(show).catch((err: unknown) => {
+      loadSearch(query, exact, show, signal).then(show).catch((err: unknown) => {
+        if (signal.aborted) return;
         const subject = mode === 'results' ? 'search results' : 'instant suggestions';
         console.warn('[searchRequests] search failed:', err);
-        if (active) setSettled({ key: requestKey, error: classifyFetchError(err, subject) });
+        setSettled({ key: requestKey, error: classifyFetchError(err, subject) });
       });
     }, mode === 'results' ? 100 : 180);
     return () => {
-      active = false;
       clearTimeout(timer);
+      controller.abort();
     };
   }, [query, exact, loaded, requestKey, mode, enabled]);
 
@@ -100,7 +127,7 @@ export function useSearchRequest(query: string | null, exact: boolean, mode: 're
       ? settled
       : null;
   return {
-    response: outcome?.response,
+    response: outcome?.response && recheckSearchResponse(outcome.response),
     error: outcome?.error ?? null,
     loading: enabled && query !== null && outcome === null,
     retry: useCallback(() => setRetryNonce((n) => n + 1), []),

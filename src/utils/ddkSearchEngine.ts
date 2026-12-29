@@ -9,6 +9,7 @@ import { creditsOf, isPublicRecord, safeRecordTree } from './entities/publicReco
  * static matches ahead of full-text hits, and publishes the local answer while DDK searches.
  */
 import { DDK_CATALOG_WEB_URL, DDK_SEARCH_API_URL } from '../config/catalogUrls.ts';
+import { RECORD_DEFINITIONS } from '../data/recordDefinitions.ts';
 import { ALL_ARCHETYPES } from '../data/archetypeRegistry.ts';
 import type {
   LiveSearchMatch,
@@ -39,6 +40,7 @@ const DEFAULT_MAX_PER_CATALOG = 18;
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 const LIVE_CACHE_TTL_MS = 60 * 1000;
 const LIVE_CACHE_MAX_ENTRIES = 64;
+const MAX_KNOWN_WITHHELD = 4096;
 const CORPORATE_SUFFIX_RE = /\s+(?:inc|incorporated|corp|corporation|llc|llp|co|company|ltd)$/;
 
 type SearchCatalog = LiveSearchMatch['catalog'];
@@ -68,7 +70,7 @@ const DATASET_ROUTES: Readonly<Record<string, DatasetRouteSpec>> = {
   bills: { archetype: 'bill-diff', catalog: 'spicygov', coverageLabel: 'bill titles' },
   scdb_cases: { archetype: 'court-case', catalog: 'spicygov', coverageLabel: 'court cases' },
   court_cases: { archetype: 'court-case', catalog: 'spicygov', coverageLabel: 'court cases' },
-  hearing_transcripts: { archetype: 'hearing-video', catalog: 'congressional-tech', coverageLabel: 'hearings' },
+  hearing_transcripts: { keyField: 'package_id', archetype: 'hearing-video', catalog: 'spicygov', coverageLabel: 'hearings' },
   hearings: { archetype: 'hearing-video', catalog: 'congressional-tech', coverageLabel: 'hearings' },
   meetings: { archetype: 'hearing-video', catalog: 'congressional-tech', coverageLabel: 'hearings' },
   oira_reviews: { archetype: 'federal-rule', catalog: 'spicygov', coverageLabel: 'federal rules' },
@@ -77,7 +79,7 @@ const DATASET_ROUTES: Readonly<Record<string, DatasetRouteSpec>> = {
   executive_orders: { archetype: 'executive-order', catalog: 'spicygov', coverageLabel: 'executive orders' },
   members: { archetype: 'member-of-congress', catalog: 'congressional-tech', coverageLabel: 'entities' },
   committees: { archetype: 'congressional-committee', catalog: 'congressional-tech', coverageLabel: 'entities' },
-  fjc_judges: { archetype: 'federal-judge', catalog: 'spicyentities', coverageLabel: 'entities' },
+  fjc_judges: { keyField: 'nid', archetype: 'federal-judge', catalog: 'spicygov', coverageLabel: 'entities' },
   entities: { archetype: 'corporate-family', catalog: 'spicyentities', coverageLabel: 'entities' },
   organizations: tableRoute('spicyentities', 'corporate-family', 'Organization', 'organizations', 'congressional-tech'),
   people: tableRoute('spicyentities', 'lobbyist-witness', 'Person', 'people', 'congressional-tech'),
@@ -90,17 +92,17 @@ const DATASET_ROUTES: Readonly<Record<string, DatasetRouteSpec>> = {
   gao_reports: { keyField: 'report_id', archetype: 'gao-report', catalog: 'spicygov', coverageLabel: 'GAO reports' },
   crs_reports: { keyField: 'report_id', archetype: 'crs-report', catalog: 'spicygov', coverageLabel: 'CRS reports' },
   dockets: { archetype: 'docket', catalog: 'spicyregs', coverageLabel: 'rulemaking dockets' },
-  fara_foreign_principals: { archetype: 'foreign-principal', catalog: 'spicygov', coverageLabel: 'foreign clients' },
+  fara_foreign_principals: tableRoute('spicygov', 'foreign-principal', 'Foreign client', 'foreign clients'),
   fec_committees: { archetype: 'pac-committee', catalog: 'spicygov', coverageLabel: 'political committees' },
-  irs527_form8871: { archetype: 'nonprofit-527', catalog: 'spicygov', coverageLabel: 'nonprofits' },
+  irs527_form8871: tableRoute('spicygov', 'nonprofit-527', 'Political organization notice', 'nonprofits'),
   nonprofits: { archetype: 'nonprofit', catalog: 'spicygov', coverageLabel: 'nonprofits' },
   roll_call_votes: { keyField: 'vote_id', archetype: 'roll-call-vote', catalog: 'spicygov', coverageLabel: 'votes' },
-  nominations: { archetype: 'nomination', catalog: 'spicygov', coverageLabel: 'nominations' },
-  amendments: { archetype: 'amendment', catalog: 'spicygov', coverageLabel: 'amendments' },
+  nominations: { keyField: 'nomination_id', archetype: 'nomination', catalog: 'spicygov', otherCatalog: 'congressional-tech', coverageLabel: 'nominations' },
+  amendments: { keyField: 'amendment_id', archetype: 'amendment', catalog: 'spicygov', coverageLabel: 'amendments' },
   fcc_proceedings: { archetype: 'fcc-proceeding', catalog: 'spicygov', coverageLabel: 'FCC proceedings' },
-  gao_decisions: { archetype: 'gao-decision', catalog: 'spicygov', coverageLabel: 'GAO decisions' },
+  gao_decisions: { keyField: 'decision_number', archetype: 'gao-decision', catalog: 'spicygov', coverageLabel: 'GAO decisions' },
   grant_opportunities: { archetype: 'grant-opportunity', catalog: 'spicygov', coverageLabel: 'grants' },
-  cfr_parts: { archetype: 'cfr-part', catalog: 'refspec', coverageLabel: 'CFR parts' },
+  cfr_parts: tableRoute('refspec', 'cfr-part', 'Part of the federal rule book', 'CFR parts'),
   sanctions: { archetype: 'sanction', catalog: 'spicygov', coverageLabel: 'sanctions' },
   agency_lawsuits: { archetype: 'agency-lawsuit', catalog: 'spicygov', coverageLabel: 'lawsuits' },
 
@@ -111,7 +113,7 @@ const DATASET_ROUTES: Readonly<Record<string, DatasetRouteSpec>> = {
   cfr_sections: tableRoute('spicygov', 'cfr-part', 'Code of Federal Regulations section', 'regulations', 'spicyregs'),
   state_comments: tableRoute('spicyregs', 'docket', 'State rule comment', 'public comments'),
   fcc_filings: tableRoute('spicyregs', 'fcc-proceeding', 'FCC filing', 'FCC filings', 'spicygov'),
-  unified_agenda: tableRoute('spicyregs', 'federal-rule', 'Planned rule', 'federal rules'),
+  unified_agenda: tableRoute('spicyregs', 'federal-rule', 'Planned rule', 'federal rules', 'spicygov'),
   oira_meetings: tableRoute('spicyregs', 'federal-rule', 'Rule review meeting', 'federal rules', 'spicygov'),
   court_opinions: tableRoute('spicygov', 'court-case', 'Court opinion', 'court opinions'),
   court_parentheticals: tableRoute('spicygov', 'court-case', 'Court citation', 'court opinions'),
@@ -229,17 +231,28 @@ function extractKeyText(row: Record<string, unknown>, locator: Record<string, un
   return '';
 }
 
+function needsTable(route: DatasetRouteSpec, key: string): boolean {
+  if (route.tableLabel || (route.keyField && key.includes('::'))) return true;
+  const { archetype } = route;
+  return (archetype === 'nomination' || archetype === 'gao-decision' || archetype === 'amendment') &&
+    !RECORD_DEFINITIONS[archetype].keyShape.test(key);
+}
+
 /** Match the DDK viewer's /table links. A filter on one field can return several related rows. */
 function tableUrl(catalog: SearchCatalog, dataset: string, primaryKey: unknown): string {
   const url = new URL('table', DDK_CATALOG_WEB_URL);
   url.searchParams.set('catalog', catalog);
   url.searchParams.set('dataset', dataset.trim().toLowerCase().replaceAll('_', '-'));
   if (isPlainRecord(primaryKey)) {
-    const field = 'comment_id' in primaryKey ? 'comment_id' : Object.keys(primaryKey)[0];
-    const value = primaryKey[field];
-    if (/^[a-z][a-z0-9_]*$/i.test(field) && (typeof value === 'string' || Number.isSafeInteger(value))) {
-      url.searchParams.set('find', field);
-      url.searchParams.set('is', String(value));
+    const field = Object.hasOwn(primaryKey, 'comment_id') ? 'comment_id'
+      : Object.hasOwn(primaryKey, 'citation') ? 'citation' : Object.keys(primaryKey)[0];
+    if (typeof field === 'string' && /^[a-z][a-z0-9_]*$/i.test(field)) {
+      const value = primaryKey[field];
+      const filter = typeof value === 'string' ? value.trim() : Number.isSafeInteger(value) ? String(value) : '';
+      if (filter) {
+        url.searchParams.set('find', field);
+        url.searchParams.set('is', filter);
+      }
     }
   }
   return url.href;
@@ -267,13 +280,16 @@ export function normalizeDdkSearchResponse(
   payload: unknown,
   fallbackCatalog?: SearchCatalog
 ): { candidates: DdkSearchRowCandidate[]; coverageLabels: string[]; degraded: boolean; withheld?: Set<string> } {
-  if (!isPlainRecord(payload)) return { candidates: [], coverageLabels: [], degraded: false };
+  if (!isPlainRecord(payload) || (!Array.isArray(payload.results) && !Array.isArray(payload.rows))) {
+    return { candidates: [], coverageLabels: [], degraded: true };
+  }
   const rawList = Array.isArray(payload.results)
     ? payload.results
     : Array.isArray(payload.rows)
       ? payload.rows
       : [];
-  const publicResponse = isPublicRecord(payload);
+  const { filteredWithheld: _omitted, ...response } = payload;
+  const publicResponse = isPublicRecord(response);
   const topCatalog = normalizeCatalogName(payload.catalog ?? payload.catalogId);
   const skipped = Array.isArray(payload.skippedCatalogs) && payload.skippedCatalogs.length > 0;
   const degraded = Boolean(payload.degraded || payload.unread || skipped);
@@ -300,7 +316,7 @@ export function normalizeDdkSearchResponse(
       ? joinKeyParts([locator.primaryKey[route.keyField]]) : rawKey;
     if (!key) continue;
     if (!publicResponse || !safeRecordTree(row)) {
-      withheld.add(key);
+      withheld.add(key.toLowerCase());
       continue;
     }
     if (!route) continue;
@@ -324,7 +340,8 @@ export function normalizeDdkSearchResponse(
     const source = locator?.catalogId ?? row.catalog ?? row.catalogId;
     const catalog = source === undefined ? topCatalog ?? fallbackCatalog ?? route.catalog : normalizeCatalogName(source);
     if (!catalog) continue;
-    if (route.tableLabel && catalog !== route.catalog && catalog !== route.otherCatalog) continue;
+    const useTable = needsTable(route, key);
+    if (useTable && catalog !== route.catalog && catalog !== route.otherCatalog) continue;
     const label = route.tableLabel ?? spec.label;
     const score = typeof row.score === 'string' && row.score.trim() ? Number(row.score) : row.score;
     const rawScore = typeof score === 'number' && Number.isFinite(score)
@@ -343,7 +360,7 @@ export function normalizeDdkSearchResponse(
         key,
         archetype: spec.id,
         archetypeLabel: label,
-        ...(route.tableLabel && {
+        ...(useTable && {
           externalUrl: tableUrl(catalog, dataset, locator?.primaryKey),
           externalLabel: 'Open source table',
         }),
@@ -358,7 +375,7 @@ export function normalizeDdkSearchResponse(
     });
   }
 
-  const visible = candidates.filter(({ match }) => !withheld.has(match.key));
+  const visible = candidates.filter(({ match }) => !withheld.has(match.key.toLowerCase()));
   return { candidates: visible, coverageLabels: [...new Set(visible.map((item) => item.coverageLabel))], degraded,
     ...(withheld.size && { withheld }) };
 }
@@ -388,14 +405,30 @@ export function mergeSearchMatchesSafely(
   const merged: LiveSearchMatch[] = [];
   const catalogCounts = new Map<string, number>();
 
-  // Different tables can share a display type and a local ID, such as a rule and its full text.
-  const resultKey = (match: LiveSearchMatch) => match.externalUrl
-    ? `${match.externalUrl}#${match.key}` : searchRecordKey(match);
-  const activeCredits = new Map(liveCandidates.flatMap(({ match }) =>
-    match.credits?.length ? [[resultKey(match), match.credits] as const] : []));
-  const pushIfNew = (match: LiveSearchMatch, enforceCap: boolean): boolean => {
-    if (!safeRecordTree(match)) return false;
-    const recKey = resultKey(match);
+  // Only SpicyEntities people and organizations share their identity with
+  // local profiles. Other tables can reuse the same key for different records.
+  const profiles = new Map(fallbackMatches.filter((m) =>
+    !m.externalUrl && /^(org|person):/i.test(m.key) && safeRecordTree(m)
+  ).map((m) => [m.key.toLowerCase(), m]));
+  const resultKey = (m: LiveSearchMatch) => {
+    const id = m.key.toLowerCase();
+    if ((!m.externalUrl || m.catalog === 'spicyentities') && profiles.has(id)) return id;
+    return m.externalUrl ? `${m.externalUrl}#${m.key}` : searchRecordKey(m);
+  };
+  const activeCredits = new Map<string, NonNullable<LiveSearchMatch['credits']>>();
+  for (const { match } of liveCandidates) {
+    if (!match.credits?.length || !safeRecordTree(match)) continue;
+    const id = resultKey(match);
+    const credits = activeCredits.get(id) ?? [];
+    for (const credit of match.credits) {
+      if (!credits.some((item) => item.license === credit.license && item.group === credit.group)) credits.push(credit);
+    }
+    activeCredits.set(id, credits);
+  }
+  const pushIfNew = (candidate: LiveSearchMatch, enforceCap: boolean): boolean => {
+    if (!safeRecordTree(candidate)) return false;
+    const recKey = resultKey(candidate);
+    const match = profiles.get(recKey) ?? candidate;
     if (seen.has(recKey)) return false;
     if (enforceCap) {
       const count = catalogCounts.get(match.catalog) ?? 0;
@@ -406,7 +439,12 @@ export function mergeSearchMatchesSafely(
     }
     seen.add(recKey);
     const credits = activeCredits.get(recKey);
-    merged.push(credits ? { ...match, credits } : match);
+    if (credits) {
+      const existing = match.credits?.filter((item) => !credits.some((c) => c.license === item.license && c.group === item.group));
+      merged.push({ ...match, credits: [...(existing ?? []), ...credits] });
+    } else {
+      merged.push(match);
+    }
     return true;
   };
 
@@ -485,8 +523,20 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
           maxEntries: LIVE_CACHE_MAX_ENTRIES,
         });
   let cooldownUntil = 0;
+  const knownWithheld = new Set<string>();
+  const isMatchVisible = (match: LiveSearchMatch) => !knownWithheld.has(match.key.toLowerCase()) &&
+    !match.groupedSamRegistrations?.some((item) => knownWithheld.has(item.key.toLowerCase()));
 
-  const fetchLive = async (query: string, exact: boolean) => {
+  function rememberWithheld(ids?: Set<string>) {
+    if (!ids) return;
+    for (const id of ids) {
+      knownWithheld.delete(id);
+      knownWithheld.add(id);
+      if (knownWithheld.size > MAX_KNOWN_WITHHELD) knownWithheld.delete(knownWithheld.values().next().value!);
+    }
+  }
+
+  const fetchLive = async (query: string, exact: boolean, signal?: AbortSignal) => {
     if (!isAllowedSearchEndpointUrl(endpointUrl, allowLocalHttp)) {
       throw new Error('Disallowed live search endpoint URL.');
     }
@@ -496,37 +546,48 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
     target.searchParams.set('limit', String(limit));
     target.searchParams.set('page', '1');
     if (exact) target.searchParams.set('searchMode', 'literal');
+    const timeout = AbortSignal.timeout(timeoutMs);
     const res = await strictBrowserFetch(
       target.href,
       {
         method: 'GET',
         headers: { Accept: 'application/json' },
         redirect: 'error',
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       },
       fetchImpl
     );
     if (res.redirected || (res.status >= 300 && res.status < 400)) {
       await discardBody(res);
-      throw new Error('Live search redirected unexpectedly.');
+      throw Object.assign(new Error('Live search redirected unexpectedly.'), { redirected: true, status: res.status });
     }
     if (!res.ok) {
       await discardBody(res);
-      throw new Error(`HTTP ${res.status}`);
+      throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
     }
     const payload = await readBoundedJson(res, MAX_RESPONSE_BYTES, 'Live search response');
+    signal?.throwIfAborted();
     return normalizeDdkSearchResponse(payload);
   };
 
-  async function loadLive(query: string, exact: boolean, cacheKey: string) {
+  async function loadLive(query: string, exact: boolean, cacheKey: string, signal?: AbortSignal) {
     const startedAt = now();
     try {
-      return cache
+      // The UI shares one signal across subscribers. Unrelated callers must not
+      // join a fetch that another controller can cancel.
+      const live = cache && !signal
         ? await cache.getOrLoad(cacheKey, () => fetchLive(query, exact))
-        : await fetchLive(query, exact);
+        : await fetchLive(query, exact, signal);
+      signal?.throwIfAborted();
+      if (live.degraded) cache?.delete(cacheKey);
+      else if (signal) cache?.set(cacheKey, live);
+      rememberWithheld(live.withheld);
+      return live;
     } catch (err) {
-      // One slow fan-out says nothing about the next query. Back off on service failures.
-      if (!(err instanceof Error && err.name === 'TimeoutError')) cooldownUntil = now() + cooldownMs;
+      if (signal?.aborted || (err instanceof Error && err.name === 'AbortError')) return null;
+      // Client errors and gateway timeouts can be specific to one query.
+      if (err instanceof TypeError || (isPlainRecord(err) && (err.redirected === true ||
+          [429, 500, 502, 503].includes(Number(err.status))))) cooldownUntil = now() + cooldownMs;
       console.warn('[ddkSearchEngine] live search unavailable, using built-in index', {
         source: 'ddk-search-graph-v2',
         op: 'search',
@@ -538,29 +599,32 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
   }
 
   return {
-    async search(rawQuery, { exact, onLocal }): Promise<MultiCatalogSearchResponse> {
+    isMatchVisible,
+    async search(rawQuery, { exact, onLocal, signal }): Promise<MultiCatalogSearchResponse> {
+      signal?.throwIfAborted();
       const query = rawQuery.trim();
-      // A cached withdrawal must also suppress the local copy during a service cooldown.
       const cacheKey = `${catalogIds}:${exact ? 'exact' : 'std'}:${query.toLowerCase()}`;
       const cached = cache?.get(cacheKey);
-      let pending = !cached && query.length >= MIN_QUERY_CHARS && now() >= cooldownUntil &&
-        !buildUnsupportedQueryMessage(parseStructuredQuery(query));
-      const remote = pending ? loadLive(query, exact, cacheKey).finally(() => { pending = false; }) : cached;
-      const fallbackResult = await fallback.search(rawQuery, { exact });
-      const local = { ...fallbackResult, matches: fallbackResult.matches.filter(safeRecordTree) };
+      const eligible = query.length >= MIN_QUERY_CHARS && !buildUnsupportedQueryMessage(parseStructuredQuery(query));
+      let pending = !cached && eligible && now() >= cooldownUntil;
+      const remote = pending ? loadLive(query, exact, cacheKey, signal).finally(() => { pending = false; }) : cached;
+      const fallbackResult = await fallback.search(rawQuery, { exact, signal });
+      signal?.throwIfAborted();
+      const local = { ...fallbackResult, matches: fallbackResult.matches.filter((m) => safeRecordTree(m) && isMatchVisible(m)) };
       if (pending && onLocal && (local.matches.length || local.topics.length || local.dashboards.length || local.nameAnswers?.length)) {
-        onLocal({ ...local, aliasNote: 'Searching more public records…' });
+        onLocal({ ...local, livePending: true });
       }
 
       const live = await remote;
-      if (live?.withheld) {
-        const hidden = live.withheld;
-        local.matches = local.matches.filter((match) => !hidden.has(match.key) &&
-          !match.groupedSamRegistrations?.some((item) => hidden.has(item.key)));
-      }
-      if (!live?.candidates.length) return local;
+      signal?.throwIfAborted();
+      if (cached) rememberWithheld(cached.withheld);
+      // Another query may have learned a withdrawal during either lookup.
+      local.matches = local.matches.filter(isMatchVisible);
+      if (eligible && (!live || live.degraded)) local.degraded = true;
+      const candidates = live?.candidates.filter(({ match }) => isMatchVisible(match));
+      if (!live || !candidates?.length) return local;
 
-      const matches = mergeSearchMatchesSafely(local.matches, live.candidates, {
+      const matches = mergeSearchMatchesSafely(local.matches, candidates, {
         limit,
         maxPerCatalog,
         query,
@@ -568,7 +632,7 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
       const keepLocalNote = Boolean(local.correction || local.nameAnswers?.length);
       const aliasNote = keepLocalNote
         ? local.aliasNote
-        : buildLiveCoverageNote(live.coverageLabels, live.degraded);
+        : buildLiveCoverageNote([...new Set(candidates.map((item) => item.coverageLabel))], live.degraded);
       const { aliasNote: _dropped, ...localWithoutNote } = local;
       return {
         ...localWithoutNote,

@@ -50,12 +50,16 @@ interface SearchResultsViewProps {
 }
 
 function SearchResultsNotices({
+  livePending,
+  degraded,
   correction,
   aliasNote,
   intentNote,
   hasResults,
   onSearchOriginal,
 }: {
+  livePending: boolean;
+  degraded: boolean;
   correction: { reason: string; originalQuery: string } | null;
   aliasNote: string | null;
   intentNote: { modifier: string; label: string; href: string } | null;
@@ -79,7 +83,11 @@ function SearchResultsNotices({
           </button>
         </Notice>
       )}
-      {aliasNote && !correction && hasResults && (
+      {livePending && <p role="status" className="mb-6 text-sm text-ink-secondary">Searching more public records…</p>}
+      {degraded && hasResults && (
+        <Notice tone="info" className="mb-6">Some sources could not finish the search. These results may be incomplete.</Notice>
+      )}
+      {aliasNote && !livePending && !degraded && !correction && hasResults && (
         <Notice tone="info" className="mb-6">
           <GlossaryText text={aliasNote} />
         </Notice>
@@ -256,6 +264,8 @@ export function SearchResultsView({
 
       <div className={trimmedQuery ? 'min-h-screen' : undefined}>
       <SearchResultsNotices
+        livePending={results.livePending}
+        degraded={results.degraded}
         correction={results.correction}
         aliasNote={results.aliasNote}
         intentNote={results.intentNote ?? null}
@@ -321,6 +331,7 @@ export function SearchResultsView({
 
       {!searchLoading && !searchError && !isTooShort && (guidanceMessage || !results.hasResults) && (
         <SearchEmptyOrGuidanceCard
+          degraded={results.degraded}
           guidanceMessage={guidanceMessage}
           suggestedExamples={results.suggestedExamples}
           onSubmitSearch={onSubmitSearch}
@@ -352,11 +363,13 @@ export function SearchResultsView({
 }
 
 function SearchEmptyOrGuidanceCard({
+  degraded,
   guidanceMessage,
   suggestedExamples,
   onSubmitSearch,
   correctedSearch,
 }: {
+  degraded: boolean;
   guidanceMessage?: string | null;
   suggestedExamples: string[];
   onSubmitSearch: (q: string) => void;
@@ -372,7 +385,9 @@ function SearchEmptyOrGuidanceCard({
         <GlossaryText
           text={
             guidanceMessage ??
-            `${SEARCH_COVERAGE_NOTE} If yours should be here, check the spelling, or try one of the examples below.`
+            (degraded
+              ? 'Some sources could not finish the search. Try again later or try another spelling.'
+              : `${SEARCH_COVERAGE_NOTE} If yours should be here, check the spelling, or try one of the examples below.`)
           }
         />
       </p>

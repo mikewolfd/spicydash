@@ -178,7 +178,10 @@ describe('SearchResultsView', () => {
     const local = makeMatch(9, 'Federal agency');
     const blocked = { ...makeMatch(10, 'Federal agency'), withdrawn: true };
     const engine = createDdkSearchEngine({
-      fallback: { search: async (query) => searchAnswer({ query, matches: [local, blocked] }) },
+      fallback: { search: async (query) => searchAnswer({
+        query, matches: [local, blocked],
+        correction: { originalQuery: query, correctedQuery: 'climate witnesses', reason: 'Showing results for climate witnesses.' },
+      }) },
       fetchImpl: async () => {
         requests++;
         return new Promise<Response>((resolve) => { finish = resolve; });
@@ -187,6 +190,8 @@ describe('SearchResultsView', () => {
     provideSearchEngine(async () => engine);
     const screen = await renderResults('climate witness');
     await screen.findByText(local.title);
+    assert.ok(screen.getByText('Showing results for climate witnesses.'));
+    assert.ok(screen.getByText('Searching more public records…'));
     assert.ok(screen.queryByText(blocked.title) === null);
     // Join the in-flight search after the preview has already arrived.
     screen.getByRole('combobox').focus();
@@ -202,7 +207,7 @@ describe('SearchResultsView', () => {
     const record = within(screen.getByRole('main')).getByRole('link', { name: /Michael MacCracken/ });
     assert.equal(record.getAttribute('href'),
       'https://ddk.spicygov.ai/table?catalog=congressional-tech&dataset=witnesses&find=witness_key&is=witness-42');
-    assert.doesNotMatch(document.body.textContent ?? '', /Federal agency number (9|10)/);
+    assert.doesNotMatch(document.body.textContent ?? '', /Federal agency number (9|10)|Searching more public records/);
     assert.equal(requests, 1);
   });
 
@@ -258,6 +263,19 @@ describe('SearchResultsView', () => {
     const screen = await renderResults('01001');
     await screen.findByText('01001 can mean 2 different things');
     assert.doesNotMatch(document.body.textContent ?? '', /no matches|nothing/i);
+  });
+
+  it('distinguishes incomplete coverage from an empty search, with or without local matches', async () => {
+    respondWith(() => searchAnswer({ degraded: true }));
+    const screen = await renderResults('incomplete');
+    await screen.findByText(/Some sources could not finish/);
+    assert.equal(heading(), 'Search incomplete for “incomplete”');
+    assert.doesNotMatch(document.body.textContent ?? '', /No matches|doesn’t cover bill titles/);
+    respondWith(() => searchAnswer({ degraded: true, matches: [makeMatch(7, 'Federal agency')] }));
+    const { fireEvent } = await import('@testing-library/react');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'partial result' } });
+    await screen.findByText('Federal agency number 7');
+    assert.match(document.body.textContent ?? '', /These results may be incomplete/);
   });
 
   it('says what search leaves out when nothing is found', async () => {

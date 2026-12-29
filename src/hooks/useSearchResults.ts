@@ -35,6 +35,7 @@ function buildSearchHeadingText(args: {
   isTooShort: boolean;
   searchError: string | null;
   searchLoading: boolean;
+  degraded: boolean;
   typeFilterLabel: string | null;
   hasResults: boolean;
 }): string {
@@ -43,13 +44,15 @@ function buildSearchHeadingText(args: {
   if (args.isTooShort) return 'Type at least two characters';
   if (args.searchError) return 'Search unavailable';
   if (args.searchLoading) return `Searching public records for ${quoted}…`;
-  if (!args.hasResults) return `No matches for ${quoted}`;
+  if (!args.hasResults) return args.degraded ? `Search incomplete for ${quoted}` : `No matches for ${quoted}`;
   return args.typeFilterLabel
     ? `${args.typeFilterLabel} results for ${quoted}`
     : `Top results for ${quoted}`;
 }
 
 interface SearchMeta {
+  livePending: boolean;
+  degraded: boolean;
   liveMatches: LiveSearchMatch[];
   nameAnswers: NameAnswer[];
   identifierNote: string | null;
@@ -63,6 +66,8 @@ interface SearchMeta {
 
 function mapResponseToMeta(res: MultiCatalogSearchResponse | undefined): SearchMeta {
   return {
+    livePending: Boolean(res?.livePending),
+    degraded: Boolean(res?.degraded),
     liveMatches: res?.matches ?? [],
     nameAnswers: res?.nameAnswers ?? [],
     identifierNote: res?.identifierNote ?? null,
@@ -126,6 +131,7 @@ export function useSearchResults(
     isTooShort,
     searchError: error?.userMessage ?? null,
     searchLoading,
+    degraded: meta.degraded,
     typeFilterLabel: activeBucket?.label ?? null,
     hasResults,
   });

@@ -164,6 +164,7 @@ describe('ddk-search-graph-v2 /api/graph client', () => {
           assert.equal(sent.catalogId, 'spicyentities');
           return Response.json({
             schema_version: 'ddk-search-graph-v2',
+            fsgxPolicy: { enforced: true, blockConduitTransit: true, excludeSentinels: true },
             paths: [
               {
                 score: 1.0,

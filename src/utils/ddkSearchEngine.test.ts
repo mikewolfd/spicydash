@@ -414,3 +414,137 @@ describe('live catalog routing', () => {
     assert.equal(calls, 3);
   });
 });
+
+describe('catalog profile keys and table links', () => {
+  const row = (dataset: string, primaryKey: Record<string, unknown>, catalogId = 'spicygov') => ({
+    title: 'Public record', locator: { catalogId, dataset, primaryKey },
+  });
+
+  it('opens the stable dossier ID from a versioned key, regardless of column order', () => {
+    // Reduced viewer keys. The revision digest and URL are not part of these profile IDs.
+    const { candidates } = normalizeDdkSearchResponse({ results: [
+      row('amendments', { amendment_id: '108-hamdt-125', update_date: '2022-02-03T04:58:54Z', source_revision_sha256: 'sha256:revision' }),
+      row('hearing-transcripts', { package_id: 'CHRG-110hhrg41994', last_modified: '2026-10-30T04:02:23Z' }),
+      row('fjc_judges', { snapshot_id: '2026-11-01', nid: 1391951 }),
+      row('gao-decisions', { decision_number: 'B-424464', url: 'https://www.gao.gov/products/b-424464' }),
+      row('nominations', { nomination_id: '119-pn-129-10', update_date: '2026-11-10T12:00:42Z' }),
+    ] });
+    assert.deepEqual(candidates.map(({ match }) => [match.key, match.externalUrl]), [
+      ['108-hamdt-125', undefined], ['CHRG-110hhrg41994', undefined], ['1391951', undefined],
+      ['B-424464', undefined], ['119-pn-129-10', undefined],
+    ]);
+  });
+
+  it('opens the actual table for keys that cannot name a profile', () => {
+    const results = [
+      row('irs527-form8871', { source_sha256: 'sha256:source', line_number: 256197 }),
+      row('fara-foreign-principals', { source_record_id: 'fara:ForeignPrincipals:sha256:source:12257' }),
+      row('cfr-parts', { cfr_title: 49, cfr_part: '232' }, 'refspec'),
+      row('nominations', { congress: '119', citation: 'PN1473', update_date: '2026-11-10T12:00:42Z', source_revision_sha256: 'sha256:revision' }),
+      row('gao-decisions', { decision_number: 'B-424464,B-424464.2,B-424464.3', url: 'https://www.gao.gov/products/b-424464%2Cb-424464.2%2Cb-424464.3' }),
+      row('unified-agenda', { rin: '3052-AD04', agenda_edition: '201410' }),
+      row('nominations', { nomination_id: 'PN1473' }),
+      row('gao-decisions', { decision_number: 'B-424464 / B-424465' }),
+    ];
+    const { candidates } = normalizeDdkSearchResponse({ results });
+    assert.equal(candidates.length, results.length);
+    for (const [i, { match }] of candidates.entries()) {
+      const { dataset, catalogId, primaryKey } = results[i].locator;
+      const link = new URL(match.externalUrl!);
+      assert.equal(link.origin + link.pathname, 'https://ddk.spicygov.ai/table');
+      assert.equal(link.searchParams.get('catalog'), catalogId);
+      assert.equal(link.searchParams.get('dataset'), dataset);
+      assert.equal(link.searchParams.get('is'), String(primaryKey[link.searchParams.get('find')!]));
+      assert.ok(!link.href.includes('%3A%3A'));
+    }
+  });
+
+  it('never filters a table with an inherited column, blank value, unsafe integer or invalid column', () => {
+    const inherited = Object.assign(Object.create({ comment_id: 'other' }), { jurisdiction: 'VA' });
+    const { candidates } = normalizeDdkSearchResponse({ results: [
+      inherited, { jurisdiction: 'VA', comment_id: '   ' }, { jurisdiction: 'VA', comment_id: Number.MAX_SAFE_INTEGER + 1 },
+      { 'invalid name': 'VA' }, { jurisdiction: 'VA', comment_id: '  86343  ' },
+    ].map((pk) => row('state-comments', pk, 'spicyregs')) });
+    const links = candidates.map(({ match }) => new URL(match.externalUrl!).searchParams);
+    assert.deepEqual(links.map((p) => [p.get('find'), p.get('is')]), [
+      ['jurisdiction', 'VA'], [null, null], [null, null], [null, null], ['comment_id', '86343'],
+    ]);
+  });
+
+  it('keeps a local person or organization card at the live rank with all source credits', () => {
+    for (const [dataset, key] of [['organizations', 'org:acme'], ['people', 'person:jo']]) {
+      const local = normalizeDdkSearchResponse({ rows: [{ dataset: 'entities', key, title: 'Local profile' }] }).candidates[0].match;
+      const live = row(dataset, { id: key.toUpperCase() }, 'spicyentities');
+      const { candidates } = normalizeDdkSearchResponse({ results: [
+        { ...live, visibility_rank: 1, attr_group_id: 7 },
+        { ...live, visibility_rank: 1, attr_group_id: 8 },
+        row('people', { id: key }, 'congressional-tech'),
+      ], attr_groups: { 7: ['Registry'], 8: ['Filings'] } });
+      for (const query of ['Local profile', 'other']) {
+        const merged = mergeSearchMatchesSafely([local], candidates, { query });
+        assert.equal(merged.length, 2);
+        assert.equal(merged[0].key, key);
+        assert.equal(merged[0].externalUrl, undefined);
+        assert.equal(merged[0].title, local.title);
+        assert.deepEqual(merged[0].credits, [
+          { license: 'CC-BY-NC-4.0', group: '7', sources: ['Registry'] },
+          { license: 'CC-BY-NC-4.0', group: '8', sources: ['Filings'] },
+        ]);
+        assert.equal(merged[1].catalog, 'congressional-tech');
+        assert.equal(merged[1].credits, undefined);
+      }
+    }
+  });
+});
+
+describe('search visibility and availability across requests', () => {
+  const person = { dataset: 'entities', key: 'person:example', title: 'Example' };
+  const visible = { dataset: 'entities', key: 'org:public', title: 'Public organization' };
+  const [local, other] = normalizeDdkSearchResponse({ rows: [person, visible] }).candidates.map((item) => item.match);
+
+  it('keeps known withdrawals out of previews, cached answers, grouped matches, timeouts and cooldowns', async () => {
+    const previews: string[][] = [];
+    const fallback = makeFallback([local, { ...other, key: 'group', groupedSamRegistrations: [local] }, other]);
+    let calls = 0;
+    const engine = createDdkSearchEngine({ fallback, fetchImpl: async () => {
+      calls++;
+      if (calls === 2) return Response.json({ rows: [{ ...person, key: 'PERSON:EXAMPLE', source_withheld: 'yes' }] });
+      if (calls === 3) throw new DOMException('slow', 'TimeoutError');
+      if (calls === 4) return new Response(null, { status: 503 });
+      return Response.json({ rows: [person] });
+    } });
+    assert.ok((await engine.search('initial', { exact: false })).matches.some((m) => m.key === person.key));
+    const search = (q: string, exact = false) => engine.search(q, {
+      exact, onLocal: (preview) => previews.push(preview.matches.map((m) => m.key)),
+    });
+    assert.deepEqual((await search('variant')).matches.map((m) => m.key), [other.key]);
+    previews.length = 0;
+    const responses = [await search('initial'), await search('variant', true), await search('variants'), await search('during cooldown')];
+    for (const response of responses) assert.deepEqual(response.matches.map((m) => m.key), [other.key]);
+    assert.deepEqual(previews, [[other.key], [other.key]]);
+    assert.deepEqual(responses.map((res) => Boolean(res.degraded)), [false, true, true, true]);
+    assert.equal(calls, 4);
+  });
+
+  it('backs off only for service failures and keeps partial or failed live answers distinct from valid empty ones', async () => {
+    for (const status of [400, 403, 404, 408, 429, 500, 501, 502, 503, 504, 302]) {
+      let calls = 0;
+      const engine = createDdkSearchEngine({
+        fallback: makeFallback([other]),
+        fetchImpl: async () => ++calls === 1 ? new Response(null, { status }) : Response.json({ results: [] }),
+      });
+      const failed = await engine.search('first', { exact: false });
+      assert.equal(failed.degraded, true);
+      assert.equal(failed.matches[0].key, other.key);
+      const next = await engine.search('next', { exact: false });
+      const backsOff = [429, 500, 502, 503, 302].includes(status);
+      assert.equal(calls, backsOff ? 1 : 2, String(status));
+      assert.equal(Boolean(next.degraded), backsOff);
+    }
+    for (const payload of [{ degraded: true, results: [] }, { unread: true, rows: [{ ...person, dataset: 'unmapped' }] },
+      { skippedCatalogs: ['spicygov'], results: [person] }]) {
+      const engine = createDdkSearchEngine({ fallback: makeFallback(), fetchImpl: async () => Response.json(payload) });
+      assert.equal((await engine.search('partial', { exact: false })).degraded, true);
+    }
+  });
+});

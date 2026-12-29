@@ -13,6 +13,7 @@ import { creditLine, isPublicRecord, safeRecordTree } from './publicRecords.ts';
 import { loadWitnessPack, parseWitnessPack } from './witnessPack.ts';
 
 const options = { srcEntityId: 'org:first', dstEntityId: 'org:last' };
+const confirmed = { enforced: true, blockConduitTransit: true, allowConduitEndpoints: true, excludeSentinels: true };
 const ref = (id: string) => ({ dataset: 'entities', key: [id] });
 const hop = (id: string) => ({ target: ref(id), direction: 'out', edgeId: 'CMS:owner_of', provenance: 'ASSERTED' });
 const serve = (value: unknown): typeof fetch => async () => Response.json(value);
@@ -27,7 +28,7 @@ test('a historical path request nests policy and skips direct links even if the 
         direction: 'both', minHops: 1, maxHops: 6, currentOnly: false, asOfYear: 2024, limit: 5,
         fsgxPolicy: { blockConduitTransit: true, allowConduitEndpoints: true, excludeSentinels: true },
       });
-      return Response.json({ truncated: true, paths: [
+      return Response.json({ fsgxPolicy: confirmed, truncated: true, paths: [
         { hops: [hop('org:last')] },
         { hops: [{ ...hop('org:mid'), edgeState: { current: false } }, hop('org:last')] },
       ] });
@@ -86,7 +87,7 @@ test('withdrawn judges cannot reappear through a local search duplicate, alias, 
 test('one withdrawn endpoint removes the whole route, including its labels and receipts', async () => {
   const planted = { ...ref('person:judge'), status: 'withdrawn', label: 'Planted Judge' };
   const { paths } = await queryDdkGraphPaths(GRAPH_PATHS_URL, options, {
-    fetchImpl: serve({ paths: [
+    fetchImpl: serve({ fsgxPolicy: confirmed, paths: [
       { hops: [hop('person:judge'), hop('org:last')] },
       { hops: [{ ...hop('person:judge'), target: planted }, hop('org:last')] },
       { hops: [{ ...hop('org:mid'), target: { ...ref('org:mid'), conduit: true } }, hop('org:last')] },
@@ -345,5 +346,78 @@ test('the viewer returns neighbors as direct hops, with a cursor and no hidden d
     await assert.rejects(queryDdkGraphNeighbors(GRAPH_PATHS_URL, node, {
       fetchImpl: async () => new Response(null, { status }),
     }), serviceUnavailable);
+  }
+});
+
+test('multi-hop catalog paths require an enforcement receipt, even when the viewer echoes the request', async () => {
+  // Captured from /api/graph. The viewer omits transit and sentinel classifications.
+  const ids = ['org:000b986d33b4fd51', 'org:b78ace7de39106e2', 'org:2f56032c95054975'];
+  const pair = { srcEntityId: ids[0], dstEntityId: ids[2] };
+  const node = (id: string) => ({ dataset: 'organizations', key: [id] });
+  const hops = ids.slice(1).map((id, i) => ({
+    edgeId: 'urn:spicyentities:relationship:organizations-parent', direction: i === 0 ? 'out' : 'in',
+    target: { ...node(id), external: false },
+    edgeState: { current: true, asserted: i === 0, conflict: false, quarantined: false },
+    startYear: null, endYear: null, weight: 1,
+  }));
+  const answer = {
+    schema_version: 'ddk-search-graph-v2', catalog: 'urn:spicyentities:catalog:public',
+    start: node(ids[0]), target: node(ids[2]), paths: [{ hops, score: 1 }], more: false, unread: false,
+  };
+  for (const url of [GRAPH_PATHS_URL, 'https://ddk-row-search.mdeeb.workers.dev/spicyentities/graph/paths']) {
+    for (const fsgxPolicy of [undefined, { ...confirmed, enforced: undefined }, { ...confirmed, excludeSentinels: false }]) {
+      await assert.rejects(queryDdkGraphPaths(url, pair, { fetchImpl: serve({ ...answer, fsgxPolicy }) }), serviceUnavailable);
+    }
+    const verified = { ...answer, fsgxPolicy: confirmed };
+    const result = await queryDdkGraphPaths(url, pair, { fetchImpl: serve(verified) });
+    assert.deepEqual(result.paths[0].entityIds, ids);
+    const withRoles = { ...pair, includeAssumedOpen: true };
+    await assert.rejects(queryDdkGraphPaths(url, withRoles, { fetchImpl: serve(verified) }), serviceUnavailable);
+    const marked = [
+      { ...hops[0], target: { ...hops[0].target, assumedOpen: true } },
+      { ...hops[1], edgeState: { ...hops[1].edgeState, assumedOpen: false } },
+    ];
+    await assert.rejects(queryDdkGraphPaths(url, pair, {
+      fetchImpl: serve({ ...verified, paths: [{ hops: marked }] }),
+    }), serviceUnavailable);
+    const roles = await queryDdkGraphPaths(url, withRoles, { fetchImpl: serve({ ...verified, paths: [{ hops: marked }] }) });
+    assert.deepEqual(roles.paths[0].hopsDetail.map((detail) => detail.assumedOpen), [true, false]);
+  }
+});
+
+test('filtered shortest paths are inconclusive, including a direct link beside a blocked detour', async () => {
+  const direct = { hops: [hop('org:last')] };
+  const blocked = { hops: [{ ...hop('org:mid'), target: { ...ref('org:mid'), conduit: true } }, hop('org:last')] };
+  for (const path of [blocked, { hops: [{ ...hop('org:last'), edgeState: { conflict: true } }] },
+    { hops: [{ ...hop('org:last'), target: { ...ref('org:last'), assumedOpen: 'unknown' } }] },
+    { hops: [{ ...hop('org:last'), target: { ...ref('org:last'), sentinel: true } }] }]) {
+    await assert.rejects(queryDdkGraphPaths(GRAPH_PATHS_URL, options, {
+      fetchImpl: serve({ paths: [path], fsgxPolicy: confirmed }),
+    }), serviceUnavailable);
+  }
+  await assert.rejects(queryDdkGraphPaths(GRAPH_PATHS_URL, { ...options, minHops: 2 }, {
+    fetchImpl: serve({ paths: [direct, blocked], fsgxPolicy: confirmed }),
+  }), serviceUnavailable);
+});
+
+test('neighbor withdrawals apply to the entire table key and retain unrelated rows with the same prefix', async () => {
+  const node = { dataset: 'dim-state', key: ['VA'] };
+  const neighbor = (dataset: string, key: string[], withheld = false) => ({
+    ...hop('unused'), target: { dataset, key, withheld },
+  });
+  const keep = [neighbor('counts', ['VA', '2024']), neighbor('budgets', ['VA', '2022'])];
+  const result = await queryDdkGraphNeighbors(GRAPH_PATHS_URL, node, {
+    fetchImpl: serve({ node, neighbors: [
+      neighbor('counts', ['VA', '2022']), ...keep, neighbor('counts', ['VA', '2022'], true),
+      neighbor('entities', ['org:one']), neighbor('entities', ['org:one'], true),
+    ] }),
+  });
+  assert.deepEqual(result.neighbors, keep);
+});
+
+test('withheld and withdrawn flags reject any nonzero value, including nested source flags', () => {
+  for (const flag of ['withheld', 'src_withheld', 'targetWithheld', 'withdrawn', 'src_withdrawn', 'targetWithdrawn']) {
+    for (const value of [null, undefined, false, 0, BigInt(0)]) assert.equal(safeRecordTree({ nested: { [flag]: value } }), true);
+    for (const value of [true, 1, 2, BigInt(1), 'yes', 'false']) assert.equal(safeRecordTree({ nested: { [flag]: value } }), false);
   }
 });
