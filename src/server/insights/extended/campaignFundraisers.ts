@@ -85,7 +85,7 @@ export function transformCampaignFundraisers(
     stats: [
       usdStat({
         key: 'candidates-raised',
-        label: 'Raised by candidates',
+        label: `Raised by candidates, ${cycle} cycle`,
         value: total,
         periodLabel: `${cycle} cycle`,
         plainNote: 'All candidates for Congress and president together. Outside groups are not included.',
@@ -94,7 +94,7 @@ export function transformCampaignFundraisers(
       }),
       countStat({
         key: 'candidates-count',
-        label: 'Candidates who raised money',
+        label: `Candidates who raised money, ${cycle} cycle`,
         value: reporting.length,
         periodLabel: `${cycle} cycle`,
         plainNote: 'Candidates who reported at least one dollar',

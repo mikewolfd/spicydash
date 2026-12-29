@@ -1,6 +1,8 @@
 import type { PublicationV2Manifest, SixDegreesSearchResult } from './spicyEntities.ts';
 import type { CivicDestination } from './navigation.ts';
 
+export type PostCode = 'PAS' | 'PA' | 'NA' | 'SC';
+
 export interface GraphEdgeRecord {
   key: string;
   relationshipType: string;
@@ -11,6 +13,8 @@ export interface GraphEdgeRecord {
   objectLabel: string;
   objectKind: string;
   roleDetail?: string;
+  /** How the government's list of appointees says the post is filled. Only PAS posts go to the Senate. */
+  postCode?: PostCode;
   validFrom?: string;
   validThrough?: string;
   /** A planned end that has not come yet, such as the end of a term. Never shown as an end. */
@@ -56,6 +60,8 @@ export interface NetworkBridgeEvidence {
   degree: number;
   relToAnchor: string;
   relToTarget: string;
+  /** What the target is to the bridge, for a label beside the target's name. */
+  targetToBridge?: string;
   roleDetail?: string;
   conflict: boolean;
 }

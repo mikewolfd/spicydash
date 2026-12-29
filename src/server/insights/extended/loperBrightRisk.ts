@@ -1,3 +1,4 @@
+import { normalizeCaseName } from '../../../utils/displayNormalization.ts';
 import { countOf } from '../../../utils/joinNames.ts';
 import type { DataTableRow } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
@@ -21,7 +22,7 @@ import {
 
 function toDocketRow(row: Record<string, unknown>, idx: number): DataTableRow {
   const docketId = str(row.cl_docket_id);
-  const caseName = str(row.case_name, 'Case name not reported');
+  const caseName = normalizeCaseName(str(row.case_name)) || 'Case name not reported';
   const page = /^\d+$/.test(docketId) ? linkTo('agency-lawsuit', docketId, `Open ${caseName}`) : undefined;
   return {
     id: `agency-case-${docketId || idx}`,
@@ -99,9 +100,10 @@ export function transformLoperBrightRisk(
       }),
     ],
     comparisonChart: {
+      isBackground: true,
       id: 'loper-cfr-titles',
       title: 'Regulation subjects cited most in the Federal Register',
-      subtitle: `Citations to each title of the Code of Federal Regulations, ${dates}. Each part that a document cites counts once, and one document can cite many.`,
+      subtitle: `The ${byCfrTitle.length} largest. Citations to each title of the Code of Federal Regulations, ${dates}. Each part that a document cites counts once, and one document can cite many.`,
       sourceTable: 'federal_register_cfr_references',
       primarySeriesName: 'Citations',
       unit: 'count',

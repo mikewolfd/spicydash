@@ -3,7 +3,7 @@ import type { CivicDestination, DdkTableRef } from '../../../types/navigation.ts
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
-import { countOf } from '../../../utils/joinNames.ts';
+import { countOf, joinNames } from '../../../utils/joinNames.ts';
 import type { LookupTable } from '../../core/lookupFiles.ts';
 import { linkTo, type RawDossierRow } from '../dossierHelpers.ts';
 import { readKeyedRows, type KeyedRows } from '../keyedReads.ts';
@@ -54,11 +54,38 @@ function grantFields(label: string): TableField[] {
 const howMany = (count: unknown, listed: number, noun: string): string =>
   n(count) > listed ? `The ${listed} largest of ${countOf(n(count), noun)}, by all grants in the returns that we have.` : 'All grants in the returns that we have, largest first.';
 
+const MIN_FORM990_YEAR = 1990;
+const MAX_MISSING_GAP_YEARS = 25;
+const MAX_MISSING_YEARS_LISTED = 10;
+
+/** The table alone would read as complete. */
+function describeMissingYears(row: RawDossierRow): string {
+  const maxYear = new Date().getUTCFullYear() + 1;
+  const years = new Set(
+    returnsOf(row)
+      .map(({ end }) => Number(s(end).slice(0, 4)))
+      .filter((year) => Number.isInteger(year) && year >= MIN_FORM990_YEAR && year <= maxYear)
+  );
+  if (years.size < 2) return '';
+  const first = Math.min(...years);
+  const last = Math.max(...years);
+  const span = last - first;
+  if (span > MAX_MISSING_GAP_YEARS) {
+    return `Only ${years.size} yearly returns are listed between ${first} and ${last}.`;
+  }
+  const missing = Array.from({ length: span }, (_, i) => first + i).filter((year) => !years.has(year));
+  if (missing.length === 0) return '';
+  if (missing.length > MAX_MISSING_YEARS_LISTED) {
+    return `We have no return for ${missing.length} years between ${first} and ${last}.`;
+  }
+  return `We have no return for ${joinNames(missing.map(String))}.`;
+}
+
 const TABLES = [
   {
     id: 'nonprofit-years',
     title: 'Money by year',
-    subtitle: 'From the return that it files with the IRS each year (Form 990).',
+    subtitle: ({ row }: { row: RawDossierRow }) => ['From the return that it files with the IRS each year (Form 990).', describeMissingYears(row)].filter(Boolean).join(' '),
     rowsOf: returnsOf,
     fields: [
       { key: 'end', label: 'Year ending', value: 'end', as: 'date', mono: true, note: (row) => (n(row.months) < 12 ? `Covers only ${countOf(n(row.months), 'month')}` : '') },

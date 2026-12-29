@@ -34,7 +34,7 @@ export const SUPREME_COURT_CASES: FiledTable = {
     'maj_votes', 'min_votes',
   ],
   keysOf: (row) => [
-    s(row.case_id), s(row.docket_id), s(row.docket), s(row.case_name), normalizeCaseName(s(row.case_name)),
+    s(row.case_id), s(row.docket_id), s(row.docket), s(row.case_name), normalizeCaseName(s(row.case_name), 'people'),
     kindKey('term', s(row.term)),
   ],
   rowsPerFile: 80,
@@ -88,7 +88,7 @@ export function findCourtCaseMatches(caseRows: RawDossierRow[], key: string): Ra
   return caseRows.filter(
     (c) =>
       s(c.case_name).toLowerCase() === lower ||
-      normalizeCaseName(s(c.case_name)).toLowerCase() === lower
+      normalizeCaseName(s(c.case_name), 'people').toLowerCase() === lower
   );
 }
 
@@ -153,7 +153,7 @@ function buildSameTermTable(
     rows: shown.map((c, idx) => ({
       id: `ot-${idx}`,
       cells: {
-        case: normalizeCaseName(s(c.case_name)) || unnamedRecord('case', s(c.case_id)),
+        case: normalizeCaseName(s(c.case_name), 'people') || unnamedRecord('case', s(c.case_id)),
         docket: s(c.docket) || '—',
         date: formatCleanDateToken(s(c.date_decision)) || '—',
         vote: fmtCourtVote(c),
@@ -182,7 +182,7 @@ export function transformCourtCaseDossier(
       rollupMode,
       matches.map((c) => ({
         key: s(c.case_id),
-        name: normalizeCaseName(s(c.case_name)) || unnamedRecord('case', s(c.case_id)),
+        name: normalizeCaseName(s(c.case_name), 'people') || unnamedRecord('case', s(c.case_id)),
         detail: [
           formatCleanDateToken(s(c.date_decision)),
           s(c.us_cite) || s(c.sct_cite),
@@ -196,7 +196,7 @@ export function transformCourtCaseDossier(
   }
 
   const matched = matches[0];
-  const caseName = normalizeCaseName(s(matched.case_name)) || unnamedRecord('case', s(matched.case_id));
+  const caseName = normalizeCaseName(s(matched.case_name), 'people') || unnamedRecord('case', s(matched.case_id));
   const term = s(matched.term);
   const chief = s(matched.chief);
   const decided = formatCleanDateToken(s(matched.date_decision));

@@ -79,7 +79,7 @@ export const CRS_POLICY_CROSSWALK: Record<string, PolicyCrosswalk> = {
   },
   immigration: {
     ldaCodes: ['IMM'],
-    leadReviewOffice: { code: 'USCIS' },
+    leadReviewOffice: { code: 'USCIS', label: 'U.S. Citizenship and Immigration Services' },
     dashboardSlugs: ['federal-rulemaking', 'supreme-court-cases'],
   },
   commerce: {

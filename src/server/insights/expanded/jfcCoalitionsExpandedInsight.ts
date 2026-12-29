@@ -95,7 +95,7 @@ export function hydrateJfcCoalitionsInsight(
     stats: [
       countStat({
         key: 'joint-committees',
-        label: 'Joint fundraising committees',
+        label: 'Joint committees linked to a candidate',
         value: jointCommittees,
         plainNote: `They name ${candidates.length.toLocaleString('en-US')} different candidates. Past committees are included.`,
         scopeNote: describeNamedCandidates(data.edges),
@@ -104,7 +104,7 @@ export function hydrateJfcCoalitionsInsight(
       }),
       countStat({
         key: 'leadership-pacs',
-        label: 'Leadership PACs',
+        label: 'Leadership PACs linked to a politician',
         value: leadershipPacs,
         plainNote: 'Run by politicians to support other candidates. Past ones are included.',
         stafferNote: `${relationshipsTable} · leadership_pac_sponsor, distinct committees`,

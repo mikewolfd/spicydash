@@ -128,7 +128,7 @@ export const DASHBOARD_MEANINGS: Readonly<Record<string, DashboardMeaning>> = {
   'former-officials-and-data-flags': {
     text: 'Lobbyists must list certain government jobs they held in the past 20 years, including many congressional staff jobs. Listing one is not a sign of wrongdoing.',
     facts: (figure) => [
-      about(figure('disagreements'), (value) => `This page also lists ${value} records on which two public sources disagree.`),
+      about(figure('disagreements'), (value) => `This page also lists ${value} records that conflict with another public record.`),
     ],
   },
   'hearings-and-witnesses': {
@@ -163,7 +163,7 @@ export const DASHBOARD_MEANINGS: Readonly<Record<string, DashboardMeaning>> = {
     facts: (figure) => [about(figure('priority'), (value) => `GAO marks ${value} of the open ones as a priority.`)],
   },
   'medicare-medicaid-drugs': {
-    text: 'The Centers for Medicare & Medicaid Services (CMS) reports gross spending before rebates. Medicaid has statutory rebates. Medicare Part D has discounts and other payments called direct and indirect remuneration (DIR). Rebates can range from 20% to over 50% for some drugs. Net costs are unknown.',
+    text: 'The Centers for Medicare & Medicaid Services (CMS) reports gross spending before rebates. Medicaid has statutory rebates. Medicare Part D has discounts and other payments called direct and indirect remuneration (DIR). This data does not show rebates by drug, so net costs are unknown.',
     facts: (figure) => [
       about(figure('part-b-total'), (value, stat) => `Drugs given in clinics are counted separately and cost ${value}${stat.periodLabel ? ` in ${stat.periodLabel}` : ''}.`),
     ],
@@ -184,7 +184,7 @@ export const DASHBOARD_MEANINGS: Readonly<Record<string, DashboardMeaning>> = {
   'agency-court-challenges': {
     text: 'People and companies can ask a court to overturn a federal agency’s decision. These cases are a selection, not every one filed.',
     facts: (figure) => [
-      about(figure('fr-citations'), (value) => `The page also ranks which federal rules are cited most, from ${value} citations in the Federal Register.`),
+      about(figure('fr-citations'), (value) => `The chart is not about these cases. It ranks the subjects of federal rules by ${value} citations in the Federal Register.`),
     ],
   },
   'policy-topic-vocabularies': {

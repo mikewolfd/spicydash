@@ -2,7 +2,7 @@
  * Whether a connection may have ended, for the build's files and for live reads alike.
  *
  * Most sources list what holds today, or say when it ended. A few report only how a connection
- * began, and the release then counts it as current for ever: a Senate vote of 2005 made its nominee
+ * began, and the release then counts it as current for ever: a nomination of 2005 made its nominee
  * a cabinet secretary of today. For those sources, a start before the current presidential term
  * no longer shows that the connection still holds.
  */
@@ -10,7 +10,7 @@ import { trimmedText } from './dossierHelpers.ts';
 
 /** The sources that report only a start, with the word for it. */
 const START_ONLY_SOURCES: Readonly<Record<string, string>> = {
-  'congress:nominations': 'Confirmed',
+  'congress:nominations': 'Nominated',
 };
 
 /**
@@ -28,7 +28,7 @@ export function presidentialTermStart(day: string): string {
   return day >= start ? start : `${year - 4}-01-20`;
 }
 
-/** "Confirmed" for a date of a source that reports only starts, when no other source backs it. */
+/** "Nominated" for a date of a source that reports only starts, when no other source backs it. */
 export const startOnlyWord = (assertedBy: string | null | undefined): string | undefined =>
   assertedBy ? START_ONLY_SOURCES[assertedBy.trim()] : undefined;
 

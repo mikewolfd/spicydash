@@ -140,7 +140,7 @@ export function EoReferencesSection({ content, orderNumber }: EoReferencesSectio
             Connected orders, agencies and laws
           </h2>
           <p className="mt-0.5 text-sm text-ink-secondary">
-            What the order names in its text, and what later orders did to it.
+            {later.length > 0 ? 'What the order names in its text, and what later orders did to it.' : 'What the order names in its text.'}
           </p>
         </div>
       </div>

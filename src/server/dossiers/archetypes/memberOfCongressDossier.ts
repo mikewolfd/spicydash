@@ -266,17 +266,30 @@ export function buildMemberDossierTables(
   return tables;
 }
 
+const MAX_CONTINUOUS_TERM_GAP_MS = 31 * 86_400_000;
+
 function describeServiceSpan(memberTerms: RawDossierRow[], listedOn = ''): string {
-  const starts = memberTerms.map((t) => s(t.term_start)).filter(Boolean).sort();
-  const ends = memberTerms.map((t) => s(t.term_end)).filter(Boolean).sort();
-  const first = starts[0]?.slice(0, 4);
-  const lastEnd = ends[ends.length - 1];
-  if (!first) return '';
-  if (lastEnd && awaitsNewMemberList(lastEnd, listedOn)) {
-    return `${first}–${lastEnd.slice(0, 4)}, through ${formatOrdinal(congressOn(lastEnd) - 1)} Congress`;
+  // Someone who left and came back gets one span for each time, or the years away would count as service
+  const spans: { start: string; end: string }[] = [];
+  const terms = memberTerms.map((t) => ({ start: s(t.term_start), end: s(t.term_end) })).filter(({ start }) => start);
+  for (const { start, end } of terms.sort((a, b) => a.start.localeCompare(b.start))) {
+    const last = spans.at(-1);
+    const startMs = Date.parse(start);
+    const endMs = last?.end ? Date.parse(last.end) : NaN;
+    const continuous = Boolean(
+      last && (!last.end || (Number.isFinite(startMs) && Number.isFinite(endMs) && startMs - endMs <= MAX_CONTINUOUS_TERM_GAP_MS))
+    );
+    if (continuous && last) {
+      if (!end || (last.end && end > last.end)) last.end = end;
+    } else spans.push({ start, end });
   }
-  const stillServing = !lastEnd || lastEnd > congressionalDay();
-  return stillServing ? `${first}–present` : `${first}–${lastEnd.slice(0, 4)}`;
+  const served = spans
+    .map(({ start, end }) => `${start.slice(0, 4)}–${!end || end > congressionalDay() ? 'present' : end.slice(0, 4)}`)
+    .join(', ');
+  const lastEnd = spans.at(-1)?.end;
+  return lastEnd && awaitsNewMemberList(lastEnd, listedOn)
+    ? `${served}, through ${formatOrdinal(congressOn(lastEnd) - 1)} Congress`
+    : served;
 }
 
 function introducedYears(bills: RawDossierRow[]): string {

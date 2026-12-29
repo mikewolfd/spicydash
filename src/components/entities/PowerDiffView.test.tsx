@@ -29,7 +29,7 @@ const body = JSON.stringify({
   },
 });
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
-const copyLabel = 'Copy verified change receipt';
+const copyLabel = 'Copy file check';
 const manifest: PublicationV2Manifest = {
   schemaVersion: 'spicyentities.publication.v2', releaseId: 'current', publishedAt: '', origin,
   baseUrl: origin, lockSha256: 'a'.repeat(64), privacyAudit: { passed: true }, statutoryNotice: '', tables: {},

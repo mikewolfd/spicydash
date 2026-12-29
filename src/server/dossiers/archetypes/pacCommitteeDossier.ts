@@ -137,7 +137,7 @@ function groupSpendingByCycle(rows: RawDossierRow[]): CycleSpending[] {
     cur.total += amount;
     if (amount > cur.topAmount && s(x.candidate_name)) {
       cur.topAmount = amount;
-      cur.topCandidate = `Most: ${formatUsdCompact(amount)} ${side === 'O' ? 'against' : 'for'} ${normalizeDisplayName(s(x.candidate_name))}`;
+      cur.topCandidate = `Largest listed: ${formatUsdCompact(amount)} ${side === 'O' ? 'against' : 'for'} ${normalizeDisplayName(s(x.candidate_name))}`;
     }
     byCycle.set(cycle, cur);
   }
@@ -205,7 +205,7 @@ function buildOutsideSpendingSection(
     ],
     stats: [
       {
-        label: 'Outside spending',
+        label: 'Outside spending we can see',
         value: formatUsdCompact(total),
         numericValue: total,
         unitKind: 'usd',

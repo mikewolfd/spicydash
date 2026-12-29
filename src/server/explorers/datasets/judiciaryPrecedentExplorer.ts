@@ -45,7 +45,7 @@ export function transformScdbCaseExplorerRows(
       id: `scdb-${cid}`,
       _filterVal: chief ? `${chief} Court` : NOT_REPORTED,
       cells: {
-        caseName: normalizeCaseName(s(r.case_name)) || unnamedRecord('case', cid),
+        caseName: normalizeCaseName(s(r.case_name), 'people') || unnamedRecord('case', cid),
         term: term ? `${term} term` : NOT_REPORTED,
         chief: chief || NOT_REPORTED,
         cite: s(r.us_cite) || s(r.sct_cite) || NOT_REPORTED,

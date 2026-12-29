@@ -13,7 +13,7 @@ import {
 } from '../explorerCore.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
-const PRIORITY_FILTER = 'Priority recommendations';
+const PRIORITY_FILTER = 'Priority, open or not';
 const NOT_LISTED_OPEN = 'No longer on GAO’s open list';
 
 /** "Open--Partially Addressed" becomes "Open, partially addressed". */
@@ -89,7 +89,7 @@ export async function loadGaoOversightExplorer(
   );
   return {
     title: 'GAO reports and open recommendations',
-    subtitle: 'What the Government Accountability Office told agencies to fix. Filter by status, or show only the recommendations GAO marked as priority.',
+    subtitle: 'What the Government Accountability Office asked agencies and Congress to fix, including items no longer on its open list. Filter by status, or show only the recommendations GAO marked as priority.',
     searchPlaceholder: 'Search GAO report number, agency, or oversight topic…',
     sourceTable: 'gao_recommendations',
     activeTab: 'default',

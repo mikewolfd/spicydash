@@ -118,7 +118,7 @@ export function transformProviderIntegrity(
   const counts = matched?.counts();
   const excluded = matched?.excludedMultiState ?? 0;
   const rateScope = 'We match general payments to Medicare clinicians by provider number. We divide the matched amount by all clinicians who billed Medicare in that state that year.' +
-    (matched ? ` We excluded ${smallCell(excluded) ? 'fewer than 11' : excluded.toLocaleString('en-US')} provider numbers with practices in more than one state.` : '');
+    (excluded > 0 ? ` We excluded ${smallCell(excluded) ? 'fewer than 11' : excluded.toLocaleString('en-US')} provider numbers with practices in more than one state.` : '');
   const rates = states.map(row => ({ ...row, ...publicPaymentRates(counts?.get(row.state)) }))
     .sort((a, b) => (b.perClinician ?? -1) - (a.perClinician ?? -1) || b.amount - a.amount);
   const bars = rates.flatMap(({ state, active, perClinician, paidShare }) =>
@@ -143,7 +143,7 @@ export function transformProviderIntegrity(
       label: `${category} payment count`,
       value: payments,
       periodLabel: String(year),
-      plainNote: `One clinician can receive many payments in ${year}`,
+      plainNote: `One clinician can have many payments`,
       stafferNote: 'cms_open_payments_summaries · national count',
     }),
   ]);
@@ -162,10 +162,10 @@ export function transformProviderIntegrity(
       id: 'general-payments-by-state',
       sourceTable: table,
       unit: 'usd',
-      title: `General payments per Medicare clinician in ${year}`,
-      subtitle: `${rateScope} Rankings require at least ${MIN_RANKED_CLINICIANS} active clinicians.` +
+      title: `Average general payments per Medicare clinician in ${year}`,
+      subtitle: `The highest. ${rateScope} Rankings require at least ${MIN_RANKED_CLINICIANS} active clinicians.` +
         (bars.length ? '' : ' No locations have a reportable rate at that size. See the totals below.'),
-      primarySeriesName: 'Dollars per active clinician',
+      primarySeriesName: 'Average per clinician, paid or not',
       points: makeBars(bars),
     },
     tables: [

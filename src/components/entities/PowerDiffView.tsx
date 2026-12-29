@@ -252,15 +252,15 @@ const releaseLabel = (release: PowerDiffV1['curr_release']): string =>
 /** A receipt belongs to the full comparison, regardless of the selected tab or filter. */
 function ChangeReceipt({ diff, url, sha256 }: { diff: PowerDiffV1; url: string; sha256: string }) {
   const text = [
-    'Verified change receipt',
+    'File check for a list of changes',
     `From ${diff.prev_release.release_id} to ${diff.curr_release.release_id}`,
     url,
     `SHA-256 ${sha256}`,
   ].join('\n');
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-secondary">
-      <p className="min-w-0">Verified SHA-256 <code className="civic-id-wrap">{sha256}</code></p>
-      <CopyButton size="compact" label="Copy verified change receipt" text={text} />
+      <p className="min-w-0">File check (SHA-256): <code className="civic-id-wrap">{sha256}</code></p>
+      <CopyButton size="compact" label="Copy file check" text={text} />
     </div>
   );
 }

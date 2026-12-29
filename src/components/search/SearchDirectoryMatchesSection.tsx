@@ -13,7 +13,7 @@ import {
   isPlainLeftClick,
 } from '../../utils/destinationModel';
 import { normalizeAliasKey } from '../../utils/searchIntelligence';
-import { normalizeSearchText } from '../../utils/searchMatching';
+import { normalizeSearchText, TEXT_ONLY_MATCH } from '../../utils/searchMatching';
 import { Button } from '../ui/Button';
 import { ChipRow } from '../ui/ChipRow';
 import { ExternalLink } from '../ui/ExternalLink';
@@ -224,10 +224,13 @@ const MATCH_CARD_BODY_CLASS =
 
 /**
  * Whether the first record is plainly what was asked for: found by its ID or another name,
- * or named with every word typed. A looser first match gets no special place.
+ * or named with every word typed. A name found only in the text of the records is no proof, so
+ * "Schumer" doesn't put a campaign group from 1998 above the senator. A looser first match gets no special place.
  */
 export function isClearTopMatch(match: LiveSearchMatch, query: string): boolean {
   if (match.identifierMatched || match.aliasNote) return true;
+  if (normalizeSearchText(match.title) === normalizeSearchText(query)) return true;
+  if (match.matchReason === TEXT_ONLY_MATCH) return false;
   const titleWords = new Set(normalizeSearchText(match.title).split(' '));
   const queryWords = normalizeSearchText(query).split(' ').filter(Boolean);
   return queryWords.length > 0 && queryWords.every((word) => titleWords.has(word));

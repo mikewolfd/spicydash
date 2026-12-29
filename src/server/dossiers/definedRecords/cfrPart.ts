@@ -89,7 +89,7 @@ export const CFR_PART: PageSpec = {
   summary: ({ row }) =>
     [
       `This is one part of the Code of Federal Regulations, the book of rules that federal agencies have in force.`,
-      n(row.rules) > 0 ? `Since 2021, agencies published ${countOf(n(row.rules), 'final or proposed rule')} that would change it or did.` : '',
+      n(row.rules) > 0 ? `Since 2021, agencies published ${countOf(n(row.rules), 'rule')}, proposed or final, about it.` : '',
     ].filter(Boolean).join(' '),
   factsHeading: 'Place in the rule book',
   facts: [
@@ -102,7 +102,7 @@ export const CFR_PART: PageSpec = {
   tables: [
     {
       id: 'cfr-rules',
-      title: 'Rules that change it',
+      title: 'Rules about it',
       subtitle: ({ row, related }) =>
         n(row.rules) > related.rules.rows.length ? `The newest ${related.rules.rows.length} of ${countOf(n(row.rules), 'rule')} since 2021.` : 'Final and proposed rules since 2021, newest first.',
       rows: 'rules',
@@ -124,5 +124,5 @@ export const CFR_PART: PageSpec = {
     },
   ],
   links: ({ row }) => [{ label: 'Read the current text on eCFR.gov', url: `https://www.ecfr.gov/current/title-${s(row.title)}/part-${encodeURIComponent(eCfrPart(row))}` }],
-  list: { order: 'Changed by the most rules since 2021 first', sortBy: 'rules', inSearch: (row) => n(row.rules) >= RULES_TO_BE_FOUND, detail: [{ label: 'Title', value: titleOfPart }, { label: 'Rules', value: (row) => (n(row.rules) > 0 ? countOf(n(row.rules), 'rule') : '') }] },
+  list: { order: 'Most rules about it since 2021 first', sortBy: 'rules', inSearch: (row) => n(row.rules) >= RULES_TO_BE_FOUND, detail: [{ label: 'Title', value: titleOfPart }, { label: 'Rules', value: (row) => (n(row.rules) > 0 ? countOf(n(row.rules), 'rule') : '') }] },
 };

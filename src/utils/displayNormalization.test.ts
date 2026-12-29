@@ -332,3 +332,12 @@ test('OGE is an office, and also a given name', () => {
   assert.equal(normalizeDisplayName('OGE ONUBOGU'), 'Oge Onubogu');
   assert.equal(normalizeDisplayName('OGE FORM 278'), 'OGE Form 278');
 });
+
+test('a Supreme Court case against Doe names a person, and an agency lawsuit the Energy Department', () => {
+  assert.equal(normalizeCaseName('CISCO SYSTEMS v. DOE', 'people'), 'Cisco Systems v. Doe');
+  assert.match(normalizeCaseName('Sierra Club v. DOE'), /v\. DOE$/);
+});
+
+test('the code for how a post is filled is not part of its name', () => {
+  assert.equal(cleanRoleDetail('Deputy Chief of Staff [NA]'), 'Deputy Chief of Staff');
+});
