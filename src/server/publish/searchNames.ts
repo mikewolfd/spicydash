@@ -16,9 +16,11 @@ import {
 import type {
   MultiCatalogDataCache,
   OrgEntityMeta,
+  RefspecAgencyEventRow,
   RefspecAgencyRow,
   RefspecPopularActRow,
 } from '../graph/graphTypes.ts';
+import { agencyStanding } from '../../utils/agencyChanges.ts';
 
 /** The list travels to the reader's browser, so it holds only organizations with several links. */
 const MIN_ORGANIZATION_LINKS = 5;
@@ -30,9 +32,10 @@ const labelsOf = (names: Name[] | undefined, title: string): string[] | undefine
   return labels.length > 0 ? labels : undefined;
 };
 
-function agencyName(ag: RefspecAgencyRow, nameByIri: ReadonlyMap<string, string>): SearchName {
+function agencyName(ag: RefspecAgencyRow, nameByIri: ReadonlyMap<string, string>, events: readonly RefspecAgencyEventRow[]): SearchName {
   const parentName = ag.parent ? nameByIri.get(ag.parent) : undefined;
-  const historical = ag.current_successors.length > 0;
+  const standing = agencyStanding(ag, events);
+  const historical = standing === 'historical';
   return {
     match: {
       key: ag.resource_iri,
@@ -41,7 +44,7 @@ function agencyName(ag: RefspecAgencyRow, nameByIri: ReadonlyMap<string, string>
       engineGroup: 'organizations',
       title: ag.name,
       catalog: 'refspec',
-      subtitle: [ag.short_name, historical && 'Historical record', parentName && `Part of ${parentName}`]
+      subtitle: [ag.short_name, historical && 'Historical record', standing === 'changing' && 'Recently reorganized', parentName && `Part of ${parentName}`]
         .filter(Boolean)
         .join(' · '),
       rank: { historical },
@@ -158,7 +161,7 @@ export function listSearchNames(data: MultiCatalogDataCache): SearchName[] {
       !data.agencyByOrg.has(org.orgId)
   );
   return [
-    ...data.agencies.map((ag) => agencyName(ag, nameByIri)),
+    ...data.agencies.map((ag) => agencyName(ag, nameByIri, data.agencyEvents)),
     ...data.congressionalCommittees.map((c) => ({ match: committeeMatch(data, c), also: chamberName(c) })),
     ...[...data.people.byId.values()].filter((p) => LISTED_ROLES.has(p.role)).map((p) => listedPerson(data, p)),
     ...organizations.map((org) => ({
