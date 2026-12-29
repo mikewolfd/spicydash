@@ -23,7 +23,7 @@ export function transformFecCommitteeExplorerRows(
     (r) => s(r.last_file_date)
   ).map((r) => {
     const cid = s(r.committee_id);
-    const desig = describeDesignation(s(r.designation_full) || s(r.committee_type_full)) || NOT_REPORTED;
+    const desig = describeDesignation(s(r.designation_full)) || NOT_REPORTED;
     const lastFiled = s(r.last_file_date).slice(0, 10);
     return {
       id: `fec-c-${cid}`,

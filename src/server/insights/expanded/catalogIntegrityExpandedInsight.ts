@@ -7,49 +7,6 @@ import { titleCaseOrg } from '../core/coreTypes.ts';
 import { countStat } from '../insightStats.ts';
 import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
 
-function plainArchiveCollectionLabel(archive: { id: string; title: string }): {
-  name: string;
-  focus: string;
-} {
-  switch (archive.id) {
-    case 'eavs-clc':
-      return {
-        name: 'Elections and voting',
-        focus: 'Voter turnout, mail ballots, polling places, election budgets, and voting lawsuits',
-      };
-    case 'spicygov':
-      return {
-        name: 'Core federal spending, bills, and disclosures',
-        focus: 'Congressional bills, spending, FEC filings, Medicare, and court dockets',
-      };
-    case 'spicyentities':
-      return {
-        name: 'Connected people and organizations registry',
-        focus: 'Corporate parents, lobbying ties, official roles, and source-disagreement flags',
-      };
-    case 'refspec':
-      return {
-        name: 'Federal agencies, laws, and policy topics',
-        focus: 'Official agency names, reorganization history, popular laws, and ID formats',
-      };
-    case 'congressional-tech':
-      return {
-        name: 'Congressional hearings, witnesses, and video',
-        focus: 'Committee schedules, witness rosters, hearing recordings, and transcripts',
-      };
-    case 'spicyregs':
-      return {
-        name: 'Federal rulemaking and public comments',
-        focus: 'Agency dockets, White House OIRA reviews, and public comment activity',
-      };
-    default:
-      return {
-        name: archive.title || 'Other public archive',
-        focus: 'Not described yet',
-      };
-  }
-}
-
 /** Counts organization and person records by what happened to them. */
 function changesByKind(events: LifecycleEventRow[]): { kind: string; count: number }[] {
   const counts = new Map<string, number>();
@@ -125,20 +82,6 @@ export function hydrateCatalogIntegrityInsight(
       return name ? [{ event, name: titleCaseOrg(name) }] : [];
     });
 
-  const federationRows = (fed?.catalogs ?? []).map((cat) => {
-    const info = plainArchiveCollectionLabel(cat);
-    return {
-      id: `fed-cat-${cat.id}`,
-      cells: {
-        collection: info.name,
-        datasets: cat.nodeCount.toLocaleString('en-US'),
-        bridges: cat.crossCatalogBridgeCount.toLocaleString('en-US'),
-        coverage: info.focus,
-      },
-      sortValues: { datasets: cat.nodeCount, bridges: cat.crossCatalogBridgeCount },
-    };
-  });
-
   return {
     ...base,
     title: 'Organizations that closed, merged or changed names',
@@ -170,17 +113,6 @@ export function hydrateCatalogIntegrityInsight(
         stafferNote: 'spicyentities.entity_lifecycle_events',
         targetSectionId: base.tables[0]?.id,
       }),
-      ...(fed
-        ? [
-            countStat({
-              key: 'datasets',
-              label: 'Indexed public datasets',
-              value: fed.nodeCount,
-              plainNote: `Connected by ${fed.edgeCount.toLocaleString('en-US')} links, ${fed.crossCatalogBridgeCount} of them between archives`,
-              stafferNote: 'ddk-record-graph-v1',
-            }),
-          ]
-        : []),
     ],
     comparisonChart: {
       id: 'record-changes-by-kind',
@@ -198,24 +130,6 @@ export function hydrateCatalogIntegrityInsight(
       })),
     },
     tables: [
-      ...(federationRows.length > 0
-        ? [
-            {
-              id: 'federated-archives-overview',
-              title: 'Datasets in the public catalog',
-              subtitle:
-                'Datasets with a published relationship. Some tables have no links and are outside this graph.',
-              scopeNote: 'Each cross-archive link appears in the counts for both archives it connects.',
-              columns: [
-                { key: 'collection', label: 'Public record archive' },
-                { key: 'datasets', label: 'Datasets', align: 'right' as const },
-                { key: 'bridges', label: 'Cross-archive links', align: 'right' as const },
-                { key: 'coverage', label: 'What it covers' },
-              ],
-              rows: federationRows,
-            },
-          ]
-        : []),
       {
         ...base.tables[0],
         columns: [

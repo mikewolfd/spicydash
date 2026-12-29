@@ -1,3 +1,4 @@
+import { TEXT_ONLY_MATCH } from './searchMatching.ts';
 import { creditsOf, isPublicRecord, safeRecordTree } from './entities/publicRecords.ts';
 /**
  * Live `ddk-search-graph-v2` search engine adapter backed by `https://ddk.spicygov.ai/api/search`.
@@ -359,7 +360,7 @@ export function normalizeDdkSearchResponse(
     const subtitle = formatSnippetSubtitle(extractSnippetText(row), label, dateText);
     const matchReason =
       isPlainRecord(row.snippet) && typeof row.snippet.text === 'string'
-        ? 'Matched text in public records'
+        ? TEXT_ONLY_MATCH
         : 'Matched live public records';
 
     const credits = creditsOf(row, payload.attr_groups);

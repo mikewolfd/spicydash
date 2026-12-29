@@ -21,6 +21,7 @@ import {
   formatCoverageStatDisplay,
 } from '../../../utils/coverageDisplay.ts';
 import { readableMember } from '../../../utils/readerText.ts';
+import { formatRecordDate } from '../../../utils/recordDates.ts';
 import { publicLawOfKey } from '../../../utils/officialRecordLinks.ts';
 import { loadSiteFile } from '../../../utils/siteData.ts';
 import type { PublicLawFile } from '../../../utils/siteSearch.ts';
@@ -44,6 +45,12 @@ import { BILL_COSPONSOR_COLUMNS, buildBillCosponsors } from './billCosponsors.ts
 import { readBillRowsComplete, readPolicyStatements } from './billSourceReads.ts';
 import { BILL_VERSION_COLUMNS, buildBillTextVersions, type BillTextVersions } from './billTextVersions.ts';
 import { BILL_VOTE_COLUMNS, buildBillVotes, type BillVotes } from './billVotes.ts';
+
+/** "BecameLaw" is the source's code, not a word. */
+const spellOutActionType = (type: string): string =>
+  type.replace(/([a-z])([A-Z])/g, (_, end: string, start: string) => `${end} ${start.toLowerCase()}`);
+
+const signed = (sign: '+' | '-', count: number): string => `${count > 0 ? sign : ''}${count.toLocaleString('en-US')}`;
 
 const CONGRESS_BILL_TYPE_SLUGS: Record<string, string> = {
   hr: 'house-bill',
@@ -178,9 +185,9 @@ export function buildBillDiffTables(
         cells: {
           transition: `${billVersionLabel(s(d.from_version_code))} → ${billVersionLabel(s(d.to_version_code))}`,
           dates: `${formatCleanDateToken(s(d.from_version_date)) || '—'} → ${formatCleanDateToken(s(d.to_version_date)) || '—'}`,
-          added: `+${n(d.added_count).toLocaleString('en-US')}`,
+          added: signed('+', n(d.added_count)),
           modified: n(d.modified_count).toLocaleString('en-US'),
-          removed: `-${n(d.removed_count).toLocaleString('en-US')}`,
+          removed: signed('-', n(d.removed_count)),
         },
       })),
     });
@@ -243,7 +250,7 @@ export function buildBillDiffTables(
         id: `ba-${idx}`,
         cells: {
           date: formatCleanDateToken(s(a.action_date)) || '—',
-          type: s(a.action_type) || s(a.source_system_name) || '—',
+          type: spellOutActionType(s(a.action_type)) || s(a.source_system_name) || '—',
           action: clip(s(a.action_text), 220),
         },
       })),
@@ -314,6 +321,7 @@ export function summarizeSectionChanges(
     firsts.length === 1 && finals.length === 1
       ? diffs.find((d) => s(d.from_version_code) === firsts[0] && s(d.to_version_code) === finals[0])
       : undefined;
+  const dates = diffs.flatMap((d) => [s(d.from_version_date), s(d.to_version_date)]).map((day) => day.slice(0, 10)).filter(Boolean).sort();
   if (firstToFinal) {
     return {
       label: 'Changed sections',
@@ -324,7 +332,7 @@ export function summarizeSectionChanges(
   return {
     label: 'Section edits, all steps',
     count: diffs.reduce((sum, d) => sum + changed(d), 0),
-    note: `Added up over ${diffs.length} version-to-version comparisons. A section edited at two steps counts twice, and sections that only moved are left out.`,
+    note: `${dates.length > 1 ? `Covers texts from ${formatRecordDate(dates[0])} to ${formatRecordDate(dates[dates.length - 1])}. ` : ''}Added up over ${diffs.length} version-to-version comparisons. A section edited at two steps counts twice, and sections that only moved are left out.`,
   };
 }
 

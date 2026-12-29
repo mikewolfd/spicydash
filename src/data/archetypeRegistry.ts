@@ -246,7 +246,7 @@ export const ALL_ARCHETYPES: ArchetypeSpec[] = [
   },
   {
     id: 'atlas-concept',
-    label: 'Policy topic',
+    label: 'Official term',
     engineGroup: 'legal-policy',
     servingTable: 'refspec.atlas-concepts',
     catalogs: ['refspec', 'spicygov'],

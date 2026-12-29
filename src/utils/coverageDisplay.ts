@@ -134,7 +134,7 @@ export function describeTableRowCount(
     return `Showing ${n(view.shown)} of ${n(view.matching)} matching rows (${n(loaded)} searched)`;
   }
   if (table.totalMatches && table.totalMatches > loaded) {
-    return `Showing ${n(view.shown)} of ${n(loaded)} loaded rows (${n(table.totalMatches)} in total)`;
+    return `Showing ${n(view.shown)} of ${n(table.totalMatches)} rows`;
   }
   return `Showing ${n(view.shown)} of ${n(loaded)} ${loaded === 1 ? 'row' : 'rows'}`;
 }

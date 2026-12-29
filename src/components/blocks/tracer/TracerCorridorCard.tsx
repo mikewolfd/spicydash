@@ -1,3 +1,4 @@
+import { cleanRoleDetail } from '../../../utils/displayNormalization';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { CLUSTER_BADGE_STYLES } from '../../../hooks/useConnectionTracer';
 import type { CorridorDisplayItem } from '../../../utils/corridorGrouping';
@@ -165,7 +166,7 @@ export function TracerCorridorCard({
                 </div>
                 {bridge.roleDetail && (
                   <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                    {bridge.roleDetail}
+                    {cleanRoleDetail(bridge.roleDetail)}
                   </p>
                 )}
               </li>

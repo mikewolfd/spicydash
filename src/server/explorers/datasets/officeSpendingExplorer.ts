@@ -351,7 +351,7 @@ async function loadSenateAccountsTab(ctx: ExplorerLoaderContext): Promise<Explor
     filterOptions: newestFirstFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: ctx.tableCount('senate_financial_summary_values'),
     scannedRows: raw.length,
-    scopeNote: 'Totals by account only. Payments by single senators’ offices are not shown here.',
+    scopeNote: 'Totals by account only. Payments by individual senators’ offices are not shown here.',
     columns: [
       { key: 'account', label: 'Senate account' },
       { key: 'spent', label: 'Spent in the period', align: 'right', mono: true },

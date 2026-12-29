@@ -51,7 +51,7 @@ function buildSenateTradesSection(
 
   return {
     id: SENATE_TRADES_TABLE_ID,
-    title: 'Largest stock trades reported by senators',
+    title: 'Largest trades reported by senators',
     subtitle:
       'Senators report each trade as a dollar range. Ranked by the top of the range, then by date. Trades reported only as "over" an amount have no top and are left out.',
     sourceTable: 'senate_disclosure_transactions',

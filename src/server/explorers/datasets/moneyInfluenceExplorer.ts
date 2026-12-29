@@ -48,7 +48,7 @@ function describeTopTarget(spender: SpenderTotals): string {
     const amount = Math.max(support, oppose);
     if (name && amount > bestAmount) {
       bestAmount = amount;
-      best = `Largest target: ${oppose > support ? 'opposing' : 'supporting'} ${name}`;
+      best = `Most spent: ${oppose > support ? 'against' : 'for'} ${name}`;
     }
   }
   return best;

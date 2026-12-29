@@ -10,8 +10,8 @@ export function hydrateTopicAtlasInsight(
   const { data, refspecDate, schemeNameMap, topSchemes } = ctx;
   const entryCount = data.atlasConcepts.length;
   const vocabularyName = (scheme: string): string =>
-    schemeNameMap.get(scheme) || 'Vocabulary without a published name';
-  const headline = `Congress and federal agencies use ${data.atlasSchemes.length} official subject lists to label bills, rules and reports, with ${entryCount.toLocaleString('en-US')} entries in all`;
+    schemeNameMap.get(scheme) || 'List without a published name';
+  const headline = `These ${data.atlasSchemes.length} lists of subjects, names and codes hold ${entryCount.toLocaleString('en-US')} entries used to label public records`;
 
   return {
     ...base,
@@ -24,23 +24,23 @@ export function hydrateTopicAtlasInsight(
     stats: [
       countStat({
         key: 'vocabularies',
-        label: 'Vocabularies',
+        label: 'Lists',
         value: data.atlasSchemes.length,
-        plainNote: 'Source lists',
+        plainNote: 'From Congress, agencies, courts and others',
         stafferNote: 'refspec.atlas-schemes · rows',
       }),
       countStat({
         key: 'terms',
-        label: 'Source entries',
+        label: 'Entries',
         value: data.atlasConcepts.length,
-        plainNote: 'A term may be used in multiple vocabularies',
+        plainNote: 'A term can be on several lists',
         stafferNote: 'refspec.atlas-concepts · rows',
       }),
       countStat({
         key: 'relationships',
         label: 'Relationships',
         value: data.atlasRelations.length,
-        plainNote: 'Includes links within each vocabulary',
+        plainNote: 'Includes links within each list',
         stafferNote: 'refspec.atlas-relations · rows',
       }),
     ],
@@ -51,9 +51,9 @@ export function hydrateTopicAtlasInsight(
     cardSummary: `${headline}. Compare how Congress, agencies and courts classify the same subject.`,
     comparisonChart: {
       ...base.comparisonChart,
-      primarySeriesName: 'Vocabulary entries',
+      primarySeriesName: 'Entries',
       sourceTable: 'refspec.atlas-concepts',
-      title: 'Largest reference lists',
+      title: 'Largest lists',
       subtitle: 'Counts include subject terms, codes and other classifications. The same name can appear in more than one list.',
       points: topSchemes.slice(0, 6).map(([scheme, count]) => ({
         label: vocabularyName(scheme),
@@ -66,10 +66,10 @@ export function hydrateTopicAtlasInsight(
       {
         ...base.tables[0],
         columns: [
-          { key: 'scheme', label: 'Vocabulary' },
+          { key: 'scheme', label: 'List' },
           { key: 'concepts', label: 'Entries', align: 'right', mono: true },
         ],
-        subtitle: `All ${topSchemes.length} vocabularies that have entries, largest first.`,
+        subtitle: `All ${topSchemes.length} lists that have entries, largest first.`,
         rows: topSchemes.map(([scheme, count], idx) => ({
           id: `vocabulary-${idx}`,
           cells: {

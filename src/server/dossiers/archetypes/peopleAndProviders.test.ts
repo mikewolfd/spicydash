@@ -256,6 +256,20 @@ describe('member identity and seats', () => {
     const gapDossier = transformMemberOfCongressDossier(spec('member-of-congress'), 'legal', member, terms, [], undefined, undefined, [], undefined, '2027-01-02');
     assert.equal(gapDossier.identifiers.find((i) => i.label === 'Service span')?.value, '2025–2027, through 119th Congress');
     assert.match(glanceOn('2027-01-20', '2027-01-20'), /served in Congress from 2025 to 2027/);
+
+    // Dec 31 -> Jan 3 is continuous service; a multi-year gap stays split.
+    t.mock.timers.reset();
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-06-01T18:00:00Z') });
+    const dec31 = transformMemberOfCongressDossier(spec('member-of-congress'), 'legal', member, [
+      { ...terms[0], term_start: '2021-01-03', term_end: '2022-12-31' },
+      { ...terms[0], term_start: '2023-01-03', term_end: '2029-01-03' },
+    ], []);
+    assert.equal(dec31.identifiers.find((i) => i.label === 'Service span')?.value, '2021–present');
+    const split = transformMemberOfCongressDossier(spec('member-of-congress'), 'legal', member, [
+      { ...terms[0], term_start: '2017-01-03', term_end: '2019-01-03' },
+      { ...terms[0], term_start: '2023-01-03', term_end: '2029-01-03' },
+    ], []);
+    assert.equal(split.identifiers.find((i) => i.label === 'Service span')?.value, '2017–2019, 2023–present');
   });
 
   it('does not print or link district -1', () => {

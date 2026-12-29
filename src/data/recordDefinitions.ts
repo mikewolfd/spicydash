@@ -208,7 +208,7 @@ export const RECORD_DEFINITIONS: Record<DefinedRecordType, RecordDefinition> = {
     },
     searchRank: 70,
     question: {
-      question: 'Where do other named laws appear in the U.S. Code?',
+      question: 'Where do named laws appear in the U.S. Code?',
       href: '#/dashboard/popular-acts-and-us-code',
       hint: 'Browse named laws and their citations.',
     },

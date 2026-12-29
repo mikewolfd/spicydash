@@ -26,7 +26,7 @@ export function transformScdbCaseActivityRows(
   const valid = rows
     .map((r) => ({
       caseId: str(r.case_id),
-      caseName: normalizeCaseName(str(r.case_name)),
+      caseName: normalizeCaseName(str(r.case_name), 'people'),
       date: parseStrictIsoDate(r.date_decision, maxIsoDate),
       term: str(r.term),
       maj: num(r.maj_votes),

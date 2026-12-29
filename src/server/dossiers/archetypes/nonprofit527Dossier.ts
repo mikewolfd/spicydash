@@ -146,7 +146,7 @@ function buildPeriodTable(reports: RawDossierRow[], overlapNote: string): DataTa
       { key: 'end', label: 'Period end', mono: true },
       { key: 'schedA', label: 'Raised', align: 'right', mono: true },
       { key: 'schedB', label: 'Spent', align: 'right', mono: true },
-      { key: 'formId', label: 'IRS form number', mono: true },
+      { key: 'formId', label: 'IRS filing number', mono: true },
     ],
     rows: reports.slice(0, REPORTS_SHOWN).map((r, idx) => ({
       id: `r527-${idx}`,

@@ -149,7 +149,7 @@ test('each trade names its filer, covers all three branches and drops impossible
     out.comparisonChart.points.map((p) => [p.label, p.primaryValue]),
     [['Bitwise Bitcoin ETF (BITB)', 1]]
   );
-  assert.match(out.tables[0].subtitle, /House trades Nov 17, 2026; executive branch trades Dec 20, 2023/);
+  assert.match(out.tables[0].subtitle, /House trades are dated Nov 17, 2026; executive branch trades are dated Dec 20, 2023/);
 });
 
 test('stocks are ranked by how many senators traded them, and an amended report does not count twice', () => {

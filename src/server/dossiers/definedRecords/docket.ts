@@ -134,7 +134,7 @@ export const DOCKET: PageSpec = {
     { label: 'Type', value: (row) => ({ Rulemaking: 'Making a rule', Nonrulemaking: 'Another matter' })[s(row.docket_type)] ?? s(row.docket_type) },
     // "none" stops the page from guessing a link: every other rule number opens its rule.
     { label: 'Rule number (RIN)', value: rinOf, page: (row, related) => (related?.rule?.rows.length || related?.reviews?.rows.length ? linkTo('federal-rule', rinOf(row)) : { kind: 'none' }) },
-    { label: 'Last changed', value: 'modify_date', as: 'date' },
+    { label: 'Docket entry edited', value: 'modify_date', as: 'date' },
   ],
   stats: (record) => {
     const count = commentsOf(record);

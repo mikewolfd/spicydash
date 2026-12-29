@@ -307,7 +307,7 @@ export const ACRONYM_TERMS: GlossaryEntry[] = [
   {
     term: 'UEI',
     expansion: 'Unique Entity Identifier',
-    definition: 'The 12-character federal ID replacing DUNS numbers for contractors and grant recipients on SAM.gov.',
+    definition: 'The 12-character federal ID that replaced DUNS numbers for contractors and grant recipients on SAM.gov.',
     forms: ['unique entity identifier'],
   },
   {

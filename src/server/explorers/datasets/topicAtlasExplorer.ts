@@ -48,7 +48,7 @@ export async function loadTopicAtlasExplorer(): Promise<ExplorerDataset> {
   return {
     title: 'Official lists of policy topics',
     subtitle:
-      'The official subject lists that Congress, the Federal Register, courts, and agencies use to label their records.',
+      'Lists of subjects, names and codes that Congress, the Federal Register, courts, agencies and others use to label records.',
     searchPlaceholder: 'Search any policy term (e.g. Energy, Medicare, Antitrust, Water)…',
     sourceTable: 'refspec.atlas_concepts',
     activeTab: 'default',

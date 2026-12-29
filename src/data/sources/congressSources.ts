@@ -93,7 +93,7 @@ export const CONGRESS_SOURCES: readonly SourceGuide[] = [
     },
     otherTables: [],
     knownLimits: [
-      'Only the latest action is kept, not the full history of each nomination.',
+      'The list keeps only the latest action. Votes and committee steps are on each page.',
       'One nomination can name many people, such as a list of military officers.',
       'The data keeps more than one copy of some nominations. Each is counted once here.',
     ],
@@ -120,7 +120,7 @@ export const CONGRESS_SOURCES: readonly SourceGuide[] = [
     knownLimits: [
       'This is a selection of hearings, not every hearing held.',
       'The data keeps every saved copy of a transcript. Each hearing is counted once here.',
-      'Transcripts are often published months after the hearing, so recent months look thin.',
+      'Transcripts are often published months after the hearing, so recent hearings can be missing.',
       'Some entries hold only a notice that a PDF exists, not the full text.',
     ],
     mainLimit: 'They are a selection, not every hearing.',

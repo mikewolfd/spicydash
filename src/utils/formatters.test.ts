@@ -89,3 +89,8 @@ test('formatAllFilterOptionLabel properly pluralizes every explorer filter label
   assert.equal(formatAllFilterOptionLabel(''), 'All categories');
   assert.equal(formatAllFilterOptionLabel(undefined), 'All categories');
 });
+
+test('a post with an appointment code comes from the list of appointees', () => {
+  assert.equal(getRelationshipProvenance('appointed_to', 'SC')?.sourceLabel, 'OPM list of appointees');
+  assert.notEqual(getRelationshipProvenance('appointed_to')?.sourceLabel, 'OPM list of appointees');
+});

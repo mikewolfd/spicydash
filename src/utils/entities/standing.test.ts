@@ -55,7 +55,7 @@ test('a judge who serves for life keeps the seat, and one with a fixed term does
 test('a date that is only a confirmation is written as one', () => {
   assert.equal(
     formatEntityDateSpan('2005-01-20', null, true, 'exact_day', 'congress:nominations'),
-    'Confirmed Jan 20, 2005'
+    'Nominated Jan 20, 2005'
   );
   assert.equal(formatEntityDateSpan('2005-01-20', null, true, 'exact_day', 'gleif:rr-cdf'), 'Since Jan 20, 2005');
 });
@@ -69,6 +69,6 @@ test('a first date that is not the day a connection began does not read as one',
   assert.equal(span('openstates:committees; gleif:rr-cdf'), 'Since Oct 21, 2025');
   assert.equal(span('openstates:committees'), 'Listed as of Oct 21, 2025');
   assert.equal(span('sec:foia-adv-schedule-ab'), 'Listed as of Oct 21, 2025');
-  assert.equal(span('congress:nominations'), 'Confirmed Oct 21, 2025');
+  assert.equal(span('congress:nominations'), 'Nominated Oct 21, 2025');
   assert.equal(span('gleif:rr-cdf'), 'Since Oct 21, 2025');
 });

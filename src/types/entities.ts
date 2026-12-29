@@ -575,6 +575,8 @@ export interface TopicBriefingPayload {
   lobbyingSummary?: {
     firmIncomeUsd: number;
     inHouseExpensesUsd: number;
+    /** The dates that the reports cover: "2025". */
+    period: string;
     issueCount: number;
     issueCodes: string[];
     issueNames: string[];

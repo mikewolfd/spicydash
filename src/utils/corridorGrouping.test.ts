@@ -140,7 +140,7 @@ test('groupCorridorLinks collapses multiple single-connector rows sharing the sa
   }
 });
 
-test('groupCorridorLinks deduplicates repeated roleDetail segments and formatAnchorRolePhrase avoids double prepositions', () => {
+test('groupCorridorLinks deduplicates repeated roleDetail segments and formatAnchorRolePhrase names the center first', () => {
   const linkA = makeLink({
     target: { id: 'org:navy', label: 'Navy Department', kind: 'org', degree: 10 },
     bridges: [
@@ -188,11 +188,11 @@ test('groupCorridorLinks deduplicates repeated roleDetail segments and formatAnc
 
   assert.equal(
     formatAnchorRolePhrase('Testified for', 'Federal Communications Commission'),
-    'Testified for Federal Communications Commission'
+    'Federal Communications Commission: Testified for'
   );
   assert.equal(
     formatAnchorRolePhrase('Former official', 'Federal Communications Commission'),
-    'Former official at Federal Communications Commission'
+    'Federal Communications Commission: Former official'
   );
 });
 

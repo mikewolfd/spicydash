@@ -30,7 +30,9 @@ function describeList({ order, records, total, hasMore }: RecordList, plural: st
 
 function matchesWords(record: ListedRecord, words: readonly string[]): boolean {
   const text = normalizeSearchText(`${record.title} ${record.detail} ${record.key}`);
-  return words.every((word) => text.includes(word));
+  const whole = ` ${text} `;
+  // "H.R. 1" is one bill, not every bill with a 1 in its number.
+  return words.every((word) => (/^\d+$/.test(word) ? whole.includes(` ${word} `) : text.includes(word)));
 }
 
 /** The page of a whole record type: its newest or best-known records, and a way to open any other. */
