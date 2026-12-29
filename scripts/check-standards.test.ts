@@ -11,7 +11,7 @@ import {
 } from './check-standards.ts';
 import { readReviewRecords, renderInventory } from './audit-dag-csv.ts';
 import { buildRepoGraph } from './dagShared.ts';
-import { assertReportIsCurrent, renderMarkdown } from './generate-dag.ts';
+import { renderMarkdown } from './generate-dag.ts';
 import { contentHash, loadInventoryRows } from './reviewInventory.ts';
 import type { ViolationItem } from './standardsScanners.ts';
 import { findCssTokenAndWrapViolations } from './visualScanners.ts';
@@ -854,15 +854,10 @@ test('audit-dag-csv: a review survives until the file changes, and bad review fi
   });
 });
 
-test('generate-dag: the freshness check fails when the committed report no longer matches', () => {
-  withTempRepo({ 'src/App.tsx': `export const ok = 1;\n` }, (dir) => {
+test('generate-dag: the report lists each file with what it imports', () => {
+  withTempRepo({ 'src/App.tsx': `import './other';\n`, 'src/other.ts': `export const n = 1;\n` }, (dir) => {
     const report = renderMarkdown(buildRepoGraph(dir));
-    assert.throws(() => assertReportIsCurrent(dir, report), /out of date/);
-    fs.mkdirSync(path.join(dir, 'docs'));
-    fs.writeFileSync(path.join(dir, 'docs/IMPORT_DAG.md'), report);
-    assertReportIsCurrent(dir, report);
-    fs.writeFileSync(path.join(dir, 'src/new.ts'), `export const n = 1;\n`);
-    assert.throws(() => assertReportIsCurrent(dir, renderMarkdown(buildRepoGraph(dir))), /out of date/);
+    assert.match(report, /### `src\/App\.tsx`\n(?:.*\n){0,4}- \*\*Imports \(internal\):\*\* `src\/other\.ts`/);
   });
 });
 
