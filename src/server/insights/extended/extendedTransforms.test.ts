@@ -250,3 +250,20 @@ test('SEC totals include late row groups, amendments, missing forms and each iss
     n + point.primaryValue + (point.secondaryValue ?? 0), 0), filings.totalRows);
   assert.equal(filings.byForm.reduce((n, form) => n + form.corrections, 0), 2);
 });
+
+test('a president with two separate terms does not get the years between them', () => {
+  const order = (n: number, signing_date: string, president_name: string | null) =>
+    ({ executive_order_number: String(n), document_number: `d${n}`, signing_date, publication_date: signing_date, title: 'Order', president_name });
+  const out = transformExecLegFriction(baseDashboard('insight-exec-leg-friction'), 'r', 'd', {
+    rows: [
+      order(1, '2017-01-20', 'Pat Early'), order(2, '2021-01-15', 'Pat Early'),
+      order(3, '2021-01-20', 'Sam Middle'), order(4, '2025-01-14', 'Sam Middle'), order(5, '2025-01-20', 'Pat Early'),
+      // Unattributed orders must neither split a continuous term nor be split themselves.
+      order(6, '2018-06-01', null), order(7, '2022-06-01', null), order(8, '2026-06-01', null),
+    ], totalRows: 8, sampled: false,
+  }, 0);
+  const metaOf = (label: string) => out.comparisonChart.points.find((p) => p.label === label)?.meta ?? '';
+  assert.match(metaOf('Pat Early'), /2017.*2021, and .*2025/);
+  assert.doesNotMatch(metaOf('Sam Middle'), /, and /);
+  assert.doesNotMatch(metaOf('President not reported'), /, and /);
+});

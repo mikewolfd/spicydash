@@ -19,6 +19,8 @@ const DECIDING_VOTE_RE = /\b(?:passage|pass|agreeing to the resolution|concur|co
 /** Votes on whether to go on with a debate, even when they name the deciding vote that would follow. */
 const PROCEDURAL_VOTE_RE = /\b(?:cloture|motion to (?:proceed|table|recommit|adjourn))\b/i;
 /** "S. 4668, as amended" and "Motion to Concur ... to S. 1353" name a bill without saying what it does. */
+/** Votes whose question changes what the result means: a failed override doesn't mean that the bill failed. */
+const SPECIAL_VOTE_RE = /veto|objections of the president|concur|conference report/i;
 const BARE_BILL_RE = /^(?:(?:motion|house|senate|amendments?|message|to|the|in|and|on|concur|accompany|with|re:?)\s+)*(?:H\.?\s?R|S|[HS]\.?\s?(?:J|Con)?\.?\s?Res)\.?\s?\d+(?:,?\s+as amended)?\.?$/i;
 
 /** Senate votes often give only a bill's number. Another vote on the same bill can hold its name. */
@@ -33,6 +35,7 @@ function billNames(rows: Record<string, unknown>[]): Map<string, string> {
 }
 
 /** "of T.X." is how the Senate prints a nominee's home state. */
+const withoutQuestionLabel = (text: string): string => text.replace(/^(?:Confirmation|Nomination):\s+/i, '');
 const withoutStateInitials = (text: string): string => text.replace(/,? of (?:the )?[A-Z]\.\s?[A-Z]\.(?=,|\s|$)/g, '');
 
 /** The newest votes that decided something, each with its result and count. */
@@ -59,18 +62,19 @@ export function transformRollCallActivityRows(
     seen.add(voteId);
     const [yes, no] = [asOptionalNumber(vote.yea), asOptionalNumber(vote.nay)];
     const count = yes !== null && no !== null ? `${yes} to ${no}` : '';
+    const outcome = [str(vote.result), count].filter(Boolean).join(', ');
     const url = officialVoteUrl(voteId, date);
     items.push({
       id: `vote-${voteId}`,
       date,
       branch: 'legislative',
       stream: 'legislation',
-      title: clipActivityText(withoutStateInitials(title), 112),
+      title: clipActivityText(withoutQuestionLabel(withoutStateInitials(title)), 112),
       entityName: ref.chamber,
       entitySubtitle: `${ref.chamber} vote ${ref.roll}`,
-      outcome: [str(vote.result), count].filter(Boolean).join(', '),
+      outcome,
       tone: 'neutral',
-      plainDetail: [`${ref.chamber} vote`, detail ? question : ''].filter(Boolean).join(' · '),
+      plainDetail: [`${ref.chamber} vote`, detail && (!outcome || SPECIAL_VOTE_RE.test(question)) ? question : '', outcome].filter(Boolean).join(' · '),
       stafferCitation: `${ref.chamber} roll call ${ref.roll} | ${date}`,
       ddkTable: 'roll_call_votes',
       targetArchetype: 'roll-call-vote',

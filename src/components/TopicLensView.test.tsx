@@ -188,6 +188,7 @@ describe('TopicLensView states', () => {
     const lobbying = (issueCodes: string[]) => ({
       firmIncomeUsd: 1_200_000,
       inHouseExpensesUsd: 62_470_000,
+      period: '2025',
       issueCount: issueCodes.length,
       issueCodes,
       issueNames: issueCodes,

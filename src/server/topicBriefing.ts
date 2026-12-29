@@ -1,3 +1,5 @@
+import { formatRecordDateRange } from '../utils/recordDates.ts';
+import { isStillMoving } from './topicStages.ts';
 import { getDashboardCatalogEntry } from '../data/dashboardCatalog.ts';
 import type { TopicBriefingPayload, TopicLink, TopicRankedActor } from '../types/entities.ts';
 import { US_STATE_BY_ABBR } from '../utils/districtParser.ts';
@@ -170,8 +172,6 @@ function findParentAreas(term: TopicTerm, agg: BillAggregate | undefined, areas:
     .map(({ slug, name }) => ({ slug, name }));
 }
 
-const isMoving = (stage: string): boolean => !['', 'introduced', 'committee', 'law'].includes(stage);
-
 export function describeTermTopic(term: TopicTerm, { bills, directory, areas }: TopicContext): TopicSubject {
   const { currentCongress, priorCongress } = bills;
   const { aggregate: agg, titleMatches, byCongress, firstLabeledCongress, isRetired, weakCurrentShare } = collectSubjectBills(bills, term);
@@ -208,7 +208,7 @@ export function describeTermTopic(term: TopicTerm, { bills, directory, areas }: 
       weakCurrentShare,
     },
     recentBills: [...(agg?.recentBills ?? []), ...titleMatches].sort(byNewest).slice(0, TABLE_BILLS),
-    movedBills: [...(agg?.movedBills ?? []), ...currentTitles.filter((b) => isMoving(b.stage))].filter(isCurrent).sort(byNewest),
+    movedBills: [...(agg?.movedBills ?? []), ...currentTitles.filter(isStillMoving)].filter(isCurrent).sort(byNewest),
     laws: [...(agg?.laws ?? []), ...currentTitles.filter((b) => b.stage === 'law')].filter(isCurrent).sort(byNewest),
     parentTopics,
     billSubject: agg && (term.billSubjects[0] ?? term.name),
@@ -340,6 +340,7 @@ export async function composeBriefing(
         ? {
             firmIncomeUsd: lobbying.total.firmIncomeUsd,
             inHouseExpensesUsd: lobbying.total.inHouseExpensesUsd,
+            period: formatRecordDateRange(lobbying.periodStart, lobbying.periodEnd),
             issueCount: lobbying.issues.length,
             issueCodes: lobbying.issues.map((t) => t.code),
             issueNames: lobbying.issues.map((t) => t.title),

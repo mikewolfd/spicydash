@@ -20,7 +20,7 @@ import { NOT_REPORTED, fmtReportedUsd } from '../../reportedText.ts';
 
 const ENFORCEMENT_TABS: DashboardExplorerTab[] = [
   { id: 'fec', label: 'FEC legal matters', sourceTable: 'fec_legal_matters' },
-  { id: 'ld203', label: 'LD-203 conviction disclosures', sourceTable: 'lobbying_conviction_disclosures' },
+  { id: 'ld203', label: 'Lobbyist convictions', sourceTable: 'lobbying_conviction_disclosures' },
 ];
 
 export function transformLd203ConvictionRows(
@@ -148,7 +148,7 @@ export async function loadFecFaraEnforcementExplorer(
     const rows = transformLd203ConvictionRows(raw);
     return {
       title: 'Election law cases and lobbyist convictions',
-      subtitle: 'Federal lobbyist conviction disclosures filed under the Honest Leadership and Open Government Act (LD-203).',
+      subtitle: 'Convictions that lobbyists reported to the Senate. One conviction repeats on every report that lists it.',
       searchPlaceholder: 'Search lobbyist name, offense, or year…',
       sourceTable: 'lobbying_conviction_disclosures',
       tabs: ENFORCEMENT_TABS,

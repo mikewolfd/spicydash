@@ -109,7 +109,7 @@ export const COUNTRY: PageSpec = {
     const [top = {}] = aidParts(row, 'purposes').rows;
     const topShare = formatAidShare(top.paid, top.of);
     return [
-      s(row.year) ? `U.S. agencies paid out ${formatUsdCompact(n(row.paid))} in aid for ${name} in fiscal year ${s(row.year)}${change && `, ${change}`}.` : `The records list no aid paid out for ${name} in the last full fiscal year.`,
+      s(row.year) ? `U.S. agencies have reported paying out ${formatUsdCompact(n(row.paid))} in aid for ${name} in fiscal year ${s(row.year)}${change && `, ${change}`}.` : `The records list no aid paid out for ${name} in the last full fiscal year.`,
       topShare && topShare !== 'Under 1%' ? `The largest share, ${topShare}, went to ${lowerFirstWord(s(top.name))}.` : '',
       active > 0 ? `${countOf(active, 'client')} from there now ${active === 1 ? 'has' : 'have'} someone registered to speak for them in the United States.` : '',
     ].filter(Boolean).join(' ');
@@ -169,7 +169,7 @@ export const COUNTRY: PageSpec = {
     {
       id: 'country-aid',
       title: 'U.S. aid by year',
-      subtitle: 'Military and other aid from all U.S. agencies, by fiscal year (October to September, and July to June through 1976).',
+      subtitle: 'Aid that U.S. agencies have reported, by fiscal year (October to September, and July to June through 1976). Recent military aid may be missing.',
       rows: ({ row }) => aidYears(row).map((year) => ({ ...year, late: s(row.year) !== '' && n(year.year) > n(row.year) })),
       fields: [
         { key: 'year', label: 'Fiscal year', value: (row) => (isTransitionQuarter(row) ? '1976 transition quarter' : s(row.year)), mono: true, note: describeYear },
@@ -185,7 +185,7 @@ export const COUNTRY: PageSpec = {
     },
     {
       id: 'country-clients',
-      title: 'Who from there lobbies in the United States',
+      title: 'Who from there has hired U.S. agents',
       subtitle: ({ related }) =>
         related.clients.rows.length > CLIENTS_LISTED
           ? `${CLIENTS_LISTED} of ${countOf(related.clients.rows.length, 'client')} over the years, those still registered first.`

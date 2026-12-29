@@ -94,7 +94,7 @@ export function DossierLead({
             }}
           >
             <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Check connections</span>
+            <span>Trace a connection</span>
           </Button>
         )}
         {spicyEntityId && (

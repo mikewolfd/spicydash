@@ -104,7 +104,7 @@ export async function loadOwnershipInterlocksExplorer(): Promise<ExplorerDataset
   return {
     title: 'Board seats and large shareholdings',
     subtitle:
-      'Directors, officers, and owners of 10% or more, from insider reports to the SEC (Forms 3, 4, and 5). Those with a board seat or office at more than one company come first.',
+      'Directors, officers, and owners of more than 10%, from insider reports to the SEC (Forms 3, 4, and 5). Those with a board seat or office at more than one company come first.',
     searchPlaceholder: hasPeople ? 'Search company, executive, or investor name…' : 'Search company or investment firm name…',
     sourceTable: 'spicyentities.projected_relationships',
     activeTab: 'default',

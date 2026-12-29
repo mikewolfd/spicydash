@@ -278,11 +278,13 @@ const PERSON_WITH_COMPANY = /\b(?:[adf]\W?[bk]\W?a|dba|aka|fka|fdba|formerly|ind
 
 /**
  * Most people in bankruptcy court are private, so a case is listed only when its name is plainly
- * a company's. In "Jane Doe v. Acme, Inc." every side has to be one.
+ * a company's. "Acme, Inc. v. Beta LLC" is a lawsuit within somebody's bankruptcy, and neither side
+ * need be bankrupt, so those are left out too.
  */
 export const isCompanyDebtor = (caseName: string): boolean =>
   !PERSON_WITH_COMPANY.test(caseName) &&
-  caseName.split(/(?:^|\s+)vs?\.?\s+/i).every((side) => COMPANY_ENDING.test(side.trim()));
+  !/(?:^|\s)vs?\.?\s/i.test(caseName) &&
+  COMPANY_ENDING.test(caseName.trim());
 
 export function transformBankruptcyDocketRows(
   raw: Record<string, unknown>[],

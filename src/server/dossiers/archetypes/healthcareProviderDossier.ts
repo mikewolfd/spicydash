@@ -52,7 +52,7 @@ function describeYears(rows: RawDossierRow[], column: string): string {
 function buildMedicareTable(rows: RawDossierRow[]): DataTableSection {
   return {
     id: 'provider-medicare',
-    title: 'Paid by Medicare',
+    title: 'Medicare payments',
     subtitle: 'Yearly totals for patients in Original Medicare. Private Medicare Advantage plans are not included.',
     sourceTable: 'cms_medicare_provider',
     totalMatches: rows.length,

@@ -95,10 +95,10 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
     },
     otherTables: ['fcc_filings'],
     knownLimits: [
-      'Filings start on August 24, 2026. Only a few older ones are here.',
+      'We hold filings from August 24, 2026 on, and only a few older ones.',
       'Closing dates of open proceedings can be stand-ins. Check the FCC notice for the real deadline.',
     ],
-    mainLimit: 'The comments filed on them start on Aug 24, 2026.',
+    mainLimit: 'We hold few comments from before Aug 24, 2026.',
     dashboards: ['fcc-filings'],
   },
   {
@@ -146,11 +146,11 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
       'hospital_cost_reports',
     ],
     knownLimits: [
-      'Drug spending, payments to clinicians and industry payments cover 2024 only, so they show no trend.',
+      'Payments to clinicians and industry payments cover 2024 only, so they show no trend.',
       'Hospital cost reports are much older. They cover one year, from 2010 to 2011.',
       'Drug spending is before rebates from drug makers, so the real cost is lower.',
     ],
-    mainLimit: 'Payments to clinicians are from 2024 too, but hospital cost reports are from 2010 and 2011.',
+    mainLimit: 'Payments to clinicians are from 2024 only, and hospital cost reports from 2010 and 2011.',
     dashboards: ['medicare-medicaid-drugs', 'clinician-industry-payments'],
   },
   {
@@ -181,7 +181,7 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
     publisher: 'U.S. Senate',
     officialUrl: 'https://efdsearch.senate.gov/search/',
     groupId: ETHICS,
-    about: 'Financial reports and stock trade reports filed by senators.',
+    about: 'Stock trade reports filed by senators.',
     records: {
       table: 'senate_disclosure_reports',
       dateColumn: 'submitted_date',
@@ -192,7 +192,7 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
     },
     otherTables: ['senate_disclosure_transactions'],
     knownLimits: [
-      'Only reports submitted in 2025 are here.',
+      'Only stock trade reports submitted in 2025 are here, not yearly reports.',
       'Amounts are given as ranges, never as exact values.',
     ],
     mainLimit: 'Reports from other years are missing.',
@@ -239,7 +239,7 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
     knownLimits: [
       'Text was read from scanned pages by software, so names and amounts can be wrong.',
     ],
-    mainLimit: 'Later reports are missing.',
+    mainLimit: 'Few cover 2021 or later.',
     dashboards: ['official-financial-disclosures'],
   },
   {
@@ -255,6 +255,7 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
       singular: 'decision',
       plural: 'decisions',
       countedBy: 'decisions by the day they were announced',
+      isComplete: true,
       earliestYear: 1789,
     },
     otherTables: [],
@@ -301,6 +302,7 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
       singular: 'appointment',
       plural: 'appointments',
       countedBy: 'appointments by the date of the commission',
+      isComplete: true,
       earliestYear: 1789,
     },
     otherTables: [],

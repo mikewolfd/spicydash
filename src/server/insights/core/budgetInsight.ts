@@ -261,7 +261,7 @@ function buildBudgetSpendingItems(params: {
         destination: { kind: 'topic', topicId: 'social-security' } as const,
         amountUsd: latest.socialSecurity * 1e9,
         sharePct: outlayPct(latest.socialSecurity),
-        sourceLabel: `Earned benefits funded by payroll taxes${latest.payrollTax > 0 ? ` (FY ${latestFy} payroll tax receipts: ${formatUsdCompact(latest.payrollTax * 1e9)})` : ''}.`,
+        sourceLabel: 'Earned benefits, funded mostly by payroll taxes.',
         filingRef: `${cboSourceTable} · FY${latestFy} · Social Security`,
       },
       {
@@ -401,8 +401,8 @@ function budgetChartPoints(years: FiscalYear[]): ComparisonPoint[] {
       label: `FY ${year.fy}`,
       callout:
         yoy != null
-          ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}% spending`
-          : year.gdpShareText || 'First year shown',
+          ? `Spending ${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%`
+          : 'First year shown',
       meta: `${year.balanceText}${year.gdpShareText ? ` (${year.gdpShareText})` : ''}`,
       primaryValue: Number((entry.outlayTotal / 1000).toFixed(2)),
       primaryLabel: `${formatUsdCompact(year.outlaysUsd)} spending`,
@@ -464,7 +464,7 @@ function budgetStats(
       label: `${period} revenue`,
       value: year.revenueUsd,
       periodLabel: period,
-      plainNote: `Leaves a ${year.balanceText}${share}.`,
+      plainNote: `Leaves a ${year.balanceText}${share}, worked out before rounding.`,
       stafferNote: `${yearSource.table} · revenues`,
     }),
     ...(detail.interestUsd > 0

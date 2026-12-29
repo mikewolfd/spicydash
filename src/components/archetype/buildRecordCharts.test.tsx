@@ -133,6 +133,8 @@ describe('best search match', () => {
       ({ title, ...extra }) as unknown as Parameters<typeof isClearTopMatch>[0];
     assert.equal(isClearTopMatch(match('Nancy Pelosi'), 'pelosi'), true);
     assert.equal(isClearTopMatch(match('Energy Subcommittee'), 'climate'), false);
+    // Found in the text of the records, so the name proves nothing
+    assert.equal(isClearTopMatch(match("SCHUMER '98", { matchReason: 'Matched text in public records' }), 'schumer'), false);
     assert.equal(
       isClearTopMatch(match('Environmental Protection Agency', { identifierMatched: 'EPA' }), 'EPA'),
       true
