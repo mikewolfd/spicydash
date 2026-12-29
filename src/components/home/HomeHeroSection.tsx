@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LAWMAKER_EXAMPLES } from '../../data/searchStartRecords';
 import { SITE_PROMISE } from '../../data/siteName';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import type { EntityArchetypeId } from '../../types/navigation';
@@ -53,6 +54,12 @@ const STARTER_CHIPS: LiveStarterChip[] = [
     archetype: 'corporate-family',
     entityKey: 'cik:0000059478',
   },
+  ...LAWMAKER_EXAMPLES.map(({ archetype, key, label }) => ({
+    label,
+    query: label,
+    archetype,
+    entityKey: key,
+  })),
   {
     label: 'Senate Commerce Committee',
     query: 'Senate Committee on Commerce, Science, and Transportation',

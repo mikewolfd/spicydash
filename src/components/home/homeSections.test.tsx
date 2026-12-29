@@ -191,7 +191,7 @@ describe('Home sections', () => {
     const { screen } = await import('@testing-library/react');
     await renderHero(390);
     const links = screen.getByRole('group', { name: 'Try an example:' }).querySelectorAll('a');
-    assert.equal(links.length, 6);
+    assert.equal(links.length, 8);
     for (const link of links) {
       assert.doesNotMatch(decodeURIComponent(link.getAttribute('href') ?? ''), /\/org:/);
     }

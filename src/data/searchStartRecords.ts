@@ -7,15 +7,19 @@ export interface SearchStartGroup {
   records: readonly { archetype: EntityArchetypeId; key: string; label: string }[];
 }
 
+// The two party leaders in the Senate, by last name, so the examples favor neither party. Both
+// terms end in January 2029. No titles here: who leads the majority changes.
+export const LAWMAKER_EXAMPLES: SearchStartGroup['records'] = [
+  { archetype: 'member-of-congress', key: 'S000148', label: 'Chuck Schumer' },
+  { archetype: 'member-of-congress', key: 'T000250', label: 'John Thune' },
+];
+
 // Keys are published identifiers or official names, which stay the same between releases.
 export const SEARCH_START_GROUPS: readonly SearchStartGroup[] = [
   {
     title: 'Lawmakers',
     hint: 'Type a name, or a state such as “Ohio senators”. See votes, bills, committees and ratings.',
-    records: [
-      { archetype: 'member-of-congress', key: 'S000033', label: 'Bernie Sanders' },
-      { archetype: 'member-of-congress', key: 'M000355', label: 'Mitch McConnell' },
-    ],
+    records: LAWMAKER_EXAMPLES,
   },
   {
     title: 'Bills and laws',
