@@ -65,7 +65,7 @@ describe('public record safeguards', () => {
     const emptyUnfiltered = renderToStaticMarkup(
       <ProviderOwnershipTree data={{ activeTab: 'strict', query: '', activeFilter: 'all', rows: [] } as unknown as DashboardExploreResponse} />
     );
-    assert.match(emptyUnfiltered, /No links to show here\. Records held for review could change these results\./);
+    assert.match(emptyUnfiltered, /No links to show here\. We leave out records that still need to be checked, and they could change this\./);
     assert.doesNotMatch(emptyUnfiltered, /No records matched this filter/);
     const emptyFiltered = renderToStaticMarkup(
       <ProviderOwnershipTree data={{ activeTab: 'strict', query: 'Acme', activeFilter: 'all', rows: [] } as unknown as DashboardExploreResponse} />
