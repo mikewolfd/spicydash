@@ -164,7 +164,7 @@ const SOURCE_TABLES: Readonly<Record<string, SourceTableName>> = {
   person_crosswalk: { title: 'Public officials and people directory', source: `FEC, Senate LDA and Congress records, matched by ${SITE_NAME}` },
   person_identity_decisions: { title: 'Person record matches', source: `Lobbying and official records, matched by ${SITE_NAME}` },
   popular_acts: { title: 'U.S. Code popular names', source: 'U.S. Code' },
-  projected_relationships: { title: 'Public-record relationships', source: `FEC, SEC, SAM.gov and other federal records, matched by ${SITE_NAME}` },
+  projected_relationships: { title: 'Public-record relationships', source: `FEC, SEC, Medicare, SAM.gov and hearing records, matched by ${SITE_NAME}` },
   roll_call_votes: { title: 'Roll-call votes', source: 'House Clerk and Senate' },
   rule_targets: { title: 'Code of Federal Regulations parts changed by rules', source: 'eCFR' },
   sam_entities: { title: 'SAM.gov registered organizations', source: 'SAM.gov' },

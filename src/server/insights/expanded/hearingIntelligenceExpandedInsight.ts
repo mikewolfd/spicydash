@@ -168,7 +168,7 @@ export function hydrateHearingIntelligenceInsight(
               label: 'Hearing videos',
               value: data.congressionalRecordingCount,
               plainNote: 'Committee videos on official channels, including excerpts',
-              scopeNote: channels.length > 0 ? `From ${countOf(channels.length, 'channel')}` : undefined,
+              scopeNote: channels.length > 0 ? `From ${countOf(data.congressionalChannels.length, 'channel')}` : undefined,
               stafferNote: 'congressional-tech.recordings · row count',
               targetSectionId: channels.length > 0 ? CHANNELS_TABLE_ID : undefined,
             }),

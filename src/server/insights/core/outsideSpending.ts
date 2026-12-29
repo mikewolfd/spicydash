@@ -229,7 +229,7 @@ export function outsideSpendingTable(
       { key: 'spender', label: 'Outside spender' },
       { key: 'against', label: 'Against candidates', align: 'right', mono: true },
       { key: 'support', label: 'In support', align: 'right', mono: true },
-      { key: 'target', label: 'Most spent' },
+      { key: 'target', label: 'Top target' },
       { key: 'total', label: 'Total', align: 'right', mono: true },
     ],
     rows: summary.topSpenders.map((spender, i) => ({

@@ -147,7 +147,7 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
   {
     slug: 'campaign-committees-and-groups',
     groupId: 'elections-and-lobbying',
-    title: 'Campaign committees, PACs, and IRS political groups',
+    title: 'Campaign committees, PACs, and other political groups',
     cardSummary: 'Which candidates raised the most this election cycle, who raises money together, and which political groups report to the IRS?',
     primaryLegacyId: 'insight-campaign-fundraisers',
     legacyIds: ['insight-campaign-fundraisers', 'insight-jfc-coalitions', 'insight-nonprofit-grant-flow'],

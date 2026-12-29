@@ -1,3 +1,4 @@
+import type { PostCode } from '../types/graph.ts';
 /**
  * Pure citizen-friendly text, name, hearing, role, and CSV formatting utilities.
  * Keeps ALL-CAPS registry strings readable, removes noisy partial role strings,
@@ -494,6 +495,15 @@ export function normalizeJudgeLookupName(raw: string | null | undefined): string
 const JOBS_RUN_TOGETHER =
   /(\p{Ll}{2})(?=(?:Associate|Assistant|Staff|General|Legislative|Leg|District|Director|Chief|Counsel|Senior|Deputy|Special|Professional|Press|Policy|Communications|Intern|Executive|Administrative|Member|Clerk|Research|Law|Attorney|Advisor|Adviser|Scheduler|Vice|President)\b)/gu;
 
+/** How a post is filled, in the codes of the government's list of appointees. */
+const POST_CODE = /\s*\[(PAS|PA|NA|SC)\]$/i;
+
+/** A connection's role as a reader sees it. The code goes into a field of its own, since it says who fills the post. */
+export function readRoleDetail(raw: string | null | undefined): { roleDetail: string; postCode?: PostCode } {
+  const code = POST_CODE.exec(raw?.trim() ?? '')?.[1].toUpperCase();
+  return { roleDetail: cleanRoleDetail(raw), ...(code ? { postCode: code as PostCode } : {}) };
+}
+
 export function cleanRoleDetail(raw: string | null | undefined, personName?: string): string {
   let s = String(raw ?? '').replace(/\s+/g, ' ').trim();
   if (!s || s === '-' || s === '—' || /^n\/?a$/i.test(s) || /^none$/i.test(s)) {
@@ -502,8 +512,7 @@ export function cleanRoleDetail(raw: string | null | undefined, personName?: str
   if (/^[0-9a-f]{10,}$/i.test(s) || /^\d{5,}$/.test(s)) {
     return '';
   }
-  // How the post is filled, in the codes of the government's list of appointees
-  s = s.replace(/\s*\[(?:PAS|PA|NA|SC)\]$/i, '');
+  s = s.replace(POST_CODE, '');
   if (/^ccl\s+candidate_committee_link$/i.test(s)) {
     return 'Candidate committee link';
   }

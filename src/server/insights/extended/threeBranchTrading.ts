@@ -233,11 +233,11 @@ export function transformThreeBranchTrading(
     tradingHeadline(assets, reportYears) ??
     `${senateTx.totalRows.toLocaleString('en-US')} trades by senators are on record, ${coverage(senate)}`;
   const tickerNote = `${withoutTicker.toLocaleString('en-US')} of ${countOf(senateTx.totalRows, 'Senate trade', 'Senate trades')} give no ticker symbol, such as bonds, and are not ranked.`;
-  const officialCount = new Set(officials.values()).size;
+  const officialCount = new Set(executive.map((t) => t.filer).filter((name) => name !== 'Not reported')).size;
   const coverageNote = [
-    `Senate trades run ${coverage(senate)}`,
-    ...(house.length > 0 ? [`House trades ${coverage(house)}`] : []),
-    `executive branch trades ${coverage(executive)}`,
+    `Senate trades come from reports filed in ${reportYears}`,
+    ...(house.length > 0 ? [`House trades are dated ${coverage(house)}`] : []),
+    `executive branch trades are dated ${coverage(executive)}`,
   ].join('; ');
 
   return {
@@ -288,7 +288,7 @@ export function transformThreeBranchTrading(
       id: 'three-branch-top-tickers',
       sourceTable: 'senate_disclosure_transactions',
       title: 'Stocks and funds traded by the most senators',
-      subtitle: `Number of senators who reported a trade, ${coverage(senate)}. ${withoutTicker > 0 ? tickerNote : ''}`.trim(),
+      subtitle: `Number of senators who reported a trade, in reports filed in ${reportYears}. ${withoutTicker > 0 ? tickerNote : ''}`.trim(),
       primarySeriesName: 'Senators',
       unit: 'count',
       points: makeBars(

@@ -21,12 +21,12 @@ import {
   formatCoverageStatDisplay,
 } from '../../../utils/coverageDisplay.ts';
 import { readableMember } from '../../../utils/readerText.ts';
+import { formatRecordDate } from '../../../utils/recordDates.ts';
 import { publicLawOfKey } from '../../../utils/officialRecordLinks.ts';
 import { loadSiteFile } from '../../../utils/siteData.ts';
 import type { PublicLawFile } from '../../../utils/siteSearch.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import { formatCongressFilter, formatCongressSession } from '../../../utils/civicPrimitives.ts';
-import { formatRecordDate } from '../../../utils/recordDates.ts';
 import { billVersionLabel } from '../../billVersions.ts';
 import {
   linkTo,

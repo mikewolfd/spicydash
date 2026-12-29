@@ -15,7 +15,6 @@ import {
   formatIsoDate,
 } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
-import { countOf } from '../../../utils/joinNames.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { kindKey, type FiledTable } from '../../core/lookupFiles.ts';
@@ -138,7 +137,7 @@ function groupSpendingByCycle(rows: RawDossierRow[]): CycleSpending[] {
     cur.total += amount;
     if (amount > cur.topAmount && s(x.candidate_name)) {
       cur.topAmount = amount;
-      cur.topCandidate = `Largest followed: ${formatUsdCompact(amount)} ${side === 'O' ? 'against' : 'for'} ${normalizeDisplayName(s(x.candidate_name))}`;
+      cur.topCandidate = `Largest listed: ${formatUsdCompact(amount)} ${side === 'O' ? 'against' : 'for'} ${normalizeDisplayName(s(x.candidate_name))}`;
     }
     byCycle.set(cycle, cur);
   }
@@ -206,7 +205,7 @@ function buildOutsideSpendingSection(
     ],
     stats: [
       {
-        label: `Outside spending on ${countOf(candidatesCovered, 'candidate')}`,
+        label: 'Outside spending we can see',
         value: formatUsdCompact(total),
         numericValue: total,
         unitKind: 'usd',

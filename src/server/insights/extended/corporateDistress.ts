@@ -168,7 +168,7 @@ export function transformCorporateDistress(
   const filingsCount = filings.totalRows.toLocaleString('en-US');
   const commonForm =
     topForm && topForm.reports > 1
-      ? `. ${topForm.reports.toLocaleString('en-US')} of them report ${secFormLabel(topForm.form).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`
+      ? `. ${topForm.reports.toLocaleString('en-US')} of them use Form ${topForm.form}${SEC_FORM_NAMES[topForm.form] ? ` (${SEC_FORM_NAMES[topForm.form].toLowerCase()})` : ''}`
       : '';
   const years = yearSpan(dates);
   const headline = !topForm || missingIssuer

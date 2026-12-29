@@ -124,5 +124,5 @@ export const CFR_PART: PageSpec = {
     },
   ],
   links: ({ row }) => [{ label: 'Read the current text on eCFR.gov', url: `https://www.ecfr.gov/current/title-${s(row.title)}/part-${encodeURIComponent(eCfrPart(row))}` }],
-  list: { order: 'Changed by the most rules since 2021 first', sortBy: 'rules', inSearch: (row) => n(row.rules) >= RULES_TO_BE_FOUND, detail: [{ label: 'Title', value: titleOfPart }, { label: 'Rules', value: (row) => (n(row.rules) > 0 ? countOf(n(row.rules), 'rule') : '') }] },
+  list: { order: 'Most rules about it since 2021 first', sortBy: 'rules', inSearch: (row) => n(row.rules) >= RULES_TO_BE_FOUND, detail: [{ label: 'Title', value: titleOfPart }, { label: 'Rules', value: (row) => (n(row.rules) > 0 ? countOf(n(row.rules), 'rule') : '') }] },
 };

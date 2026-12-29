@@ -86,8 +86,8 @@ async function loadLobbyingAndOutsideSpendingExplorer(
 const CAMPAIGN_COMMITTEES_TABS: DashboardExplorerTab[] = [
   { id: 'committees', label: 'FEC committees', sourceTable: 'fec_committees' },
   { id: 'orgs', label: 'IRS 527 organizations', sourceTable: 'irs527_form8871' },
-  { id: 'contributions', label: 'Donations to IRS groups', sourceTable: 'irs527_contributions' },
-  { id: 'expenditures', label: 'Spending by IRS groups', sourceTable: 'irs527_expenditures' },
+  { id: 'contributions', label: 'Donations to 527 groups', sourceTable: 'irs527_contributions' },
+  { id: 'expenditures', label: 'Spending by 527 groups', sourceTable: 'irs527_expenditures' },
 ];
 
 async function loadCampaignCommitteesExplorer(

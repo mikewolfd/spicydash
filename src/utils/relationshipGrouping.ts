@@ -115,11 +115,12 @@ export function formatEdgeDates(
   undatedFallback = 'Undated'
 ): string {
   const { validFrom: from, validThrough: through, datePrecision: precision, lastConfirmed } = edge;
+  const isFirstList = edge.relationshipType === 'committee_member' && from?.slice(0, 10) === FIRST_COMMITTEE_LIST;
   if (lastConfirmed && isCurrentRole(edge)) {
-    const start = from ? `Since ${formatRecordDate(from, precision)}, last` : 'Last';
+    const start = isFirstList ? 'Since at least 2012, last' : from ? `Since ${formatRecordDate(from, precision)}, last` : 'Last';
     return `${start} confirmed ${formatRecordDate(lastConfirmed, 'exact_day')}`;
   }
-  if (edge.relationshipType === 'committee_member' && from?.slice(0, 10) === FIRST_COMMITTEE_LIST && isOpenEnded(edge)) return 'Since at least 2012';
+  if (isFirstList && isOpenEnded(edge)) return 'Since at least 2012';
   const verb = FILING_DATE_VERBS[edge.relationshipType];
   const prefix = verb ? `${verb} ` : '';
   if (from && through && from !== through) {
@@ -377,7 +378,7 @@ export function groupProfileRelationships(
       if (edge.conflict) conflictCount += 1;
 
       const { roleKey, roleLabel } = getEdgeRole(edge, selfSide);
-      const provenance = getRelationshipProvenance(edge.relationshipType, edge.roleDetail);
+      const provenance = getRelationshipProvenance(edge.relationshipType, edge.postCode);
       const roleEntry = roleMap.get(roleKey);
       if (roleEntry) {
         roleEntry.count += 1;

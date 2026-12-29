@@ -5,7 +5,7 @@ import type {
   GraphNodeSummary,
 } from '../../../types/graph.ts';
 import {
-  cleanRoleDetail,
+  readRoleDetail,
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
 import { edgesOfRecord } from '../../../utils/edgeLookup.ts';
@@ -174,7 +174,7 @@ function labelNominationEndpoints(edge: GraphEdgeRecord): GraphEdgeRecord {
     objectLabel: normalizeDisplayName(
       formatNominationRecordLabel(edge.objectLabel) ?? edge.objectLabel
     ),
-    roleDetail: cleanRoleDetail(edge.roleDetail),
+    ...readRoleDetail(edge.roleDetail),
   };
 }
 

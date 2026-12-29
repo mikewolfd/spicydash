@@ -165,7 +165,7 @@ function buildCommitteeSeatStat(
       targetSectionId: 'profile-relationships',
       filterRole: 'committee_member:current',
       plainNote: isMember
-        ? 'Seats on committees and subcommittees.'
+        ? 'Committee seats held on the record date.'
         : 'Members serving on the record date.',
       stafferNote: 'committee_member where is_current = true.',
     },

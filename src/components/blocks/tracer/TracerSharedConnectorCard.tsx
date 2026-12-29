@@ -170,8 +170,8 @@ export function TracerSharedConnectorCard({
                       destinations={destinations}
                       className="font-semibold text-ink"
                     />
-                    {b?.relToTarget && (
-                      <StatusBadge tone="info">{b.relToTarget}</StatusBadge>
+                    {b?.targetToBridge && (
+                      <StatusBadge tone="info">{b.targetToBridge}</StatusBadge>
                     )}
                     {t.isClosedTriangle && (
                       <StatusBadge

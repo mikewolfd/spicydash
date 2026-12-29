@@ -191,6 +191,7 @@ function addBridgeToTarget(
     degree: nodeDegrees[viaIdx],
     relToAnchor: labelOfOtherEnd(edge1, nodeIds[viaIdx]),
     relToTarget: labelOfOtherEnd(edge2, nodeIds[viaIdx]),
+    targetToBridge: labelOfOtherEnd(edge2, nodeIds[acc.targetIdx]),
     roleDetail: dedupeBridgeRoleNotes(edge1, edge2),
     conflict,
   });

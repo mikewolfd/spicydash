@@ -181,7 +181,7 @@ export function buildTopicStats(facts: TopicBillFacts, evidence: TopicEvidenceSe
         'Open GAO advice',
         reports.openRecommendations.length,
         reports.openRecommendations.length === 1 ? 'recommendation' : 'recommendations',
-        'Advice in GAO’s closest subjects that it still lists as open.',
+        'Advice on related subjects that GAO still lists as open.',
         'gao_recommendations · listed_open'
       )
     );

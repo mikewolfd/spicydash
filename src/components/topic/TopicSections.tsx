@@ -133,7 +133,7 @@ export function TopicRules({ briefing }: SectionProps) {
                 </ItemList>
               ) : (
                 <p className="mt-2 text-sm text-ink-secondary">
-                  No rule on {name} is taking comments now.
+                  No rule tagged {name} is taking comments now.
                 </p>
               )}
               {rules.openCount > rules.openForComment.length && (

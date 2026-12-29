@@ -1,3 +1,4 @@
+import type { PostCode } from '../types/graph.ts';
 const USD_UNITS = [
   { size: 1e12, suffix: 'T' },
   { size: 1e9, suffix: 'B' },
@@ -244,12 +245,11 @@ const APPOINTEE_LIST: RelationshipProvenance = {
 
 export function getRelationshipProvenance(
   raw: string | null | undefined,
-  roleDetail?: string | null
+  postCode?: PostCode
 ): RelationshipProvenance | null {
   if (!raw) return null;
   const base = raw.split(':')[0].trim().toLowerCase().replace(/[\s-]+/g, '_');
-  // Only that list ends a post with a code for how it is filled
-  if (base === 'appointed_to' && /\[(?:PAS|PA|NA|SC)\]$/i.test(roleDetail?.trim() ?? '')) return APPOINTEE_LIST;
+  if (base === 'appointed_to' && postCode) return APPOINTEE_LIST;
   return RELATIONSHIP_PROVENANCE[base] ?? null;
 }
 

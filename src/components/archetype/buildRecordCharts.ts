@@ -185,7 +185,7 @@ function buildBillVotesChart(dossier: LiveArchetypeDossier): RecordChart | null 
     kind: 'split',
     sourceTable: tbl.sourceTable,
     id: 'bill-votes-split',
-    title: deciding.length > 0 ? 'How the passage votes went' : 'How the latest votes went',
+    title: deciding.length > 0 ? 'How the main votes went' : 'How the latest votes went',
     finding:
       yes === no
         ? `${which} was tied at ${formatCount(yes)}.${all}`
@@ -233,7 +233,7 @@ function buildCosponsorChart(dossier: LiveArchetypeDossier): RecordChart | null 
     title: 'Who signed on, by party',
     finding:
       majorCount === 2
-        ? `Both major parties are among the ${describeCount(total, 'cosponsor')}. The text can change after members sign on.`
+        ? `The ${describeCount(total, 'cosponsor')} come from both major parties. The text can change after members sign on.`
         : segments.length === 1
           ? `All ${describeCount(total, 'cosponsor')} are ${segments[0].label === 'Others' ? 'outside the two major parties' : segments[0].label}.`
           : `Only one of the two major parties is among the ${describeCount(total, 'cosponsor')}.`,
@@ -586,7 +586,7 @@ export function buildRecordCharts(dossier: LiveArchetypeDossier): RecordChart[] 
     buildRecordsByYearChart(dossier, {
       tableId: 'agency-gao-recommendations',
       dateKey: 'date',
-      title: 'GAO recommendations still open, by year',
+      title: 'GAO recommendations by year',
       singular: 'recommendation',
     }),
     buildSponsoredBillsChart(dossier),

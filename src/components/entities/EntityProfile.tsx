@@ -275,9 +275,7 @@ function PublicEntityProfile({
       {listed.map(({ list, title: listTitle, source, items, hidden, isPast, shownTotal }) => {
         const howMany = !isPast
           ? countOf(shownTotal, 'connection')
-          : FROM_YEARLY_LISTS.has(list)
-            ? `${countOf(shownTotal, 'connection')} from past reports that may still hold`
-            : `${countOf(shownTotal, 'connection')} that ended or may have ended`;
+          : `${countOf(shownTotal, 'connection')} that ended or may have ended`;
         return (
           <ListCard
             key={list}
