@@ -163,6 +163,8 @@ export interface SearchOptions {
   /** Ask for the words as typed, without a spelling correction. */
   exact: boolean;
   signal?: AbortSignal;
+  /** Bypass cached responses and failure cooldown after an explicit manual retry. */
+  forceRetry?: boolean;
   /** A usable local answer while live records are loading. Only the returned answer is final. */
   onLocal?: (response: MultiCatalogSearchResponse) => void;
 }

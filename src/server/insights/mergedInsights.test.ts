@@ -159,6 +159,8 @@ test('the newest date wins, not the last one in the alphabet', () => {
     part('insight-ownership-interlocks', { updatedDate: 'Dec 20, 2026' }),
   ]);
   assert.equal(page.updatedDate, 'Dec 20, 2026');
+  // Reported stakes lead the page; the count of registered subsidiaries does not.
+  assert.equal(page.cardHeadline, 'Finding of insight-ownership-interlocks');
 });
 
 test('each page speaks only for its own sources', () => {

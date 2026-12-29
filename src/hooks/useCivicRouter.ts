@@ -473,6 +473,8 @@ export function useCivicRouter({
       lastNavWasPopRef.current = false;
       showTrail(nextTrail);
       setPageTitle(title);
+      // The words belong to the search page. On a record they would read as a search of that record.
+      if (next.kind !== 'results') setQueryInput('');
       showView(next);
       writeHistoryState({ civicEntryId: entryId, civicTrail: nextTrail, civicScrollY: 0 }, nextHash);
       window.scrollTo({ top: 0, behavior: 'auto' });
@@ -488,7 +490,7 @@ export function useCivicRouter({
     onArrive: useCallback(
       (next: AppViewState) => {
         callbacksRef.current.onCloseDrawer();
-        if (next.kind === 'results') setQueryInput(next.query);
+        setQueryInput(next.kind === 'results' ? next.query : '');
         lastTypedRef.current = 0;
         if (next.kind === 'insight') callbacksRef.current.onResetInsightRetry();
       },

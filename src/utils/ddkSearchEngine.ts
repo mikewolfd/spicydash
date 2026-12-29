@@ -609,6 +609,7 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
         ? await cache.getOrLoad(cacheKey, () => fetchLive(query, exact))
         : await fetchLive(query, exact, signal);
       signal?.throwIfAborted();
+      cooldownUntil = 0;
       if (live.degraded) cache?.delete(cacheKey);
       else if (signal) cache?.set(cacheKey, live);
       rememberWithheld(live.withheld);
@@ -630,13 +631,13 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
 
   return {
     isMatchVisible,
-    async search(rawQuery, { exact, onLocal, signal }): Promise<MultiCatalogSearchResponse> {
+    async search(rawQuery, { exact, onLocal, signal, forceRetry }): Promise<MultiCatalogSearchResponse> {
       signal?.throwIfAborted();
       const query = rawQuery.trim();
       const cacheKey = `${catalogIds}:${exact ? 'exact' : 'std'}:${query.toLowerCase()}`;
-      const cached = cache?.get(cacheKey);
+      const cached = forceRetry ? undefined : cache?.get(cacheKey);
       const eligible = query.length >= MIN_QUERY_CHARS && !buildUnsupportedQueryMessage(parseStructuredQuery(query));
-      let pending = !cached && eligible && now() >= cooldownUntil;
+      let pending = !cached && eligible && (Boolean(forceRetry) || now() >= cooldownUntil);
       const remote = pending ? loadLive(query, exact, cacheKey, signal).finally(() => { pending = false; }) : cached;
       const fallbackResult = await fallback.search(rawQuery, { exact, signal });
       signal?.throwIfAborted();

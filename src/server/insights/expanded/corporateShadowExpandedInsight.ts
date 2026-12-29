@@ -16,10 +16,11 @@ export function hydrateCorporateShadowInsight(
   const sponsoredPacs = rankByLinkedRecords(data.edges, ['connected_organization'], 'subject');
   const sponsors = rankByLinkedRecords(data.edges, ['connected_organization'], 'object');
   const topParents = parents.slice(0, 10).map((p) => ({ ...p, name: titleCaseOrg(p.label) }));
-  const top = topParents[0];
   const isOneParent = namesOfOneEntity(parents.map((p) => p.label));
-  const summary = top
-    ? `${top.name} has more subsidiaries in our federal records than any other company: ${top.linked.size.toLocaleString('en-US')}, counting past ones. The records link ${subsidiaries.length.toLocaleString('en-US')} subsidiaries to ${parents.length.toLocaleString('en-US')} parent companies, and ${sponsoredPacs.length.toLocaleString('en-US')} political committees to the companies, unions and other groups they name${nowSuffix}.`
+  // Never says who has the most: a company's count shows how many of its units registered, not how many it owns.
+  const linked = `Federal records link ${subsidiaries.length.toLocaleString('en-US')} subsidiaries to ${parents.length.toLocaleString('en-US')} parent companies, counting past links`;
+  const summary = parents.length
+    ? `${linked}. They link ${sponsoredPacs.length.toLocaleString('en-US')} political committees to the companies, unions and other groups they name${nowSuffix}.`
     : `The data links ${sponsoredPacs.length.toLocaleString('en-US')} political committees to the companies, unions and other groups they name${nowSuffix}.`;
 
   return {
@@ -29,8 +30,8 @@ export function hydrateCorporateShadowInsight(
     dataSource: 'live',
     releaseId: data.entitiesRelease,
     updatedDate: entitiesDate,
-    cardHeadline: top
-      ? `${top.name} has more subsidiaries in our federal records than any other company: ${top.linked.size.toLocaleString('en-US')}, counting past ones`
+    cardHeadline: parents.length
+      ? linked
       : `${sponsoredPacs.length.toLocaleString('en-US')} political committees name a connected organization`,
     cardSummary: summary,
     plainSummary: summary,
@@ -52,8 +53,8 @@ export function hydrateCorporateShadowInsight(
     ],
     comparisonChart: {
       id: 'parent-companies-by-subsidiaries',
-      title: 'Parent companies with the most subsidiaries, past and present',
-      subtitle: `Different subsidiaries linked to each parent${nowSuffix}, including past ones. Only subsidiaries that appear in federal records are counted.`,
+      title: 'Parent companies with the most subsidiaries in federal records',
+      subtitle: `Different subsidiaries linked to each parent${nowSuffix}, including past ones. Only subsidiaries that appear in federal records are counted. A company that registered each clinic or branch separately ranks high, and many large companies own more than are shown here.`,
       variant: 'horizontal',
       primarySeriesName: 'Subsidiaries',
       unit: 'count',
