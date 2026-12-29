@@ -74,7 +74,7 @@ export function buildSearchNextQuestions(
 
 /** Figures that Home doesn't already show in its dashboards and policy areas. */
 const HOME_QUESTIONS: readonly { insightId: string; question: string }[] = [
-  { insightId: 'federal-rulemaking', question: 'Which federal rules are under review right now?' },
+  { insightId: 'federal-rulemaking', question: 'How many federal rules is the White House reviewing?' },
   { insightId: 'official-financial-disclosures', question: 'Which stock or fund did the most senators trade?' },
   { insightId: 'supreme-court-cases', question: 'How often does the Supreme Court change its own precedent?' },
 ];

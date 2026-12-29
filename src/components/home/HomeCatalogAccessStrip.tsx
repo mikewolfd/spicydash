@@ -35,7 +35,7 @@ export function HomeCatalogAccessStrip({
       </h2>
       <p className="mt-1 mb-5 text-sm text-ink-secondary">
         The same public records, from Medicare drug spending to foreign aid, can answer many more
-        questions. Here are three to try with your AI app.
+        questions. Pick one, and we write the prompt for your AI app.
       </p>
       <AskAiQuestionList questions={HOME_AI_QUESTIONS} className="mb-5" />
       <Card>
@@ -53,7 +53,7 @@ export function HomeCatalogAccessStrip({
               </div>
             </div>
             <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">
-              Type it here, copy the prompt we write for you, and paste it into an AI app that can open
+              Type your question, copy the prompt we write for you, and paste it into an AI app that can open
               files online. Our guide says which ones can. Then check its answer.
             </p>
             <ControlRow className="mt-4">

@@ -49,7 +49,7 @@ export function AboutView({
           </p>
           <p className="mt-2 max-w-3xl text-base sm:text-lg text-ink leading-relaxed">
             {SITE_NAME} connects records from separate government websites, so you can follow a company,
-            lawmaker or rule across them. It shows where each record comes from, so you can check a claim,
+            lawmaker or rule across them. It shows where the records come from, so you can check a claim,
             learn more about an issue or read the original.
           </p>
           <p className="mt-2 max-w-3xl text-sm text-ink-muted leading-relaxed">{SITE_INDEPENDENCE_NOTE}</p>
@@ -71,8 +71,8 @@ export function AboutView({
       <AboutSection title="What the data covers">
         <p>
           {liveDdkIndex
-            ? `The data has ${formatCatalogSize(liveDdkIndex)}. It covers Congress, federal agencies, the White House, the courts, health care, lobbying and companies:`
-            : 'The data covers Congress, federal agencies, the White House, the courts, health care, lobbying and companies:'}
+            ? `The data has ${formatCatalogSize(liveDdkIndex)}, in eight areas:`
+            : 'The data has hundreds of tables, in eight areas:'}
         </p>
         <ul className="list-disc space-y-1 pl-5">
           {COVERAGE.map(({ subject, records }) => (
@@ -137,15 +137,15 @@ export function AboutView({
         <p>
           <a href={AI_GUIDE_HREF} className={LINK_CLASS}>Read the AI guide</a>
         </p>
-        <p>The data can answer far more than any one page shows. Pick a question to try, and we write
-          the prompt.</p>
+        <p>The data can answer far more than any one page shows. Pick a question, then paste our
+          prompt into your AI app.</p>
         <AskAiQuestionList questions={ABOUT_AI_QUESTIONS} />
       </AboutSection>
 
       <AboutSection title={ABOUT_PAGES['more-help'].title}>
         <p>{ABOUT_PAGES['more-help'].summary}</p>
         <p>
-          <a href="#/about/more-help" className={LINK_CLASS}>See where else to look</a>
+          <a href="#/about/more-help" className={LINK_CLASS}>Contact TealWolf or see the sister projects</a>
         </p>
       </AboutSection>
 
@@ -157,7 +157,7 @@ export function AboutView({
         <a href="#/report" className={`inline-flex min-h-11 sm:min-h-7 items-center ${LINK_CLASS}`}>Report a mistake</a>
       </AboutSection>
 
-      <NextQuestions questions={withGeneralQuestions([], '#/about')} />
+      <NextQuestions heading={`More to see on ${SITE_NAME}`} questions={withGeneralQuestions([], '#/about')} />
     </AboutFrame>
   );
 }
