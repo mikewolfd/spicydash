@@ -125,8 +125,10 @@ export async function loadEntityDossier(
     if (!manifest.tables.entities) {
       if (!manifest.tables.entity_resolution) return undefined;
       const kind = entityKindFromId(entityId) === 'government_unit' ? 'gov_unit' : entityKindFromId(entityId);
+      // For a current name, current_entity_id repeats entity_id, and a page of IDs is about 200 KB.
+      // Every other column is read, so a new column that marks a record as withdrawn still counts.
       const [status] = await readRowsOfEntity(manifest, 'entity_resolution', entityId, ['entity_id'], options,
-        ({ partitionValues }) => !partitionValues.entity_kind || partitionValues.entity_kind === kind);
+        ({ partitionValues }) => !partitionValues.entity_kind || partitionValues.entity_kind === kind, ['current_entity_id']);
       return status;
     }
     const [identity] = await readRowsOfEntity(manifest, 'entities', entityId, ['entity_id'], options);
