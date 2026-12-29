@@ -963,3 +963,5 @@ order,file,layer,lines,fan_in,fan_out,imports,status,axiom_ii_issues,axiom_iii_o
 798,src/components/records/recordMatcher.test.tsx,L5 ui-components,24,0,1,src/components/records/recordMatcher.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
 847,src/server/dossiers/votesNeeded.test.ts,L5 server-domain,13,0,1,src/server/dossiers/rollCallVotes.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
 898,src/server/serviceYears.test.ts,L5 server-domain,20,0,2,src/server/directory.ts; src/utils/serviceSpans.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
+138,src/utils/liveCardText.ts,L3 utils,110,2,2,src/utils/civicPrimitives.ts; src/utils/searchMatching.ts,compliant,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
+229,src/utils/liveCardText.test.ts,L3 utils,69,0,1,src/utils/liveCardText.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
