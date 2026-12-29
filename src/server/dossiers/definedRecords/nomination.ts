@@ -2,7 +2,7 @@ import { asRawString, asString as s, formatOrdinal, truncateText } from '../../.
 import type { LookupTable } from '../../core/lookupFiles.ts';
 import { linkTo, type RawDossierRow } from '../dossierHelpers.ts';
 import { readKeyedRows, readFiledRows } from '../keyedReads.ts';
-import { describeVoteQuestion } from '../rollCallVotes.ts';
+import { describeVoteQuestion, votesNeededNote } from '../rollCallVotes.ts';
 import { dayOf } from './buildDefinedRecord.ts';
 import type { PageSpec } from './pageSpec.ts';
 import { NOMINATION_VOTES } from './rollCallVote.ts';
@@ -92,7 +92,7 @@ export const NOMINATION: PageSpec = {
       rows: 'votes',
       fields: [
         { key: 'question', label: 'Question', value: (row) => describeVoteQuestion(row).question, page: (row) => linkTo('roll-call-vote', s(row.vote_id)) },
-        { key: 'result', label: 'Result', value: 'result' },
+        { key: 'result', label: 'Result', value: 'result', note: votesNeededNote },
         { key: 'yes', label: 'Yes', value: 'yea', as: 'count', mono: true, align: 'right' },
         { key: 'no', label: 'No', value: 'nay', as: 'count', mono: true, align: 'right' },
         { key: 'date', label: 'Date', value: 'vote_day', as: 'date', mono: true },

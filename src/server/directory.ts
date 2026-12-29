@@ -4,6 +4,7 @@ import { formatReadableDate } from '../utils/homepageFormatting.ts';
 import { creditsOf, isPublicRecord } from '../utils/entities/publicRecords.ts';
 import givenNames from '../../third_party/congressional-tech/person-nicknames.json' with { type: 'json' };
 import extraGivenNames from '../data/extraGivenNames.json' with { type: 'json' };
+import { serviceSpans, yearsServed, type ServiceSpan } from '../utils/serviceSpans.ts';
 import type { EntityArchetypeId } from '../types/navigation.ts';
 import type { DataTableSection } from '../types/visualizations.ts';
 import type { RankableSearchMatch } from '../utils/searchRanking.ts';
@@ -154,21 +155,22 @@ export function isServingInCongress(person: Person, chamber?: string): boolean {
   return Boolean(latest && latest.end > person.asOf && (!chamber || latest.chamber === chamber));
 }
 
-/** First and last year in Congress, e.g. "Served 1801–1815" or "Serving since 2018". */
-export function describeServiceYears(firstStart: string, lastEnd: string, asOf: string): string {
-  if (!firstStart) return '';
-  const start = firstStart.slice(0, 4);
+/** The years in Congress, e.g. "In Congress 1801–1815" or "In Congress since 2023, after 2017–2019". */
+export function describeServiceYears(terms: readonly ServiceSpan[], asOf: string): string {
+  const spans = serviceSpans(terms);
+  const last = spans.at(-1);
+  if (!last) return '';
   // A list from before the new Congress can't say who came back.
-  if (awaitsNewMemberList(lastEnd, asOf)) return `Term ended ${formatReadableDate(lastEnd)}`;
-  if (lastEnd > asOf) return `Serving since ${start}`;
-  return lastEnd ? `Served ${start}–${lastEnd.slice(0, 4)}` : `Served from ${start}`;
+  if (awaitsNewMemberList(last.end, asOf)) return `Term ended ${formatReadableDate(last.end)}`;
+  const years = (list: readonly ServiceSpan[]) => list.map(({ start, end }) => yearsServed(start, end)).join(', ');
+  const start = last.start.slice(0, 4);
+  if (last.end && last.end <= asOf) return `In Congress ${years(spans)}`;
+  const before = spans.length > 1 ? `, after ${years(spans.slice(0, -1))}` : '';
+  return `In Congress ${last.end ? 'since' : 'from'} ${start}${before}`;
 }
 
-function serviceYears(person: Person): string {
-  const latest = latestTerm(person);
-  const first = person.terms[person.terms.length - 1];
-  return latest && first ? describeServiceYears(first.start, latest.end, person.asOf) : '';
-}
+const serviceYears = (person: Person): string =>
+  describeServiceYears(person.terms.filter((t) => t.start <= person.asOf), person.asOf);
 
 /** Who the person is, in words. Their ID numbers are listed with the profile's identifiers. */
 export function personSummary(person: Person) {

@@ -310,7 +310,8 @@ export function buildBillDiffTables(
  * step by step, so adding them up counts a section once per step it changed in.
  */
 export function summarizeSectionChanges(
-  diffs: RawDossierRow[]
+  diffs: RawDossierRow[],
+  latestTextDay = ''
 ): { label: string; count: number; note: string } {
   const changed = (d: RawDossierRow) => n(d.added_count) + n(d.modified_count) + n(d.removed_count);
   const froms = new Set(diffs.map((d) => s(d.from_version_code)));
@@ -322,17 +323,24 @@ export function summarizeSectionChanges(
       ? diffs.find((d) => s(d.from_version_code) === firsts[0] && s(d.to_version_code) === finals[0])
       : undefined;
   const dates = diffs.flatMap((d) => [s(d.from_version_date), s(d.to_version_date)]).map((day) => day.slice(0, 10)).filter(Boolean).sort();
+  const lastCompared = dates.at(-1) ?? '';
+  // A bill can be rewritten after the last text that was compared, so the figure must say where it stops.
+  // The final bill and the law often have no date, and nothing comes after them.
+  const reachesFinal = [...tos].some((code) => /^(?:enrolled-bill|enr|(?:public|private)-law|pl)$/i.test(code));
+  const stops = !reachesFinal && lastCompared !== '' && latestTextDay > lastCompared;
+  const until = stops ? ` through ${formatRecordDate(lastCompared)}` : '';
+  const uncompared = stops ? ' Later texts of the bill were not compared.' : '';
   if (firstToFinal) {
     return {
-      label: 'Changed sections',
+      label: `Changed sections${until}`,
       count: changed(firstToFinal),
-      note: `Sections added, modified, or removed from ${billVersionLabel(firsts[0])} to ${billVersionLabel(finals[0])}.`,
+      note: `Sections added, modified, or removed from ${billVersionLabel(firsts[0])} to ${billVersionLabel(finals[0])}.${uncompared}`,
     };
   }
   return {
-    label: 'Section edits, all steps',
+    label: stops ? `Section edits${until}` : 'Section edits, all steps',
     count: diffs.reduce((sum, d) => sum + changed(d), 0),
-    note: `${dates.length > 1 ? `Covers texts from ${formatRecordDate(dates[0])} to ${formatRecordDate(dates[dates.length - 1])}. ` : ''}Added up over ${diffs.length} version-to-version comparisons. A section edited at two steps counts twice, and sections that only moved are left out.`,
+    note: `${dates.length > 1 ? `Covers texts from ${formatRecordDate(dates[0])} to ${formatRecordDate(dates[dates.length - 1])}. ` : ''}Added up over ${diffs.length} version-to-version comparisons. A section edited at two steps counts twice, and sections that only moved are left out.${uncompared}`,
   };
 }
 
@@ -343,6 +351,7 @@ function buildBillStats(params: {
   actionRowCount: number;
   diffItemRowCount: number;
   coverageMeta?: BillDiffCoverageMeta;
+  latestTextDay?: string;
 }): KeyStat[] {
   const { matchedBill, matchedDiffs, billSubjects, actionRowCount, coverageMeta } = params;
   const diffsCoverage: CoverageState =
@@ -350,7 +359,7 @@ function buildBillStats(params: {
     (matchedDiffs.length > 0
       ? { state: 'complete', count: matchedDiffs.length }
       : { state: 'confirmed_empty' });
-  const sectionChanges = summarizeSectionChanges(matchedDiffs);
+  const sectionChanges = summarizeSectionChanges(matchedDiffs, params.latestTextDay);
   const changesCoverage: CoverageState =
     matchedDiffs.length === 0
       ? diffsCoverage.state === 'confirmed_empty'
@@ -565,6 +574,7 @@ export function transformBillDiffDossier(
         actionRowCount: actions.length,
         diffItemRowCount: diffItems.length,
         coverageMeta,
+        latestTextDay: textVersions?.latestTextDay,
       }),
     ],
     relationships: [],

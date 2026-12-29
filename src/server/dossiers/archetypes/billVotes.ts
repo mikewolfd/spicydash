@@ -8,9 +8,10 @@ import {
   compareVotesNewestFirst,
   ROLL_CALL_COLUMNS,
   sharedVoteCells,
+  votesNeededNote,
 } from '../rollCallVotes.ts';
 
-export const BILL_VOTE_COLUMNS = [...ROLL_CALL_COLUMNS, 'yea', 'nay', 'not_voting', 'party_totals', 'tie_breaker_by_whom', 'tie_breaker_vote'];
+export const BILL_VOTE_COLUMNS = [...ROLL_CALL_COLUMNS, 'yea', 'nay', 'majority_requirement', 'not_voting', 'party_totals', 'tie_breaker_by_whom', 'tie_breaker_vote'];
 
 export interface BillVotes {
   stat: KeyStat;
@@ -86,7 +87,7 @@ export function buildBillVotes(rows: RawDossierRow[], read: CoverageState): Bill
             ],
             rows: votes.map((v) => {
               const shared = sharedVoteCells(v);
-              const resultNote = describePartySplit(v.party_totals) || describeTieBreaker(v);
+              const resultNote = [describePartySplit(v.party_totals), describeTieBreaker(v), votesNeededNote(v)].filter(Boolean).join(' · ');
               return {
                 id: s(v.vote_id),
                 ...shared,

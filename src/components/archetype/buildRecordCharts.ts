@@ -147,11 +147,17 @@ function describePeak(bars: ChartBar[], singular: string, plural?: string): stri
 const DECIDING_VOTE_RE =
   /\bon (?:final )?passage\b|\band pass\b|\bconcur\b|\bconference report\b|\bveto\b|^on the (?:bill|resolution|joint resolution)\b/i;
 
+/** Votes about a main vote, such as sending a conference report back. */
+const SIDE_VOTE_RE = /\b(?:recommit|table|refer|postpone|cloture|motion to proceed|instruct|reconsider)\b/i;
+
 function buildBillVotesChart(dossier: LiveArchetypeDossier): RecordChart | null {
   const tbl = findFilledTable(dossier, 'bill-votes');
   if (!tbl) return null;
-  const deciding = tbl.rows.filter((r) => DECIDING_VOTE_RE.test(r.cells.title ?? ''));
-  const picked = (deciding.length > 0 ? deciding : tbl.rows).slice(0, MAX_SPLIT_ROWS);
+  const counted = tbl.rows.filter((r) => readCell(r, 'yes') + readCell(r, 'no') > 0);
+  const deciding = counted.filter(({ cells: { title = '' } }) => DECIDING_VOTE_RE.test(title) && !SIDE_VOTE_RE.test(title));
+  // A bill's text can be replaced after an early vote, so only the last main vote of each chamber speaks for it.
+  const lastOfEach = deciding.filter((r, i) => deciding.findIndex((x) => x.cells.chamber === r.cells.chamber) === i);
+  const picked = deciding.length > 0 ? lastOfEach : counted.slice(0, MAX_SPLIT_ROWS);
   const rows = picked
     .map((r): SplitRow => {
       const missed = readCell(r, 'missed');
@@ -160,9 +166,9 @@ function buildBillVotesChart(dossier: LiveArchetypeDossier): RecordChart | null 
         label: `${r.cells.chamber}: ${r.cells.title}`,
         sublabel: [
           spellOutDates(r.cells.date),
-          // An early vote can have been on another bill's text, and a tie needs its reason.
+          // A tie, or a majority that lost, needs its reason.
           r.cells.result,
-          / broke the tie/.test(r.cellSubtext?.result ?? '') ? r.cellSubtext!.result : '',
+          / broke the tie|needed (?:two|three)-/i.test(r.cellSubtext?.result ?? '') ? r.cellSubtext!.result : '',
           r.cellSubtext?.title ? truncateText(r.cellSubtext.title, 90, '…') : '',
         ].filter(Boolean).join(' · '),
         segments: [
@@ -185,7 +191,7 @@ function buildBillVotesChart(dossier: LiveArchetypeDossier): RecordChart | null 
     kind: 'split',
     sourceTable: tbl.sourceTable,
     id: 'bill-votes-split',
-    title: deciding.length > 0 ? 'How the main votes went' : 'How the latest votes went',
+    title: deciding.length > 0 ? `The last main roll-call vote in ${rows.length > 1 ? 'each chamber' : /^(?:House|Senate)$/.test(picked[0].cells.chamber) ? `the ${picked[0].cells.chamber}` : 'Congress'}` : 'How the latest votes went',
     finding:
       yes === no
         ? `${which} was tied at ${formatCount(yes)}.${all}`
@@ -233,9 +239,11 @@ function buildCosponsorChart(dossier: LiveArchetypeDossier): RecordChart | null 
     title: 'Who signed on, by party',
     finding:
       majorCount === 2
-        ? `The ${describeCount(total, 'cosponsor')} come from both major parties. The text can change after members sign on.`
+        ? `The ${describeCount(total, 'cosponsor')} include members of both major parties. The text can change after members sign on.`
         : segments.length === 1
-          ? `All ${describeCount(total, 'cosponsor')} are ${segments[0].label === 'Others' ? 'outside the two major parties' : segments[0].label}.`
+          ? total === 1
+            ? `The only cosponsor is ${segments[0].label === 'Others' ? 'outside the two major parties' : `a ${segments[0].label.slice(0, -1)}`}.`
+            : `All ${describeCount(total, 'cosponsor')} are ${segments[0].label === 'Others' ? 'outside the two major parties' : segments[0].label}.`
           : `Only one of the two major parties is among the ${describeCount(total, 'cosponsor')}.`,
     rows: [
       { id: 'cosponsors', label: describeCount(total, 'cosponsor'), segments },
@@ -421,7 +429,7 @@ function buildOutsideSpendingChart(dossier: LiveArchetypeDossier): RecordChart |
   const rows = tbl.rows.slice(0, MAX_SPLIT_ROWS).map((r): SplitRow => ({
     id: r.id,
     label: `${r.cells.cycle} election cycle`,
-    sublabel: `${r.cells.total} on the candidates followed`,
+    sublabel: `${r.cells.total} on the candidates our source follows`,
     segments: [
       { label: 'Against', value: readCell(r, 'oppose'), valueLabel: r.cells.oppose, color: AGAINST_COLOR },
       { label: 'In support', value: readCell(r, 'support'), valueLabel: r.cells.support, color: FOR_COLOR },

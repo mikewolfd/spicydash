@@ -2,6 +2,7 @@ import type { LiveActivityItem } from '../../../types/entities.ts';
 import { asOptionalNumber, asString as str, billWithCongress } from '../../../utils/civicPrimitives.ts';
 import {
   compareVotesNewestFirst,
+  describeVotesNeeded,
   describeVoteQuestion,
   officialVoteUrl,
   parseVoteId,
@@ -18,9 +19,9 @@ const VOTES_SHOWN = 8;
 const DECIDING_VOTE_RE = /\b(?:passage|pass|agreeing to the resolution|concur|concurring|nomination|conference report|veto)\b/i;
 /** Votes on whether to go on with a debate, even when they name the deciding vote that would follow. */
 const PROCEDURAL_VOTE_RE = /\b(?:cloture|motion to (?:proceed|table|recommit|adjourn))\b/i;
-/** "S. 4668, as amended" and "Motion to Concur ... to S. 1353" name a bill without saying what it does. */
 /** Votes whose question changes what the result means: a failed override doesn't mean that the bill failed. */
 const SPECIAL_VOTE_RE = /veto|objections of the president|concur|conference report/i;
+/** "S. 4668, as amended" and "Motion to Concur ... to S. 1353" name a bill without saying what it does. */
 const BARE_BILL_RE = /^(?:(?:motion|house|senate|amendments?|message|to|the|in|and|on|concur|accompany|with|re:?)\s+)*(?:H\.?\s?R|S|[HS]\.?\s?(?:J|Con)?\.?\s?Res)\.?\s?\d+(?:,?\s+as amended)?\.?$/i;
 
 /** Senate votes often give only a bill's number. Another vote on the same bill can hold its name. */
@@ -61,7 +62,8 @@ export function transformRollCallActivityRows(
     if (!title) continue;
     seen.add(voteId);
     const [yes, no] = [asOptionalNumber(vote.yea), asOptionalNumber(vote.nay)];
-    const count = yes !== null && no !== null ? `${yes} to ${no}` : '';
+    const needed = describeVotesNeeded(vote);
+    const count = yes !== null && no !== null ? `${yes} to ${no}${needed && ` (${needed})`}` : '';
     const outcome = [str(vote.result), count].filter(Boolean).join(', ');
     const url = officialVoteUrl(voteId, date);
     items.push({
@@ -91,7 +93,7 @@ export const rollCallVotesStream: ActivityStreamDefinition = {
   id: 'roll-call-votes',
   sourceName: 'House and Senate votes',
   table: 'roll_call_votes',
-  columns: [...ROLL_CALL_COLUMNS, 'yea', 'nay'],
+  columns: [...ROLL_CALL_COLUMNS, 'yea', 'nay', 'majority_requirement'],
   newestBy: 'vote_day',
   // The table is not in date order, so the newest votes are found only by reading all of it
   maxRows: 100_000,

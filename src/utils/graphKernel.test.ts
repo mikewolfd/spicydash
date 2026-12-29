@@ -347,7 +347,7 @@ test('Plain-English formatters translate raw schema predicates, relationships, e
 
   assert.equal(formatRelationshipLabel('ultimate_parent'), 'Parent company');
   assert.equal(formatRelationshipLabel('former_official_of'), 'Former official');
-  assert.equal(formatRelationshipLabel('ten_percent_owner_of'), 'Major shareholder (10%+)');
+  assert.equal(formatRelationshipLabel('ten_percent_owner_of'), 'Major shareholder (over 10%)');
   assert.equal(formatLifecycleEventKind('status_change'), 'Status update');
   assert.equal(formatLifecycleEventKind('agency_succession'), 'Agency reorganization');
   assert.equal(formatTopicRelationLabel('http://www.w3.org/2004/02/skos/core#broadMatch'), 'Broader topic');

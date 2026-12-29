@@ -231,7 +231,7 @@ const ENTITY_DIRECTIONAL_LABELS: Readonly<
 
 /** Types whose name in the source does not read as "[first name] ... [second name]". */
 const RELATION_PHRASES: Readonly<Record<string, string>> = {
-  ten_percent_owner_of: 'Owns 10% or more of',
+  ten_percent_owner_of: 'Owns more than 10% of',
   ultimate_parent: 'Ultimately owned by',
   gleif_ultimate_parent: 'Ultimately owned by',
   gleif_direct_parent: 'Directly owned by',

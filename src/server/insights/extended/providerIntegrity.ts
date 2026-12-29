@@ -185,7 +185,7 @@ export function transformProviderIntegrity(
       sourceTable: table,
       unit: 'usd',
       title: `Average general payments per Medicare clinician in ${year}`,
-      subtitle: `The highest. ${rateScope} Rankings require at least ${MIN_RANKED_CLINICIANS} active clinicians.` +
+      subtitle: `The highest averages. ${rateScope} Rankings require at least ${MIN_RANKED_CLINICIANS} active clinicians.` +
         (bars.length ? '' : ' No locations have a reportable rate at that size. See the totals below.'),
       primarySeriesName: 'Average per clinician, paid or not',
       points: makeBars(bars),

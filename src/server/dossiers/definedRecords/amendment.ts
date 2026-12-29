@@ -3,7 +3,7 @@ import type { FiledTable, LookupTable } from '../../core/lookupFiles.ts';
 import { linkTo, type RawDossierRow } from '../dossierHelpers.ts';
 import { readFiledRows, readKeyedRows } from '../keyedReads.ts';
 import { formatSponsorInSentence, formatSponsorName } from '../../sponsorNames.ts';
-import { describeVoteQuestion } from '../rollCallVotes.ts';
+import { describeVoteQuestion, votesNeededNote } from '../rollCallVotes.ts';
 import { dayOf } from './buildDefinedRecord.ts';
 import type { Field, PageSpec, TableSpec } from './pageSpec.ts';
 
@@ -40,7 +40,7 @@ export function amendmentIdOf(congress: unknown, number: unknown): string {
 export const AMENDMENT_VOTES: FiledTable = {
   table: 'roll_call_votes',
   keyColumn: 'amendments',
-  columns: ['vote_id', 'question', 'vote_day', 'result', 'yea', 'nay', 'amendments'],
+  columns: ['vote_id', 'question', 'vote_day', 'result', 'yea', 'nay', 'majority_requirement', 'amendments'],
   keysOf: (row) =>
     (Array.isArray(row.amendments) ? row.amendments : []).map((amendment: RawDossierRow | null) => amendmentIdOf(s(row.vote_id).split('-')[0], amendment?.number)),
 };
@@ -127,7 +127,7 @@ export const AMENDMENT: PageSpec = {
       rows: 'votes',
       fields: [
         { key: 'question', label: 'Question', value: (row) => describeVoteQuestion(row).question, page: (row) => linkTo('roll-call-vote', s(row.vote_id)) },
-        { key: 'result', label: 'Result', value: 'result' },
+        { key: 'result', label: 'Result', value: 'result', note: votesNeededNote },
         { key: 'yes', label: 'Yes', value: 'yea', as: 'count', mono: true, align: 'right' },
         { key: 'no', label: 'No', value: 'nay', as: 'count', mono: true, align: 'right' },
         { key: 'date', label: 'Date', value: 'vote_day', as: 'date', mono: true },

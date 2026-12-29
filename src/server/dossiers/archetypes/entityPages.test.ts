@@ -149,12 +149,12 @@ describe('what a page says about its relationships', () => {
   });
 
   it('counts owners, not links between them and the company', () => {
-    assert.ok(labels('corporate-family', 'org:11').includes('Owners of 10% or more: 1 owner'));
+    assert.ok(labels('corporate-family', 'org:11').includes('Owners of more than 10%: 1 owner'));
   });
 
   it('opens with facts about the company', () => {
     const { plainSummary } = describeRecord('corporate-family', 'org:11');
-    assert.match(plainSummary, /^Lilly Endowment Inc\.? reported owning 10% or more of Eli Lilly/);
+    assert.match(plainSummary, /^Lilly Endowment Inc\.? reported owning more than 10% of Eli Lilly/);
     assert.match(plainSummary, /testified to Congress 2 times, most recently on May 10, 2023\./);
     assert.doesNotMatch(plainSummary, /disagreement|linked record|\.\./);
   });

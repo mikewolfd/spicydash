@@ -16,6 +16,8 @@ export const BILL_VERSION_COLUMNS = [
 ];
 
 export interface BillTextVersions {
+  /** The day of the newest text whose wording can differ from the one before it. The final bill and the law repeat the last text passed. */
+  latestTextDay: string;
   stat: KeyStat;
   table?: DataTableSection;
 }
@@ -76,7 +78,12 @@ export function buildBillTextVersions(
   const rows = sortVersions(versionRows);
   const coverage = read.state === 'not_covered' ? read : countCoverage(read, rows.length);
   const { displayValue, scopeNote } = formatCoverageStatDisplay(coverage);
+  const days = rows
+    .filter((r) => !isLaw(s(r.version_code)) && !isEnrolled(s(r.version_code)))
+    .map((r) => versionDay(s(r.version_date)))
+    .filter((day) => day && day <= today);
   return {
+    latestTextDay: days.sort().at(-1) ?? '',
     stat: {
       label: 'Text versions',
       value: displayValue,

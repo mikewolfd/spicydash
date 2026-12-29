@@ -291,7 +291,7 @@ function buildGaoStat(input: AgencyProfileMetricsInput): KeyStat | null {
   return {
     ...base,
     value: fmtCount(input.gaoRecommendationCount),
-    scopeNote: describeScope('recommendations that are open or recently were,', isExact, input.gaoSampleSize, input.gaoTableTotalRows),
+    scopeNote: describeScope('open or recently closed recommendations', isExact, input.gaoSampleSize, input.gaoTableTotalRows),
     plainNote: 'Changes that the Government Accountability Office asked this agency to make.',
     stafferNote: isExact
       ? 'Exact row count across gao_recommendations.'

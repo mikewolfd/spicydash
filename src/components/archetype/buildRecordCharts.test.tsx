@@ -57,6 +57,21 @@ describe('charts on record pages', () => {
     );
   });
 
+  it('shows only the last main vote of each chamber, because a bill can be replaced after an earlier one', () => {
+    const vote = (id: string, chamber: string, title: string, yes: string, no: string, note = '') => ({
+      id, cells: { date: '2010-03-21', chamber, title, result: 'Passed', yes, no, missed: '0' }, ...(note && { cellSubtext: { result: note } }),
+    });
+    const chart = onlyChart(dossier('bill-diff', [table('bill-votes', [
+      vote('a', 'House', 'On Motion to Concur in Senate Amendments', '219', '212'),
+      vote('b', 'Senate', 'On Passage of the Bill', '60', '39'),
+      vote('c', 'House', 'On Motion to Suspend the Rules and Pass', '416', '0', 'Needed two-thirds'),
+    ])]));
+    assert.equal(chart.kind, 'split');
+    if (chart.kind !== 'split') return;
+    assert.deepEqual(chart.rows.map((r) => r.id), ['a', 'b']);
+    assert.match(chart.finding, /3 roll-call votes in all/);
+  });
+
   it('draws no party split from an incomplete list', () => {
     const partial = table('bill-cosponsors', [cosponsor('Democrat', 'From the start')], 50);
     assert.deepEqual(buildRecordCharts(dossier('bill-diff', [partial])), []);

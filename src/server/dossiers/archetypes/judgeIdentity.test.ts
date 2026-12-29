@@ -79,8 +79,9 @@ describe('two judges with one name', () => {
       terms
     );
     assert.equal(father.isCurrent, false);
-    assert.equal(father.validThrough, '2014-03-07');
-    assert.match(father.roleDetail ?? '', /Retirement/);
+    // Active service ended at senior status, years before the judge left the court for good
+    assert.equal(father.validThrough, '2008-10-01');
+    assert.equal(father.roleDetail, 'Judge · Senior status from 2008-10-01 · Service ended 2014-03-07 (Retirement)');
     assert.equal(son.isCurrent, true);
     assert.equal(son.roleDetail, 'Judge');
     assert.equal(sonNomination.isCurrent, true);

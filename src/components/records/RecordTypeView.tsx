@@ -10,13 +10,13 @@ import { fetchRecordList } from '../../utils/multiCatalogClient';
 import { findRecordPage } from '../../utils/officialRecordLinks';
 import { withGeneralQuestions } from '../../utils/pageNextQuestions';
 import { GENERAL_QUESTIONS } from '../../utils/recordQuestionCatalog';
-import { normalizeSearchText } from '../../utils/searchMatching';
 import { PageToolbar, type PageSearchProps } from '../PageToolbar';
 import { AsyncState } from '../ui/AsyncState';
 import { Breadcrumb } from '../ui/Breadcrumb';
 import { TextInput } from '../ui/ControlRow';
 import { NextQuestions } from '../ui/NextQuestions';
 import { ShowMore } from '../ui/ShowMore';
+import { recordMatcher } from './recordMatcher';
 import { TitleText } from '../ui/TitleText';
 
 const SHOWN_AT_FIRST = 25;
@@ -26,13 +26,6 @@ function describeList({ order, records, total, hasMore }: RecordList, plural: st
   const listed = records.length.toLocaleString('en-US');
   if (hasMore) return `This list holds ${listed} ${plural}, and there are more. ${order}.`;
   return total ? `${listed} of ${total.toLocaleString('en-US')} ${plural}. ${order}.` : `${listed} ${plural}. ${order}.`;
-}
-
-function matchesWords(record: ListedRecord, words: readonly string[]): boolean {
-  const text = normalizeSearchText(`${record.title} ${record.detail} ${record.key}`);
-  const whole = ` ${text} `;
-  // "H.R. 1" is one bill, not every bill with a 1 in its number.
-  return words.every((word) => (/^\d+$/.test(word) ? whole.includes(` ${word} `) : text.includes(word)));
 }
 
 /** The page of a whole record type: its newest or best-known records, and a way to open any other. */
@@ -93,8 +86,8 @@ function RecordFinder({ archetype, records, isWhole }: { archetype: EntityArchet
   const plural = getRecordTypeLabel(archetype, 2);
   const typed = query.trim();
   const found = useMemo(() => {
-    const words = normalizeSearchText(typed).split(' ').filter(Boolean);
-    return words.length > 0 ? records.filter((record) => matchesWords(record, words)) : records;
+    const matches = recordMatcher(typed);
+    return matches ? records.filter(matches) : records;
   }, [records, typed]);
   // The search of the whole site names only the best-known people and organizations.
   const isInEntityNames = /^(?:person|org):/.test(records[0]?.key ?? '');

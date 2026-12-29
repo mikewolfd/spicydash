@@ -22,7 +22,7 @@ test('a relationship says what the other name is to the page’s own', () => {
 });
 
 test('between two names, a relationship reads from the first to the second', () => {
-  assert.equal(formatEntityRelLabel('ten_percent_owner_of'), 'Owns 10% or more of');
+  assert.equal(formatEntityRelLabel('ten_percent_owner_of'), 'Owns more than 10% of');
   assert.equal(formatEntityRelLabel('gleif_direct_parent'), 'Directly owned by');
   assert.equal(formatEntityRelLabel('fara_agent_at'), 'FARA agent at');
   assert.equal(formatEntityRelLabel('bank_holding_subsidiary_of'), 'Owned by bank holding company');

@@ -96,7 +96,7 @@ export const GAO_REPORT: PageSpec = {
       title: 'Open recommendations',
       subtitle: 'What GAO told agencies or Congress to do, and has not yet marked as done.',
       rows: 'advice',
-      scopeNote: () => 'Recommendations that GAO has closed are not in this data.',
+      scopeNote: () => 'Only recommendations on GAO’s open list are shown.',
       fields: [
         { key: 'agency', label: 'For', value: (row) => s(row.agency) || (s(row.recommendation_kind) === 'matter' ? 'Congress' : ''), page: (row) => (s(row.agency) ? linkTo('federal-agency', s(row.agency)) : undefined) },
         { key: 'recommendation', label: 'Recommendation', value: 'recommendation', fullWidth: true },

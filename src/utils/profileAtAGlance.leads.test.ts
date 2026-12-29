@@ -58,7 +58,7 @@ test('an official is introduced by the highest post, not by the first one filed'
       post('org:8', 'Secretary of the Treasury; vice Jo Doe, resigned · PN26 (115th Congress)'),
     ],
   });
-  assert.equal(buildProfileAtAGlance(official), 'Pat Roe was nominated by the President to be Secretary of the Treasury, and to 1 other post.');
+  assert.equal(buildProfileAtAGlance(official), 'Pat Roe was nominated by the President to be Secretary of the Treasury. These records also name 1 other post.');
 });
 
 test('a Supreme Court case opens with its result and its subject', () => {
