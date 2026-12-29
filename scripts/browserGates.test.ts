@@ -10,6 +10,7 @@ import { findLoadingSigns, inPageCall, waitUntilSettled, type GateFailure } from
 import { buildIaRoutes, findCatalogProblems } from './check-ia.ts';
 import {
   balancedSample,
+  checkDashboardRows,
   checkLinksResolve,
   checkChartFilters,
   checkMergedSources,
@@ -326,6 +327,31 @@ test('any court code, any capital inside a name and rows without links are found
   assert.match(findRowProblems('gao-recommendations', [{ cells: {} }])[0].detail, /no record link/);
   assert.deepEqual(findRowProblems('fcc-filings', [{ cells: {} }]), [], 'its source has no record IDs');
   assert.match(checks('medicare-medicaid-drugs', { manufacturer: 'Overall' })[0], /Overall/);
+});
+
+test('provider ownership default gate allows filings without strict rows and fails closed otherwise', async () => {
+  const row = (grade: string, assumedOpen = false) => ({
+    cells: {},
+    cellDestinations: { owner: { kind: 'archetype', archetype: 'corporate-family', key: '1' } },
+    providerLink: { grade, assumedOpen },
+  });
+  const run = async (providerBody: unknown) => {
+    const failures: GateFailure[] = [];
+    const get: SiteGet = async <T>(url: string) => ({
+      status: 200,
+      body: (url.includes('/healthcare-provider-ownership/') ? providerBody : { activeTab: 'main', rows: [] }) as T,
+    });
+    await checkDashboardRows(get, failures);
+    return failures.filter((f) => f.check.startsWith('Provider'));
+  };
+  assert.deepEqual(await run({ activeTab: 'filings', tabs: [{ id: 'filings' }], totalRows: 1, rows: [row('as-filed')] }), []);
+  assert.deepEqual(await run({ activeTab: 'strict', tabs: [{ id: 'strict' }], totalRows: 1, rows: [row('E2')] }), []);
+  for (const badTab of ['leads', 'open', 'leads-open', 'filings-open']) {
+    assert.ok((await run({ activeTab: badTab, tabs: [{ id: badTab }], totalRows: 1, rows: [row('E4')] })).length > 0, badTab);
+  }
+  assert.ok((await run({ activeTab: 'filings', tabs: [{ id: 'strict' }, { id: 'filings' }], totalRows: 1, rows: [row('as-filed')] })).length > 0);
+  assert.ok((await run({ activeTab: 'filings', tabs: [{ id: 'filings' }], totalRows: 1, rows: [row('E4')] })).length > 0);
+  assert.ok((await run({ activeTab: 'filings', tabs: [{ id: 'filings' }], totalRows: 1, rows: [row('as-filed', true)] })).length > 0);
 });
 
 test('wrong keys must give 404 and records must keep their type', async () => {

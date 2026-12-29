@@ -1,4 +1,5 @@
 import type { DashboardExploreResponse } from '../../types/entities';
+import { formatRecordDate } from '../../utils/recordDates';
 import { isHeuristic, providerLane } from '../../utils/providerOwnership';
 import { safeRecordTree } from '../../utils/entities/publicRecords';
 import { ProvenanceBadge } from '../ui/RecordEvidence';
@@ -7,6 +8,7 @@ import { EntityLink } from './EntityLink';
 
 /** Group the current page by owner. Every sale reads from the buyer down to the seller. */
 export function ProviderOwnershipTree({ data }: { data: DashboardExploreResponse }) {
+  const hasFilter = Boolean(data.query?.trim() || (data.activeFilter && data.activeFilter !== 'all'));
   const groups = new Map<string, typeof data.rows>();
   for (const row of data.rows) {
     const link = row.providerLink;
@@ -19,14 +21,14 @@ export function ProviderOwnershipTree({ data }: { data: DashboardExploreResponse
     <div className="space-y-4 text-sm">
       <p className="text-ink-secondary">
         {data.activeTab.startsWith('filings')
-          ? 'Both parties appear on the same CMS filing. This release gives no evidence grade for matching them across sources.'
-          : 'Confirmed IDs use evidence grades E1–E3. Possible matches use E4–E5. Roles with uncertain end dates are listed separately.'}
+          ? 'Each facility reported these names to Medicare. We have not matched them to other records, so the same owner can appear under several names.'
+          : 'We matched these names to other public records. Weaker matches, and roles that may have ended, have lists of their own.'}
       </p>
       {!groups.size && (
         <p>
-          No links to show here. Records held for review could change these results.
-          {data.activeTab === 'strict' && data.tabs?.some(({ id }) => id === 'filings') &&
-            ' Choose “Original CMS filings” to see the names and roles Medicare reported.'}
+          {hasFilter
+            ? 'No records matched this filter. Try clearing the search or choosing another role.'
+            : 'No links to show here. Records held for review could change these results.'}
         </p>
       )}
       <ul aria-label="Owners, managers and buyers on this page" className="space-y-4">
@@ -36,7 +38,7 @@ export function ProviderOwnershipTree({ data }: { data: DashboardExploreResponse
             <ul className="ml-2 border-l border-line-strong pl-4 divide-y divide-line">
               {rows.map(({ id: key, cells, providerLink: link, cellSubtext }) => link && (
                 <li key={key} className="py-2">
-                  <p className="text-xs text-ink-secondary">{cells.owner} › {link.role}{link.date && ' · ' + link.date}</p>
+                  <p className="text-xs text-ink-secondary">{link.role}{link.date && ' · ' + formatRecordDate(link.date)}</p>
                   <EntityLink entityId={link.to} name={cells.provider} className="inline-flex min-h-11 items-center font-medium" />
                   <div className="flex flex-wrap gap-2">
                     {isHeuristic(link) && <ProvenanceBadge tier="HYPOTHESIS_SIGNAL" />}
