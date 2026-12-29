@@ -289,3 +289,6 @@ export function billWithCongress(billId: string): string {
   const label = formatBillIdLabel(billId);
   return congress > 0 && label !== billId ? `${label} (${formatCongressFilter(congress)})` : billId;
 }
+
+/** "Voting Rights Act of 1965" is searched for as "voting rights act", and few people name the amendments. */
+export const withoutYear = (name: string): string => name.replace(/(?: amendments)? of \d{4}$/i, '');
