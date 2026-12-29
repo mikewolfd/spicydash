@@ -54,15 +54,19 @@ const EVENT_NOTE = /\s*\(EventID=[^)]*\)?\s*$/i;
 /** How committees begin a title, as in "Subcommittee Hearing on", once it is in plain lower case. */
 const HEARING_LEAD_IN = /^(?:u s )?(?:house \w+ committee |full committee |full |subcommittee |field )?hearing (?:on |entitled )?/;
 /** Words that set the parts of one long meeting apart. */
-const PART_WORD = /\b(?:part|day|panel|session|continued|\d+)\b/;
+const PART_WORD = /\b(?:part|day|panel|session|continued|resumed|reconvened|morning|afternoon|evening|opening|closing|remarks|markup|votes?|ii|iii|iv|\d+)\b/;
 const FEWEST_SHARED_WORDS = 3;
+const MIN_DURATION_ADVANTAGE_SECONDS = 60;
+const MIN_DURATION_ADVANTAGE_RATIO = 1.1;
+
+const foldRecordingTitle = (title: string): string => foldName(title.replace(EVENT_NOTE, ''));
 
 /**
  * Whether two titles name the same recording, posted twice. Committees often post a hearing once by
  * hand and once from the House system, and one title is then the other with a few words around it.
  */
 export function isSameRecordingTitle(a: string, b: string): boolean {
-  const [short, long] = [a, b].map((title) => foldName(title.replace(EVENT_NOTE, '')).replace(HEARING_LEAD_IN, '')).sort((x, y) => x.length - y.length);
+  const [short, long] = [a, b].map((title) => foldRecordingTitle(title).replace(HEARING_LEAD_IN, '')).sort((x, y) => x.length - y.length);
   if (short === long) return short !== '';
   if (short.split(' ').length < FEWEST_SHARED_WORDS || !` ${long} `.includes(` ${short} `)) return false;
   return !PART_WORD.test(` ${long} `.replace(` ${short} `, ' '));
@@ -83,19 +87,43 @@ export function indexMeetingVideos({ recordings, matches, videos, meetings }: Vi
 
   const rank = (key: string) => RANK[scopes.get(key) ?? ''] ?? RANK.unknown;
   const title = (key: string) => s(details.get(key)?.title).replace(/\s+/g, ' ').trim();
+  const seconds = (key: string) => n(details.get(key)?.duration_seconds);
+  const isMeaningfullyLonger = (candidate: string, existing: string): boolean => {
+    const candSec = seconds(candidate);
+    const existSec = seconds(existing);
+    if (candSec <= 0) return false;
+    if (existSec <= 0) return true;
+    return candSec - existSec >= MIN_DURATION_ADVANTAGE_SECONDS && candSec > existSec * MIN_DURATION_ADVANTAGE_RATIO;
+  };
+  const dedupe = (keys: string[], isDuplicate: (a: string, b: string) => boolean): string[] => {
+    const kept: string[] = [];
+    for (const key of keys) {
+      const dupIndex = kept.findIndex((prev) => isDuplicate(title(prev), title(key)));
+      if (dupIndex === -1) kept.push(key);
+      else if (isMeaningfullyLonger(key, kept[dupIndex])) kept[dupIndex] = key;
+    }
+    return kept;
+  };
+  const isExactSameTitle = (a: string, b: string): boolean => {
+    const folded = foldRecordingTitle(a);
+    return folded !== '' && folded === foldRecordingTitle(b);
+  };
   const describe = (keys: Iterable<string>): MeetingVideo[] => {
+    const byOrder = (a: string, b: string) =>
+      rank(a) - rank(b) ||
+      Number(EVENT_NOTE.test(title(a))) - Number(EVENT_NOTE.test(title(b))) ||
+      title(a).localeCompare(title(b), 'en', { numeric: true });
     const playable = [...new Set(keys)]
       .filter((key) => resolveVideoSource(key) && details.get(key)?.available !== false)
       // The parts of a long meeting have titles that end in their number.
-      // Of two copies, the one without a meeting number in its title comes first and is kept.
-      .sort((a, b) => rank(a) - rank(b) || Number(EVENT_NOTE.test(title(a))) - Number(EVENT_NOTE.test(title(b))) ||
-        title(a).localeCompare(title(b), 'en', { numeric: true }))
-      .filter((key, i, keys) => !keys.slice(0, i).some((kept) => isSameRecordingTitle(title(kept), title(key))));
-    const whole = playable.filter((key) => rank(key) !== RANK.excerpt);
-    return (whole.length > 0 ? whole.slice(0, MOST_VIDEOS) : playable.slice(0, MOST_CLIPS)).map((key) => ({
+      // Of two equal copies, the one without a meeting number in its title comes first and is kept.
+      .sort(byOrder);
+    const whole = dedupe(playable.filter((key) => rank(key) !== RANK.excerpt), isSameRecordingTitle);
+    const clips = whole.length > 0 ? [] : dedupe(playable.filter((key) => rank(key) === RANK.excerpt), isExactSameTitle);
+    return (whole.length > 0 ? whole.slice(0, MOST_VIDEOS) : clips.slice(0, MOST_CLIPS)).map((key) => ({
       key,
       ...(title(key) ? { title: title(key).replace(EVENT_NOTE, '') } : {}),
-      ...(n(details.get(key)?.duration_seconds) > 0 ? { seconds: n(details.get(key)?.duration_seconds) } : {}),
+      ...(seconds(key) > 0 ? { seconds: seconds(key) } : {}),
       ...(whole.length === 0 ? { isClip: true } : {}),
     }));
   };
