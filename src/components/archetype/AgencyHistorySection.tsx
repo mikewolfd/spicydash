@@ -1,5 +1,5 @@
 import type { AgencyHistory, HistoryAgency } from '../../types/agencyHistory';
-import { AGENCY_CHANGES_NOTE, describeAgencyChange } from '../../utils/agencyChanges';
+import { AGENCY_CHANGES_NOTE, describeAgencyChange, isRecentChange, RECENT_CHANGE_NOTE } from '../../utils/agencyChanges';
 import { EVIDENCE_LABELS } from '../../utils/nameLookup';
 import { formatRecordDate } from '../../utils/recordDates';
 import { ActionDestination } from '../ActionDestination';
@@ -34,6 +34,9 @@ export function AgencyHistorySection({ history, agencyKey }: { history: AgencyHi
       <p className="mt-2 max-w-prose text-base text-ink-secondary">
         {`It has been done under ${names.size} agency names. Records filed under one name do not show up under the others, so check each.`}
       </p>
+      {history.changes.some(({ date }) => isRecentChange(date)) && (
+        <p className="mt-2 max-w-prose text-base text-ink-secondary">{RECENT_CHANGE_NOTE}</p>
+      )}
       <ol className="mt-4 flex flex-col gap-4 lg:flex-row lg:flex-wrap">
         {history.periods.map(({ since, agencies }) => (
           <li key={since ?? 'first'} className="min-w-0 lg:flex-1 lg:basis-48">

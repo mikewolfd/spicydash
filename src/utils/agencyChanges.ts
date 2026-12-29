@@ -6,10 +6,40 @@ import { joinNames } from './joinNames.ts';
 
 export const AGENCY_CHANGES_NOTE = 'Each change is dated from a public record. Older or smaller changes may be missing.';
 
+export const RECENT_CHANGE_NOTE =
+  'The newest change is recent. An earlier agency can still be handing over its work, and can still publish under its own name.';
+
+/** Agency names in a sentence: "the Customs Service and the Secret Service". */
+export const listAgencies = (names: readonly string[]): string => joinNames(names.map((name) => `the ${withoutThe(name)}`));
+
 /** One change in a sentence. Not "became", because some agencies took on only a part, or existed before. */
 export function describeAgencyChange({ from, to }: { from: readonly string[]; to: readonly string[] }): string {
-  const [givers, takers] = [from, to].map((names) => joinNames(names.map((name) => `the ${withoutThe(name)}`)));
-  return `The work of ${givers} passed to ${takers}`;
+  return `The work of ${listAgencies(from)} passed to ${listAgencies(to)}`;
+}
+
+/**
+ * Whether a change is less than two years old. The order that set up the Marine Minerals
+ * Administration took effect the day it was signed, but gave the two older bureaus months to hand
+ * over. The registry holds only the first date, so a change this new does not show that an agency closed.
+ */
+export function isRecentChange(date: string, now = new Date()): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const parsed = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) return false;
+  const limit = new Date(now);
+  limit.setUTCFullYear(limit.getUTCFullYear() - 2);
+  return date > limit.toISOString().slice(0, 10);
+}
+
+/** An agency is only "historical" once its work has had time to move. */
+export function agencyStanding(
+  agency: { resource_iri: string; current_successors: readonly string[] },
+  events: readonly Pick<RecordedEvent, 'effective_date' | 'originals'>[],
+  now = new Date()
+): 'current' | 'changing' | 'historical' {
+  if (agency.current_successors.length === 0) return 'current';
+  const isChanging = events.some((event) => event.originals.includes(agency.resource_iri) && isRecentChange(event.effective_date, now));
+  return isChanging ? 'changing' : 'historical';
 }
 
 export interface RecordedEvent {

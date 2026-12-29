@@ -1,27 +1,52 @@
 import { SISTER_SITES } from '../../data/sisterSites';
-import { US_CODE_COLLECTION } from '../../config/siteLinks';
+import { sanitizeExternalUrl, withoutYear } from '../../utils/civicPrimitives.ts';
+import { ExternalLink } from './ExternalLink';
 
-/** These are places to look for records, not a claim that a law went through all five stages. */
-export function StatutoryLifecycleRail({ subject }: { subject: string }) {
-  const term = encodeURIComponent(subject);
-  const steps = [
-    ['Statute / U.S. Code', US_CODE_COLLECTION],
-    ['Bills & Hearings', SISTER_SITES.congress.url + '?q=' + term],
-    ['Federal Rules & OIRA', '#/dashboard/federal-rulemaking?q=' + term],
-    ['Public Comments', SISTER_SITES.regulations.url + '?q=' + term],
-    ['Court Challenges', '#/dashboard/agency-court-challenges?q=' + term],
+/**
+ * Places to look for a law or subject by name, not a claim that it went through every stage.
+ * It suits only a name that rule and case titles use. "Armed Forces and National Security" is a
+ * heading for bills, and finds nothing. `textUrl` is the law's own text; without a valid http(s) URL the step is left out.
+ */
+export function StatutoryLifecycleRail({ subject, textUrl }: { subject: string; textUrl?: string }) {
+  // Rule and case titles usually leave the law's year out.
+  const name = withoutYear(subject);
+  const term = encodeURIComponent(name);
+  const safeTextUrl = sanitizeExternalUrl(textUrl);
+  const steps: [string, string][] = [
+    ...(safeTextUrl ? [['Text of the law', safeTextUrl] as [string, string]] : []),
+    ['Bills & hearings', SISTER_SITES.congress.url + '?q=' + term],
+    ['White House rule reviews', '#/dashboard/federal-rulemaking?q=' + term],
+    ['Public comments', SISTER_SITES.regulations.url + '?q=' + term],
+    ['Court challenges', '#/dashboard/agency-court-challenges?q=' + term],
   ];
+  const linkClassName = 'flex h-full min-h-11 items-center gap-3 px-3 py-2 text-sm font-semibold text-link hover:bg-subtle hover:underline';
   return (
     <nav aria-label="Follow the law" className="my-4">
-      <h2 className="mb-2 font-semibold text-ink">Follow the law</h2>
-      <ol className="grid grid-cols-1 divide-y divide-line rounded-lg border border-line bg-card lg:grid-cols-5 lg:divide-x lg:divide-y-0">
-        {steps.map(([label, href], index) => (
-          <li key={label} className="min-w-0">
-            <a href={href} className="flex h-full min-h-11 items-center gap-3 px-3 py-2 text-sm font-semibold text-link hover:bg-subtle hover:underline">
-              <span className="font-mono text-xs text-ink-secondary">0{index + 1}</span>{label}
-            </a>
-          </li>
-        ))}
+      <h2 className="font-semibold text-ink">Follow the law</h2>
+      <p className="mb-2 text-sm text-ink-secondary">Look for “{name}” by name at each stage. Some stages may have nothing under that name.</p>
+      <ol className={`grid grid-cols-1 divide-y divide-line rounded-lg border border-line bg-card lg:divide-x lg:divide-y-0 ${safeTextUrl ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
+        {steps.map(([label, href], index) => {
+          const isExternal = !href.startsWith('#/');
+          const content = (
+            <>
+              <span className="font-mono text-xs text-ink-secondary">0{index + 1}</span>
+              <span className="min-w-0 flex-1">{label}</span>
+            </>
+          );
+          return (
+            <li key={label} className="min-w-0">
+              {isExternal ? (
+                <ExternalLink href={href} variant="plain" className={linkClassName}>
+                  {content}
+                </ExternalLink>
+              ) : (
+                <a href={href} className={linkClassName}>
+                  {content}
+                </a>
+              )}
+            </li>
+          );
+        })}
       </ol>
     </nav>
   );
