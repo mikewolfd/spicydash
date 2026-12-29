@@ -4,13 +4,15 @@ import { GRAPH_MACRO_URL, GRAPH_PATHS_URL } from '../../config/catalogUrls.ts';
 import { readBoundedJson } from '../api.ts';
 import { createDdkSearchEngine, normalizeDdkSearchResponse } from '../ddkSearchEngine.ts';
 import { providerLane, providerLink } from '../providerOwnership.ts';
-import { unpackNames } from './connectionFiles.ts';
+import { forgetSiteFiles } from '../siteData.ts';
+import { entityConnectionFileOf, unpackNames } from './connectionFiles.ts';
+import { ENTITY_CONNECTION_FILES, SITE_SHARDS_SCHEMA_VERSION } from './shardConfig.ts';
 import { isAllowedGraphApiUrl, queryDdkGraphNeighbors, queryDdkGraphPaths } from './ddkGraphClient.ts';
 import { buildNodeTable } from './graphCore.ts';
 import { fetchMacro, stressTest } from './graphFindings.ts';
 import { checkGraphAccess, MAX_FSGX_RANGE, PrivateGraphError, serviceUnavailable } from './graphRequest.ts';
 import { creditLine, isPublicRecord, safeRecordTree } from './publicRecords.ts';
-import { loadWitnessPack, parseWitnessPack } from './witnessPack.ts';
+import { loadWitnessPack, parseWitnessPack, verificationPacket } from './witnessPack.ts';
 
 const options = { srcEntityId: 'org:first', dstEntityId: 'org:last' };
 const confirmed = { enforced: true, blockConduitTransit: true, allowConduitEndpoints: true, excludeSentinels: true };
@@ -513,3 +515,84 @@ test('an unmarked role makes even a mixed live reply inconclusive without retryi
   });
   assert.equal(withheld.found, false);
 });
+
+test('Ownership skips parent-only searches for people, government units and indirect-only routes', async () => {
+  const selection = { ...options, relationshipGroups: ['ownership'] as const };
+  let calls = 0;
+  const fetchImpl = async () => { calls++; return Response.json({ paths: [] }); };
+  for (const pair of [{ srcEntityId: 'person:first' }, { dstEntityId: 'person:last' },
+    { srcEntityId: 'gov_unit:first' }, { dstEntityId: 'gov_unit:last' }, { minHops: 2 as const }]) {
+    await assert.rejects(queryDdkGraphPaths(GRAPH_PATHS_URL, { ...selection, ...pair }, { fetchImpl }), serviceUnavailable);
+  }
+  await assert.rejects(queryDdkGraphNeighbors(GRAPH_PATHS_URL, ref(options.srcEntityId), {
+    relationshipFamilies: ['ownership_control'], fetchImpl,
+  }), serviceUnavailable);
+  assert.equal(calls, 0);
+});
+
+test('Ownership treats empty parent joins as inconclusive, while explicit edges and privacy refusals stay final', async () => {
+  const selection = { ...options, relationshipFamilies: ['ownership_control'] as const };
+  const empty = { paths: [] };
+  const requests: { maxHops: number; parentLookup?: boolean }[] = [];
+  await assert.rejects(queryDdkGraphPaths(GRAPH_PATHS_URL, selection, {
+    fetchImpl: async (_, init) => {
+      requests.push(JSON.parse(String(init?.body)));
+      return Response.json(empty);
+    },
+  }), serviceUnavailable);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].maxHops, 1);
+  assert.equal(requests[0].parentLookup, undefined);
+  const exact = await queryDdkGraphPaths(GRAPH_PATHS_URL, {
+    ...options, edgeIds: ['urn:spicyentities:relationship:organizations-parent'],
+  }, { fetchImpl: serve(empty) });
+  assert.equal(exact.found, false);
+  const withheld = await queryDdkGraphPaths(GRAPH_PATHS_URL, selection, {
+    fetchImpl: serve({ ...empty, filteredWithheld: 1 }),
+  });
+  assert.equal(withheld.found, false);
+});
+
+for (const visibility of ['public', 'unlisted', 'withdrawn', 'restricted']) {
+  test(`ID-only packet uses the live release when an intermediate is ${visibility}`, async (t) => {
+    forgetSiteFiles();
+    t.after(forgetSiteFiles);
+    const origin = 'https://data.spicygov.ai';
+    const prefix = 'releases/seed-v74/site-shards';
+    const baseUrl = `${origin}/spicyentities/${prefix}`;
+    const manifest = {
+      schemaVersion: 'spicyentities.publication.v2' as const, releaseId: 'seed-v74', lockSha256: 'a'.repeat(64),
+      origin, baseUrl: origin + '/spicyentities', publishedAt: '2026-12-26T00:00:00Z',
+      privacyAudit: { passed: true as const }, statutoryNotice: '', tables: {},
+      siteShards: { schemaVersion: SITE_SHARDS_SCHEMA_VERSION, baseUrl, prefix,
+        connectionsPrefix: 'entity-connections', namesPrefix: 'entity-names', connectionBuckets: ENTITY_CONNECTION_FILES },
+    };
+    const ids = [options.srcEntityId, 'person:bridge', options.dstEntityId];
+    const names = ['First Company', 'Newly Filed Name', 'Last Company'];
+    const urls = ids.map((id) => `${baseUrl}/${entityConnectionFileOf(id)}.json.gz`);
+    const reads: string[] = [];
+    t.mock.method(globalThis, 'fetch', async (url: RequestInfo | URL) => {
+      reads.push(String(url));
+      const index = urls.indexOf(String(url));
+      // The old static build still lists the intermediate as public.
+      if (String(url).endsWith('entity-shards-config.json.gz')) return Response.json({ mode: 'local', releaseId: 'seed-v73' });
+      if (index < 0) return Response.json({ ids, names: ids.map(() => 'Stale public name') });
+      if (index === 1 && visibility === 'unlisted') return Response.json({ ids: [], names: [] });
+      return Response.json({ ids: [ids[index]], names: [names[index]],
+        withdrawn: [index === 1 && visibility === 'withdrawn'],
+        audience: [index === 1 && visibility === 'restricted' ? 'restricted' : 'publishable'] });
+    });
+    const result = await queryDdkGraphPaths(GRAPH_PATHS_URL, options, {
+      fetchImpl: serve({ fsgxPolicy: confirmed, paths: [{ hops: [hop(ids[1]), hop(ids[2])] }] }),
+    });
+    const packet = await verificationPacket(result, manifest);
+    if (visibility === 'public') {
+      assert.ok(packet);
+      for (const value of [...names, manifest.releaseId, manifest.lockSha256]) assert.ok(packet.includes(value));
+      assert.doesNotMatch(packet, /Stale public name/);
+    } else {
+      assert.equal(packet, null);
+    }
+    assert.deepEqual(reads.sort(), urls.sort(), 'each ID must be checked once against the live release');
+  });
+}

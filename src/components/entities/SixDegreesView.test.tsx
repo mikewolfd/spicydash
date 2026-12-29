@@ -281,6 +281,29 @@ describe('SixDegreesView (live mount with seed-v73 graphArtifacts.active)', () =
     assert.ok(view.queryByRole('button', { name: 'Copy verification packet' }) === null);
   });
 
+  it('checks the published Ownership file after an empty parent lookup and finds the fund manager', async () => {
+    const { render, fireEvent } = await import('@testing-library/react');
+    const requests: string[][] = [];
+    servePaths(({ edgeIds }) => {
+      if (edgeIds) requests.push(edgeIds);
+      return { paths: [] };
+    });
+    const graph = v73ActiveManifest.graphArtifacts!;
+    const manifest = { ...v73ActiveManifest, graphArtifacts: {
+      ...graph, active: undefined,
+      familyShards: { ownership_control: { family: 'ownership_control' as const, ...graph.active! } },
+    } };
+    const view = render(<SixDegreesView {...pair} manifest={manifest} />);
+    await view.findByText(/No connection found/);
+    fireEvent.click(view.getByText('Ownership'));
+    // The Parquet fixture links these names by gleif_fund_managed_by, absent from the two catalog joins.
+    await view.findByText('Global Custody Bank');
+    assert.equal(requests.length, 1);
+    assert.equal(topoFetchCount, 1);
+    assert.equal(nodesFetchCount, 1);
+    assert.ok(view.queryByText(/No connection found/) === null);
+  });
+
   it('sends supported group filters from the picker and never exports withdrawn routes', async () => {
     const { render, fireEvent } = await import('@testing-library/react');
     const seen: string[][] = [];

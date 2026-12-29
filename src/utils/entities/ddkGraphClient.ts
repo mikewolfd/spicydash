@@ -113,8 +113,8 @@ function relTypeFromEdgeId(edgeId: string): string {
   return tail || 'connected_to';
 }
 
-// Catalog edge IDs describe table joins. Only these two joins directly connect
-// entity nodes for the Ownership filter. Projected row joins are not role types.
+// These joins can prove a direct parent link. Only the published graph covers
+// the rest of Ownership, including fund managers and individual owners.
 const OWNERSHIP_EDGES = [
   'urn:spicyentities:relationship:organizations-parent',
   'urn:spicyentities:relationship:organizations-child-organizations',
@@ -124,7 +124,7 @@ type LiveFilters = Pick<SixDegreesOptions, 'relationshipFamilies' | 'relationshi
   edgeIds?: readonly string[];
 };
 
-function graphFilters(options: LiveFilters, legacy: boolean, catalogId: string) {
+function graphFilters(options: LiveFilters, legacy: boolean, allowParentLookup = false) {
   const { relationshipGroups: groups, relationshipFamilies: families, edgeIds } = options;
   const ids = edgeIds?.length ? [...new Set(edgeIds)] : undefined;
   if (!groups?.length && !families?.length) return { edgeIds: ids };
@@ -133,11 +133,11 @@ function graphFilters(options: LiveFilters, legacy: boolean, catalogId: string) 
   if (selected.length && legacy) {
     return { edgeIds: ids, relationshipFamilies: [...new Set(selected.map(({ family }) => family))] };
   }
-  // The viewer rejects relationshipFamilies. Do not send a partial mapping
-  // (or an empty edge list, which would broaden the search to every kind).
+  // Explicit IDs define the requested set. An automatic parent lookup can
+  // only establish a positive match and cannot enumerate all neighbors.
   if (ids) return { edgeIds: ids };
-  if (catalogId === 'spicyentities' && selected.length === 1 && selected[0].id === 'ownership') {
-    return { edgeIds: OWNERSHIP_EDGES };
+  if (allowParentLookup && selected.length === 1 && selected[0].id === 'ownership') {
+    return { edgeIds: OWNERSHIP_EDGES, parentLookup: true };
   }
   throw new SpicyEntitiesClientError('This filter needs the published graph.', 'unavailable');
 }
@@ -243,11 +243,11 @@ function hopProvenance(hop: DdkGraphHop, rawPath: unknown, lead: boolean) {
 
 function translateGraphPaths(
   payload: unknown,
-  options: SixDegreesOptions & LiveFilters,
+  options: SixDegreesOptions & LiveFilters & { maxHops: number; parentLookup?: boolean },
   legacy: boolean,
   elapsedMs: number
 ): SixDegreesSearchResult {
-  const maxHops = Math.max(0, Math.min(DEFAULT_MAX_HOPS, Math.trunc(options.maxHops ?? DEFAULT_MAX_HOPS)));
+  const { maxHops } = options;
   const includeAssumedOpen = Boolean(options.includeAssumedOpen);
   const families: RelationshipFamily[] = [...(options.relationshipFamilies ?? [])];
   const base = {
@@ -354,7 +354,7 @@ function translateGraphPaths(
   if (missingEndDate && !refused) {
     throw new UnverifiedEndDateError();
   }
-  if (rawPaths.length && !paths.length && !refused) {
+  if ((rawPaths.length || options.parentLookup) && !paths.length && !refused) {
     throw new SpicyEntitiesClientError('No live route could be verified.', 'unavailable');
   }
 
@@ -415,19 +415,24 @@ export async function queryDdkGraphPaths(
     };
   }
   const startedAt = performance.now();
-  const maxHops = Math.max(1, Math.min(DEFAULT_MAX_HOPS, Math.trunc(options.maxHops ?? DEFAULT_MAX_HOPS)));
   const endpoint = graphEndpoint(graphApiUrl, 'paths');
   const node = (id: string) => ({ dataset: endpoint.legacy ? 'entities' : entityDataset(id), key: [id] });
   const catalogId = requestOptions.catalogId ?? 'spicyentities';
-  const filters = graphFilters(options, endpoint.legacy, catalogId);
+  const start = node(options.srcEntityId);
+  const target = node(options.dstEntityId);
+  const { parentLookup, ...filters } = graphFilters(options, endpoint.legacy,
+    catalogId === 'spicyentities' && options.minHops !== 2 &&
+    start.dataset === 'organizations' && target.dataset === 'organizations');
+  const cap = parentLookup ? 1 : DEFAULT_MAX_HOPS;
+  const maxHops = Math.max(0, Math.min(cap, Math.trunc(options.maxHops ?? cap)));
   const body = {
     catalogId,
     ...filters,
     action: 'paths',
-    start: node(options.srcEntityId),
-    target: node(options.dstEntityId),
+    start,
+    target,
     direction: 'both',
-    maxHops,
+    maxHops: Math.max(1, maxHops),
     // The viewer rejects minHops > 1 with a target. Filter returned paths below.
     minHops: endpoint.legacy ? options.minHops ?? 1 : 1,
     currentOnly: options.asOfYear === undefined ? !options.includeAssumedOpen : false,
@@ -437,7 +442,9 @@ export async function queryDdkGraphPaths(
   };
 
   const payload = await postGraph(endpoint.href, body, requestOptions);
-  return translateGraphPaths(payload, { ...options, edgeIds: filters.edgeIds }, endpoint.legacy, performance.now() - startedAt);
+  return translateGraphPaths(payload, {
+    ...options, maxHops, parentLookup, edgeIds: filters.edgeIds,
+  }, endpoint.legacy, performance.now() - startedAt);
 }
 
 /** A page of direct links. The tracer's ranked two-hop analysis still comes from its published file. */
@@ -451,7 +458,7 @@ export async function queryDdkGraphNeighbors(
   }
   const endpoint = graphEndpoint(graphApiUrl, 'neighbors');
   const catalogId = options.catalogId ?? 'spicyentities';
-  const filters = graphFilters(options, endpoint.legacy, catalogId);
+  const filters = graphFilters(options, endpoint.legacy);
   const payload = await postGraph(endpoint.href, {
     catalogId, ...filters, action: 'neighbors',
     node: { dataset: node.dataset, key: node.key }, direction: 'both', currentOnly: true,

@@ -118,7 +118,7 @@ export async function verificationPacket(
   }
   const names = new Map<string, string>();
   await Promise.all(Array.from(unresolved, async (id) => {
-    const name = await loadFiledName(id, signal).catch((error: unknown) =>
+    const name = await loadFiledName(id, signal, { manifest }).catch((error: unknown) =>
       isFailClosedClientError(error, signal) ? undefined : id);
     if (name) names.set(id, name);
   }));
