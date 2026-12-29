@@ -70,19 +70,19 @@ export function AboutView({
 
       <AboutSection title="Who made it, and why">
         <p>
-          I’m Mike Deeb. At Civic Tech DC, I saw many project ideas get stuck on the same first job:
-          collecting data from different places and making it fit together.
+          I’m Mike Deeb. I kept seeing good ideas stall for the same reason: the data wasn’t connected.
         </p>
         <p>
-          I ran into it again while building Formspec, a tool for making forms and workflows with AI. I
-          wanted it to read a regulation and work out the form and the steps it calls for. But the
-          regulation alone isn’t enough. You also need to know which laws and rules affect it, block it
-          or replace it, and often only an experienced policy analyst knows that.
+          At Civic Tech DC, people brought questions worth answering and tools worth building. Most of
+          the work turned out to be collecting records and getting them to fit together. Then I hit the
+          same wall myself. I was building Formspec, which uses AI to make forms and workflows, and I
+          wanted to turn a regulation into the form it calls for. Reading the regulation wasn’t enough.
+          I also had to know what else affects it, blocks it or replaces it, which policy analysts learn
+          from experience.
         </p>
         <p>
-          For AI to help with that reliably, the records have to be connected first. So I started
-          connecting them, for AI apps and for people. I want you to be able to ask your own questions,
-          find something interesting and understand how government affects you.
+          {SITE_NAME} is where I’m connecting those records, for people and for the AI apps they use. Ask
+          your own questions, find something interesting and see how government affects you.
         </p>
       </AboutSection>
 
