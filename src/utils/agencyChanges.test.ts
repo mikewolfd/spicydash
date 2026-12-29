@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { agencyStanding, buildAgencyHistory, oneRowPerSuccessor, type RecordedEvent } from './agencyChanges.ts';
+import { agencyStanding, buildAgencyHistory, isRecentChange, oneRowPerSuccessor, type RecordedEvent } from './agencyChanges.ts';
 
 const event = (event_id: string, effective_date: string, originals: string[], result: string): RecordedEvent => ({
   event_id, effective_date, originals, result, records: [{ citation: `Record of ${event_id}`, url: 'https://example.gov/' }],
@@ -72,5 +72,19 @@ describe('whether an agency is historical', () => {
   });
   it('is not said of an agency that has no successor', () => {
     assert.equal(standing('MMA', [], '2026-12-29'), 'current');
+  });
+  it('treats non-ISO, invalid, blank, and exact two-year boundary dates as not recent', () => {
+    const now = new Date('2026-12-29');
+    for (const bad of ['Not reported', 'Unknown', '', '2026-13-01', '2025-02-29', '2024-12-29']) {
+      assert.equal(isRecentChange(bad, now), false, bad);
+    }
+    assert.equal(isRecentChange('2024-12-30', now), true);
+    assert.equal(isRecentChange('2026-07-10', now), true);
+    const badStanding = agencyStanding(
+      { resource_iri: 'X', current_successors: ['Y'] },
+      [event('bad1', 'Not reported', ['X'], 'Y'), event('bad2', 'Unknown', ['X'], 'Y'), event('bad3', '', ['X'], 'Y'), event('edge', '2024-12-29', ['X'], 'Y')],
+      now
+    );
+    assert.equal(badStanding, 'historical');
   });
 });
