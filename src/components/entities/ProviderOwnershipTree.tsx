@@ -1,5 +1,5 @@
 import type { DashboardExploreResponse } from '../../types/entities';
-import { formatUtcShortDate } from '../../utils/civicPrimitives';
+import { formatRecordDate } from '../../utils/recordDates';
 import { isHeuristic, providerLane } from '../../utils/providerOwnership';
 import { safeRecordTree } from '../../utils/entities/publicRecords';
 import { ProvenanceBadge } from '../ui/RecordEvidence';
@@ -8,6 +8,7 @@ import { EntityLink } from './EntityLink';
 
 /** Group the current page by owner. Every sale reads from the buyer down to the seller. */
 export function ProviderOwnershipTree({ data }: { data: DashboardExploreResponse }) {
+  const hasFilter = Boolean(data.query?.trim() || (data.activeFilter && data.activeFilter !== 'all'));
   const groups = new Map<string, typeof data.rows>();
   for (const row of data.rows) {
     const link = row.providerLink;
@@ -25,7 +26,9 @@ export function ProviderOwnershipTree({ data }: { data: DashboardExploreResponse
       </p>
       {!groups.size && (
         <p>
-          No records matched this filter. Try clearing the search or choosing another role.
+          {hasFilter
+            ? 'No records matched this filter. Try clearing the search or choosing another role.'
+            : 'No links to show here. Records held for review could change these results.'}
         </p>
       )}
       <ul aria-label="Owners, managers and buyers on this page" className="space-y-4">
@@ -35,7 +38,7 @@ export function ProviderOwnershipTree({ data }: { data: DashboardExploreResponse
             <ul className="ml-2 border-l border-line-strong pl-4 divide-y divide-line">
               {rows.map(({ id: key, cells, providerLink: link, cellSubtext }) => link && (
                 <li key={key} className="py-2">
-                  <p className="text-xs text-ink-secondary">{link.role}{link.date && ' · ' + formatUtcShortDate(link.date)}</p>
+                  <p className="text-xs text-ink-secondary">{link.role}{link.date && ' · ' + formatRecordDate(link.date)}</p>
                   <EntityLink entityId={link.to} name={cells.provider} className="inline-flex min-h-11 items-center font-medium" />
                   <div className="flex flex-wrap gap-2">
                     {isHeuristic(link) && <ProvenanceBadge tier="HYPOTHESIS_SIGNAL" />}

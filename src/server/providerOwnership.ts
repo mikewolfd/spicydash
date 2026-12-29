@@ -24,7 +24,12 @@ const lanes = [
  */
 export function providerTabs(links: readonly ProviderLink[], requestedTab?: string) {
   const available = new Set(links.map(providerLane));
-  const tabs = lanes.filter(([id]) => available.has(id)).map(([id, label]) => ({ id, label, sourceTable: SOURCE }));
+  const hasDefault = available.has('strict') || available.has('filings');
+  const present = lanes.filter(([id]) => available.has(id));
+  // Keep the empty default tab when only opt-in lanes exist so the tab bar stays visible
+  // (`ExplorerFilterBar` requires > 1 tab) and `activeTab: 'strict'` matches a real tab.
+  const visible = !hasDefault && present.length > 0 ? [lanes[0], ...present] : present;
+  const tabs = visible.map(([id, label]) => ({ id, label, sourceTable: SOURCE }));
   const activeTab = tabs.find(({ id }) => id === requestedTab)?.id ??
     tabs.find(({ id }) => id === 'strict' || id === 'filings')?.id ?? 'strict';
   return { tabs, activeTab };

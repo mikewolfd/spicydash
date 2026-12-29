@@ -39,6 +39,11 @@ test('the dashboard opens on a list that has records and offers no empty list', 
   const both = [link({}), link({ grade: 'E1' }), link({ grade: 'E4' })];
   assert.equal(providerTabs(both).activeTab, 'strict');
   assert.equal(providerTabs(both, 'leads').activeTab, 'leads');
-  // A possible match is never what a reader sees first.
-  assert.equal(providerTabs([link({ grade: 'E4' })]).activeTab, 'strict');
+  // A possible match is never what a reader sees first, and the empty default tab stays visible so the tab bar renders.
+  const leadsOnly = providerTabs([link({ grade: 'E4' })]);
+  assert.equal(leadsOnly.activeTab, 'strict');
+  assert.deepEqual(leadsOnly.tabs.map(({ id }) => id), ['strict', 'leads']);
+  const leadsSelected = providerTabs([link({ grade: 'E4' })], 'leads');
+  assert.equal(leadsSelected.activeTab, 'leads');
+  assert.deepEqual(leadsSelected.tabs.map(({ id }) => id), ['strict', 'leads']);
 });

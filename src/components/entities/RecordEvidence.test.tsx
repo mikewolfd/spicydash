@@ -61,6 +61,25 @@ describe('public record safeguards', () => {
     assert.match(leads, /Unverified Lead — Check Before Citing/);
     assert.doesNotMatch(leads, /as excluded by an agency|Protected Clinic/);
     assert.match(render('open'), /Ended Clinic.*May have ended/);
+    // Unfiltered empty view reports withheld records instead of blaming a filter; Jan 1 dates render as year only (VIS-45).
+    const emptyUnfiltered = renderToStaticMarkup(
+      <ProviderOwnershipTree data={{ activeTab: 'strict', query: '', activeFilter: 'all', rows: [] } as unknown as DashboardExploreResponse} />
+    );
+    assert.match(emptyUnfiltered, /No links to show here\. Records held for review could change these results\./);
+    assert.doesNotMatch(emptyUnfiltered, /No records matched this filter/);
+    const emptyFiltered = renderToStaticMarkup(
+      <ProviderOwnershipTree data={{ activeTab: 'strict', query: 'Acme', activeFilter: 'all', rows: [] } as unknown as DashboardExploreResponse} />
+    );
+    assert.match(emptyFiltered, /No records matched this filter/);
+    const emptyRole = renderToStaticMarkup(
+      <ProviderOwnershipTree data={{ activeTab: 'strict', query: '', activeFilter: 'Manages', rows: [] } as unknown as DashboardExploreResponse} />
+    );
+    assert.match(emptyRole, /No records matched this filter/);
+    const janOne = renderToStaticMarkup(
+      <ProviderOwnershipTree data={{ activeTab: 'filings', rows: [row('as-filed', 'Year Only Clinic', { date: '2024-01-01' })] } as unknown as DashboardExploreResponse} />
+    );
+    assert.match(janOne, /Indirect owner of · 2024/);
+    assert.doesNotMatch(janOne, /Jan 1, 2024/);
   });
 
   it('points to the list of changes, and reports no outage, when no unusual connections were published', () => {
