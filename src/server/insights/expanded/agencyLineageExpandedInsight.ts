@@ -1,4 +1,4 @@
-import { withoutThe } from '../../../utils/civicPrimitives.ts';
+import { isRecentChange, listAgencies, RECENT_CHANGE_NOTE } from '../../../utils/agencyChanges.ts';
 import type { ComparisonPoint } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import type { RefspecAgencyEventRow } from '../../graph/graphTypes.ts';
@@ -65,9 +65,9 @@ export function hydrateAgencyLineageInsight(
   const agencyCount = data.agencies.length.toLocaleString('en-US');
   const scope = `${reorganizations.length} recorded reorganizations${firstYear ? ` since ${firstYear}` : ''}, among ${agencyCount} current and former agencies`;
   const headline = newest
-    ? `The ${newest.from.map(withoutThe).join(' and the ')} became the ${newest.to.map(withoutThe).join(' and the ')} on ${formatShortDate(newest.date)}, the newest of ${reorganizations.length} reorganizations on record`
+    ? `The newest of ${reorganizations.length} recorded reorganizations moves the work of ${listAgencies(newest.from)} to ${listAgencies(newest.to)}. It is dated ${formatShortDate(newest.date)}`
     : `${agencyCount} current and former federal agencies`;
-  const summary = `We hold ${scope}. This is not a full history of agency changes.`;
+  const summary = `We hold ${scope}. This is not a full history of agency changes.${newest && isRecentChange(newest.date) ? ` ${RECENT_CHANGE_NOTE}` : ''}`;
 
   return {
     ...base,

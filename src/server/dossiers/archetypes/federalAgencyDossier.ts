@@ -9,7 +9,7 @@ import {
   buildFederalAgencySummary,
 } from '../../../utils/federalAgencyProfile.ts';
 import { edgesOfRecord } from '../../../utils/edgeLookup.ts';
-import { buildAgencyHistory } from '../../../utils/agencyChanges.ts';
+import { agencyStanding, buildAgencyHistory } from '../../../utils/agencyChanges.ts';
 import { buildAgencyLineageStages, UNLISTED_AGENCY } from '../../../utils/graphKernel.ts';
 import {
   agencyOfRecordsFilter,
@@ -51,6 +51,8 @@ import {
   buildAgencyLegalConceptsTable,
   buildAgencyOiraTable,
 } from './federalAgencyTables.ts';
+
+const STANDING_LABELS = { current: 'Federal agency', changing: 'Recently reorganized agency', historical: 'Historical agency' };
 
 function buildAgencyIdentifiersAndLinks(
   agency: RefspecAgencyRow,
@@ -354,7 +356,7 @@ export async function buildFederalAgencyDossier(
   return {
     key: agency.resource_iri,
     archetype: 'federal-agency',
-    archetypeLabel: agency.current_successors.length ? 'Historical agency' : 'Federal agency',
+    archetypeLabel: STANDING_LABELS[agencyStanding(agency, data.agencyEvents)],
     engineGroup: spec.engineGroup,
     title: agencyName,
     subtitle: subtitleParts.join(' · '),
