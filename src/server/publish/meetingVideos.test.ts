@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildCommitteeVideos, buildHearingVideos } from '../dossiers/archetypes/meetingVideos.ts';
-import { indexMeetingVideos, pickHearingMeetings, type VideoTables } from './meetingVideos.ts';
+import { indexMeetingVideos, isSameRecordingTitle, pickHearingMeetings, type VideoTables } from './meetingVideos.ts';
 
 const WHOLE = 'youtube:aaaaaaaaaaa';
 const PART_10 = 'youtube:bbbbbbbbbbb';
@@ -42,6 +42,33 @@ test('whole recordings come first, and clips only when there is nothing else', (
   assert.deepEqual(byEvent.get('1'), [{ key: WHOLE, title: 'Hearing on banks', seconds: 8040 }, { key: 'senate:banking100126' }]);
   assert.deepEqual(byEvent.get('2')?.map(({ key }) => key), [PART_2, PART_10], 'parts in order, without the one that is gone');
   assert.deepEqual(byEvent.get('3'), [{ key: CLIP, isClip: true }]);
+});
+
+test('a hearing that was posted twice shows one recording, and the parts of a long one all stay', () => {
+  const same: [string, string][] = [
+    ['Hearing Entitled: Oversight of the Export-Import Bank', 'Oversight of the Export-Import Bank (EventID=119074)'],
+    ['“The USAID Betrayal”', 'The USAID Betrayal'],
+    ['Subcommittee Hearing on “Reforming FEMA: Works for..."', 'Reforming FEMA: Works for Americans'],
+    ['Challenges for Financial Institutions', 'Challenges for Financial... (EventID=119001)'],
+  ];
+  for (const [a, b] of same) assert.ok(isSameRecordingTitle(a, b) && isSameRecordingTitle(b, a), a);
+  const different: [string, string][] = [
+    ['Markup of Several Bills Part 1', 'Markup of Several Bills Part 10'],
+    ['Markup of Several Bills', 'Markup of Several Bills, Day 2'],
+    ['Full Committee Oversight Hearing', 'The USAID Betrayal'],
+    ['Hearing', 'Hearing on Rural Broadband'],
+    ['', ''],
+  ];
+  for (const [a, b] of different) assert.equal(isSameRecordingTitle(a, b), false, `${a} / ${b}`);
+  const { byEvent } = indexMeetingVideos({
+    ...TABLES,
+    recordings: [PART_10, PART_2].map((video_key) => ({ video_key, event_ids: [7], recording_scope: 'full' })),
+    videos: [
+      { video_key: PART_10, title: 'A Review of Budgets (EventID=119074)', available: true },
+      { video_key: PART_2, title: 'Hearing Entitled: A Review of Budgets', available: true },
+    ],
+  });
+  assert.deepEqual(byEvent.get('7'), [{ key: PART_2, title: 'Hearing Entitled: A Review of Budgets' }]);
 });
 
 test('a printed hearing gets the recordings of its meeting, or of the only one with its date and title', () => {

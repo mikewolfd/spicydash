@@ -49,6 +49,25 @@ const onlyValues = (groups: ReadonlyMap<string, ReadonlySet<string>>): Map<strin
 /** Whole recordings first, then those of unknown length. Clips count only when there is nothing else. */
 const RANK: Readonly<Record<string, number>> = { full: 0, unknown: 1, excerpt: 2 };
 
+/** House committees put the number of the meeting in some titles, as in "Budget (EventID=119373)". */
+const EVENT_NOTE = /\s*\(EventID=[^)]*\)?\s*$/i;
+/** How committees begin a title, as in "Subcommittee Hearing on", once it is in plain lower case. */
+const HEARING_LEAD_IN = /^(?:u s )?(?:house \w+ committee |full committee |full |subcommittee |field )?hearing (?:on |entitled )?/;
+/** Words that set the parts of one long meeting apart. */
+const PART_WORD = /\b(?:part|day|panel|session|continued|\d+)\b/;
+const FEWEST_SHARED_WORDS = 3;
+
+/**
+ * Whether two titles name the same recording, posted twice. Committees often post a hearing once by
+ * hand and once from the House system, and one title is then the other with a few words around it.
+ */
+export function isSameRecordingTitle(a: string, b: string): boolean {
+  const [short, long] = [a, b].map((title) => foldName(title.replace(EVENT_NOTE, '')).replace(HEARING_LEAD_IN, '')).sort((x, y) => x.length - y.length);
+  if (short === long) return short !== '';
+  if (short.split(' ').length < FEWEST_SHARED_WORDS || !` ${long} `.includes(` ${short} `)) return false;
+  return !PART_WORD.test(` ${long} `.replace(` ${short} `, ' '));
+}
+
 export function indexMeetingVideos({ recordings, matches, videos, meetings }: VideoTables): VideoIndex {
   const details = new Map(videos.map((row) => [s(row.video_key), row]));
   const scopes = new Map(recordings.map((row) => [s(row.video_key), s(row.recording_scope)]));
@@ -68,11 +87,14 @@ export function indexMeetingVideos({ recordings, matches, videos, meetings }: Vi
     const playable = [...new Set(keys)]
       .filter((key) => resolveVideoSource(key) && details.get(key)?.available !== false)
       // The parts of a long meeting have titles that end in their number.
-      .sort((a, b) => rank(a) - rank(b) || title(a).localeCompare(title(b), 'en', { numeric: true }));
+      // Of two copies, the one without a meeting number in its title comes first and is kept.
+      .sort((a, b) => rank(a) - rank(b) || Number(EVENT_NOTE.test(title(a))) - Number(EVENT_NOTE.test(title(b))) ||
+        title(a).localeCompare(title(b), 'en', { numeric: true }))
+      .filter((key, i, keys) => !keys.slice(0, i).some((kept) => isSameRecordingTitle(title(kept), title(key))));
     const whole = playable.filter((key) => rank(key) !== RANK.excerpt);
     return (whole.length > 0 ? whole.slice(0, MOST_VIDEOS) : playable.slice(0, MOST_CLIPS)).map((key) => ({
       key,
-      ...(title(key) ? { title: title(key) } : {}),
+      ...(title(key) ? { title: title(key).replace(EVENT_NOTE, '') } : {}),
       ...(n(details.get(key)?.duration_seconds) > 0 ? { seconds: n(details.get(key)?.duration_seconds) } : {}),
       ...(whole.length === 0 ? { isClip: true } : {}),
     }));

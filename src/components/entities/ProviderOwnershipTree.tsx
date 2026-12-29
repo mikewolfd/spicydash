@@ -28,7 +28,7 @@ export function ProviderOwnershipTree({ data }: { data: DashboardExploreResponse
         <p>
           {hasFilter
             ? 'No records matched this filter. Try clearing the search or choosing another role.'
-            : 'No links to show here. Records held for review could change these results.'}
+            : 'No links to show here. We leave out records that still need to be checked, and they could change this.'}
         </p>
       )}
       <ul aria-label="Owners, managers and buyers on this page" className="space-y-4">

@@ -135,7 +135,7 @@ export const buildProviderOwnership: ExtendedInsightBuilder = async ({ base, sou
   return {
     ...base, dataSource: 'live', releaseId: release, updatedDate: formatUtcShortDate(published),
     cardHeadline: `Medicare lists ${count('cms_indirect_owner_of')} indirect ownership records and ${count('cms_chow_successor_of')} transfers between providers`,
-    reviewNote: `Across all sources, ${pending.toLocaleString('en-US')} records are held for review.`,
+    reviewNote: `We leave out records that still need to be checked: ${pending.toLocaleString('en-US')} across all our sources, not only Medicare and Medicaid.`,
     ...measuredCounts('What facilities reported', 'A facility can report several owners or managers. Counts cover filings before identity matching.', SOURCE, [
       ['Indirect ownership', counts.get('cms_indirect_owner_of')!, 'An owner holds a stake through another organization.'],
       ['Direct ownership', counts.get('cms_direct_owner_of')!, 'An owner holds a stake directly.'],

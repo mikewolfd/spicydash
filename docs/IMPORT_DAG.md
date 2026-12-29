@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **959** (725 app/script, 234 tests) |
-| Total lines of code | **178,059** |
+| Total lines of code | **178,108** |
 | Total internal edges | **5446** (4310 runtime/side-effect/dynamic, 1136 type-only, 91 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **2** |
@@ -26,7 +26,7 @@ flowchart TD
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n26 files · 4,850 lines"]
   L4_server_core["L4 server-core\n12 files · 2,006 lines"]
-  L5_server_domain["L5 server-domain\n373 files · 68,079 lines"]
+  L5_server_domain["L5 server-domain\n373 files · 68,128 lines"]
   L5_ui_components["L5 ui-components\n226 files · 33,882 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 402 lines"]
@@ -3956,13 +3956,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-page-weight.ts`, `src/server/publish/billPageFiles.test.ts`, `src/server/publish/lookupTables.test.ts`, `src/server/publish/recordLists.ts`, `src/server/publish/sitePages.ts`, `src/server/recordOpenings.test.ts`
 
 ### `src/server/publish/meetingVideos.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 79 · **Fan-out:** 2 · **Fan-in:** 0
+- **Layer:** L5 server-domain · **Lines:** 106 · **Fan-out:** 2 · **Fan-in:** 0
 - **Imports (internal):** `src/server/dossiers/archetypes/meetingVideos.ts`, `src/server/publish/meetingVideos.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/server/publish/meetingVideos.ts`
-- **Layer:** L5 server-domain · **Lines:** 140 · **Fan-out:** 13 · **Fan-in:** 2
+- **Layer:** L5 server-domain · **Lines:** 162 · **Fan-out:** 13 · **Fan-in:** 2
 - **Imports (internal):** `src/server/core/parquetSlice.ts`, `src/server/dossiers/archetypes/meetingVideos.ts`, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/sameNameChoices.ts`, `src/server/graph/graphStore.ts`, `src/server/graph/graphTypes.ts` *(type)*, `src/server/manifestService.ts`, `src/server/publish/siteFiles.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/hearingDate.ts`, `src/utils/siteData.ts`, `src/utils/videoSources.ts`
 - **Imported by:** `src/server/publish/meetingVideos.test.ts`, `src/server/publish/sitePages.ts`
 
