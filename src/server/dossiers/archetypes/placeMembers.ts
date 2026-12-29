@@ -1,5 +1,7 @@
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import { asString as s } from '../../../utils/civicPrimitives.ts';
+import { formatOrdinal } from '../../../utils/civicPrimitives.ts';
+import { congressOn, congressStart, NO_NEW_MEMBER_LIST } from '../../../utils/congressCalendar.ts';
 import { dossierIsoDay, type RawDossierRow } from '../dossierHelpers.ts';
 
 export const PLACE_MEMBER_COLUMNS = [
@@ -37,13 +39,20 @@ export function findRepresentative(members: RawDossierRow[]): RawDossierRow | nu
   return representatives.length === 1 ? representatives[0] : null;
 }
 
-export function buildPlaceMembersTable(members: RawDossierRow[]): DataTableSection[] {
+/** The list still names members whose terms ended with the last Congress. */
+export const isFromLastCongress = (member: RawDossierRow, today: string): boolean =>
+  dossierIsoDay(member.last_term_end) === congressStart(congressOn(today));
+
+export function buildPlaceMembersTable(members: RawDossierRow[], today: string): DataTableSection[] {
   if (members.length === 0) return [];
+  const isOldList = members.some((member) => isFromLastCongress(member, today));
   return [
     {
       id: 'place-members',
-      title: 'Who represents it in Congress now',
-      subtitle: 'Every state has two senators. Each House member serves one district.',
+      title: isOldList
+        ? `Who represented it when the ${formatOrdinal(congressOn(today) - 1)} Congress ended`
+        : 'Who represents it in Congress now',
+      subtitle: `Every state has two senators. Each House member serves one district.${isOldList ? ` ${NO_NEW_MEMBER_LIST}` : ''}`,
       sourceTable: 'members',
       coverage: { state: 'complete', count: members.length },
       columns: [

@@ -8,6 +8,7 @@ import {
   asString as s,
   formatIsoDate,
 } from '../../../utils/civicPrimitives.ts';
+import { congressionalDay, congressOn, describeEndedCongress, NO_NEW_MEMBER_LIST } from '../../../utils/congressCalendar.ts';
 import { formatCoverageStatDisplay } from '../../../utils/coverageDisplay.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import {
@@ -22,6 +23,7 @@ import { readFiledRows } from '../keyedReads.ts';
 import {
   buildPlaceMembersTable,
   findRepresentative,
+  isFromLastCongress,
   memberName,
   PLACE_MEMBER_COLUMNS,
   selectPlaceMembers,
@@ -413,7 +415,11 @@ function describePlace(input: {
   return [
     population === null ? `${title}.` : `${title} has about ${population.toLocaleString('en-US')} people.`,
     isDistrict && representative
-      ? `Rep. ${memberName(representative)}${describeParty(s(representative.current_term_party))} represents it in the House.`
+      ? `Rep. ${memberName(representative)}${describeParty(s(representative.current_term_party))} ${
+          isFromLastCongress(representative, today)
+            ? `represented it in the House in ${describeEndedCongress(congressOn(today) - 1)}. ${NO_NEW_MEMBER_LIST}`
+            : 'represents it in the House.'
+        }`
       : '',
     isDistrict && latestWinner && !representative
       ? `The newest House result on SpicyGov is from ${latestWinner.cycle}, when ${latestWinner.candidate} won.${missesLaterElection(latestWinner.cycle, today) ? ' Later elections are missing.' : ''}`
@@ -435,7 +441,7 @@ export function transformPlaceDistrictDossier(
   leaseRows: RawDossierRow[],
   fecCoverage?: CoverageState,
   leasesCoverage?: CoverageState,
-  today: string = new Date().toISOString().slice(0, 10),
+  today: string = congressionalDay(),
   memberRows: RawDossierRow[] = [],
   electionYearsHeld: ElectionYears = findElectionYears(fecRows)
 ): LiveArchetypeDossier | null {
@@ -471,7 +477,7 @@ export function transformPlaceDistrictDossier(
     isInPlace(place, place.stateAbbr, district)
   );
   const tables: DataTableSection[] = [
-    ...buildPlaceMembersTable(members),
+    ...buildPlaceMembersTable(members, today),
     ...(census.length > 0
       ? [isDistrict ? buildCensusTable(census) : buildStateCensusTable(census, place)]
       : []),

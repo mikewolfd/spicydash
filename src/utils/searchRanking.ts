@@ -34,6 +34,8 @@ export interface SeatHeld {
   state: string;
   /** 0 for a state with one seat, null for the Senate. */
   district: number | null;
+  /** Set when the member list has not caught up with the new Congress yet. */
+  fromEndedCongress?: number;
 }
 
 /** Facts about a match that decide its place. Never shown to readers. */

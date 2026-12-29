@@ -100,7 +100,7 @@ const SUED_AGENCIES = ask(
   'Use "court-dockets". It is a selection of cases, not every lawsuit, and one case can appear more than once.'
 );
 const BILLS_THAT_CHANGED = ask(
-  'What was added to or cut from this Congress’s biggest bills along the way?',
+  'What was added to or cut from the biggest bills of the past two years along the way?',
   'Use the tables that compare bill versions. Take the three with the most changed sections.'
 );
 const CHANGED_LAWS = ask(
@@ -121,7 +121,7 @@ const WAITING_RULES = ask(
 );
 const TOP_WITNESSES = ask(
   'Which organizations sent the most witnesses to Congress lately, and on what subjects?',
-  'Use the witnesses in "committee-meetings" for this Congress, and group different spellings of one name.'
+  'Use the witnesses in "committee-meetings" from the past two years, and group different spellings of one name.'
 );
 const GROUPS_AND_DONORS = ask(
   'Which political groups that report to the IRS raised the most, and from which organizations?',
@@ -307,8 +307,8 @@ export function aiQuestionsOfTopic({ slug, name, rules, reports, lobbyingSummary
   if (movingBills.length > 0) {
     questions.push(
       ask(
-        `What would the “${name}” bills that are moving in Congress change?`,
-        'Take the bills in this Congress that got past committee, say where each one stands, and sum up what it would do.'
+        `What would the newest “${name}” bills that got past committee change?`,
+        'Take the bills from the past two years that got past committee, say where each one stands, and sum up what it would do.'
       )
     );
   }

@@ -84,3 +84,21 @@ test('an official term opens with its definition, or says that the list has none
   assert.equal(buildProfileAtAGlance(term('A long dry spell.')), 'Weather Terms defines “Drought” as: A long dry spell. The term is on 1 official federal list.');
   assert.match(buildProfileAtAGlance(term('Not reported')), /1 official federal list, Weather Terms\. The list gives no definition\./);
 });
+
+test('a committee page uses past tense or a mixed-list caveat when seats are from an ended Congress', () => {
+  const committee = (label: string, plainNote: string) =>
+    page({
+      archetype: 'congressional-committee',
+      title: 'Committee on Agriculture',
+      subtitle: 'House committee · HSAG00 · Active',
+      stats: [{ label, value: '54', filterRole: 'committee_member:current', plainNote, stafferNote: '' }],
+    });
+  assert.equal(
+    buildProfileAtAGlance(committee('Members in the 119th Congress', 'These seats are from the 119th Congress, which ended on Jan 3, 2027.')),
+    'The House Committee on Agriculture had 54 members in the 119th Congress. SpicyGov does not have the new Congress’s committees yet.'
+  );
+  assert.equal(
+    buildProfileAtAGlance(committee('Members (includes 119th Congress)', 'Some of these seats are from the 119th Congress.')),
+    'The House Committee on Agriculture lists 54 members, some still from the 119th Congress because not all committees have updated yet.'
+  );
+});

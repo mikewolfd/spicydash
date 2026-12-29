@@ -1,4 +1,5 @@
 import type { CrsTopicSummary, CrsTopicsIndexPayload, TopicBriefingPayload } from '../types/entities.ts';
+import { congressionalDay } from '../utils/congressCalendar.ts';
 import { toPolicyAreaSlug } from '../utils/topicSlug.ts';
 import { TtlCache } from '../utils/ttlCache.ts';
 import {
@@ -59,7 +60,7 @@ function summarizeTopic(concept: CrsConceptRecord, bills: BillsSnapshotCache): C
     currentCongressBills: byCongress.get(bills.currentCongress) ?? 0,
     priorCongress: bills.priorCongress,
     priorCongressBills: byCongress.get(bills.priorCongress) ?? 0,
-    congressSpan: describeBillCoverage(byCongress, bills.firstLabeledCongress, bills.currentCongress)
+    congressSpan: describeBillCoverage(byCongress, bills.firstLabeledCongress, bills.newestCongress)
       .fullSpan,
     keywords: buildTopicKeywords(concept.name),
   };
@@ -122,7 +123,7 @@ export async function getCrsTopicBriefing(
   const cacheKey = `${manifest.releaseId}::${slug}`;
   let degraded = false;
   const payload = await TOPIC_BRIEFING_CACHE.getOrLoad(cacheKey, async () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = congressionalDay();
     const bills = await loadBillsAggregateSnapshot();
     const context = { bills, directory, areas: concepts.conceptsBySlug };
     const subject = area ? describeAreaTopic(area, context) : term && describeTermTopic(term, context);

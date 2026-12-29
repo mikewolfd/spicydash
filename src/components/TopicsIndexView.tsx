@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import type { CrsTopicsIndexPayload, CrsTopicSummary, NextQuestionLink } from '../types/entities';
 import { GENERAL_AI_QUESTIONS } from '../utils/aiQuestions';
 import { formatOrdinal } from '../utils/civicPrimitives';
+import { hasCongressEnded, soFar } from '../utils/congressCalendar';
 import { formatReadableDate } from '../utils/homepageFormatting';
 import { withGeneralQuestions } from '../utils/pageNextQuestions';
 import { PageToolbar, type PageSearchProps } from './PageToolbar';
@@ -54,7 +55,7 @@ export function TopicsIndexView({
     ...(leader
       ? [
           {
-            question: `What is happening in ${leader.name} this Congress?`,
+            question: `What is happening in ${leader.name}?`,
             href: `#/topic/${encodeURIComponent(leader.slug)}`,
             hint: 'See bill trends, busiest committees, sponsors, and linked rules.',
           },
@@ -138,7 +139,7 @@ function TopicsLead({ topicsIndex }: { topicsIndex: CrsTopicsIndexPayload }) {
     <div className="max-w-3xl space-y-2">
       {first && (
         <p className="text-base sm:text-lg text-ink leading-relaxed">
-          {first.name} has the most bills in the {congress} Congress so far,{' '}
+          {first.name} has the most bills in the {congress} Congress{soFar(topicsIndex.currentCongress)},{' '}
           {first.currentCongressBills.toLocaleString('en-US')}
           {second
             ? `, followed by ${second.name} with ${second.currentCongressBills.toLocaleString('en-US')}`
@@ -147,9 +148,10 @@ function TopicsLead({ topicsIndex }: { topicsIndex: CrsTopicsIndexPayload }) {
         </p>
       )}
       <p className="text-xs text-ink-secondary leading-relaxed">
-        {topicsIndex.totalLabeledInScheme.toLocaleString('en-US')} bills have a policy area. Counts
-        for the {congress} Congress can still rise: new bills arrive, and some do not have a policy
-        area yet. {TOPICS_SOURCE}
+        {topicsIndex.totalLabeledInScheme.toLocaleString('en-US')} bills have a policy area.{' '}
+        {!hasCongressEnded(topicsIndex.currentCongress) &&
+          `Counts for the ${congress} Congress can still rise: new bills arrive, and some do not have a policy area yet. `}
+        {TOPICS_SOURCE}
         {topicsIndex.updatedDate && `, updated ${formatReadableDate(topicsIndex.updatedDate)}`}.
       </p>
     </div>
@@ -158,11 +160,11 @@ function TopicsLead({ topicsIndex }: { topicsIndex: CrsTopicsIndexPayload }) {
 
 function describeCurrentBills(topic: CrsTopicSummary): string {
   const congress = formatOrdinal(topic.currentCongress);
-  if (topic.currentCongressBills === 0) return `No bills in the ${congress} Congress so far`;
-  const soFar = `${pluralizeBills(topic.currentCongressBills)} in the ${congress} Congress so far`;
+  if (topic.currentCongressBills === 0) return `No bills in the ${congress} Congress${soFar(topic.currentCongress)}`;
+  const count = `${pluralizeBills(topic.currentCongressBills)} in the ${congress} Congress${soFar(topic.currentCongress)}`;
   return topic.priorCongressBills > 0
-    ? `${soFar}, ${topic.priorCongressBills.toLocaleString('en-US')} in all of the ${formatOrdinal(topic.priorCongress)}`
-    : soFar;
+    ? `${count}, ${topic.priorCongressBills.toLocaleString('en-US')} in all of the ${formatOrdinal(topic.priorCongress)}`
+    : count;
 }
 
 function TopicsGridSection({

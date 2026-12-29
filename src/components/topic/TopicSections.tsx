@@ -6,6 +6,8 @@ import type {
   TopicRankedActor,
   TopicRuleItem,
 } from '../../types/entities';
+import { formatOrdinal } from '../../utils/civicPrimitives';
+import { hasCongressEnded, soFar } from '../../utils/congressCalendar';
 import { buildDestinationHref } from '../../utils/destinationModel';
 import { formatUsdCompact } from '../../utils/formatters';
 import { formatHumanSourceTableName, formatReadableDate } from '../../utils/homepageFormatting';
@@ -211,7 +213,9 @@ function BillCard({ heading, bills, note }: { heading: string; bills: TopicBillI
 }
 
 export function TopicBills({ briefing }: SectionProps) {
-  const { name, newLaws, newLawCount, movingBills, congressTrend: trend } = briefing;
+  const { name, newLaws, newLawCount, movingBills, congressTrend: trend, currentCongress } = briefing;
+  const congress = `the ${formatOrdinal(currentCongress)} Congress`;
+  const hasEnded = hasCongressEnded(currentCongress);
   return (
     <TopicSection id="topic-bills" title="Bills" sourceTables={['congress_bills']} limit={briefing.limits.bills}>
       {briefing.missingNotes.bills ? (
@@ -220,16 +224,25 @@ export function TopicBills({ briefing }: SectionProps) {
         <>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <BillCard
-              heading="Moving in Congress"
+              heading={hasEnded ? `Got past committee in ${congress}` : 'Moving in Congress'}
               bills={movingBills}
-              note={`No ${name} bill in this Congress has got past committee and is still waiting.`}
+              note={
+                hasEnded
+                  ? `No other ${name} bill got past committee in ${congress}.`
+                  : `No ${name} bill in this Congress has got past committee and is still waiting.`
+              }
             />
             <BillCard
-              heading={newLawCount > newLaws.length ? `Newest of ${countOf(newLawCount, 'new law')}` : 'Became law in this Congress'}
+              heading={newLawCount > newLaws.length ? `Newest of ${countOf(newLawCount, 'new law')}` : `Became law in ${hasEnded ? congress : 'this Congress'}`}
               bills={newLaws}
-              note={`No ${name} bill has become law in this Congress.`}
+              note={`No ${name} bill ${hasEnded ? `became law in ${congress}` : 'has become law in this Congress'}.`}
             />
           </div>
+          {hasEnded && movingBills.length > 0 && (
+            <p className="text-sm text-ink-secondary">
+              That Congress has ended. A bill that had not passed both chambers by then would have to be introduced again.
+            </p>
+          )}
           {trend.length > 0 && (
             <SubCard heading={`Bills by Congress (${briefing.congressSpan})`}>
               <ColumnChart
@@ -240,9 +253,7 @@ export function TopicBills({ briefing }: SectionProps) {
                   label: pt.label,
                   value: pt.billCount,
                   valueLabel: pt.billCount.toLocaleString('en-US'),
-                  reading: `${pt.label} Congress: ${countOf(pt.billCount, 'bill')}${
-                    pt.congress === briefing.currentCongress ? ' so far' : ''
-                  }`,
+                  reading: `${pt.label} Congress: ${countOf(pt.billCount, 'bill')}${soFar(pt.congress)}`,
                 }))}
               />
             </SubCard>

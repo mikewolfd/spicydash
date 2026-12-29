@@ -15,7 +15,7 @@ const QUESTION_COUNT = 3;
 /** Questions for any page, used only to fill up to three when a page has too few of its own. */
 const GENERAL_QUESTIONS: readonly NextQuestionLink[] = [
   {
-    question: 'Which policy areas have the most bills this Congress?',
+    question: 'Which policy areas have the most bills?',
     href: '#/topics',
     hint: 'Compare bill counts for every official policy area.',
   },
