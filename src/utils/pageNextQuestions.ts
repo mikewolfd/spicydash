@@ -71,11 +71,11 @@ export function buildSearchNextQuestions(
   ]);
 }
 
-/** Figures that Home doesn't already show in its dashboards and policy areas. */
+/** Figures that Home doesn't already show in its dashboards and policy areas. Each question has to fit its dashboard's headline, which is shown as the answer. */
 const HOME_QUESTIONS: readonly { insightId: string; question: string }[] = [
   { insightId: 'federal-rulemaking', question: 'How many federal rules is the White House reviewing?' },
   { insightId: 'official-financial-disclosures', question: 'Which stock or fund did the most senators trade?' },
-  { insightId: 'supreme-court-cases', question: 'How often does the Supreme Court change its own precedent?' },
+  { insightId: 'supreme-court-cases', question: 'How often does the Supreme Court split 6–3?' },
 ];
 
 /** Home questions, each answered in part by the current figure from its dashboard. */
