@@ -22,6 +22,7 @@ import { isAllowedDdkEndpointUrl, readBoundedJson, strictBrowserFetch } from './
 import { isPlaceholderEntityKey } from './civicPrimitives.ts';
 import { discardBody } from './ddkFetch.ts';
 import { isPlainRecord } from './entities/transport.ts';
+import { fccFilingText, liveCardSubtitle } from './liveCardText.ts';
 import {
   buildUnsupportedQueryMessage,
   normalizeAliasKey,
@@ -277,13 +278,6 @@ function extractSnippetText(row: Record<string, unknown>): string {
   return '';
 }
 
-function formatSnippetSubtitle(raw: string, archetypeLabel: string, dateText: string): string {
-  const clean = raw.replace(/\s+/g, ' ').trim();
-  const capped = clean.length > 160 ? `${clean.slice(0, 157).trimEnd()}…` : clean;
-  if (capped && dateText && !capped.includes(dateText)) return `${dateText} · ${capped}`;
-  return capped || dateText || archetypeLabel;
-}
-
 /**
  * Turns a DDK `/api/search` response (Viewer `results[]` with `locator.primaryKey` and
  * `publication_date`, or raw worker `rows[]`) into deduplicated, route-verified match candidates.
@@ -340,13 +334,13 @@ export function normalizeDdkSearchResponse(
     const spec = ARCHETYPE_BY_ID.get(route.archetype);
     if (!spec) continue;
 
-    const title =
+    const storedTitle =
       typeof row.title === 'string' && row.title.trim()
         ? row.title.trim()
         : typeof row.name === 'string' && row.name.trim()
           ? row.name.trim()
           : '';
-    if (!title) continue;
+    if (!storedTitle) continue;
 
     const dateText =
       typeof row.publication_date === 'string'
@@ -363,7 +357,10 @@ export function normalizeDdkSearchResponse(
     const score = typeof row.score === 'string' && row.score.trim() ? Number(row.score) : row.score;
     const rawScore = typeof score === 'number' && Number.isFinite(score)
       ? score : Math.max(0, 1 - i / Math.max(rawList.length, 1));
-    const subtitle = formatSnippetSubtitle(extractSnippetText(row), label, dateText);
+    const storedText = extractSnippetText(row);
+    const isFccNumber = /^fcc[-_]filings$/i.test(dataset) && /^\d+$/.test(storedTitle);
+    const { title, text } = isFccNumber ? fccFilingText(storedText, storedTitle) : { title: storedTitle, text: storedText };
+    const subtitle = liveCardSubtitle(text, title, label, dateText);
     const matchReason =
       isPlainRecord(row.snippet) && typeof row.snippet.text === 'string'
         ? TEXT_ONLY_MATCH

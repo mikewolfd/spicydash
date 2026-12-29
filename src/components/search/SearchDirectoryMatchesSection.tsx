@@ -229,10 +229,11 @@ const MATCH_CARD_BODY_CLASS =
  */
 export function isClearTopMatch(match: LiveSearchMatch, query: string): boolean {
   if (match.identifierMatched || match.aliasNote) return true;
-  if (normalizeSearchText(match.title) === normalizeSearchText(query)) return true;
+  const normQuery = normalizeSearchText(query);
+  if (normQuery && [match.title, match.key].some((name) => normalizeSearchText(name) === normQuery)) return true;
   if (match.matchReason === TEXT_ONLY_MATCH) return false;
   const titleWords = new Set(normalizeSearchText(match.title).split(' '));
-  const queryWords = normalizeSearchText(query).split(' ').filter(Boolean);
+  const queryWords = normQuery.split(' ').filter(Boolean);
   return queryWords.length > 0 && queryWords.every((word) => titleWords.has(word));
 }
 
