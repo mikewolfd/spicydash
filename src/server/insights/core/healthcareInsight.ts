@@ -279,7 +279,7 @@ function buildHealthcareTables(params: {
   tables.push({
     id: 'hospital-oversight-live',
     title: 'What each health dataset covers',
-    subtitle: 'The programs cover different years and cannot be added together.',
+    subtitle: 'These datasets count different things, so do not add them together.',
     sourceTable: 'hospital_cost_reports',
     columns: [
       { key: 'cohort', label: 'Program' },

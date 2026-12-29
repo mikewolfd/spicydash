@@ -104,9 +104,9 @@ export async function loadPreFlaggedConflictsExplorer(): Promise<ExplorerDataset
   const periods = await readSourcePeriods(edges.filter((edge) => edge.conflict).map((edge) => edge.key));
   const rows = transformSourceConflictRows(edges, groupSourceStatements(periods));
   return {
-    title: 'Former officials, and facts sources disagree on',
+    title: 'Former officials, and records that conflict',
     subtitle:
-      'Links where two federal records give different dates for the same relationship. This is a data check, not a finding of misconduct.',
+      'Links that conflict with another public record, on a name or a date. This is a data check, not a finding of misconduct.',
     searchPlaceholder: 'Search person, organization, or source…',
     sourceTable: 'spicyentities.projected_relationships',
     tabs: CONFLICT_TABS,
@@ -119,7 +119,7 @@ export async function loadPreFlaggedConflictsExplorer(): Promise<ExplorerDataset
       { key: 'person', label: 'Person or organization' },
       { key: 'relation', label: 'Relationship' },
       { key: 'org', label: 'Connected record' },
-      { key: 'sources', label: 'What each source says' },
+      { key: 'sources', label: 'Source and dates' },
     ],
     rows,
   };

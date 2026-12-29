@@ -271,7 +271,7 @@ export function transformFederalRuleDossier(
       ...(document?.url ? [{ label: 'Read the full text in the Federal Register', url: document.url }] : []),
       ...(registerLink && !document ? [{ label: 'Find this rule in the Federal Register', url: registerLink.url }] : []),
     ],
-    identifiersHeading: 'Rulemaking docket',
+    identifiersHeading: 'Rule facts',
     identifiers: [
       ...(document
         ? [

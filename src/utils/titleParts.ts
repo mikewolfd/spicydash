@@ -48,13 +48,11 @@ export function splitLongTitle(title: string): { heading: string; others: TitleP
   return { heading, others };
 }
 
-/** A title with no semicolon to split at is cut here where it stands for its page. */
+/** Longer titles are cut here where they stand for their page. */
 const SHORT_TITLE_LENGTH = 180;
 
-/** How a title reads in a link or a list, where the page it opens gives every word. */
-export function shortenTitle(title: string): { text: string; more: number } {
-  const { heading, others } = splitLongTitle(title);
-  // Some lists hold only the start of a title, so its parts can't be counted.
-  if (others.length > 0 && title.endsWith('…')) return { text: `${heading}…`, more: 0 };
-  return { text: truncateText(heading, SHORT_TITLE_LENGTH), more: others.length };
-}
+/**
+ * How a title reads in a link or a list, where the page it opens gives every word. It is cut by length
+ * alone: the parts after the first often hold the only words that tell two rules apart.
+ */
+export const shortenTitle = (title: string): string => truncateText(title, SHORT_TITLE_LENGTH, '…');

@@ -1,3 +1,4 @@
+import { cleanRoleDetail } from '../../../utils/displayNormalization';
 import { Fragment } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { CLUSTER_BADGE_STYLES } from '../../../hooks/useConnectionTracer';
@@ -151,7 +152,7 @@ export function TracerSharedConnectorCard({
           </div>
           {item.bridge.roleDetail && (
             <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
-              {item.bridge.roleDetail}
+              {cleanRoleDetail(item.bridge.roleDetail)}
             </p>
           )}
           <ul className="mt-2 divide-y divide-line-subtle">
@@ -169,8 +170,8 @@ export function TracerSharedConnectorCard({
                       destinations={destinations}
                       className="font-semibold text-ink"
                     />
-                    {b?.relToTarget && (
-                      <StatusBadge tone="info">{b.relToTarget}</StatusBadge>
+                    {b?.targetToBridge && (
+                      <StatusBadge tone="info">{b.targetToBridge}</StatusBadge>
                     )}
                     {t.isClosedTriangle && (
                       <StatusBadge

@@ -110,7 +110,7 @@ describe('contracting', () => {
     assert.equal(rows[2].cellDestinations?.recipient, undefined);
     assert.equal(
       describeAwardCoverage(rows, raw),
-      'Award payments and changes from the Denali Commission in fiscal year 2025. Awards from other agencies are not included.'
+      'Awards and changes from the Denali Commission in fiscal year 2025. Awards from other agencies are not included.'
     );
   });
 });
@@ -233,12 +233,14 @@ describe('SEC facts and bankruptcy', () => {
 
 describe('bankruptcy cases', () => {
   it('lists companies and never a private person', () => {
-    for (const name of ['Acme Holdings, LLC', 'Doe & Sons, Inc.', 'Smith and Sons Co.', 'ACME CORP', 'Lakeside Partners, L.P.', 'Acme Holdings, LLC v. Lakeside Corp.'])
+    for (const name of ['Acme Holdings, LLC', 'Doe & Sons, Inc.', 'Smith and Sons Co.', 'ACME CORP', 'Lakeside Partners, L.P.'])
       assert.ok(isCompanyDebtor(name), name);
     for (const name of [
       'Jane Roe', 'Jane Mary Roe and John Roe', 'Jane Church', 'Jane Roe dba Roe Plumbing LLC', 'Jane Roe d/b/a Roe Plumbing, Inc.',
       'Roe Plumbing LLC and Jane Roe', 'Jane Roe and Roe Plumbing LLC', 'Jane Roe a/k/a Jane Doe Co', 'Marco', 'Jane Banco',
       'Jane Roe v. Acme Holdings, LLC', 'ROE V. ACME CORP', 'Jane Roe, Trustee vs. Acme Inc.', 'v. Acme Inc.',
+      // A lawsuit inside a bankruptcy names two companies, and nothing says which one is bankrupt.
+      'Acme Holdings, LLC v. Lakeside Corp.',
     ]) assert.ok(!isCompanyDebtor(name), name);
     assert.equal(transformBankruptcyDocketRows([{ cl_docket_id: '1', court_id: 'deb', case_name: 'Jane Roe', date_filed: '2021-01-01' }]).length, 0);
   });
@@ -316,7 +318,7 @@ it('GAO priority recommendations are marked, searchable and filterable', () => {
     { recommendation_id: 'b', publication_title: 'Fleet Costs', agency: '', status: 'Open', priority: false },
   ]);
   assert.equal(rows[0].cells.status, 'Open, partially addressed (priority)');
-  for (const params of [{ query: 'priority' }, { filter: 'Priority recommendations' }]) {
+  for (const params of [{ query: 'priority' }, { filter: 'Priority, open or not' }]) {
     assert.deepEqual(filterSortPaginateExplorerRows(rows, params).pageRows.map((r) => r.id), ['gao-r-a']);
   }
   assert.equal(filterSortPaginateExplorerRows(rows, { filter: 'Open' }).totalRows, 1);

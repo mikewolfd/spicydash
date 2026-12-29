@@ -65,9 +65,9 @@ export function linkAwardRecipientRow(
 /** Says what the list covers and what it adds up to, without counting any award twice. */
 export function describeAwardRecipients(rows: ExplorerRow[]): string {
   const total = rows.reduce((sum, r) => sum + (asOptionalNumber(r.sortValues?.total) ?? 0), 0);
-  return `Who received the most federal award money over the trailing 12 months, from all agencies. The list adds up to ${formatUsdCompact(total)} in contracts, grants, loans and other assistance.`;
+  return `Who was awarded the most federal money over the past 12 months, from all agencies. The list adds up to ${formatUsdCompact(total)} in contracts, grants, loans and other assistance.`;
 }
 
 export function describeRecipientScope(catalogDate: string): string {
-  return `USAspending totals for the trailing 12 months, as listed in our ${catalogDate} data. Subsidiaries are counted under their parent and are not listed on their own. An organization can have two rows: one as a parent, and one for awards that name no parent.`;
+  return `USAspending totals for the past 12 months, as listed in our ${catalogDate} data. Subsidiaries are counted under their parent and are not listed on their own. An organization can have two rows: one as a parent, and one for awards that name no parent.`;
 }

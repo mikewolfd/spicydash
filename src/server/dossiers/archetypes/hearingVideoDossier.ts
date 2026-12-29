@@ -244,8 +244,8 @@ export function transformHearingVideoDossier(
       ...(held || published
         ? [
             {
-              label: held ? 'Held date' : 'Published',
-              value: held || published,
+              label: held ? 'Date held' : 'Published',
+              value: formatReadableDate(held || published),
               plainNote: held ? 'Day the hearing took place.' : 'Day the transcript was published; the hearing date is not given.',
               stafferNote: held ? 'hearing_transcripts.held_date.' : 'hearing_transcripts.date_issued.',
             },

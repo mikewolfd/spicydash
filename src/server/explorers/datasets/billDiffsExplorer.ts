@@ -192,7 +192,7 @@ async function loadVersionComparisons(ctx: ExplorerLoaderContext): Promise<Explo
     columns: [
       { key: 'bill', label: 'Bill' },
       { key: 'policy', label: 'Policy area' },
-      { key: 'versions', label: 'Version transition' },
+      { key: 'versions', label: 'Versions compared' },
       { key: 'changes', label: 'Added, modified, removed', align: 'right', mono: true },
       { key: 'date', label: 'Version date', mono: true },
     ],

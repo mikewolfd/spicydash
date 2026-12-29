@@ -21,6 +21,8 @@ interface PresidentOrders {
   orders: number;
   firstSigned: string;
   lastSigned: string;
+  /** Every signing date, oldest first. */
+  dates: string[];
 }
 
 const NO_PRESIDENT = 'President not reported';
@@ -46,9 +48,22 @@ function ordersByPresident(rows: Record<string, unknown>[]): PresidentOrders[] {
         orders: numbers.size,
         firstSigned: sorted[0] ?? '',
         lastSigned: sorted.at(-1) ?? '',
+        dates: sorted,
       };
     })
     .sort((x, y) => y.orders - x.orders || x.name.localeCompare(y.name));
+}
+
+/** A president with two separate terms gets two spans, or the bar would run through the term between them. */
+function describeTerms(p: PresidentOrders, all: readonly PresidentOrders[]): string {
+  if (p.name === NO_PRESIDENT) return readableSpan([p.firstSigned, p.lastSigned]);
+  const between = all.find(
+    (other) => other.name !== NO_PRESIDENT && other !== p && other.firstSigned > p.firstSigned && other.lastSigned < p.lastSigned
+  );
+  if (!between) return readableSpan([p.firstSigned, p.lastSigned]);
+  const before = p.dates.filter((day) => day < between.firstSigned);
+  const after = p.dates.filter((day) => day > between.lastSigned);
+  return [before, after].map((days) => readableSpan([days[0], days[days.length - 1]])).join(', and ');
 }
 
 export function transformExecLegFriction(
@@ -147,7 +162,7 @@ export function transformExecLegFriction(
   const latestPublished = formatIsoDate(latest?.publication_date);
   const top = presidents[0];
   const headline = top
-    ? `${top.name} has signed ${top.orders.toLocaleString('en-US')} of the ${orderCount.toLocaleString('en-US')} executive orders published since ${firstSigned ? formatUtcShortDate(firstSigned) : 'records began'}, more than any other president in that time`
+    ? `${top.name} has signed ${top.orders.toLocaleString('en-US')} of the ${orderCount.toLocaleString('en-US')} executive orders signed since ${firstSigned ? formatUtcShortDate(firstSigned) : 'records began'}, more than any other president in that time`
     : `${orderCount.toLocaleString('en-US')} executive orders are on record`;
 
   const latestOrder: KeyedStat = {
@@ -205,7 +220,7 @@ export function transformExecLegFriction(
           label: p.name,
           value: p.orders,
           valueLabel: `${p.orders.toLocaleString('en-US')} orders`,
-          meta: readableSpan([p.firstSigned, p.lastSigned]),
+          meta: describeTerms(p, presidents),
           tableFilter:
             p.name === NO_PRESIDENT ? undefined : { tab: 'orders', filter: normalizeDisplayName(p.name) },
         }))

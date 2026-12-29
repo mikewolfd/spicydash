@@ -1635,7 +1635,7 @@ test('seed-v72 Grants & Payments section, directional labels, spicy-regs receipt
   assert.equal(formatEntityRelLabel('manufactures_covered_drug', 'subject'), 'Manufactures covered drug');
   assert.equal(formatEntityRelLabel('manufactures_covered_drug', 'object'), 'Covered drug manufacturer');
   assert.equal(formatEntityRelLabel('epa_tri_parent_of', 'subject'), 'EPA TRI facility of parent');
-  assert.equal(formatEntityRelLabel('epa_tri_parent_of', 'object'), 'EPA TRI facility');
+  assert.equal(formatEntityRelLabel('epa_tri_parent_of', 'object'), 'Site that reports to the EPA');
   assert.equal(formatEntityRelLabel('cms_ma_parent_of', 'subject'), 'CMS Medicare Advantage plan of');
   assert.equal(formatEntityRelLabel('cms_ma_parent_of', 'object'), 'CMS Medicare Advantage plan');
   assert.equal(formatEntityRelLabel('ror_parent_of', 'subject'), 'Parent organization');

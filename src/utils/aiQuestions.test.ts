@@ -13,7 +13,7 @@ import {
 import { buildAskAiPrompt } from './aiPromptBuilder.ts';
 
 const topicOf = (facts: Partial<TopicBriefingPayload>) =>
-  aiQuestionsOfTopic({ slug: 'animals', name: 'Animals', rules: null, reports: null, totalBills: 0, ...facts } as TopicBriefingPayload);
+  aiQuestionsOfTopic({ slug: 'animals', name: 'Animals', rules: null, reports: null, movingBills: [], ...facts } as TopicBriefingPayload);
 
 test('every dashboard has three different questions of its own', () => {
   for (const { slug } of DASHBOARD_CATALOG) {
@@ -60,10 +60,10 @@ test('Home and About each offer three distinct starter questions, with comments 
 
 test('a topic asks only what its records can answer, starting with who commented', () => {
   assert.deepEqual(topicOf({}), []);
-  assert.match(topicOf({ totalBills: 4 })[0].label, /bills/);
+  assert.match(topicOf({ movingBills: [{}] as TopicBriefingPayload['movingBills'] })[0].label, /bills/);
   const lobbied = topicOf({ lobbyingSummary: { issueCodes: ['ANI'] } as TopicBriefingPayload['lobbyingSummary'] });
   assert.match(lobbied[0].question, /the issue code ANI\./);
-  const health = topicOf({ slug: 'health', name: 'Health', totalBills: 9, rules: {} as TopicBriefingPayload['rules'] });
+  const health = topicOf({ slug: 'health', name: 'Health', movingBills: [{}] as TopicBriefingPayload['movingBills'], rules: {} as TopicBriefingPayload['rules'] });
   assert.match(health[0].label, /^Who commented on a rule about “Health”/);
   assert.match(health[1].label, /Medicare/);
 });

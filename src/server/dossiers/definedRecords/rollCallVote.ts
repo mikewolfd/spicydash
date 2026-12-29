@@ -114,10 +114,11 @@ function describeStats({ row }: PageRecord): KeyStat[] {
   return [
     { label: 'Yes', column: 'yea', note: 'Members who voted yes.' },
     { label: 'No', column: 'nay', note: 'Members who voted no.' },
+    { label: 'Present', column: 'present', note: 'Members who took neither side.' },
     { label: 'Did not vote', column: 'not_voting', note: 'Members who were absent or chose not to vote.' },
   ].flatMap(({ label, column, note }) => {
     const count = asOptionalNumber(row[column]);
-    return count === null
+    return count === null || (column === 'present' && count === 0)
       ? []
       : [{ label, value: count.toLocaleString('en-US'), numericValue: count, plainNote: note, stafferNote: `roll_call_votes.${column} by vote_id.` }];
   });

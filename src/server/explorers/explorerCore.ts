@@ -11,7 +11,6 @@ import {
   cleanRoleDetail,
   normalizeDisplayName,
 } from '../../utils/displayNormalization.ts';
-import { formatRelationshipLabel } from '../../utils/formatters.ts';
 import {
   columnBytes,
   readBoundedParquetSlice,
@@ -174,7 +173,7 @@ export function topFilterOptions(
   return Array.from(counts.entries())
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, limit)
-    .map(([value, count]) => ({ value, label: `${value} (${count})`, count }));
+    .map(([value, count]) => ({ value, label: `${value} (${count.toLocaleString('en-US')})`, count }));
 }
 
 export function buildCorporateRelationshipExplorerDataset(
@@ -183,7 +182,8 @@ export function buildCorporateRelationshipExplorerDataset(
   const targetRelTypes = new Set(['ultimate_parent', 'connected_organization', 'subsidiary_of']);
   const matched = edges.filter((e) => targetRelTypes.has(e.relationshipType));
   const rows: ExplorerRow[] = matched.map((e, i) => {
-    const relLabel = formatRelationshipLabel(e.relationshipType);
+    // Read across the row, from the first name to the second
+    const relLabel = e.relationshipType === 'connected_organization' ? 'Connected to' : 'Subsidiary of';
     const subj = normalizeDisplayName(e.subjectLabel);
     const obj = normalizeDisplayName(e.objectLabel);
     return {
@@ -218,7 +218,7 @@ export function buildCorporateRelationshipExplorerDataset(
   });
   return {
     title: 'Companies, their parents and their PACs',
-    subtitle: 'Searchable parent-company hierarchies and corporate-sponsored political action committees.',
+    subtitle: 'Which company owns which, and the group each political committee is connected to.',
     searchPlaceholder: 'Search company, executive, investor, or PAC name…',
     sourceTable: 'spicyentities.projected_relationships',
     activeTab: 'default',

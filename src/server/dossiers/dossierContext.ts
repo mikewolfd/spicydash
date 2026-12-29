@@ -5,7 +5,7 @@ import type {
 } from '../../types/navigation.ts';
 import type { LiveArchetypeDossier, ShowOpening } from '../../types/entities.ts';
 import {
-  cleanRoleDetail,
+  readRoleDetail,
   normalizeDisplayName,
 } from '../../utils/displayNormalization.ts';
 import { edgesOfRecord } from '../../utils/edgeLookup.ts';
@@ -220,7 +220,7 @@ export function attachGraphConnectionsToDossier(
       ...e,
       subjectLabel: normalizeDisplayName(e.subjectLabel),
       objectLabel: normalizeDisplayName(e.objectLabel),
-      roleDetail: cleanRoleDetail(e.roleDetail),
+      ...readRoleDetail(e.roleDetail),
     }));
   return {
     ...dossier,

@@ -191,7 +191,7 @@ export const TOPIC_SUBJECTS: Readonly<Record<string, TopicSubjects>> = {
   'emergency-management': {
     register: [
       'Disaster assistance', 'Emergency preparedness', 'Civil defense', 'Flood insurance', 'Flood plains', 'Flood control',
-      'Firefighters', 'Fire prevention', 'Critical infrastructure', 'Emergency powers',
+      'Critical infrastructure', 'Emergency powers',
     ],
     gao: ['Homeland Security'],
   },
@@ -235,7 +235,7 @@ export const TOPIC_SUBJECTS: Readonly<Record<string, TopicSubjects>> = {
   },
   'water-resources-development': {
     register: [
-      'Water resources', 'Water supply', 'Waterways', 'Navigation (water)', 'Harbors', 'Dams', 'Flood control', 'Reclamation',
+      'Water resources', 'Water supply', 'Dams', 'Flood control', 'Reclamation',
       'Reservoirs', 'Irrigation', 'Watersheds', 'Rivers',
     ],
     gao: ['Water resources development', 'Water resources conservation'],
@@ -252,7 +252,7 @@ export const TOPIC_SUBJECTS: Readonly<Record<string, TopicSubjects>> = {
     gao: ['Recreation areas', 'Sports'],
   },
   'arts-culture-religion': {
-    register: ['Museums', 'Libraries', 'Music', 'Cultural exchange programs', 'Arts and crafts', 'Historic preservation'],
+    register: ['Museums', 'Libraries', 'Music', 'Arts and crafts', 'Historic preservation'],
     gao: ['Museums', 'Arts'],
   },
   animals: {

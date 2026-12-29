@@ -150,8 +150,8 @@ export function describeSourceLead(guide: SourceGuide, coverage: SourceCoverage,
     return `${held}, ${span}, but ${where}.${limit}`;
   }
   const isSteady = since !== null && currentYear - since >= STEADY_YEARS;
-  const thinStart = isSteady && since > first.year
-    ? ` The records are thin or missing in some years before ${since}, and steady from then on.`
+  const thinStart = !guide.records.isComplete && isSteady && since > first.year
+    ? ` The records are thin or missing in some years before ${since}.`
     : '';
   return `${held}, ${span}.${thinStart}${limit}`;
 }
@@ -169,12 +169,13 @@ export function findDateGaps(guide: SourceGuide, coverage: SourceCoverage, asOf:
     return ['This source is too large to count by year here, so gaps between years are not checked.'];
   }
   if (dateState === 'unreadable') return ['The dates could not be read just now, so gaps are not checked.'];
+  if (!guide.records.dateColumn) return [`We don’t count these ${guide.records.plural} by year here.`];
   if (!newest || years.length === 0) {
     return ['The records carry no usable dates, so we cannot say how far back they go or how recent they are.'];
   }
   const gaps: string[] = [];
   const missing = missingYearRanges(years);
-  if (missing.length > 0) gaps.push(`There are no ${guide.records.plural} for ${listRanges(missing)}.`);
+  if (missing.length > 0 && !guide.records.isComplete) gaps.push(`There are no ${guide.records.plural} for ${listRanges(missing)}.`);
   const days = daysBehind(newest, asOf);
   const isBehind = days === null ? Number(newest) < yearOf(asOf) - 1 : days > BEHIND_AFTER_DAYS;
   if (isBehind) {
@@ -207,7 +208,7 @@ export function describeSourcesLead(
   return [
     `${current} of these ${sources.length} sources have a record from the last ${CURRENT_WITHIN_DAYS} days.`,
     ...(isBehind
-      ? [`${nameOf(furthest.id)} is the furthest behind: it stops in ${lastDay(furthest).slice(0, 4)}.`]
+      ? [`Of those we can count by year, ${nameOf(furthest.id)} stops earliest, in ${lastDay(furthest).slice(0, 4)}.`]
       : []),
     `${nameOf(oldest.id)} goes back the furthest, to ${oldest.years[0].year}.`,
   ].join(' ');

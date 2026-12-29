@@ -309,7 +309,7 @@ function scoreStats(
     {
       label: 'Closest pair of scores',
       value: `${closest.lcv}% and ${closest.heritage}%`,
-      plainNote: `${closest.name}, ${closest.seatLabel}. The first score is from LCV and the second from Heritage Action.`,
+      plainNote: `${closest.name}, ${closest.seatLabel}. ${closest.lcv === closest.heritage ? 'LCV and Heritage Action gave the same score.' : 'The first score is from LCV and the second from Heritage Action.'}`,
       scopeNote: 'Close scores do not prove bipartisan voting',
       stafferNote: `scorecard_member_ratings · ${closest.bio}`,
       targetSectionId: 'live-crossover-lawmakers',
@@ -422,7 +422,7 @@ export function buildScorecardsInsight(
       }),
       countStat({
         key: 'roll-calls',
-        label: 'Distinct roll calls',
+        label: 'Votes the groups scored',
         value: distinctRollCalls,
         plainNote: `${totalVerified.toLocaleString('en-US')} matched comparisons across all scorecards`,
         stafferNote: 'scorecard_action_comparisons',

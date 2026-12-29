@@ -4,7 +4,7 @@
  */
 import type { EntityRelationshipsPageResponse, GraphEdgeRecord } from '../types/graph.ts';
 import type { CivicDestination } from '../types/navigation.ts';
-import { cleanRoleDetail, normalizeDisplayName } from './displayNormalization.ts';
+import { cleanRoleDetail, readRoleDetail, normalizeDisplayName } from './displayNormalization.ts';
 import { normalizeEntityMatchText, type EntityGraphMatchCandidate } from './entityGraphMatching.ts';
 import { formatNominationRecordLabel } from './federalAgencyProfile.ts';
 import { formatRelationshipLabel } from './formatters.ts';
@@ -167,7 +167,7 @@ export function toReaderEdge(e: GraphEdgeRecord): GraphEdgeRecord {
     objectKind: isNomination(e.objectId, e.objectLabel) ? 'nomination' : e.objectKind,
     subjectLabel: nameOf(e.subjectLabel),
     objectLabel: nameOf(e.objectLabel),
-    roleDetail: cleanRoleDetail(e.roleDetail),
+    ...readRoleDetail(e.roleDetail),
   };
 }
 

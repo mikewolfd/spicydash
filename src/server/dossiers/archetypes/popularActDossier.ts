@@ -265,7 +265,7 @@ function buildLawRecord(
             value: places.length.toLocaleString('en-US'),
             scopeNote: titles.map((t) => `Title ${t}`).join(', '),
             targetSectionId: 'popular-act-sections',
-            plainNote: 'Sections where the official index lists this law.',
+            plainNote: 'Listings in the official index. The law can run on from there.',
             stafferNote: `Rows with a U.S. Code citation in ${SOURCE_TABLE}.`,
           },
         ]

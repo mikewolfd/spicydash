@@ -87,7 +87,7 @@ function toLifecycleRow(record: LifecycleRecord, filterBy: 'kind' | 'year'): Exp
     id: record.id,
     cells: {
       date: record.date || 'Undated',
-      entity: record.entityName ? normalizeDisplayName(record.entityName) : 'Name not listed',
+      entity: record.entityName ? normalizeDisplayName(record.entityName) : 'Earlier record, name not listed',
       change: kind,
       related: record.relatedName ? normalizeDisplayName(record.relatedName) : '—',
       ...(record.note ? { evidence: record.note } : {}),
@@ -116,7 +116,7 @@ export function buildLifecycleExplorerDataset(
       ? 'How federal agencies were reorganized'
       : 'Organizations that changed name, merged or closed',
     subtitle: isAgencies
-      ? 'Which agency replaced which, and when. Each row pairs one earlier agency with the agency that followed it.'
+      ? 'Which agency replaced which, and when. Each row is one new agency and the agency or agencies it replaced.'
       : 'Colleges, companies, agencies and lobbyist records that closed, merged, split or changed names.',
     searchPlaceholder: isAgencies
       ? 'Search an agency or the one it replaced (e.g. Energy, Commerce)…'
@@ -130,7 +130,7 @@ export function buildLifecycleExplorerDataset(
     columns: [
       { key: 'date', label: isAgencies ? 'Effective date' : 'Date recorded', mono: true },
       { key: 'entity', label: isAgencies ? 'Successor agency' : 'Organization or person' },
-      { key: 'change', label: 'Change' },
+      ...(isAgencies ? [] : [{ key: 'change', label: 'Change' }]),
       { key: 'related', label: isAgencies ? 'Predecessor' : 'Related record' },
       ...(isAgencies ? [] : [{ key: 'evidence', label: 'Source' }]),
     ],

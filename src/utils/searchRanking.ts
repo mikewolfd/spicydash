@@ -279,7 +279,7 @@ function mergeMemberMatch(
 }
 
 function formatResultTitle(match: LiveSearchMatch): string {
-  if (match.archetype === 'court-case') return normalizeCaseName(match.title) || match.title;
+  if (match.archetype === 'court-case') return normalizeCaseName(match.title, 'people') || match.title;
   // Bills, rules, hearings and reports have published titles. Only ALL-CAPS ones are recased.
   if (match.engineGroup === 'legal-policy' && !isMostlyUppercase(match.title)) return match.title;
   return normalizeDisplayName(match.title) || match.title;

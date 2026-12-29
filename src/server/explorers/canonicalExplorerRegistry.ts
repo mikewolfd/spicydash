@@ -64,7 +64,7 @@ export const LOBBYING_AND_OUTSIDE_SPENDING_TABS: DashboardExplorerTab[] = [
   { id: 'issues', label: 'Lobbying by policy issue', sourceTable: 'lobbying_issue_financial_observations' },
   { id: 'spenders', label: 'FEC outside spenders', sourceTable: 'fec_independent_expenditures' },
   { id: 'fec', label: 'FEC legal matters', sourceTable: 'fec_legal_matters' },
-  { id: 'ld203', label: 'LD-203 conviction disclosures', sourceTable: 'lobbying_conviction_disclosures' },
+  { id: 'ld203', label: 'Lobbyist convictions', sourceTable: 'lobbying_conviction_disclosures' },
 ];
 
 async function loadLobbyingAndOutsideSpendingExplorer(
@@ -86,8 +86,8 @@ async function loadLobbyingAndOutsideSpendingExplorer(
 const CAMPAIGN_COMMITTEES_TABS: DashboardExplorerTab[] = [
   { id: 'committees', label: 'FEC committees', sourceTable: 'fec_committees' },
   { id: 'orgs', label: 'IRS 527 organizations', sourceTable: 'irs527_form8871' },
-  { id: 'contributions', label: 'Contributions (Schedule A)', sourceTable: 'irs527_contributions' },
-  { id: 'expenditures', label: 'Expenditures (Schedule B)', sourceTable: 'irs527_expenditures' },
+  { id: 'contributions', label: 'Donations to 527 groups', sourceTable: 'irs527_contributions' },
+  { id: 'expenditures', label: 'Spending by 527 groups', sourceTable: 'irs527_expenditures' },
 ];
 
 async function loadCampaignCommitteesExplorer(
@@ -161,7 +161,7 @@ export const OFFICIAL_DISCLOSURES_TABS: DashboardExplorerTab[] = [
   { id: 'house', label: 'House stock trades', sourceTable: 'house_disclosure_transactions' },
   { id: 'executive', label: 'Executive branch trades', sourceTable: 'executive_disclosure_transactions' },
   { id: 'reimbursements', label: 'Judge travel reimbursements', sourceTable: 'court_financial_disclosure_reimbursements' },
-  { id: 'gifts', label: 'Judge reported gifts', sourceTable: 'court_financial_disclosure_gifts' },
+  { id: 'gifts', label: 'Gifts to judges', sourceTable: 'court_financial_disclosure_gifts' },
 ];
 
 async function loadOfficialFinancialDisclosuresExplorer(

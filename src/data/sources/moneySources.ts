@@ -72,7 +72,7 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
       'Single awards cover one agency and one fiscal year so far, not the whole government.',
       'An award is a promise to pay. It does not show how much was paid out.',
       'The ranking of recipients covers about 12 months at a time, not all years.',
-      'Totals of a parent company and its parts overlap, so they cannot be added up.',
+      'A parent company’s total already includes its parts, so the ranking lists only the parent.',
     ],
     mainLimit: 'They come from one agency in one fiscal year. A separate ranking covers the whole government.',
     dashboards: ['awards-and-leases'],
@@ -167,7 +167,7 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
     },
     otherTables: ['senate_expenditures'],
     knownLimits: [
-      'Totals are by account. Spending by single senators covers only selected offices.',
+      'Totals are by account. Spending by individual senators covers only selected offices.',
       'One report covers half a year that can start in the year before.',
     ],
     dashboards: ['house-office-spending'],
@@ -190,7 +190,7 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
     otherTables: ['fec_independent_expenditures', 'fec_receipts', 'fec_legal_matters'],
     knownLimits: [
       'Outside spending covers almost only the 2024 election cycle.',
-      'Nearly all single contributions are from the 2026 election cycle. Older ones are a small part.',
+      'Nearly all individual contributions are from the 2026 election cycle. Older ones are a small part.',
       'Outside spending totals leave out reports that a later one replaced. Other amounts are as the source lists them, and we don’t check them for later corrections.',
     ],
     dashboards: ['campaign-committees-and-groups', 'lobbying-and-outside-spending'],
@@ -307,7 +307,7 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
       'The yearly figures are as each company reported them. Most foreign companies have none here.',
       'Companies label their figures differently. Banks give revenue after interest costs, and some companies’ net income includes the share of other owners.',
     ],
-    mainLimit: 'Yearly, quarterly and major-event reports since 2023 only.',
+    mainLimit: 'Only yearly, quarterly and major-event reports are here.',
     dashboards: ['sec-corporate-reports'],
   },
   {
@@ -332,7 +332,7 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
       'The value of a trade is its shares times its price. It says “Not available” where the price is more than 10 times what the company’s other reports show, or is for a different kind of share.',
       'Some funds report one trade in several reports. We count those with the same day, shares, price and remaining holding once. The SEC does not link such reports, so a few may still appear twice.',
     ],
-    mainLimit: 'Trades reported since 2023, added every business day.',
+    mainLimit: 'We add new reports every business day.',
     dashboards: ['sec-corporate-reports'],
   },
   {
@@ -358,7 +358,7 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
       'When the SEC writes “et al.”, it named more people or companies in the release itself.',
       'Being named is not proof of wrongdoing.',
     ],
-    mainLimit: 'Names and links since 1995, without the outcome of a case.',
+    mainLimit: 'They don’t say how a case ended.',
     dashboards: ['sec-enforcement-actions'],
   },
   {

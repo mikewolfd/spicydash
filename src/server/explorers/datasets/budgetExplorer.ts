@@ -147,7 +147,7 @@ export async function loadBudgetExplorer(
         { key: 'outlays', label: 'Total outlays', align: 'right', mono: true },
         { key: 'revenues', label: 'Total revenues', align: 'right', mono: true },
         { key: 'deficit', label: 'Surplus or deficit', align: 'right', mono: true },
-        { key: 'debt', label: 'Public debt', align: 'right', mono: true },
+        { key: 'debt', label: 'Debt held by the public', align: 'right', mono: true },
       ],
       rows,
     };
