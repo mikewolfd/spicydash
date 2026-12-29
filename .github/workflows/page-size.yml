@@ -26,9 +26,11 @@ on:
 permissions:
   contents: read
 
+# On main a check that has started runs to its end, and the newest commit waits for its turn.
+# Otherwise it never finishes on a day with many merges.
 concurrency:
   group: page-size-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   weight:
