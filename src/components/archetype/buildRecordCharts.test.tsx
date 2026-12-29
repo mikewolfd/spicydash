@@ -72,6 +72,31 @@ describe('charts on record pages', () => {
     assert.match(chart.finding, /3 roll-call votes in all/);
   });
 
+  it('prefers a House veto-override vote over an earlier passage vote and keeps only tie or supermajority reasons in sublabels', () => {
+    const vote = (id: string, chamber: string, title: string, result: string, yes: string, no: string, note = '') => ({
+      id,
+      cells: { date: '2025-02-01', chamber, title, result, yes, no, missed: '0' },
+      ...(note && { cellSubtext: { result: note } }),
+    });
+    const chart = onlyChart(dossier('bill-diff', [table('bill-votes', [
+      vote(
+        'override',
+        'House',
+        'Passage, Objections of the President to the Contrary Notwithstanding',
+        'Failed',
+        '247',
+        '178',
+        'Needed two-thirds · Republicans 200 to 10 · Democrats 47 to 168'
+      ),
+      vote('passage', 'House', 'On Passage', 'Passed', '219', '212'),
+    ])]));
+    assert.equal(chart.kind, 'split');
+    if (chart.kind !== 'split') return;
+    assert.deepEqual(chart.rows.map((r) => r.id), ['override']);
+    assert.match(chart.rows[0].sublabel ?? '', /Needed two-thirds/);
+    assert.doesNotMatch(chart.rows[0].sublabel ?? '', /Republicans|Democrats/);
+  });
+
   it('draws no party split from an incomplete list', () => {
     const partial = table('bill-cosponsors', [cosponsor('Democrat', 'From the start')], 50);
     assert.deepEqual(buildRecordCharts(dossier('bill-diff', [partial])), []);

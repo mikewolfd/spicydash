@@ -57,7 +57,7 @@ export function describeVoteQuestion(vote: RawDossierRow): { question: string; d
 const LARGER_MAJORITIES: Record<string, string> = { '2/3': 'two-thirds', '3/5': 'three-fifths' };
 const TWO_THIRDS_RE = /\bsuspend(?:ing)? the rules\b|\bveto\b|\bobjections of the president\b/i;
 /** Votes about a veto message or a rule that a plain majority settles. */
-const SIDE_STEP_RE = /\b(?:refer|table|postpone|recommit|adjourn|ordering the previous question|second)\b/i;
+const SIDE_STEP_RE = /\b(?:refer|table|postpone|recommit|adjourn|ordering the previous question|second|cloture|waive|motion to proceed)\b/i;
 const LOST_RE = /\b(?:failed|rejected|defeated|veto sustained|not (?:passed|agreed to|invoked|confirmed|ratified))\b/i;
 
 /** "needed two-thirds". Without this a vote of 250 to 160 that failed would look like a mistake. */

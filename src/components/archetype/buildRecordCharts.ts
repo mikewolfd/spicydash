@@ -145,7 +145,7 @@ function describePeak(bars: ChartBar[], singular: string, plural?: string): stri
 // ---------------------------------------------------------------- Bills
 
 const DECIDING_VOTE_RE =
-  /\bon (?:final )?passage\b|\band pass\b|\bconcur\b|\bconference report\b|\bveto\b|^on the (?:bill|resolution|joint resolution)\b/i;
+  /\bon (?:final )?passage\b|\band pass\b|\bconcur\b|\bconference report\b|\bveto\b|\bobjections of the president\b|^on the (?:bill|resolution|joint resolution)\b/i;
 
 /** Votes about a main vote, such as sending a conference report back. */
 const SIDE_VOTE_RE = /\b(?:recommit|table|refer|postpone|cloture|motion to proceed|instruct|reconsider)\b/i;
@@ -166,9 +166,12 @@ function buildBillVotesChart(dossier: LiveArchetypeDossier): RecordChart | null 
         label: `${r.cells.chamber}: ${r.cells.title}`,
         sublabel: [
           spellOutDates(r.cells.date),
-          // A tie, or a majority that lost, needs its reason.
+          // A tie, or a majority that lost, needs its reason (without leaking party tallies).
           r.cells.result,
-          / broke the tie|needed (?:two|three)-/i.test(r.cellSubtext?.result ?? '') ? r.cellSubtext!.result : '',
+          (r.cellSubtext?.result ?? '')
+            .split(' · ')
+            .filter((p) => / broke the tie|needed (?:two|three)-/i.test(p))
+            .join(' · '),
           r.cellSubtext?.title ? truncateText(r.cellSubtext.title, 90, '…') : '',
         ].filter(Boolean).join(' · '),
         segments: [

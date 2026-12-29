@@ -6,6 +6,7 @@ import {
   congressOn,
   congressStart,
   describeEndedCongress,
+  isCongressSettling,
   NO_NEW_MEMBER_LIST,
 } from '../../../utils/congressCalendar.ts';
 import { formatRecordDate } from '../../../utils/recordDates.ts';
@@ -111,19 +112,27 @@ export function describeMemberSeat(stateRaw: string, districtRaw: string): Membe
   return { label: district === 0 ? `${state} (at large)` : districtKey, districtKey };
 }
 
-function describeMemberChoice(m: RawDossierRow): string {
+export function describeMemberChoice(m: RawDossierRow): string {
   const type = s(m.current_term_type).toLowerCase();
   const chamber = type === 'sen' ? 'U.S. Senate' : type === 'rep' ? 'U.S. House' : '';
   // Only the first and last day are known here, so a time away in between can't be ruled out.
   const first = s(m.first_term_start).slice(0, 4);
   const lastEnd = s(m.last_term_end);
   // A term that ran to the end of the last Congress may have been followed by one not listed yet.
-  const last = lastEnd && lastEnd < congressStart(congressOn()) ? lastEnd.slice(0, 4) : '';
+  const ended =
+    lastEnd !== '' &&
+    (isCongressSettling() ? lastEnd < congressStart(congressOn()) : lastEnd <= congressionalDay());
+  const last = ended ? lastEnd.slice(0, 4) : '';
+  const years = !first
+    ? ''
+    : last && first === last
+      ? `in Congress in ${first}`
+      : `first in Congress in ${first}${last ? `, last in ${last}` : ''}`;
   return [
     chamber,
     describeMemberSeat(s(m.current_term_state), s(m.current_term_district)).label,
     s(m.current_term_party),
-    first ? `first in Congress in ${first}${last && `, last in ${last}`}` : '',
+    years,
   ]
     .filter(Boolean)
     .join(' · ');

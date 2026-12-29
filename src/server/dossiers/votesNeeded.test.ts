@@ -13,5 +13,8 @@ test('a majority that lost gets its reason, and no other vote does', () => {
   assert.equal(vote('On the Resolution of Ratification', 'Resolution of Ratification Rejected', 61, 38, '2/3'), 'needed two-thirds');
   assert.equal(vote('On the Cloture Motion', 'Cloture Motion Rejected', 52, 47, '3/5'), 'needed three-fifths');
   assert.equal(vote('On Motion to Refer the Veto Message', 'Failed', 210, 200), '');
+  assert.equal(vote('On Cloture on the Veto Override', 'Cloture Motion Rejected', 55, 45), '');
+  assert.equal(vote('On Motion to Waive Budget Act Re: Veto Message', 'Failed', 55, 45), '');
+  assert.equal(vote('On the Motion to Proceed to Override the Veto', 'Failed', 55, 45), '');
   assert.equal(vote('On Passage', 'Failed', 214, 212), '');
 });
