@@ -373,7 +373,7 @@ export interface ActivitySourceStatus {
 }
 
 export interface LiveActivityFeedPayload {
-  /** Read alongside the activity feed. Older feeds omit it and request live spikes in the browser. */
+  /** Unusual connections, read when the feed was built. Not an array when the service gave no usable answer. */
   spikes?: import('./recordEvidence.ts').Finding[] | 'unavailable' | 'refused';
   releaseId: string;
   releaseShortId: string;

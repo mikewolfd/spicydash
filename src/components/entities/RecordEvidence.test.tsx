@@ -12,7 +12,7 @@ import { SearchSuggestionRow } from '../search/SearchSuggestionRow.tsx';
 import { CoverageNote } from '../ui/CoverageNote.tsx';
 import { StatutoryLifecycleRail } from '../ui/StatutoryLifecycleRail.tsx';
 import { ProviderOwnershipTree } from './ProviderOwnershipTree.tsx';
-import { Spikes } from './ActivityRadar.tsx';
+import { ActivityRadar, Spikes } from './ActivityRadar.tsx';
 import { EntityProfile, type EntityProfileProps } from './EntityProfile.tsx';
 
 describe('public record safeguards', () => {
@@ -61,6 +61,18 @@ describe('public record safeguards', () => {
     assert.match(leads, /Unverified Lead — Check Before Citing/);
     assert.doesNotMatch(leads, /as excluded by an agency|Protected Clinic/);
     assert.match(render('open'), /Ended Clinic.*May have ended/);
+  });
+
+  it('points to the list of changes, and reports no outage, when no unusual connections were published', () => {
+    for (const snapshot of ['unavailable', 'refused', undefined, []] as const) {
+      const html = renderToStaticMarkup(<ActivityRadar snapshot={snapshot as Finding[] | undefined} />);
+      assert.match(html, /href="#\/entities\/power-diff"/);
+      assert.doesNotMatch(html, /unavailable|could not|spike/i);
+    }
+    const published = renderToStaticMarkup(
+      <ActivityRadar snapshot={[{ id: 'official', title: 'Posted by the agency', provenance: 'ASSERTED' }]} />
+    );
+    assert.match(published, /Unusual new connections.*Posted by the agency/s);
   });
 
   it('keeps leads out of the default activity DOM and limits stress tests to clusters', async () => {
