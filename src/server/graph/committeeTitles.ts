@@ -60,7 +60,12 @@ export function readCommitteeTitles(roster: CommitteeRoster, members: readonly R
   const oldCongress = ` in the ${formatOrdinal(congressOn(today) - 1)} Congress`;
   const titles = new Map<string, string>();
   for (const [code, seats] of Object.entries(roster)) {
-    const suffix = oldLists.has(chamberOf(code)) ? oldCongress : '';
+    const chamber = chamberOf(code);
+    const isOld =
+      chamber === undefined
+        ? oldLists.has('House') || oldLists.has('Senate') || oldLists.has(undefined)
+        : oldLists.has(chamber);
+    const suffix = isOld ? oldCongress : '';
     for (const { bioguide, title } of seats) {
       if (bioguide && title) titles.set(seatKey(code, bioguide), plainTitle(title) + suffix);
     }

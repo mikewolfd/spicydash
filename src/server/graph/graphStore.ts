@@ -29,6 +29,7 @@ import { scanReleaseTable } from '../core/parquetSlice.ts';
 import { logDegradedRead, warnNull } from '../logger.ts';
 import { getTopicDirectory } from '../topicDirectory.ts';
 import { loadCommitteeRoster, readCommitteeTitles } from './committeeTitles.ts';
+import { congressionalDay } from '../../utils/congressCalendar.ts';
 import { loadCongressRoster, mergeRoster, rosterDay } from './congressRoster.ts';
 import { getCatalogManifest, type CatalogManifestCache } from '../manifestService.ts';
 import {
@@ -430,7 +431,7 @@ async function loadMultiCatalogFresh(
   previous: MultiCatalogDataCache | null,
   forceRefresh: boolean
 ): Promise<MultiCatalogDataCache> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = congressionalDay();
   const [refspecMan, entitiesMan, spicygovMan, ctCatalogRaw, liveFederationGraph] = await Promise.all([
     getCatalogManifest(REFSPEC_POINTER_URL, forceRefresh),
     getCatalogManifest(SPICYENTITIES_POINTER_URL, forceRefresh),

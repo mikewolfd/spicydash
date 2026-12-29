@@ -79,8 +79,13 @@ export function createSeatStatus(
       return { isCurrent: false, ...(left ? { endedOn: left.end } : {}) };
     }
     if (isOpen) {
+      const from = formatIsoDate(row.valid_from);
+      const asOf = formatIsoDate(row.as_of);
+      const refreshed = from >= start || asOf >= start;
+      const datedPrior = (from !== '' && from < start) || (asOf !== '' && asOf < start);
+      if (refreshed || !datedPrior) return { isCurrent: true };
       return isSet(committeeCode) || !isCongressSettling(today)
-        ? { isCurrent: true }
+        ? { isCurrent: false, endedOn: start }
         : { isCurrent: true, lastConfirmed: lastDayBeforeCongress(today) };
     }
     if (newestRoster < start && (isSet(committeeCode) || !isCongressSettling(today))) return { isCurrent: false, endedOn: start };

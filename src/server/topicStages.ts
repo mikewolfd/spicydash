@@ -75,10 +75,18 @@ const CAN_BECOME_LAW = new Set(['hr', 's', 'hjres', 'sjres']);
 /** Stages are not reliable in the records of earlier Congresses. */
 const FIRST_WITH_STAGES = 108;
 
+/** Action wording showing a bill already reached or passed both chambers, even if `stage` lags. */
+const BEYOND_CHAMBERS_TEXT =
+  /\b(?:became (?:public|private) law|signed by (?:the )?president|presented to (?:the )?president|cleared for (?:the )?white house|enacted|vetoed)\b/i;
+
 /** Says that a bill can no longer pass, once its Congress is over. Empty when that isn't certain. */
-export function describeDeadBill(bill: { congress: number; type: string; stage: string }, today?: string): string {
-  const { congress, type, stage } = bill;
+export function describeDeadBill(
+  bill: { congress: number; type: string; stage: string; signedDate?: string; latestActionText?: string },
+  today?: string
+): string {
+  const { congress, type, stage, signedDate, latestActionText } = bill;
   if (congress < FIRST_WITH_STAGES || !hasCongressEnded(congress, today)) return '';
   if (!CAN_BECOME_LAW.has(type) || !DIES_WITH_CONGRESS.has(stage)) return '';
+  if (signedDate?.trim() || (latestActionText && BEYOND_CHAMBERS_TEXT.test(latestActionText))) return '';
   return `It did not become law in ${describeEndedCongress(congress)}, so it would have to be introduced again.`;
 }

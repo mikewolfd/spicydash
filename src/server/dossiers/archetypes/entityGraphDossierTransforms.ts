@@ -151,12 +151,14 @@ function buildCommitteeSeatStat(
   if (!seats) return [];
   const isMember = seats.asSubject > 0;
   const total = seats.asSubject + seats.asObject;
-  const { currentCommitteeSeats: current, seatsFromCongress } = resolved;
-  const oldCongress = seatsFromCongress && ` in the ${formatOrdinal(seatsFromCongress)} Congress`;
+  const { currentCommitteeSeats: current, seatsFromCongress, seatsPartial } = resolved;
+  const oldCongress = seatsFromCongress ? formatOrdinal(seatsFromCongress) : '';
   return [
     {
-      label: oldCongress
-        ? `${isMember ? 'Committee assignments' : 'Members'}${oldCongress}`
+      label: seatsFromCongress
+        ? seatsPartial
+          ? `${isMember ? 'Committee assignments' : 'Members'} (includes ${oldCongress} Congress)`
+          : `${isMember ? 'Committee assignments' : 'Members'} in the ${oldCongress} Congress`
         : isMember ? 'Current committee assignments' : 'Current members',
       value: current.toLocaleString('en-US'),
       unit: isMember ? undefined : current === 1 ? 'member' : 'members',
@@ -169,7 +171,9 @@ function buildCommitteeSeatStat(
       targetSectionId: 'profile-relationships',
       filterRole: 'committee_member:current',
       plainNote: seatsFromCongress
-        ? `These seats are from ${describeEndedCongress(seatsFromCongress)}. SpicyGov does not have the new Congress’s committees yet.`
+        ? seatsPartial
+          ? `Some of these seats are from ${describeEndedCongress(seatsFromCongress)}. Not all committees have updated for the new Congress yet.`
+          : `These seats are from ${describeEndedCongress(seatsFromCongress)}. SpicyGov does not have the new Congress’s committees yet.`
         : isMember
         ? 'Committee seats held on the record date.'
         : 'Members serving on the record date.',

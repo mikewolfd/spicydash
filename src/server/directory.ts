@@ -1,4 +1,5 @@
-import { awaitsNewMemberList } from '../utils/congressCalendar.ts';
+import { awaitsNewMemberList, congressOn } from '../utils/congressCalendar.ts';
+import { formatOrdinal } from '../utils/civicPrimitives.ts';
 import { formatReadableDate } from '../utils/homepageFormatting.ts';
 import { creditsOf, isPublicRecord } from '../utils/entities/publicRecords.ts';
 import givenNames from '../../third_party/congressional-tech/person-nicknames.json' with { type: 'json' };
@@ -173,7 +174,10 @@ function serviceYears(person: Person): string {
 export function personSummary(person: Person) {
   const latest = latestTerm(person);
   if (!latest) return personType(person).archetypeLabel;
-  const seat = (isServingInCongress(person) ? 'U.S. ' : 'Former ') + latest.chamber;
+  const awaiting = awaitsNewMemberList(latest.end, person.asOf);
+  const seat = awaiting
+    ? `${formatOrdinal(congressOn(latest.end) - 1)} Congress · ${latest.chamber}`
+    : (isServingInCongress(person) ? 'U.S. ' : 'Former ') + latest.chamber;
   return [seat, latest.state, latest.party, serviceYears(person)].filter(Boolean).join(' · ');
 }
 
@@ -208,8 +212,10 @@ export function indexPeople(people: Row[], members: Row[], names: DirectoryNames
 }
 
 export function personMatch(person: Person): RankableSearchMatch {
-  const { chamber, state, district } = latestTerm(person) ?? {};
+  const latest = latestTerm(person);
+  const { chamber, state, district } = latest ?? {};
   const isServing = isServingInCongress(person);
+  const fromEndedCongress = latest && awaitsNewMemberList(latest.end, person.asOf) ? congressOn(latest.end) - 1 : undefined;
   return {
     ...(person.credits && { credits: person.credits }),
     key: personPageKey(person), ...personType(person), title: person.name, subtitle: personSummary(person),
@@ -217,7 +223,9 @@ export function personMatch(person: Person): RankableSearchMatch {
     rank: {
       ...(person.bioguide ? { bioguide: person.bioguide } : {}),
       currentlyServing: isServing,
-      ...(isServing && chamber && state ? { seat: { chamber, state, district: district ?? null } } : {}),
+      ...(isServing && chamber && state
+        ? { seat: { chamber, state, district: district ?? null, ...(fromEndedCongress ? { fromEndedCongress } : {}) } }
+        : {}),
       ...(person.terms.length > 0 ? { serviceYears: serviceYears(person) } : {}),
     },
   };

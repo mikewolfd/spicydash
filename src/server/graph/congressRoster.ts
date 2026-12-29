@@ -4,7 +4,7 @@
  */
 import { CONGRESS_ROSTER_URLS } from '../../config/catalogUrls.ts';
 import { asString } from '../../utils/civicPrimitives.ts';
-import { lastDayBeforeCongress } from '../../utils/congressCalendar.ts';
+import { isCongressSettling, lastDayBeforeCongress } from '../../utils/congressCalendar.ts';
 import { ddkFetchJson } from '../../utils/ddkFetch.ts';
 
 type Row = Record<string, unknown>;
@@ -60,7 +60,8 @@ export function mergeRoster(members: readonly Row[], roster: readonly Row[]): Ro
 export function rosterDay(roster: readonly Row[], today: string): string {
   const servingOn = (day: string): number =>
     roster.filter(({ terms }) => (terms as Row[]).some((term) => asString(term.start) <= day && asString(term.end) > day)).length;
-  const day = [today, lastDayBeforeCongress(today)].find((candidate) => servingOn(candidate) >= FEWEST_SERVING);
+  const candidates = isCongressSettling(today) ? [today, lastDayBeforeCongress(today)] : [today];
+  const day = candidates.find((candidate) => servingOn(candidate) >= FEWEST_SERVING);
   if (!day) throw new Error(`The list of members names only ${servingOn(today)} people who serve on ${today}`);
   return day;
 }

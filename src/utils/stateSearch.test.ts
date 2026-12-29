@@ -44,6 +44,15 @@ describe('search by state', () => {
     assert.deepEqual(titles('TX-02').slice(1, 2), ['Bo Second']);
   });
 
+  it('qualifies seats from an ended Congress while the new member list is missing', () => {
+    const oldNames: SearchName[] = [
+      member('Ann Senator', { chamber: 'Senate', state: 'TX', district: null, fromEndedCongress: 119 }),
+      member('Bo Second', { chamber: 'House', state: 'TX', district: 2, fromEndedCongress: 119 }),
+    ];
+    assert.equal(answer('TX-02', oldNames)[1]?.matchReason, 'Represented the 2nd district of Texas in the 119th Congress');
+    assert.equal(answer('Texas senators', oldNames)[0]?.matchReason, 'Senator from Texas in the 119th Congress');
+  });
+
   it('leaves other names alone', () => {
     for (const query of ['Texas Instruments', 'ok', 'in', 'senator', 'house', 'Kansas City']) {
       assert.equal(parseStateSearch(query), null, query);

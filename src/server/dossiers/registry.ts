@@ -87,7 +87,14 @@ export const DIRECTORY_RECORDS: Record<Exclude<EntityArchetypeId, StandaloneReco
   // Engine A: People
   'member-of-congress': (ctx) =>
     withSpecializedFallback((spec, key, rollupMode, showOpening) =>
-      buildMemberOfCongressDossier(spec, key, rollupMode, showOpening, ctx.data.people.byExternal.get(key.toLowerCase()))
+      buildMemberOfCongressDossier(
+        spec,
+        key,
+        rollupMode,
+        showOpening,
+        ctx.data.people.byExternal.get(key.toLowerCase()),
+        (bioguideId) => ctx.data.people.byExternal.get(bioguideId.toLowerCase())
+      )
     )(ctx),
   'federal-judge': (ctx) => {
     const key = judgeRecordKey(ctx.data, ctx.key) ?? ctx.key;

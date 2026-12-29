@@ -287,10 +287,11 @@ function addBillToAggregate(agg: BillAggregate, bill: TopicBill): void {
  * but never charted as if they were covered.
  */
 export function findFirstLabeledCongress(
-  coverage: ReadonlyMap<number, { total: number; labeled: number }>
+  coverage: ReadonlyMap<number, { total: number; labeled: number }>,
+  startCongress: number = Math.max(0, ...coverage.keys())
 ): number {
-  let first = Math.max(0, ...coverage.keys());
-  for (let c = first; ; c -= 1) {
+  let first = startCongress;
+  for (let c = startCongress; ; c -= 1) {
     const counts = coverage.get(c);
     if (!counts || counts.labeled * 2 < counts.total) return first;
     first = c;
@@ -389,7 +390,7 @@ export function aggregateBills(
     currentCongress,
     priorCongress: currentCongress - 1,
     newestCongress,
-    firstLabeledCongress: findFirstLabeledCongress(coverage),
+    firstLabeledCongress: findFirstLabeledCongress(coverage, currentCongress),
     byPolicyArea,
     bySubject,
     subjectCoverage,

@@ -68,8 +68,8 @@ type Sentence = (subject: string) => string;
 
 /** Facts in reading order, without the final stop. Each takes a name for the record itself. */
 function collectSentences(resolved: ResolvedEntityGraphRecord): Sentence[] {
-  const { relationCounts, parentOrg, person, currentCommitteeSeats, seatsFromCongress } = resolved;
-  const oldCongress = seatsFromCongress && `in the ${formatOrdinal(seatsFromCongress)} Congress`;
+  const { relationCounts, parentOrg, person, currentCommitteeSeats, seatsFromCongress, seatsPartial } = resolved;
+  const oldCongress = seatsFromCongress ? `in the ${formatOrdinal(seatsFromCongress)} Congress` : '';
   const total = (type: string, side: 'asSubject' | 'asObject') =>
     relationCounts.get(type)?.[side] ?? 0;
   const names = (type: string, side: 'subject' | 'object') =>
@@ -98,13 +98,17 @@ function collectSentences(resolved: ResolvedEntityGraphRecord): Sentence[] {
   if (person && currentCommitteeSeats > 0) {
     sentences.push(
       (it) => oldCongress
-        ? `${it} served on ${countOf(currentCommitteeSeats, 'committee', 'committees')} ${oldCongress}`
+        ? seatsPartial
+          ? `${it} has ${countOf(currentCommitteeSeats, 'committee assignment', 'committee assignments')} on record (some still from the ${formatOrdinal(seatsFromCongress!)} Congress)`
+          : `${it} served on ${countOf(currentCommitteeSeats, 'committee', 'committees')} ${oldCongress}`
         : `${it} serves on ${countOf(currentCommitteeSeats, 'committee', 'committees')}`
     );
   } else if (!person && seats > 0) {
     sentences.push(
       (it) => oldCongress
-        ? `${it} had ${countOf(currentCommitteeSeats, 'member', 'members')} ${oldCongress}`
+        ? seatsPartial
+          ? `${it} has ${countOf(currentCommitteeSeats, 'member', 'members')} on record (some still from the ${formatOrdinal(seatsFromCongress!)} Congress)`
+          : `${it} had ${countOf(currentCommitteeSeats, 'member', 'members')} ${oldCongress}`
         : `${it} has ${countOf(currentCommitteeSeats, 'current member', 'current members')} on record`
     );
   }

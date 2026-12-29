@@ -118,6 +118,28 @@ test('the chart, its span and the total agree, and stray early bills are named',
   assert.equal(charted + coverage.earlierBills, agg.totalBills);
 });
 
+test('early unlabeled bills of a new Congress do not collapse the trend chart', () => {
+  const rows = [];
+  for (let c = 93; c <= 119; c += 1) {
+    for (let i = 1; i <= 20; i += 1) rows.push(bill(c, i, 'Energy', `${1789 + (c - 1) * 2}-02-01`));
+  }
+  for (let i = 1; i <= 10; i += 1) rows.push(bill(120, i, null, '2027-01-05'));
+  const bills = aggregateBills(rows, AREAS);
+  assert.equal(bills.newestCongress, 120);
+  assert.equal(bills.currentCongress, 119);
+  assert.equal(bills.firstLabeledCongress, 93);
+  const agg = bills.byPolicyArea.get('energy')!;
+  const coverage = describeBillCoverage(agg.byCongress, bills.firstLabeledCongress, bills.currentCongress);
+  assert.equal(coverage.span, '93rd–119th Congress');
+  assert.equal(coverage.trend.length, 27);
+});
+
+test('ended Congress summaries use past tense for laws enacted', () => {
+  assert.match(buildTopicSummary({ ...FACTS, newLawCount: 1 }, NOTHING_MAPPED, '2027-01-05'), /1 bill became law\./);
+  assert.match(buildTopicSummary({ ...FACTS, newLawCount: 12 }, NOTHING_MAPPED, '2027-01-05'), /12 bills became law\./);
+  assert.match(buildTopicSummary({ ...FACTS, newLawCount: 12 }, NOTHING_MAPPED, '2027-01-02'), /12 bills have become law\./);
+});
+
 test('a new Congress leads the topics only once it has enough bills', () => {
   const old = [118, 119].flatMap((congress) => Array.from({ length: 100 }, (_, i) => bill(congress, i + 1, 'Energy', '2026-02-01')));
   const withNew = (count: number) =>

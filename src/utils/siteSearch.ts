@@ -35,7 +35,7 @@ import {
   type RankableSearchMatch,
 } from './searchRanking.ts';
 import { billWithCongress } from './civicPrimitives.ts';
-import { congressOn, isCongressSettling } from './congressCalendar.ts';
+import { congressionalDay, congressOn, isCongressSettling } from './congressCalendar.ts';
 import { findNameAnswers } from './nameLookup.ts';
 import { loadSiteFile } from './siteData.ts';
 import { matchState, parseStateSearch } from './stateSearch.ts';
@@ -216,7 +216,7 @@ const ID_PAGES: Partial<Record<ReturnType<typeof parseStructuredQuery>['kind'], 
 
 /** Congresses to look in for a bill number without one, likeliest first. A new Congress has few bills in its first weeks. */
 export function recentCongresses(today: Date): number[] {
-  const day = today.toISOString().slice(0, 10);
+  const day = congressionalDay(today);
   const current = congressOn(day);
   return isCongressSettling(day) ? [current - 1, current, current - 2] : [current, current - 1, current - 2];
 }

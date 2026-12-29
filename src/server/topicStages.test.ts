@@ -36,4 +36,8 @@ test('a bill that had not passed both chambers ends with its Congress', () => {
   for (const stage of ['passed_both', 'cleared', 'presented', 'law', '']) assert.equal(note(stage), '', stage);
   assert.equal(note('committee', '2027-01-03', 'hres'), '');
   assert.equal(note('committee', '2027-01-03', 'hr', 101), '');
+  // Stale stages must fail closed when signed date or latest action text shows passage or enactment.
+  assert.equal(describeDeadBill({ congress: 119, type: 'hr', stage: 'committee', signedDate: '2027-01-02' }, '2027-01-03'), '');
+  assert.equal(describeDeadBill({ congress: 119, type: 'hr', stage: 'passed_chamber', latestActionText: 'Presented to President.' }, '2027-01-03'), '');
+  assert.equal(describeDeadBill({ congress: 119, type: 'hr', stage: 'committee', latestActionText: 'Became Public Law No: 119-50.' }, '2027-01-03'), '');
 });

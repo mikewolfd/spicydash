@@ -251,6 +251,10 @@ describe('member identity and seats', () => {
       glanceOn('2027-01-06', '2027-01-02'),
       'Al Smith, a Democrat, last represented Oklahoma in the House. That was in the 119th Congress, which ended on Jan 3, 2027. SpicyGov does not have the new Congress’s list of members yet.'
     );
+    t.mock.timers.reset();
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2027-01-06T18:00:00Z') });
+    const gapDossier = transformMemberOfCongressDossier(spec('member-of-congress'), 'legal', member, terms, [], undefined, undefined, [], undefined, '2027-01-02');
+    assert.equal(gapDossier.identifiers.find((i) => i.label === 'Service span')?.value, '2025–2027, through 119th Congress');
     assert.match(glanceOn('2027-01-20', '2027-01-20'), /served in Congress from 2025 to 2027/);
   });
 

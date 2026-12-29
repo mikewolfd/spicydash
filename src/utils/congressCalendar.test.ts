@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   awaitsNewMemberList,
+  congressionalDay,
   congressOn,
   describeEndedCongress,
+  hasCongressEnded,
   isCongressSettling,
   lastDayBeforeCongress,
   soFar,
@@ -31,4 +33,15 @@ test('the first weeks of a Congress are a time of late and nearly empty lists', 
   assert.equal(awaitsNewMemberList('2027-01-03', '2027-01-20', '2027-01-20'), false);
   assert.equal(awaitsNewMemberList('2027-01-03', '2027-01-02', '2027-01-02'), false);
   assert.equal(awaitsNewMemberList('2026-11-30', '2027-01-02', '2027-01-05'), false);
+});
+
+test('a Congress turns over at noon EST (17:00Z) on January 3, not UTC midnight', () => {
+  assert.equal(congressionalDay('2027-01-03T16:59:59Z'), '2027-01-02');
+  assert.equal(congressionalDay('2027-01-03T17:00:00Z'), '2027-01-03');
+  assert.equal(congressOn('2027-01-03T16:59:59Z'), 119);
+  assert.equal(congressOn('2027-01-03T17:00:00Z'), 120);
+  assert.equal(hasCongressEnded(119, '2027-01-03T16:59:59Z'), false);
+  assert.equal(hasCongressEnded(119, '2027-01-03T17:00:00Z'), true);
+  assert.equal(awaitsNewMemberList('2027-01-03', '2027-01-02', '2027-01-03T16:59:59Z'), false);
+  assert.equal(awaitsNewMemberList('2027-01-03', '2027-01-02', '2027-01-03T17:00:00Z'), true);
 });

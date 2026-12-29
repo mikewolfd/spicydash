@@ -429,7 +429,13 @@ function describeBill(
   const introduced = s(matchedBill?.introduced_date);
   const sessionLabel = hasCongress ? formatCongressSession(billCongressNum) : '';
 
-  const congressNote = describeDeadBill({ congress: billCongressNum, type: billType, stage: s(matchedBill?.stage) });
+  const congressNote = describeDeadBill({
+    congress: billCongressNum,
+    type: billType,
+    stage: s(matchedBill?.stage),
+    signedDate: s(matchedBill?.signed_date),
+    latestActionText: s(matchedBill?.latest_action_text),
+  });
 
   const opening: RecordOpening = {
     archetype: 'bill-diff',

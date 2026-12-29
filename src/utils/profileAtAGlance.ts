@@ -369,11 +369,18 @@ function buildCommitteeAtAGlance(d: LiveArchetypeDossier): string {
   const starts = names.map((n) => n.start ?? '').sort();
   const ends = names.map((n) => n.end ?? '').sort();
   const datesKnown = names.length > 0 && [...starts, ...ends].every((x) => ISO_DATE.test(x));
+  const seatStat = d.stats.find((s) => s.filterRole === 'committee_member:current');
+  const fullOldMatch = seatStat?.label.match(/\bin the (\d+(?:st|nd|rd|th) Congress)\b/i);
+  const partialOldMatch = seatStat?.label.match(/\(includes (\d+(?:st|nd|rd|th) Congress)\)/i);
   const members = countNoun(roleTotal(d, 'committee_member:current') ?? completeStat(d.stats, /current members/i), 'member');
   const former = countNoun(completeStat(d.stats, /former officials/i), 'entry reports', 'entries report');
   const lead = historical
     ? `${name} no longer exists${datesKnown ? `. It was active from ${starts[0].slice(0, 4)} to ${ends[ends.length - 1].slice(0, 4)}` : ''}.`
-    : members ? `${name} has ${members}.` : `${name} is active. We have no list of its members.`;
+    : fullOldMatch && seatStat
+      ? `${name} had ${countNoun(seatStat.value, 'member')} in the ${fullOldMatch[1]}. SpicyGov does not have the new Congress’s committees yet.`
+      : partialOldMatch && seatStat
+        ? `${name} lists ${countNoun(seatStat.value, 'member')}, some still from the ${partialOldMatch[1]} because not all committees have updated yet.`
+        : members ? `${name} has ${members}.` : `${name} is active. We have no list of its members.`;
   return `${lead}${former ? ` In lobbying filings, ${former} past work there.` : ''}`;
 }
 

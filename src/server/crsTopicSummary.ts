@@ -118,8 +118,13 @@ function describeRecentBills(facts: TopicBillFacts, today: string): string {
       ? `, compared with ${priorCongressBills.toLocaleString('en-US')} in all of the ${prior}`
       : '';
   const atLeast = weakCurrentShare === undefined ? '' : 'at least ';
-  const laws = newLawCount > 0 ? ` ${countOf(newLawCount, 'bill has', 'bills have')} become law.` : '';
-  return `The ${current} Congress ${hasCongressEnded(facts.currentCongress, today) ? 'saw' : 'has seen'} ${atLeast}${countOf(currentCongressBills, 'bill')} on it${yet}${comparison}.${laws}`;
+  const ended = hasCongressEnded(facts.currentCongress, today);
+  const laws = newLawCount > 0
+    ? ended
+      ? ` ${countOf(newLawCount, 'bill')} became law.`
+      : ` ${countOf(newLawCount, 'bill has', 'bills have')} become law.`
+    : '';
+  return `The ${current} Congress ${ended ? 'saw' : 'has seen'} ${atLeast}${countOf(currentCongressBills, 'bill')} on it${yet}${comparison}.${laws}`;
 }
 
 /** What changed lately, in up to four short sentences. */

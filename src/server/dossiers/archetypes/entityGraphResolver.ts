@@ -50,11 +50,19 @@ export interface DirectionalCount {
   asObject: number;
 }
 
-function findSeatsCongress(edges: readonly GraphEdgeRecord[]): number | undefined {
-  const congress = congressOn();
+export function findSeatsCongress(
+  edges: readonly GraphEdgeRecord[],
+  today?: string
+): {
+  seatsFromCongress?: number;
+  seatsPartial?: boolean;
+} {
+  const congress = congressOn(today);
+  const start = congressStart(congress);
   const seats = edges.filter((edge) => edge.relationshipType === 'committee_member' && edge.isCurrent);
-  const isOld = seats.length > 0 && seats.every(({ lastConfirmed }) => lastConfirmed && lastConfirmed < congressStart(congress));
-  return isOld ? congress - 1 : undefined;
+  const oldCount = seats.filter(({ lastConfirmed }) => Boolean(lastConfirmed && lastConfirmed < start)).length;
+  if (oldCount === 0) return {};
+  return { seatsFromCongress: congress - 1, seatsPartial: oldCount < seats.length };
 }
 
 export interface ResolvedEntityGraphRecord {
@@ -71,8 +79,10 @@ export interface ResolvedEntityGraphRecord {
   matchedEdges: GraphEdgeRecord[];
   relationCounts: Map<string, DirectionalCount>;
   currentCommitteeSeats: number;
-  /** Set when those seats are from the last Congress, and the new one has not set its committees. */
+  /** Set when some or all of those seats are from the last Congress. */
   seatsFromCongress?: number;
+  /** True when new-Congress seats sit alongside un-updated prior-Congress seats. */
+  seatsPartial?: boolean;
   parentOrg: ParentOrgSummary | undefined;
   conflictCount: number;
   nominationTitle: string | null;
@@ -259,7 +269,7 @@ export function resolveEntityGraphRecord(
     currentCommitteeSeats: allEdges.filter(
       (e) => e.relationshipType === 'committee_member' && e.isCurrent
     ).length,
-    seatsFromCongress: findSeatsCongress(allEdges),
+    ...findSeatsCongress(allEdges),
     parentOrg:
       spec.supportsParentRollup && canonicalEntityId && allEdges.length > 0
         ? findParentOrg(data, canonicalEntityId)

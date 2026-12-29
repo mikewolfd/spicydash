@@ -30,6 +30,7 @@ import type {
   RefspecPopularActRow,
   WitnessDecisionRow,
 } from './graphTypes.ts';
+import { congressionalDay } from '../../utils/congressCalendar.ts';
 import { createSeatStatus } from './committeeSeats.ts';
 import { currentCommitteeTitle, formerCommitteeTitle, type CommitteeTitles } from './committeeTitles.ts';
 import { parseGraphBool } from './parquetLoaders.ts';
@@ -316,7 +317,7 @@ export function buildProjectedGraphEdges(
   const unlinkedWitnessIds: string[] = [];
   let conflictEdgeCount = 0;
   let maxProjectedAsOfIso = '';
-  const today = new Date().toISOString().slice(0, 10);
+  const today = congressionalDay();
   const edges: DatedGraphEdge[] = [];
   const seatStatus = createSeatStatus(relRows, people, today);
 
