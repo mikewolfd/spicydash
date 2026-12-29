@@ -1,5 +1,5 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
-import { asNumber, asOptionalNumber, asString } from '../../../utils/civicPrimitives.ts';
+import { asNumber, asOptionalNumber, asString, median } from '../../../utils/civicPrimitives.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { readFilteredReleaseTable, scanReleaseTable } from '../../core/parquetSlice.ts';
 import { openPaymentsTotals } from '../../publishedSummaries.ts';
@@ -13,7 +13,13 @@ const PAYMENT_NOTES: Readonly<Record<string, string>> = {
 };
 
 type Row = Record<string, unknown>;
-type StateCounts = { active: number; paid: number | null; matchedAmountUsd: number | null };
+type StateCounts = {
+  active: number;
+  paid: number | null;
+  matchedAmountUsd: number | null;
+  /** The middle yearly total among clinicians who were paid. A few huge payments can't move it. */
+  medianPaidUsd: number | null;
+};
 const MIN_RANKED_CLINICIANS = 100;
 const MIN_CELL = 11;
 const smallCell = (n: number) => n > 0 && n < MIN_CELL;
@@ -68,8 +74,21 @@ export class ClinicianCohort {
     }
   }
 
+  private medianCentsPaid(): Map<string, number> {
+    const paidByState = new Map<string, number[]>();
+    for (const [npi, cents] of this.centsByNpi) {
+      const state = this.stateByNpi.get(npi);
+      if (!state || cents <= 0) continue;
+      const paid = paidByState.get(state);
+      if (paid) paid.push(cents);
+      else paidByState.set(state, [cents]);
+    }
+    return new Map([...paidByState].map(([state, paid]) => [state, median(paid.sort((a, b) => a - b))]));
+  }
+
   counts(): Map<string, StateCounts> {
     const counts = new Map<string, StateCounts>();
+    const medians = this.medianCentsPaid();
     for (const state of this.stateByNpi.values()) {
       if (!state) continue;
       let row = counts.get(state);
@@ -77,7 +96,8 @@ export class ClinicianCohort {
         const totals = this.payments.get(state);
         const available = this.hasPaymentData && !totals?.incomplete;
         row = { active: 0, paid: available ? totals?.paid ?? 0 : null,
-          matchedAmountUsd: available ? (totals?.cents ?? 0) / 100 : null };
+          matchedAmountUsd: available ? (totals?.cents ?? 0) / 100 : null,
+          medianPaidUsd: available && medians.has(state) ? medians.get(state)! / 100 : null };
         counts.set(state, row);
       }
       row.active++;
@@ -87,18 +107,19 @@ export class ClinicianCohort {
 }
 
 export function statePaymentRates(counts?: StateCounts) {
-  const { active = 0, paid, matchedAmountUsd } = counts ?? {};
+  const { active = 0, paid, matchedAmountUsd, medianPaidUsd = null } = counts ?? {};
   return {
     active: active || null,
     perClinician: active > 0 && matchedAmountUsd != null ? matchedAmountUsd / active : null,
     paidShare: paid == null ? null : shareOf(paid, active),
+    medianPaid: medianPaidUsd,
   };
 }
 
 function publicPaymentRates(state?: StateCounts) {
   const rates = statePaymentRates(state && !smallCell(state.active) ? state : undefined);
   if (state?.paid != null) {
-    if (smallCell(state.paid)) rates.perClinician = null;
+    if (smallCell(state.paid)) rates.perClinician = rates.medianPaid = null;
     if (smallCell(state.paid) || smallCell(state.active - state.paid)) rates.paidShare = null;
   }
   return rates;
@@ -121,12 +142,13 @@ export function transformProviderIntegrity(
     (excluded > 0 ? ` We excluded ${smallCell(excluded) ? 'fewer than 11' : excluded.toLocaleString('en-US')} provider numbers with practices in more than one state.` : '');
   const rates = states.map(row => ({ ...row, ...publicPaymentRates(counts?.get(row.state)) }))
     .sort((a, b) => (b.perClinician ?? -1) - (a.perClinician ?? -1) || b.amount - a.amount);
-  const bars = rates.flatMap(({ state, active, perClinician, paidShare }) =>
+  const bars = rates.flatMap(({ state, active, perClinician, paidShare, medianPaid }) =>
     perClinician == null || !active || active < MIN_RANKED_CLINICIANS ? [] : [{
     label: postalAreaName(state),
     value: perClinician,
     valueLabel: formatUsdCompact(perClinician),
-    meta: `${active.toLocaleString('en-US')} clinicians · ${paidShare == null ? 'Paid share unavailable' : `${paidShare.toFixed(1)}% paid`}`,
+    meta: `${active.toLocaleString('en-US')} clinicians · ${paidShare == null ? 'Paid share unavailable' : `${paidShare.toFixed(1)}% paid`}` +
+      (medianPaid == null ? '' : ` · typical total for those paid: ${formatUsdCompact(medianPaid)}`),
   }]);
   const stats = [general, research].flatMap(({ category, amount, payments }) => [
     usdStat({
@@ -173,20 +195,22 @@ export function transformProviderIntegrity(
         id: 'provider-open-payments-table',
         sourceTable: table,
         title: `Payments to clinicians by state in ${year}`,
-        subtitle: `${rateScope} Payment counts and totals cover all clinicians, including those outside Medicare. The table includes territories and military mail areas. We withhold rates for groups below ${MIN_CELL}.`,
+        subtitle: `${rateScope} Payment counts and totals cover all clinicians, including those outside Medicare. The table includes territories and military mail areas. We withhold rates for groups below ${MIN_CELL}. A few very large payments can raise a state’s average, so we also give the typical total: half of the clinicians who were paid got more in the year, and half got less.`,
         columns: [
           { key: 'state', label: 'Location' },
           { key: 'perClinician', label: 'Per active clinician', align: 'right' },
+          { key: 'medianPaid', label: 'Typical total for those paid', align: 'right' },
           { key: 'paidShare', label: 'Active clinicians paid', align: 'right' },
           { key: 'active', label: 'Active clinicians', align: 'right' },
           { key: 'payments', label: 'Payments', align: 'right' },
           { key: 'amount', label: 'General payments', align: 'right' },
         ],
-        rows: rates.map(({ state, payments, amount, perClinician, active, paidShare }) => ({
+        rows: rates.map(({ state, payments, amount, perClinician, active, paidShare, medianPaid }) => ({
           id: state,
           cells: {
             state: postalAreaName(state),
             perClinician: perClinician == null ? 'Unknown' : formatUsdCompact(perClinician),
+            medianPaid: medianPaid == null ? 'Unknown' : formatUsdCompact(medianPaid),
             paidShare: paidShare == null ? 'Unknown' : `${paidShare.toFixed(1)}%`,
             active: active?.toLocaleString('en-US') ?? 'Unknown',
             payments: payments.toLocaleString('en-US'),
@@ -199,6 +223,7 @@ export function transformProviderIntegrity(
             payments, amount,
             ...(active == null || perClinician == null ? {} : { active, perClinician }),
             ...(paidShare == null ? {} : { paidShare }),
+            ...(medianPaid == null ? {} : { medianPaid }),
           },
         })),
       },

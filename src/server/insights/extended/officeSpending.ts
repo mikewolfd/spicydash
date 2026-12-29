@@ -5,6 +5,7 @@ import {
   asOptionalNumber,
   asString as str,
   formatIsoDate,
+  median,
 } from '../../../utils/civicPrimitives.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { committeeReports, REPORT_COLUMNS } from '../../committeeReports.ts';
@@ -27,11 +28,6 @@ interface AllowanceYear {
   year: number;
   seats: SeatAllowance[];
   median: number;
-}
-
-function median(sortedValues: number[]): number {
-  const last = sortedValues.length - 1;
-  return (sortedValues[Math.floor(last / 2)] + sortedValues[Math.ceil(last / 2)]) / 2;
 }
 
 /**

@@ -292,3 +292,9 @@ export function billWithCongress(billId: string): string {
 
 /** "Voting Rights Act of 1965" is searched for as "voting rights act", and few people name the amendments. */
 export const withoutYear = (name: string): string => name.replace(/(?: amendments)? of \d{4}$/i, '');
+
+/** The middle of at least one value, which must be in order from smallest to largest. */
+export function median(sortedValues: number[]): number {
+  const last = sortedValues.length - 1;
+  return (sortedValues[Math.floor(last / 2)] + sortedValues[Math.ceil(last / 2)]) / 2;
+}
