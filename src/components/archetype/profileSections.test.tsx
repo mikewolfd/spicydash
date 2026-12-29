@@ -193,7 +193,7 @@ describe('header, history and tiles', () => {
     );
     const view = await renderNode(lead({}));
     const destination = () => {
-      const link = view.getByRole('link', { name: 'Open in Entities' });
+      const link = view.getByRole('link', { name: 'Open in Connections' });
       assert.ok(!link.hasAttribute('target'));
       return link.getAttribute('href');
     };
@@ -203,7 +203,7 @@ describe('header, history and tiles', () => {
     view.rerender(lead({ key: 'local-only', graphNodeId: 'org:node' }));
     assert.equal(destination(), '#/entities/org%3Anode');
     view.rerender(lead({ key: 'local-only', entityId: 'org:../path' }));
-    assert.ok(!view.queryByRole('link', { name: 'Open in Entities' }));
+    assert.ok(!view.queryByRole('link', { name: 'Open in Connections' }));
   });
 
   it('offers witness verification only when a dossier identifies a graph record', async () => {

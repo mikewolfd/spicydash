@@ -191,7 +191,7 @@ describe('Home sections', () => {
     const { screen } = await import('@testing-library/react');
     await renderHero(390);
     const links = screen.getByRole('group', { name: 'Try an example:' }).querySelectorAll('a');
-    assert.equal(links.length, 7);
+    assert.equal(links.length, 6);
     for (const link of links) {
       assert.doesNotMatch(decodeURIComponent(link.getAttribute('href') ?? ''), /\/org:/);
     }
@@ -207,7 +207,7 @@ describe('Home sections', () => {
     const { render } = await import('@testing-library/react');
     const { container } = render(<HomeCatalogAccessStrip liveDdkIndex={null} />);
     const text = container.textContent ?? '';
-    const [ai, tables, custom] = ['Ask with your AI app', 'Get the full data tables', CONSULTING_NAME].map(
+    const [ai, tables, custom] = ['Write your own question', 'Get the full data tables', CONSULTING_NAME].map(
       (part) => text.indexOf(part)
     );
     assert.ok(ai >= 0 && ai < tables && tables < custom, text);

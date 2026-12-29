@@ -66,14 +66,14 @@ test('the IA dashboard table lists exactly the dashboards in the catalog', () =>
   assert.ok(linking.includes(`**${DASHBOARD_CATALOG.length}** dashboards`));
 });
 
-test('the IA standard includes Entities in both five-link header layouts and marks its routes current', () => {
+test('the IA standard includes Connections in both five-link header layouts and marks its routes current', () => {
   const navigation = read('docs/IA_STANDARD.md').split('**IA-06 (')[1].split('**IA-08 (')[0];
   assert.match(navigation, /5 primary internal destinations/);
   for (const layout of ['Desktop', 'Phone']) {
     const example = navigation.split(`- **${layout} (`)[1].split('\n')[0];
-    assert.match(example, /`Dashboards`.*`Entities`.*`Topics`.*`Recent activity`.*`Search`/);
+    assert.match(example, /`Dashboards`.*`Connections`.*`Topics`.*`Recent activity`.*`Search`/);
   }
-  assert.match(navigation, /#\/entities\/\*.*`Entities`.*aria-current/);
+  assert.match(navigation, /#\/entities\/\*.*`Connections`.*aria-current/);
 });
 
 test('capped reads are listed with their table and the smaller of their two limits', () => {

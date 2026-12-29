@@ -54,13 +54,7 @@ const STARTER_CHIPS: LiveStarterChip[] = [
     entityKey: 'cik:0000059478',
   },
   {
-    label: 'EO 14108',
-    query: 'Executive Order 14108',
-    archetype: 'executive-order',
-    entityKey: '14108',
-  },
-  {
-    label: 'Senate Commerce',
+    label: 'Senate Commerce Committee',
     query: 'Senate Committee on Commerce, Science, and Transportation',
     archetype: 'congressional-committee',
     entityKey: 'SSCM00',
@@ -111,7 +105,7 @@ export function HomeHeroSection({
           href="#/about"
           className="mt-1 inline-flex min-h-11 items-center text-base font-medium text-link underline-offset-2 hover:underline sm:min-h-8"
         >
-          New here? See how to use it, with or without AI.
+          New here? See how to use SpicyGov, with or without AI.
         </a>
 
         <div className="mt-4 max-w-2xl">
@@ -187,10 +181,8 @@ export function HomeHeroSection({
         </div>
 
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-secondary">
-          Have a bigger question, or want to spot a pattern? Public records from across government,
-          from Medicare drug spending to foreign aid, are connected here, in one place. Explore them
-          yourself, or use your AI app to draw out insights. We’ve written a few questions to get you
-          started.
+          Search finds a name, topic or law. For a bigger question or a pattern, use your AI app to
+          analyze the records and find insights.
         </p>
         <AskAiButton
           label="Ask with your AI app"

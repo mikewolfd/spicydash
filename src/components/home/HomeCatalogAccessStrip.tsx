@@ -3,7 +3,9 @@ import { Database, MessageCircleQuestion } from 'lucide-react';
 import type { LiveDdkIndex } from '../../types/catalog';
 import { DDK_CATALOG_WEB_URL, DDK_POINTER_URL } from '../../utils/ddkBridge';
 import { formatCatalogSize } from '../../utils/formatters';
+import { HOME_AI_QUESTIONS } from '../../utils/aiQuestions';
 import { AskAiButton } from '../ai/AskAiButton';
+import { AskAiQuestionList } from '../ai/AskAiQuestions';
 import { CustomAnalysisNote } from '../CustomAnalysisNote';
 import { Card } from '../ui/Card';
 import { ControlRow } from '../ui/ControlRow';
@@ -32,8 +34,10 @@ export function HomeCatalogAccessStrip({
         Ask your own questions
       </h2>
       <p className="mt-1 mb-5 text-sm text-ink-secondary">
-        The dashboards are examples. The same public records can answer many more questions.
+        The same public records, from Medicare drug spending to foreign aid, can answer many more
+        questions. Pick one, and we write the prompt for your AI app.
       </p>
+      <AskAiQuestionList questions={HOME_AI_QUESTIONS} className="mb-5" />
       <Card>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 divide-y lg:divide-y-0 lg:divide-x divide-line-subtle">
           <div className="min-w-0 pb-6 lg:pb-0">
@@ -43,14 +47,14 @@ export function HomeCatalogAccessStrip({
               </span>
               <div className="min-w-0">
                 <h3 className="font-editorial font-normal text-xl text-ink">
-                  Ask with your AI app
+                  Write your own question
                 </h3>
                 <p className="text-xs text-ink-muted">Nothing to install</p>
               </div>
             </div>
             <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">
-              Type a question, copy the prompt we write for you, and paste it into an AI app that can
-              open data files. It answers from these records.
+              Type your question, copy the prompt we write for you, and paste it into an AI app that can open
+              files online. Our guide says which ones can. Then check its answer.
             </p>
             <ControlRow className="mt-4">
               <AskAiButton label="Write my prompt" className={`${SECONDARY_LINK_CLASS} cursor-pointer`} />
@@ -58,7 +62,7 @@ export function HomeCatalogAccessStrip({
                 href={AI_GUIDE_HREF}
                 className="inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center px-2 text-sm font-semibold text-link underline-offset-2 hover:underline"
               >
-                New to AI? Start here
+                Read the AI guide
               </a>
             </ControlRow>
           </div>

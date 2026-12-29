@@ -14,6 +14,19 @@ interface AskAiQuestionsProps {
   questions: readonly AskAiStarter[];
 }
 
+/** The questions as buttons, for a section that has its own heading and introduction. */
+export function AskAiQuestionList({ questions, className = '' }: { questions: readonly AskAiStarter[]; className?: string }) {
+  return (
+    <ul className={`grid grid-cols-1 gap-3 ${questions.length === 2 ? 'sm:grid-cols-2' : 'md:grid-cols-3'} ${className}`.trim()}>
+      {questions.map((starter) => (
+        <li key={starter.label} className="min-w-0">
+          <AskAiButton label={starter.label} starter={starter} className={QUESTION_CLASS} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Questions for the reader's own AI app. Each opens the prompt window with the question written out. */
 export function AskAiQuestions({ id, heading, children, questions }: AskAiQuestionsProps) {
   if (questions.length === 0) return null;
@@ -29,13 +42,7 @@ export function AskAiQuestions({ id, heading, children, questions }: AskAiQuesti
           How to use AI with SpicyGov
         </a>
       </p>
-      <ul className={`mt-3 grid grid-cols-1 gap-3 ${questions.length === 2 ? 'sm:grid-cols-2' : 'md:grid-cols-3'}`}>
-        {questions.map((starter) => (
-          <li key={starter.label} className="min-w-0">
-            <AskAiButton label={starter.label} starter={starter} className={QUESTION_CLASS} />
-          </li>
-        ))}
-      </ul>
+      <AskAiQuestionList questions={questions} className="mt-3" />
     </section>
   );
 }

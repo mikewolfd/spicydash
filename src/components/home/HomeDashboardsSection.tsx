@@ -17,6 +17,8 @@ import { Notice } from '../ui/Notice';
 import { HomeDashboardCard } from './HomeDashboardCard';
 
 const GROUP_URL_PARAM = 'tb_home_group';
+/** One row on a computer. More would push the reader's own questions far down a phone. */
+const CARDS_SHOWN_FIRST = 3;
 
 interface HomeDashboardsSectionProps {
   insights: InsightDashboard[];
@@ -198,7 +200,7 @@ export function HomeDashboardsSection({
 
   const visibleEntries =
     activeGroup === 'all' && !showAllInsights
-      ? featuredFirst.slice(0, 6)
+      ? featuredFirst.slice(0, CARDS_SHOWN_FIRST)
       : featuredFirst;
 
   const groupCounts = useMemo(() => {
@@ -241,14 +243,6 @@ export function HomeDashboardsSection({
               : `${DASHBOARD_CATALOG.length} dashboards, free for anyone to use, show what the records can tell you.`}
           </p>
         </div>
-        <ControlRow className="w-full sm:w-auto shrink-0">
-          <a
-            href="#/report?about=idea"
-            className="inline-flex w-full sm:w-auto min-h-11 sm:min-h-0 sm:h-9 items-center justify-center rounded-md border border-line-strong bg-card px-3.5 text-sm font-semibold text-ink transition-colors hover:border-accent-line hover:bg-subtle whitespace-nowrap"
-          >
-            Propose a dashboard
-          </a>
-        </ControlRow>
       </div>
 
       <HomeDashboardsGroupFilter
@@ -280,7 +274,7 @@ export function HomeDashboardsSection({
           kind={insightsSlow ? 'slow' : 'loading'}
           subject="dashboards"
           variant="cards"
-          rows={6}
+          rows={CARDS_SHOWN_FIRST}
         />
       ) : insightsError && insights.length === 0 ? (
         <AsyncState
@@ -320,13 +314,13 @@ export function HomeDashboardsSection({
       )}
 
       <div className="mt-5 flex flex-wrap items-center gap-4">
-        {activeGroup === 'all' && featuredFirst.length > 6 && (
+        {activeGroup === 'all' && featuredFirst.length > CARDS_SHOWN_FIRST && (
           <Button
             variant="secondary"
             onClick={() => onChangeShowAllInsights(!showAllInsights)}
           >
             {showAllInsights
-              ? 'Show 6 featured dashboards'
+              ? 'Show fewer dashboards'
               : `Show all ${featuredFirst.length} dashboards`}
           </Button>
         )}
@@ -335,6 +329,12 @@ export function HomeDashboardsSection({
           className="inline-flex min-h-11 sm:min-h-9 items-center text-sm font-semibold text-link hover:underline underline-offset-2"
         >
           See dashboards by category →
+        </a>
+        <a
+          href="#/report?about=idea"
+          className="inline-flex min-h-11 sm:min-h-9 items-center text-sm font-medium text-link hover:underline underline-offset-2"
+        >
+          Propose a dashboard
         </a>
       </div>
     </section>

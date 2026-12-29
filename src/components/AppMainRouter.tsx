@@ -5,7 +5,7 @@ import { getDashboardGroupForEntry, getStableDashboardTitle, isKnownDashboardId 
 import { getCapitalizedRecordTypeLabel, getRecordTypeLabel } from '../data/recordTypeLabels';
 import { aiQuestionsOfDashboard } from '../utils/aiQuestions';
 import { sisterLinkOfDashboard } from '../utils/sisterLinks';
-import { REPORT_PAGE_TITLE } from '../data/siteName';
+import { ENTITIES_PAGE_NAME, REPORT_PAGE_TITLE } from '../data/siteName';
 import { getSourceGuide } from '../data/sourceRegistry';
 import type { CivicAppData } from '../hooks/useCivicAppBootstrap';
 import type { AppViewState, useCivicRouter } from '../hooks/useCivicRouter';
@@ -129,7 +129,7 @@ export function AppMainRouter(props: AppMainRouterProps) {
       return (
         <Suspense
           fallback={
-            <PageLoadingShell title="Entities" subject="entities" onGoHome={router.handleGoHome} />
+            <PageLoadingShell title={ENTITIES_PAGE_NAME} subject="connections" onGoHome={router.handleGoHome} />
           }
         >
           <EntitiesExplorerView

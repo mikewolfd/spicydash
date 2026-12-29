@@ -2,7 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DASHBOARD_CATALOG } from '../data/dashboardCatalog.ts';
 import type { LiveArchetypeDossier, TopicBriefingPayload } from '../types/entities.ts';
-import { aiQuestionsOfDashboard, aiQuestionsOfRecord, aiQuestionsOfTopic, GENERAL_AI_QUESTIONS } from './aiQuestions.ts';
+import {
+  ABOUT_AI_QUESTIONS,
+  aiQuestionsOfDashboard,
+  aiQuestionsOfRecord,
+  aiQuestionsOfTopic,
+  GENERAL_AI_QUESTIONS,
+  HOME_AI_QUESTIONS,
+} from './aiQuestions.ts';
 import { buildAskAiPrompt } from './aiPromptBuilder.ts';
 
 const topicOf = (facts: Partial<TopicBriefingPayload>) =>
@@ -27,6 +34,28 @@ test('only questions about public comments bring the notes on the comments table
     .map(({ label }) => label);
   assert.ok(withNotes.length > 0);
   assert.ok(withNotes.every((label) => /public comments/.test(label)));
+});
+
+test('Home and About each offer three distinct starter questions, with comments notes only where relevant', () => {
+  for (const [name, questions] of [
+    ['HOME_AI_QUESTIONS', HOME_AI_QUESTIONS],
+    ['ABOUT_AI_QUESTIONS', ABOUT_AI_QUESTIONS],
+  ] as const) {
+    assert.equal(questions.length, 3, name);
+    assert.equal(new Set(questions.map(({ label }) => label)).size, 3, name);
+    for (const { label, question } of questions) {
+      assert.match(label, /^[A-Z].*\?$/, name);
+      assert.ok(question.startsWith(label), name);
+    }
+  }
+  const rulesQuestion = HOME_AI_QUESTIONS.find(({ label }) => /public comments/.test(label));
+  assert.ok(rulesQuestion, 'HOME_AI_QUESTIONS includes RULES_WITH_MOST_COMMENTS');
+  assert.ok(buildAskAiPrompt(rulesQuestion.question).includes('My question is about public comments'));
+  assert.ok(buildAskAiPrompt(rulesQuestion.question).includes('fr-docket-links'));
+  for (const { label, question } of [...HOME_AI_QUESTIONS, ...ABOUT_AI_QUESTIONS]) {
+    if (question === rulesQuestion.question) continue;
+    assert.ok(!buildAskAiPrompt(question).includes('fr-docket-links'), label);
+  }
 });
 
 test('a topic asks only what its records can answer, starting with who commented', () => {

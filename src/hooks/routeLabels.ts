@@ -1,6 +1,6 @@
 import { ABOUT_PAGES } from '../data/aboutPages';
 import { getStableDashboardTitle, isKnownDashboardId } from '../data/dashboardDirectory';
-import { REPORT_PAGE_TITLE, SITE_NAME } from '../data/siteName';
+import { ENTITIES_PAGE_NAME, REPORT_PAGE_TITLE, SITE_NAME } from '../data/siteName';
 import { getCapitalizedRecordTypeLabel } from '../data/recordTypeLabels';
 import { getSourceGuide } from '../data/sourceRegistry';
 import type { InsightDashboard, TopicLens } from '../types/entities';
@@ -46,10 +46,10 @@ export function resolveDocumentTitle(
     case 'entities':
       name =
         view.tab === 'six-degrees'
-          ? 'Find a connection · Entities'
+          ? `Find a connection · ${ENTITIES_PAGE_NAME}`
           : view.tab === 'power-diff'
-            ? 'What changed · Entities'
-            : (view.entityId && overrides.pageTitle) || 'Entities';
+            ? `What changed · ${ENTITIES_PAGE_NAME}`
+            : (view.entityId && overrides.pageTitle) || ENTITIES_PAGE_NAME;
       break;
     case 'topics':
       name = 'Topics';

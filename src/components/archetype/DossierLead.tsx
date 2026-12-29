@@ -1,3 +1,4 @@
+import { ENTITIES_PAGE_NAME } from '../../data/siteName';
 import { ArrowDown, GitBranch, Network } from 'lucide-react';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import type { EntityArchetypeId } from '../../types/navigation';
@@ -102,7 +103,7 @@ export function DossierLead({
             className="inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center justify-center gap-1.5 rounded-md border border-line-strong bg-card px-3.5 py-1.5 sm:py-0 font-sans text-sm font-semibold text-ink transition-colors hover:border-accent-line hover:bg-subtle hover:text-link sm:whitespace-nowrap"
           >
             <Network className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Open in Entities</span>
+            <span>Open in {ENTITIES_PAGE_NAME}</span>
           </a>
         )}
         {commentStarter && (

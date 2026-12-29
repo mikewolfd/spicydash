@@ -170,7 +170,7 @@ export function useSearchBarState({
   const suppressFocusOpenRef = useRef(false);
 
   const resolvedPlaceholder =
-    placeholder ?? (isPhone ? 'Name or ID' : 'Name, topic, law, agency or federal ID');
+    placeholder ?? (isPhone ? 'Name, topic or law' : 'Name, topic, law, agency or federal ID');
 
   const trimmed = value.trim();
   const lookup = useSearchRequest(trimmed.length >= MIN_QUERY_CHARS ? trimmed : null, false, 'suggestions', open);
