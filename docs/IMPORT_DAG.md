@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **956** (724 app/script, 232 tests) |
-| Total lines of code | **177,053** |
+| Total lines of code | **177,190** |
 | Total internal edges | **5412** (4276 runtime/side-effect/dynamic, 1136 type-only, 92 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **2** |
@@ -22,7 +22,7 @@ flowchart TD
   L0_config["L0 config\n4 files · 135 lines"]
   L1_types["L1 types\n15 files · 2,654 lines"]
   L2_data["L2 data\n34 files · 5,398 lines"]
-  L3_utils["L3 utils\n203 files · 47,903 lines"]
+  L3_utils["L3 utils\n203 files · 48,040 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n26 files · 4,850 lines"]
   L4_server_core["L4 server-core\n12 files · 2,006 lines"]
@@ -4508,13 +4508,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-live-spec.ts`, `scripts/check-schemas.ts`, `scripts/sourceTables.ts`, `src/server/graph/agencyDescriptions.ts`, `src/server/graph/committeeTitles.ts`, `src/server/graph/congressRoster.ts`, `src/server/graph/parquetLoaders.ts`, `src/server/manifestService.ts`, `src/server/publish/aidDetails.ts`, `src/server/publish/entityShardResolver.test.ts`, `src/server/publish/entityShardResolver.ts`, `src/server/sources/catalogPublication.ts`, `src/utils/ddkFetch.test.ts`, `src/utils/ddkSearchEngine.ts`, `src/utils/entities/graphRequest.ts`, `src/utils/entities/transport.ts`, `src/utils/parquetRangeReader.ts`
 
 ### `src/utils/ddkSearchEngine.test.ts`
-- **Layer:** L3 utils · **Lines:** 551 · **Fan-out:** 3 · **Fan-in:** 0
+- **Layer:** L3 utils · **Lines:** 659 · **Fan-out:** 3 · **Fan-in:** 0
 - **Imports (internal):** `src/types/entities.ts` *(type)*, `src/utils/ddkSearchEngine.ts`, `src/utils/siteSearch.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/utils/ddkSearchEngine.ts`
-- **Layer:** L3 utils · **Lines:** 649 · **Fan-out:** 14 · **Fan-in:** 6
+- **Layer:** L3 utils · **Lines:** 678 · **Fan-out:** 14 · **Fan-in:** 6
 - **Imports (internal):** `src/config/catalogUrls.ts`, `src/data/archetypeRegistry.ts`, `src/data/recordDefinitions.ts`, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/api.ts`, `src/utils/civicPrimitives.ts`, `src/utils/ddkFetch.ts`, `src/utils/entities/publicRecords.ts`, `src/utils/entities/transport.ts`, `src/utils/searchQuery.ts`, `src/utils/searchRanking.ts`, `src/utils/siteSearch.ts`, `src/utils/ttlCache.ts`
 - **Imported by:** `src/components/entities/RecordEvidence.test.tsx`, `src/components/SearchResultsView.test.tsx`, `src/hooks/searchRequests.test.ts`, `src/main.tsx` *(dyn)*, `src/utils/ddkSearchEngine.test.ts`, `src/utils/entities/graphEvidence.test.ts`
 
