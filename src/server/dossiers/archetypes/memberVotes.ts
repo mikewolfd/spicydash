@@ -18,6 +18,8 @@ import {
 } from '../rollCallVotes.ts';
 
 const VOTES_SHOWN = 100;
+/** A share of the first few votes of a new Congress says little about a member. */
+const FEWEST_VOTES_FOR_SHARE = 50;
 
 const SECTION = {
   id: 'member-votes',
@@ -54,7 +56,11 @@ function buildStats(votes: RawDossierRow[]): KeyStat[] {
   const f = (value: number) => value.toLocaleString('en-US');
   const congressOf = (v: RawDossierRow) => parseVoteId(s(v.vote_id))?.congress ?? 0;
   const years = votes.map((v) => s(v.vote_day).slice(0, 4)).filter(Boolean).sort();
-  const latestCongress = Math.max(...votes.map(congressOf));
+  const newestCongress = Math.max(...votes.map(congressOf));
+  const votesIn = new Map<number, number>();
+  for (const vote of votes) votesIn.set(congressOf(vote), (votesIn.get(congressOf(vote)) ?? 0) + 1);
+  const comparable = [...votesIn].filter(([, total]) => total >= FEWEST_VOTES_FOR_SHARE).map(([congress]) => congress);
+  const latestCongress = comparable.length > 0 ? Math.max(...comparable) : newestCongress;
   const latest = votes.filter((v) => congressOf(v) === latestCongress);
   const missed = count(votes, 'not_voting');
   const missedLatest = count(latest, 'not_voting');
@@ -89,7 +95,10 @@ function buildStats(votes: RawDossierRow[]): KeyStat[] {
       label: `Missed in the ${formatOrdinal(latestCongress)} Congress`,
       value: formatShare(missedLatest, latest.length),
       scopeNote: `${f(missedLatest)} of ${f(latest.length)} roll calls.`,
-      plainNote: 'The most recent Congress with votes by this member.',
+      plainNote:
+        latestCongress === newestCongress
+          ? 'The most recent Congress with votes by this member.'
+          : `This member has had too few votes in the ${formatOrdinal(newestCongress)} Congress to compare yet.`,
       stafferNote: 'member_votes.position_normalized = not_voting in the latest Congress.',
     });
   }

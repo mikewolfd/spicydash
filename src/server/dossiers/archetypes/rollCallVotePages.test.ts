@@ -83,6 +83,14 @@ describe('voting record of a member', () => {
     assert.equal(table.rows[1].cells.date, '2025-05-22');
   });
 
+  it('waits for enough votes before it gives a share for a new Congress', () => {
+    const old = Array.from({ length: 50 }, (_, i) => position(`119-house-1-${200 + i}`, i < 5 ? 'not_voting' : 'yea', 'Yea'));
+    const { stats: shown } = transformMemberVotes([...old, position('120-house-1-2', 'not_voting', 'Not Voting')], rolls);
+    const missed = shown.find((x) => x.label.startsWith('Missed in'));
+    assert.deepEqual([missed?.label, missed?.value], ['Missed in the 119th Congress', '10.0%']);
+    assert.match(missed?.plainNote ?? '', /too few votes in the 120th Congress/);
+  });
+
   it('counts missed votes over all votes and over the latest Congress', () => {
     assert.equal(stat('Roll calls')?.scopeNote, '2023–2025');
     assert.equal(stat('Missed votes')?.value, '25.0%');

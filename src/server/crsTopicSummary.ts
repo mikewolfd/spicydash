@@ -6,6 +6,7 @@ import type {
 } from '../types/entities.ts';
 import type { KeyStat } from '../types/visualizations.ts';
 import { formatOrdinal } from '../utils/civicPrimitives.ts';
+import { hasCongressEnded, soFar } from '../utils/congressCalendar.ts';
 import { formatUsdCompact } from '../utils/formatters.ts';
 import { countOf } from '../utils/joinNames.ts';
 import type { TopicEvidenceSet, TopicLobbyingEvidence, TopicRulesEvidence } from './crsTopicEvidence.ts';
@@ -24,10 +25,10 @@ export interface TopicBillCoverage {
 export function describeBillCoverage(
   byCongress: ReadonlyMap<number, number>,
   firstLabeledCongress: number,
-  currentCongress: number
+  newestCongress: number
 ): TopicBillCoverage {
   const trend: TopicCongressTrendPoint[] = [];
-  for (let c = firstLabeledCongress; c <= currentCongress; c += 1) {
+  for (let c = firstLabeledCongress; c <= newestCongress; c += 1) {
     trend.push({ congress: c, label: formatOrdinal(c), billCount: byCongress.get(c) ?? 0 });
   }
   let earlierBills = 0;
@@ -35,9 +36,9 @@ export function describeBillCoverage(
     if (congress < firstLabeledCongress) earlierBills += count;
   }
   const span =
-    firstLabeledCongress === currentCongress
-      ? `${formatOrdinal(currentCongress)} Congress`
-      : `${formatOrdinal(firstLabeledCongress)}–${formatOrdinal(currentCongress)} Congress`;
+    firstLabeledCongress === newestCongress
+      ? `${formatOrdinal(newestCongress)} Congress`
+      : `${formatOrdinal(firstLabeledCongress)}–${formatOrdinal(newestCongress)} Congress`;
   return {
     span,
     fullSpan: earlierBills > 0 ? `${span}, plus ${countOf(earlierBills, 'earlier bill')}` : span,
@@ -102,27 +103,33 @@ function describeRecentRules(evidence: TopicEvidenceSet, today: string): string 
     : published;
 }
 
-function describeRecentBills(facts: TopicBillFacts): string {
+function describeRecentBills(facts: TopicBillFacts, today: string): string {
   const { currentCongressBills, priorCongressBills, newLawCount, kind, weakCurrentShare } = facts;
   if (facts.totalBills === 0) return '';
   const current = formatOrdinal(facts.currentCongress);
   const prior = formatOrdinal(facts.priorCongress);
+  const yet = soFar(facts.currentCongress, today);
   // With most new bills still unlabelled, a zero only means that none has been found yet.
   if (currentCongressBills === 0 && weakCurrentShare !== undefined) return '';
-  if (currentCongressBills === 0) return `No bills on it are listed from the ${current} Congress so far.`;
+  if (currentCongressBills === 0) return `No bills on it are listed from the ${current} Congress${yet}.`;
   // A count that misses most new bills must not be set against a complete one.
   const comparison =
     kind === 'area' && weakCurrentShare === undefined
       ? `, compared with ${priorCongressBills.toLocaleString('en-US')} in all of the ${prior}`
       : '';
   const atLeast = weakCurrentShare === undefined ? '' : 'at least ';
-  const laws = newLawCount > 0 ? ` ${countOf(newLawCount, 'bill has', 'bills have')} become law.` : '';
-  return `The ${current} Congress has seen ${atLeast}${countOf(currentCongressBills, 'bill')} on it so far${comparison}.${laws}`;
+  const ended = hasCongressEnded(facts.currentCongress, today);
+  const laws = newLawCount > 0
+    ? ended
+      ? ` ${countOf(newLawCount, 'bill')} became law.`
+      : ` ${countOf(newLawCount, 'bill has', 'bills have')} become law.`
+    : '';
+  return `The ${current} Congress ${ended ? 'saw' : 'has seen'} ${atLeast}${countOf(currentCongressBills, 'bill')} on it${yet}${comparison}.${laws}`;
 }
 
 /** What changed lately, in up to four short sentences. */
 export function buildTopicSummary(facts: TopicBillFacts, evidence: TopicEvidenceSet, today: string): string {
-  const text = [describeRecentRules(evidence, today), describeRecentBills(facts)].filter(Boolean).join(' ');
+  const text = [describeRecentRules(evidence, today), describeRecentBills(facts, today)].filter(Boolean).join(' ');
   return text || `Our records hold little on “${facts.topicName}” yet. What there is appears below.`;
 }
 
@@ -162,14 +169,15 @@ export function buildTopicStats(facts: TopicBillFacts, evidence: TopicEvidenceSe
     );
   }
   if (facts.totalBills > 0 && (facts.currentCongressBills > 0 || facts.weakCurrentShare === undefined)) {
+    const yet = soFar(facts.currentCongress, today);
     const prior = `${facts.priorCongressBills.toLocaleString('en-US')} in the ${formatOrdinal(facts.priorCongress)}`;
     stats.push(
       countTile(
         `${formatOrdinal(facts.currentCongress)} Congress bills`,
         facts.currentCongressBills,
-        facts.weakCurrentShare === undefined ? `so far, ${prior}` : 'or more so far',
+        facts.weakCurrentShare === undefined ? `${yet && 'so far, '}${prior}` : `or more${yet}`,
         facts.kind === 'area'
-          ? `Bills labeled ${facts.topicName} in the current Congress.`
+          ? `Bills labeled ${facts.topicName} in that Congress.`
           : 'Bills with this subject, or with its name in the title.',
         `congress_bills · congress=${facts.currentCongress}`
       )

@@ -9,6 +9,7 @@ import {
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
 import { edgesOfRecord } from '../../../utils/edgeLookup.ts';
+import { congressOn, congressStart } from '../../../utils/congressCalendar.ts';
 import { normalizeEntityMatchText } from '../../../utils/entityGraphMatching.ts';
 import { formatNominationRecordLabel } from '../../../utils/federalAgencyProfile.ts';
 import {
@@ -49,6 +50,21 @@ export interface DirectionalCount {
   asObject: number;
 }
 
+export function findSeatsCongress(
+  edges: readonly GraphEdgeRecord[],
+  today?: string
+): {
+  seatsFromCongress?: number;
+  seatsPartial?: boolean;
+} {
+  const congress = congressOn(today);
+  const start = congressStart(congress);
+  const seats = edges.filter((edge) => edge.relationshipType === 'committee_member' && edge.isCurrent);
+  const oldCount = seats.filter(({ lastConfirmed }) => Boolean(lastConfirmed && lastConfirmed < start)).length;
+  if (oldCount === 0) return {};
+  return { seatsFromCongress: congress - 1, seatsPartial: oldCount < seats.length };
+}
+
 export interface ResolvedEntityGraphRecord {
   key: string;
   resolvedOrg: OrgEntityMeta | undefined;
@@ -63,6 +79,10 @@ export interface ResolvedEntityGraphRecord {
   matchedEdges: GraphEdgeRecord[];
   relationCounts: Map<string, DirectionalCount>;
   currentCommitteeSeats: number;
+  /** Set when some or all of those seats are from the last Congress. */
+  seatsFromCongress?: number;
+  /** True when new-Congress seats sit alongside un-updated prior-Congress seats. */
+  seatsPartial?: boolean;
   parentOrg: ParentOrgSummary | undefined;
   conflictCount: number;
   nominationTitle: string | null;
@@ -249,6 +269,7 @@ export function resolveEntityGraphRecord(
     currentCommitteeSeats: allEdges.filter(
       (e) => e.relationshipType === 'committee_member' && e.isCurrent
     ).length,
+    ...findSeatsCongress(allEdges),
     parentOrg:
       spec.supportsParentRollup && canonicalEntityId && allEdges.length > 0
         ? findParentOrg(data, canonicalEntityId)

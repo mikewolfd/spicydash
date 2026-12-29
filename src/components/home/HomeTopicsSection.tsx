@@ -37,7 +37,7 @@ export function HomeTopicsSection({
           <p className="mt-1 text-sm text-ink-secondary">
             {topicsIndex
               ? `The ${topTopics.length} official subject areas with the most bills in the ${formatOrdinal(topicsIndex.currentCongress)} Congress (${topicsIndex.updatedDate}).`
-              : 'The official subject areas with the most bills in the current Congress.'}
+              : 'The official subject areas with the most bills.'}
           </p>
         </div>
         <a

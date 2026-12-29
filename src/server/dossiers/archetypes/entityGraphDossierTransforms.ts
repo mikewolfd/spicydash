@@ -1,5 +1,6 @@
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
-import { truncateText } from '../../../utils/civicPrimitives.ts';
+import { formatOrdinal, truncateText } from '../../../utils/civicPrimitives.ts';
+import { describeEndedCongress } from '../../../utils/congressCalendar.ts';
 import { formatRelationshipLabel } from '../../../utils/formatters.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import { formatEdgeDates } from '../../../utils/relationshipGrouping.ts';
@@ -150,10 +151,15 @@ function buildCommitteeSeatStat(
   if (!seats) return [];
   const isMember = seats.asSubject > 0;
   const total = seats.asSubject + seats.asObject;
-  const current = resolved.currentCommitteeSeats;
+  const { currentCommitteeSeats: current, seatsFromCongress, seatsPartial } = resolved;
+  const oldCongress = seatsFromCongress ? formatOrdinal(seatsFromCongress) : '';
   return [
     {
-      label: isMember ? 'Current committee assignments' : 'Current members',
+      label: seatsFromCongress
+        ? seatsPartial
+          ? `${isMember ? 'Committee assignments' : 'Members'} (includes ${oldCongress} Congress)`
+          : `${isMember ? 'Committee assignments' : 'Members'} in the ${oldCongress} Congress`
+        : isMember ? 'Current committee assignments' : 'Current members',
       value: current.toLocaleString('en-US'),
       unit: isMember ? undefined : current === 1 ? 'member' : 'members',
       scopeNote: [
@@ -164,7 +170,11 @@ function buildCommitteeSeatStat(
         .join(' · '),
       targetSectionId: 'profile-relationships',
       filterRole: 'committee_member:current',
-      plainNote: isMember
+      plainNote: seatsFromCongress
+        ? seatsPartial
+          ? `Some of these seats are from ${describeEndedCongress(seatsFromCongress)}. Not all committees have updated for the new Congress yet.`
+          : `These seats are from ${describeEndedCongress(seatsFromCongress)}. SpicyGov does not have the new Congress’s committees yet.`
+        : isMember
         ? 'Committee seats held on the record date.'
         : 'Members serving on the record date.',
       stafferNote: 'committee_member where is_current = true.',

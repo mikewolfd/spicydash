@@ -42,7 +42,14 @@ interface StateMatches {
   then: RankableSearchMatch[];
 }
 
-function describeHeldSeat({ chamber, district }: SeatHeld, stateName: string): string {
+function describeHeldSeat({ chamber, district, fromEndedCongress }: SeatHeld, stateName: string): string {
+  if (fromEndedCongress) {
+    const congress = `${formatOrdinal(fromEndedCongress)} Congress`;
+    if (chamber === 'Senate') return `Senator from ${stateName} in the ${congress}`;
+    return district
+      ? `Represented the ${formatOrdinal(district)} district of ${stateName} in the ${congress}`
+      : `Represented ${stateName} in the ${congress}`;
+  }
   if (chamber === 'Senate') return `Senator from ${stateName}`;
   return district ? `Represents the ${formatOrdinal(district)} district of ${stateName}` : `Represents ${stateName}`;
 }

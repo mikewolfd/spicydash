@@ -1,5 +1,12 @@
 import { isServingInCongress, type Person } from '../../directory.ts';
 import { readFecProfiles } from './fecProfiles.ts';
+import {
+  awaitsNewMemberList,
+  congressionalDay,
+  congressOn,
+  describeEndedCongress,
+  NO_NEW_MEMBER_LIST,
+} from '../../../utils/congressCalendar.ts';
 import { formatRecordDate } from '../../../utils/recordDates.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
@@ -20,7 +27,7 @@ import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
-import { parseDossierSortableDate, requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
+import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
 import { readRequiredDossierTable } from '../fullTableReads.ts';
 import { countCoverage } from '../reportedValues.ts';
 import {
@@ -259,13 +266,16 @@ export function buildMemberDossierTables(
   return tables;
 }
 
-function describeServiceSpan(memberTerms: RawDossierRow[]): string {
+function describeServiceSpan(memberTerms: RawDossierRow[], listedOn = ''): string {
   const starts = memberTerms.map((t) => s(t.term_start)).filter(Boolean).sort();
   const ends = memberTerms.map((t) => s(t.term_end)).filter(Boolean).sort();
   const first = starts[0]?.slice(0, 4);
   const lastEnd = ends[ends.length - 1];
   if (!first) return '';
-  const stillServing = !lastEnd || parseDossierSortableDate(lastEnd) > Date.now();
+  if (lastEnd && awaitsNewMemberList(lastEnd, listedOn)) {
+    return `${first}–${lastEnd.slice(0, 4)}, through ${formatOrdinal(congressOn(lastEnd) - 1)} Congress`;
+  }
+  const stillServing = !lastEnd || lastEnd > congressionalDay();
   return stillServing ? `${first}–present` : `${first}–${lastEnd.slice(0, 4)}`;
 }
 
@@ -280,7 +290,7 @@ function introducedYears(bills: RawDossierRow[]): string {
 const SPONSOR_GAP_NOTE = 'Most older bill records do not name a sponsor';
 
 /** What heads a member's page: the name and the latest term, known before bills, ratings and money. */
-function describeMember(spec: ArchetypeSpec, matched: RawDossierRow, termRows: RawDossierRow[]) {
+function describeMember(spec: ArchetypeSpec, matched: RawDossierRow, termRows: RawDossierRow[], listedOn = '') {
   const bioguideId = s(matched.bioguide_id);
   const lowerId = bioguideId.toLowerCase();
   const memberTerms = termRows
@@ -301,13 +311,16 @@ function describeMember(spec: ArchetypeSpec, matched: RawDossierRow, termRows: R
     latestState,
     s(latestTerm ? latestTerm.term_district : matched.current_term_district)
   );
-  const serviceSpan = describeServiceSpan(memberTerms);
+  const serviceSpan = describeServiceSpan(memberTerms, listedOn);
   const congressUrl = `https://www.congress.gov/member/${encodeURIComponent(bioguideId)}`;
 
   const opening: RecordOpening = {
     archetype: 'member-of-congress',
     archetypeLabel: spec.label,
     title: normalizeDisplayName(memberFullName(matched)) || bioguideId,
+    ...(awaitsNewMemberList(s(latestTerm?.term_end), listedOn)
+      ? { congressNote: `That was in ${describeEndedCongress(congressOn() - 1)}. ${NO_NEW_MEMBER_LIST}` }
+      : {}),
     subtitle: [latestChamber, latestParty, seat.label, serviceSpan].filter(Boolean).join(' · '),
     identifiersHeading: 'Member record',
     identifiers: [
@@ -410,11 +423,13 @@ export function transformMemberOfCongressDossier(
   scorecards: MemberScorecards = { ratings: [] },
   billsCoverage?: CoverageState,
   trades: MemberTradeDisclosures[] = [],
-  campaignMoney: MemberCampaignMoney = { tables: [], stats: [] }
+  campaignMoney: MemberCampaignMoney = { tables: [], stats: [] },
+  /** The day that the list of terms describes. */
+  listedOn = ''
 ): LiveArchetypeDossier {
   const bioguideId = s(matched.bioguide_id);
   const lowerId = bioguideId.toLowerCase();
-  const { opening, memberTerms, latestParty, seat, serviceSpan, congressUrl } = describeMember(spec, matched, termRows);
+  const { opening, memberTerms, latestParty, seat, serviceSpan, congressUrl } = describeMember(spec, matched, termRows, listedOn);
 
   const sponsoredBills = billRows
     .filter((b) => s(b.sponsor_bioguide_id).toLowerCase() === lowerId)
@@ -586,13 +601,15 @@ export async function buildMemberOfCongressDossier(
   rollupMode: RollupMode,
   showOpening?: ShowOpening,
   /** From the people directory. The build refreshes its terms, so they replace the catalog's own. */
-  person?: Person
+  person?: Person,
+  /** Fallback lookup by Bioguide ID when the requested key is a member name rather than an ID. */
+  lookupPerson?: (bioguideId: string) => Promise<Person | undefined> | Person | undefined
 ): Promise<LiveArchetypeDossier | null> {
   const directoryTerms = person ? toTermRows(person) : [];
   // The directory adds middle names to most past members, so only a serving member is named from it.
   if (person && isServingInCongress(person)) {
     const row = { bioguide_id: person.bioguide, name_official_full: person.name };
-    showOpening?.(describeMember(spec, row, directoryTerms).opening);
+    showOpening?.(describeMember(spec, row, directoryTerms, person.asOf).opening);
   }
   const { matches, exact } = findMemberCandidates(await readMembersForKey(key), key);
   if (matches.length === 0) return null;
@@ -618,7 +635,9 @@ export async function buildMemberOfCongressDossier(
 
   const matched = matches[0];
   const bioguideId = s(matched.bioguide_id);
-  showOpening?.(describeMember(spec, matched, directoryTerms).opening);
+  const resolvedPerson = person ?? (await lookupPerson?.(bioguideId));
+  const resolvedTerms = resolvedPerson ? toTermRows(resolvedPerson) : [];
+  showOpening?.(describeMember(spec, matched, resolvedTerms, resolvedPerson?.asOf).opening);
   const [terms, bills, scores] = await Promise.all([
     readRowsForKeys(
       'member_terms',
@@ -636,7 +655,7 @@ export async function buildMemberOfCongressDossier(
     ),
     readMemberScorecards(bioguideId),
   ]);
-  const memberTerms = directoryTerms.length > 0 ? directoryTerms : terms.rows;
+  const memberTerms = resolvedTerms.length > 0 ? resolvedTerms : terms.rows;
   const [trades, campaignMoney, officeSpending] = await Promise.all([
     loadMemberTradeDisclosures(bioguideId, terms.rows),
     loadCampaignMoney(matched.fec_ids),
@@ -652,7 +671,8 @@ export async function buildMemberOfCongressDossier(
     scores,
     bills.coverage,
     trades,
-    campaignMoney
+    campaignMoney,
+    resolvedPerson?.asOf
   );
   return addOfficeSpending(dossier, officeSpending);
 }

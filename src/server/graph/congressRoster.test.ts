@@ -47,15 +47,15 @@ const seat = (over: Record<string, unknown> = {}) => ({
 
 test('a seat on the newest roster is held, and an older end stays an end', () => {
   const rows = [...Array.from({ length: 100 }, () => seat()), seat({ valid_through: '2025-01-02' })];
-  const statusOf = createSeatStatus(rows, people);
+  const statusOf = createSeatStatus(rows, people, TODAY);
   assert.deepEqual(statusOf(rows[0]), { isCurrent: true, lastConfirmed: '2026-11-04' });
   assert.deepEqual(statusOf(rows[100]), { isCurrent: false });
   // Without a roster behind it, the last day on file is a real end.
-  assert.deepEqual(createSeatStatus([seat()], people)(seat()), { isCurrent: false });
+  assert.deepEqual(createSeatStatus([seat()], people, TODAY)(seat()), { isCurrent: false });
 });
 
 test('a seat ends when its member leaves the chamber', () => {
-  const statusOf = createSeatStatus([], people);
+  const statusOf = createSeatStatus([], people, TODAY);
   assert.deepEqual(statusOf(seat({ object_identifier: 'hswm04', is_current: true })), { isCurrent: false, endedOn: '2026-11-30' });
   assert.deepEqual(statusOf(seat({ is_current: true })), { isCurrent: true });
 });
