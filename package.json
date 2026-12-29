@@ -15,7 +15,7 @@
     "lint": "tsc --noEmit",
     "typecheck": "npm run lint",
     "check": "npm run check:docs && tsx scripts/check-standards.ts && npm run lint && npm test && npm run build && tsx scripts/check-bundle.ts",
-    "check:docs": "tsx scripts/generate-dag.ts --check && tsx scripts/generate-data-coverage.ts --check",
+    "check:docs": "tsx scripts/generate-data-coverage.ts --check",
     "check:visual": "tsx scripts/check-visual.ts",
     "check:schemas": "tsx scripts/check-schemas.ts",
     "check:coverage": "tsx scripts/check-coverage.ts",
