@@ -100,4 +100,39 @@ describe('CopyButton', () => {
     });
     assert.ok(screen.queryByText('Copied') === null);
   });
+
+  it('says that it copied when the click comes as soon as the button is on the page', async () => {
+    const { CopyButton } = await import('./CopyButton');
+    const { createRoot } = await import('react-dom/client');
+    const testGlobal = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const wasAct = testGlobal.IS_REACT_ACT_ENVIRONMENT;
+    // Effects then run after the page changes, as they do in a browser.
+    testGlobal.IS_REACT_ACT_ENVIRONMENT = false;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => undefined } });
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    try {
+      const shown = new Promise<HTMLButtonElement>((resolve) => {
+        new MutationObserver((_, observer) => {
+          const button = host.querySelector('button');
+          if (!button) return;
+          observer.disconnect();
+          button.click();
+          resolve(button);
+        }).observe(host, { childList: true, subtree: true });
+      });
+      root.render(<CopyButton text="words" />);
+      const button = await shown;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.equal(button.textContent, 'Copied');
+
+      root.render(<CopyButton text="other words" />);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.equal(button.textContent, 'Copy');
+    } finally {
+      root.unmount();
+      host.remove();
+      testGlobal.IS_REACT_ACT_ENVIRONMENT = wasAct;
+    }
+  });
 });

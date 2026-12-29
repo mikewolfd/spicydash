@@ -73,6 +73,17 @@ export function assembleActivityFeed(
   return { ...windowed, items: withUniqueIds(windowed.items), sources };
 }
 
+/**
+ * Logs the sources that were read but have nothing in the window. That is not a failed read, which
+ * would stop the whole site from publishing: the page names these sources itself.
+ */
+export function reportQuietSources({ sources, windowStart, windowEnd }: AssembledActivityFeed): void {
+  for (const { id, state, excludedCount } of sources) {
+    if (state !== 'none_recent') continue;
+    console.warn(`[activity] ${id}: no item from ${windowStart} to ${windowEnd}, ${excludedCount} older or undated`);
+  }
+}
+
 /** Says that the feed is a sample, and names the sources that are missing from it. */
 export function describeActivityScope(
   sources: CheckedSource[],

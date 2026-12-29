@@ -30,7 +30,11 @@ export function CopyButton({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const fixedText = typeof text === 'string' ? text : null;
+  const statusTextRef = useRef(fixedText);
   useEffect(() => {
+    // Only for new text: a reset on the first run could wipe the answer to a very early click.
+    if (statusTextRef.current === fixedText) return;
+    statusTextRef.current = fixedText;
     setStatus('idle');
   }, [fixedText]);
 

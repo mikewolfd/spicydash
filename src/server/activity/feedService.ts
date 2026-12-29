@@ -11,6 +11,7 @@ import type { ActivityStreamDefinition } from './activityHelpers.ts';
 import {
   assembleActivityFeed,
   describeActivityScope,
+  reportQuietSources,
   type ActivityStreamResult,
 } from './feedAssembly.ts';
 import {
@@ -68,15 +69,7 @@ async function computeLiveActivityFeed(
       'Unable to load recent federal activity from the public catalog.'
     );
   }
-  for (const source of feed.sources) {
-    if (source.state === 'none_recent') {
-      logDegradedRead(
-        'liveActivity',
-        source.id,
-        `No item in the ${feed.windowStart} to ${feed.windowEnd} window; ${source.excludedCount} older or undated`
-      );
-    }
-  }
+  reportQuietSources(feed);
 
   const graphData = await getMultiCatalogData().catch((err) => {
     logDegradedRead('liveActivity', 'link_validator_graph', err);
