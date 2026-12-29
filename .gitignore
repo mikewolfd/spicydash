@@ -9,3 +9,4 @@ coverage/
 .vis-shots-tmp/
 public/data/
 .cache/
+docs/IMPORT_DAG.md
