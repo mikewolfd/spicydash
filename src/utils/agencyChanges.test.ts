@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildAgencyHistory, oneRowPerSuccessor, type RecordedEvent } from './agencyChanges.ts';
+import { agencyStanding, buildAgencyHistory, oneRowPerSuccessor, type RecordedEvent } from './agencyChanges.ts';
 
 const event = (event_id: string, effective_date: string, originals: string[], result: string): RecordedEvent => ({
   event_id, effective_date, originals, result, records: [{ citation: `Record of ${event_id}`, url: 'https://example.gov/' }],
@@ -56,5 +56,21 @@ describe('the rows of the change table', () => {
   });
   it('keeps every agency that a split led to', () => {
     assert.deepEqual(oneRowPerSuccessor(EVENTS), EVENTS);
+  });
+});
+
+describe('whether an agency is historical', () => {
+  const standing = (iri: string, successors: string[], now: string) =>
+    agencyStanding({ resource_iri: iri, current_successors: successors }, EVENTS, new Date(now));
+  it('is not said while the change is recent, because the agency can still be handing over', () => {
+    assert.equal(standing('BOEM', ['MMA'], '2026-12-29'), 'changing');
+    assert.equal(standing('BOEM', ['MMA'], '2028-08-01'), 'historical');
+  });
+  it('is said of an agency whose work moved long ago, or on an unrecorded date', () => {
+    assert.equal(standing('INS', ['USCIS'], '2026-12-29'), 'historical');
+    assert.equal(standing('UNDATED', ['MMA'], '2026-12-29'), 'historical');
+  });
+  it('is not said of an agency that has no successor', () => {
+    assert.equal(standing('MMA', [], '2026-12-29'), 'current');
   });
 });
