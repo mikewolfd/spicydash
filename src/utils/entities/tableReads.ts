@@ -1,6 +1,6 @@
 import { safeRecordTree } from './publicRecords.ts';
 /** Reads the rows of one name from the entities tables, without downloading a table to find them. */
-import type { RowGroup } from 'hyparquet';
+import { parquetSchema, type RowGroup } from 'hyparquet';
 import { AUDIENCE_REQUIRED_TABLES } from '../../data/spicyEntitiesMeta.ts';
 import type {
   BoundedRangeReadOptions,
@@ -39,7 +39,8 @@ export interface PartFile {
   /** The first and last UTF-8 value of a column that the file is sorted by. */
   bounds: (column: string) => readonly [Uint8Array, Uint8Array] | undefined;
   hasColumn: (column: string) => boolean;
-  find: (column: string, values: readonly string[]) => Promise<TableRow[]>;
+  /** `leaveOut` names columns that need no download. The rows of a small file still have them. */
+  find: (column: string, values: readonly string[], leaveOut?: readonly string[]) => Promise<TableRow[]>;
 }
 
 /** Compares a UTF-8 key against unsigned Parquet min/max byte bounds. */
@@ -265,7 +266,10 @@ export async function openPart(
           : statToUtf8Bytes(lastStats?.max, false);
       return minBytes !== null && maxBytes !== null ? [minBytes, maxBytes] : undefined;
     },
-    find: async (column, values) => matched(await file.findRows(column, values, [])),
+    find: async (column, values, leaveOut = []) => {
+      const wanted = parquetSchema(file.metadata).children.map(({ element }) => element.name).filter((name) => !leaveOut.includes(name));
+      return matched(await file.findRows(column, values, wanted));
+    },
   };
 }
 
@@ -286,7 +290,8 @@ export async function readRowsOfEntity(
   entityId: string,
   idColumns: readonly string[],
   options: ClientRequestOptions,
-  isWanted: (part: PublicationPartPin) => boolean = () => true
+  isWanted: (part: PublicationPartPin) => boolean = () => true,
+  leaveOut: readonly string[] = []
 ): Promise<TableRow[]> {
   const parts = (manifest.tables[tableName]?.parts ?? [])
     .filter(isWanted)
@@ -296,7 +301,7 @@ export async function readRowsOfEntity(
     const column = idColumns.find((name) => file.hasColumn(name));
     return {
       bounds: column ? file.bounds(column) : undefined,
-      find: async () => (column ? file.find(column, [entityId]) : []),
+      find: async () => (column ? file.find(column, [entityId], leaveOut) : []),
     };
   };
   if (parts.every((part) => isSmallPart(part, options))) {
