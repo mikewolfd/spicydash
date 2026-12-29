@@ -1,12 +1,12 @@
 /**
  * Generates a complete import DAG inventory across the repository and writes
- * docs/IMPORT_DAG.md. Reports runtime vs. type-only edges, strongly connected
+ * docs/IMPORT_DAG.md, which git ignores: committed, it made every two open pull
+ * requests conflict. check-standards.ts enforces the import rules. Reports runtime vs. type-only edges, strongly connected
  * components (cycles), CL-SPEC-1 layer violations, fan-in/fan-out hotspots,
  * zero-importer files, and a per-file forward + reverse dependency listing.
  *
  * Usage:
- *   npx tsx scripts/generate-dag.ts           write the report
- *   npx tsx scripts/generate-dag.ts --check   fail if the committed report is out of date
+ *   npx tsx scripts/generate-dag.ts   write the report
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -212,23 +212,10 @@ export function renderMarkdown(data: RepoGraph): string {
   return lines.join('\n');
 }
 
-/** Throws when the committed report differs from the one this repository would produce. */
-export function assertReportIsCurrent(root: string, report: string): void {
-  const outPath = path.join(root, OUT_FILE);
-  if (!fs.existsSync(outPath) || fs.readFileSync(outPath, 'utf8') !== report) {
-    throw new Error(`${OUT_FILE} is out of date; run \`npx tsx scripts/generate-dag.ts\``);
-  }
-}
-
 function runGenerateDagCli(): void {
   const root = process.cwd();
   const data = buildRepoGraph(root, { includeAssets: true });
   const report = renderMarkdown(data);
-  if (process.argv.includes('--check')) {
-    assertReportIsCurrent(root, report);
-    console.log(`PASS: ${OUT_FILE} matches the ${data.files.length} source files.`);
-    return;
-  }
   fs.mkdirSync(path.dirname(path.join(root, OUT_FILE)), { recursive: true });
   fs.writeFileSync(path.join(root, OUT_FILE), report, 'utf8');
   console.log(
