@@ -34,8 +34,8 @@ export function HomeCatalogAccessStrip({
         Ask your own questions
       </h2>
       <p className="mt-1 mb-5 text-sm text-ink-secondary">
-        The dashboards are examples. The same public records can answer many more questions. Here are
-        three to try with your AI app. We write the prompt for you.
+        The same public records, from Medicare drug spending to foreign aid, can answer many more
+        questions. Here are three to try with your AI app.
       </p>
       <AskAiQuestionList questions={HOME_AI_QUESTIONS} className="mb-5" />
       <Card>
@@ -53,8 +53,8 @@ export function HomeCatalogAccessStrip({
               </div>
             </div>
             <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">
-              Type it here, copy the prompt we write for you, and paste that into an AI app that can open
-              data files. It answers from these records.
+              Type it here, copy the prompt we write for you, and paste it into an AI app that can open
+              files online. Our guide says which ones can. Then check its answer.
             </p>
             <ControlRow className="mt-4">
               <AskAiButton label="Write my prompt" className={`${SECONDARY_LINK_CLASS} cursor-pointer`} />
@@ -62,7 +62,7 @@ export function HomeCatalogAccessStrip({
                 href={AI_GUIDE_HREF}
                 className="inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center px-2 text-sm font-semibold text-link underline-offset-2 hover:underline"
               >
-                New to AI? Start here
+                Read the AI guide
               </a>
             </ControlRow>
           </div>

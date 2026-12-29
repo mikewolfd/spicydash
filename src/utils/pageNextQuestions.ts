@@ -1,13 +1,12 @@
 import { getStableDashboardTitle } from '../data/dashboardDirectory.ts';
 import { isDefinedRecordType } from '../data/recordDefinitions.ts';
 import type {
-  CrsTopicsIndexPayload,
   InsightDashboard,
   LiveActivityItem,
   NextQuestionLink,
   TopicLens,
 } from '../types/entities.ts';
-import { formatOrdinal, truncateText } from './civicPrimitives.ts';
+import { truncateText } from './civicPrimitives.ts';
 import { getDashboardNextQuestions } from './dashboardNextQuestions.ts';
 import { buildDestinationHref } from './destinationModel.ts';
 import { normalizeSearchText } from './searchMatching.ts';
@@ -22,7 +21,7 @@ const GENERAL_QUESTIONS: readonly NextQuestionLink[] = [
     hint: 'Compare bill counts for every official policy area.',
   },
   {
-    question: 'What federal rules, orders, or filings happened recently?',
+    question: 'Which federal rules, orders and filings are new?',
     href: '#/activity',
     hint: 'Read the latest dated records.',
   },
@@ -73,26 +72,16 @@ export function buildSearchNextQuestions(
   ]);
 }
 
+/** Figures that Home doesn't already show in its dashboards and policy areas. */
 const HOME_QUESTIONS: readonly { insightId: string; question: string }[] = [
-  { insightId: 'federal-budget', question: 'How much does the federal government spend and borrow?' },
   { insightId: 'federal-rulemaking', question: 'Which federal rules are under review right now?' },
-  { insightId: 'lobbying-and-outside-spending', question: 'Who lobbied Congress or paid for outside election ads?' },
+  { insightId: 'official-financial-disclosures', question: 'Which stock or fund did the most senators trade?' },
+  { insightId: 'supreme-court-cases', question: 'How often does the Supreme Court change its own precedent?' },
 ];
 
 /** Home questions, each answered in part by the current figure from its dashboard. */
-export function buildHomeNextQuestions(
-  insights: InsightDashboard[],
-  topicsIndex: CrsTopicsIndexPayload | null
-): NextQuestionLink[] {
+export function buildHomeNextQuestions(insights: InsightDashboard[]): NextQuestionLink[] {
   const own: NextQuestionLink[] = [];
-  const busiest = topicsIndex?.topCurrentCongress[0];
-  if (busiest) {
-    own.push({
-      question: 'Which policy areas have the most bills this Congress?',
-      href: '#/topics',
-      hint: `${busiest.name} leads so far, with ${busiest.currentCongressBills.toLocaleString('en-US')} bills in the ${formatOrdinal(busiest.currentCongress)} Congress.`,
-    });
-  }
   for (const { insightId, question } of HOME_QUESTIONS) {
     const headline = insights
       .find((i) => i.id === insightId && i.dataSource === 'live')

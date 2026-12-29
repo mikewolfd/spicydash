@@ -12,7 +12,7 @@ export const SITE_INDEPENDENCE_NOTE =
 export const SITE_PURPOSE = `${SITE_NAME} makes public federal records easier to find and understand. See how members of Congress voted and what bills they introduced, explore federal spending, and follow the agency rules and programs that affect you.`;
 
 /** Why one site: Home shows it under the headline. */
-export const SITE_PROMISE = `${SITE_NAME} connects public records on votes, spending, lobbying, rules and court cases, so you can see how they fit together and find the answer yourself.`;
+export const SITE_PROMISE = `${SITE_NAME} connects federal records on votes, spending, lobbying, rules and court cases, so you can follow a company, person or agency across them and find the answer yourself.`;
 
 /** What the menu calls the page for looking up companies, agencies and people and what connects them. */
 export const ENTITIES_PAGE_NAME = 'Connections';

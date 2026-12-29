@@ -105,7 +105,7 @@ export function HomeHeroSection({
           href="#/about"
           className="mt-1 inline-flex min-h-11 items-center text-base font-medium text-link underline-offset-2 hover:underline sm:min-h-8"
         >
-          New here? See how to use it, with or without AI.
+          New here? See how to use SpicyGov, with or without AI.
         </a>
 
         <div className="mt-4 max-w-2xl">
@@ -181,8 +181,8 @@ export function HomeHeroSection({
         </div>
 
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-secondary">
-          Have a bigger question, or want to spot a pattern? The records run from Medicare drug
-          spending to foreign aid, and your AI app can search them for you.
+          Search finds a name, topic or law. For a bigger question or a pattern, use your AI app to
+          analyze the records and find insights.
         </p>
         <AskAiButton
           label="Ask with your AI app"

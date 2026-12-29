@@ -105,7 +105,7 @@ export function SearchHomeView({
       />
 
       <NextQuestions
-        questions={buildHomeNextQuestions(insights, topicsIndex)}
+        questions={buildHomeNextQuestions(insights)}
         className="mt-12"
       />
     </main>

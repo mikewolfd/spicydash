@@ -7,7 +7,7 @@ export function CustomAnalysisNote({ className = '' }: { className?: string }) {
     <div className={className}>
       <p>
         Have a specific data question, or need a custom analysis? {CONSULTING_NAME}, run by the maker of{' '}
-        {SITE_NAME}, can help.
+        {SITE_NAME}, can help for a fee.
       </p>
       <ExternalLink href={CONSULTING_CONTACT_URL}>Contact {CONSULTING_NAME}</ExternalLink>
     </div>

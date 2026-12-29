@@ -50,12 +50,12 @@ describe('next questions', () => {
   });
 
   it('uses a dashboard figure on the home page only when it is live', () => {
-    const budget = PUBLISHED_DASHBOARDS.find((d) => d.id === 'federal-budget');
-    assert.ok(budget);
-    const headline = 'FY 2025 federal spending totaled $7.01T';
+    const court = PUBLISHED_DASHBOARDS.find((d) => d.id === 'supreme-court-cases');
+    assert.ok(court);
+    const headline = 'The Supreme Court changed its own precedent in 278 of 29,270 decisions';
     const hintFor = (dataSource: 'live' | 'directory') =>
-      buildHomeNextQuestions([{ ...budget, cardHeadline: headline, dataSource }], null).find(
-        (q) => q.href === '#/dashboard/federal-budget'
+      buildHomeNextQuestions([{ ...court, cardHeadline: headline, dataSource }]).find(
+        (q) => q.href === '#/dashboard/supreme-court-cases'
       )?.hint;
     assert.equal(hintFor('live'), headline);
     assert.notEqual(hintFor('directory'), headline);

@@ -17,6 +17,8 @@ const LIVE_BUDGET = {
   updatedDate: 'Dec 19, 2026',
 };
 
+const COURT_HEADLINE = 'The Supreme Court changed its own precedent in 278 of 29,270 decisions';
+const LIVE_COURT = { ...LIVE_BUDGET, id: 'supreme-court-cases', cardHeadline: COURT_HEADLINE };
 const TOPICS_INDEX = {
   releaseId: RELEASE_ID,
   releaseShortId: RELEASE_ID.slice(0, 12),
@@ -59,7 +61,7 @@ describe('App', () => {
             ? mockJsonResponse({ error: 'down' }, 503)
             : mockJsonResponse({ ...TOPICS_PAYLOAD, updatedDate: topicsUpdatedDate });
         case '/data/insights.json.gz':
-          return mockJsonResponse({ releaseId: RELEASE_ID, source: 'live', insights: [LIVE_BUDGET] });
+          return mockJsonResponse({ releaseId: RELEASE_ID, source: 'live', insights: [LIVE_BUDGET, LIVE_COURT] });
         case '/data/insights/federal-budget.json.gz':
           return mockJsonResponse({ releaseId: RELEASE_ID, source: 'live', insight: LIVE_BUDGET, staleData, missingParts });
         case '/data/activity.json.gz':
@@ -178,14 +180,12 @@ describe('App', () => {
     assert.ok(screen.getAllByRole('link', { name: 'Recent activity' }).length > 0);
   });
 
-  it('asks home page questions that current figures answer', async () => {
+  it('asks home page questions that current figures answer, without repeating a figure shown above', async () => {
     const { within } = await import('@testing-library/react');
     const screen = await openApp('#/');
     const questions = within(screen.getByTestId('next-questions'));
-    assert.ok(await questions.findByText('FY 2025 federal spending totaled $7.01T'));
-    assert.ok(
-      await questions.findByText('Health leads so far, with 1,840 bills in the 119th Congress.')
-    );
+    assert.ok(await questions.findByText(COURT_HEADLINE));
+    assert.ok(!questions.queryByText('FY 2025 federal spending totaled $7.01T'));
   });
 
   it('puts live findings on the dashboard cards', async () => {
@@ -227,7 +227,7 @@ describe('App', () => {
     const about = screen.getByRole('main');
     const entities = within(footer).getByRole('link', { name: 'Connections' });
     assert.ok(entities.getAttribute('href') === '#/entities' && !entities.hasAttribute('target'));
-    const related = within(footer).getByRole('navigation', { name: 'Related sites' });
+    const related = within(footer).getByRole('navigation', { name: 'Sister projects' });
     const sites = within(related).getAllByRole('link') as HTMLAnchorElement[];
     assert.deepEqual(sites.map((link) => link.href), Object.values(SISTER_SITES).map((site) => site.url));
     assert.ok(sites.every((link) => link.origin !== new URL(SITE_ADDRESS).origin && link.target === '_blank'));

@@ -317,7 +317,8 @@ function AppFooter({
           </ExternalLink>
         </nav>
       </div>
-      <nav aria-label="Related sites" className="mx-auto flex max-w-6xl flex-wrap gap-x-5 border-t border-line-subtle px-4 py-3 sm:px-6">
+      <nav aria-label="Sister projects" className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 border-t border-line-subtle px-4 py-3 sm:px-6">
+        <span className="text-xs text-ink-secondary">Sister projects</span>
         {Object.values(SISTER_SITES).map((site) => (
           <ExternalLink key={site.url} href={site.url} compact>{site.name}</ExternalLink>
         ))}

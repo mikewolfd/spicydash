@@ -136,13 +136,12 @@ export function Header({
                 ✳
               </span>
             </a>
-            <ExternalLink
-              href={DDK_CATALOG_WEB_URL}
-              variant="plain"
-              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-card px-3 text-sm font-semibold text-ink transition-colors hover:border-accent-line hover:bg-subtle hover:text-link"
+            <a
+              href="#/about"
+              className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-md border border-line-strong bg-card px-3 text-sm font-semibold text-ink transition-colors hover:border-accent-line hover:bg-subtle hover:text-link"
             >
-              <span>Catalog</span>
-            </ExternalLink>
+              About
+            </a>
           </div>
           <nav
             aria-label="Primary navigation"

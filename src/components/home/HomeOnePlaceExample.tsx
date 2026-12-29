@@ -16,7 +16,7 @@ const COMPANY_HREF = buildDestinationHref({
 const FINDINGS: readonly { source: string; finding: string }[] = [
   { source: 'Senate lobbying reports', finding: 'It reported spending $10.6 million on lobbying in 2025.' },
   { source: 'Congressional hearing records', finding: 'Its chief executive testified in May 2023.' },
-  { source: 'White House meeting log', finding: 'It asked for a meeting about a drug pricing rule, held in January 2024.' },
+  { source: 'White House meeting log', finding: 'It asked for a meeting about a drug pricing rule. The meeting was held in January 2024.' },
   { source: 'Election commission filings', finding: 'It has had a political action committee since 1979.' },
 ];
 

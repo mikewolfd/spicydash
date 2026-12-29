@@ -61,8 +61,15 @@ const DRUG_COSTS = ask(
   'Which drugs does Medicare Part D spend the most on, and how much is that per patient?',
   'Use the newest year. The amounts are before rebates.'
 );
+const DRUG_COST_PER_PATIENT = ask(
+  'How much per patient does Medicare Part D spend on its costliest drugs?',
+  'Take the 10 drugs with the most spending in the newest year. The amounts are before rebates.'
+);
+/** About's three. The last one follows a company across sources, as the example on Home does. */
+export const ABOUT_AI_QUESTIONS: readonly AskAiStarter[] = [...GENERAL_AI_QUESTIONS.slice(0, 2), ONE_COMPANY];
+
 /** Home's three. The first two need records from more than one source, which is what the site is for. */
-export const HOME_AI_QUESTIONS: readonly AskAiStarter[] = [AWARDS_AND_LOBBYING, RULES_WITH_MOST_COMMENTS, DRUG_COSTS];
+export const HOME_AI_QUESTIONS: readonly AskAiStarter[] = [AWARDS_AND_LOBBYING, RULES_WITH_MOST_COMMENTS, DRUG_COST_PER_PATIENT];
 
 const PAYMENTS_TO_DOCTORS = ask(
   'What do drug and device makers pay doctors for, and which companies pay the most?',

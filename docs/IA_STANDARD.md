@@ -161,7 +161,7 @@ The slugs and titles come from `src/data/dashboardCatalog.ts`; the tabs, in the 
 
 **IA-06 (`SCRIPT`):** Top header (`src/components/Header.tsx`) MUST contain at most **5 primary internal destinations** plus external catalog utility links, fitting on **1 row at `1280px`** and **2 compact rows (no horizontal overflow, 44px touch targets) at `390px`**:
 - **Desktop (`1280px`)** shows `SpicyGov` (home link) | `Dashboards` (`#/dashboards`), `Connections` (`#/entities`), `Topics` (`#/topics`), `Recent activity` (`#/activity`), `Search` (`#/search`) | `About` (`#/about`), `Ask your AI` (opens the prompt window), `Data catalog` (external).
-- **Phone (`390px`)** shows `SpicyGov` and `Catalog` on the first row and `Dashboards`, `Connections`, `Topics`, `Recent activity`, `Search` on the second. The links wrap on narrower screens.
+- **Phone (`390px`)** shows `SpicyGov` and `About` on the first row and `Dashboards`, `Connections`, `Topics`, `Recent activity`, `Search` on the second. The links wrap on narrower screens.
 
 **IA-07 (`SCRIPT`):** `aria-current="page"` MUST be set on the exact active top-nav link for **every** page type:
 - `#/` → brand link (`SpicyGov home`) carries `aria-current="page"`.
