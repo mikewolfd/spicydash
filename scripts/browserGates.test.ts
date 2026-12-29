@@ -462,6 +462,16 @@ test('requests to other hosts and repeated API calls are recorded', () => {
   assert.deepEqual([...net.apiCallCounts], [['/data/topics.json.gz', 2]]);
 });
 
+test('a page may ask only the outside address it names', () => {
+  const page = new EventEmitter();
+  const net = attachNetworkTracker(
+    page as unknown as Parameters<typeof attachNetworkTracker>[0], 'http://localhost:3000', 'https://search.example.com/api/search');
+  for (const url of ['https://search.example.com/api/search?q=EPA', 'https://other.example.com/api/search', 'https://search.example.com/track']) {
+    page.emit('request', { url: () => url, method: () => 'GET' });
+  }
+  assert.deepEqual([...net.thirdPartyHosts], ['other.example.com', 'search.example.com']);
+});
+
 // --- Visual gate -------------------------------------------------------------------------
 
 test('options that select nothing are errors, and screenshot targets are real pages', () => {
@@ -497,6 +507,14 @@ test('the visual audit runs as page text and finds each kind of defect', () => {
     [`<button data-primary-action="true">a</button><button data-primary-action="true">b</button>`, 'extra-primary-button'],
   ];
   for (const [html, kind] of cases) assert.ok(kinds(auditOf(html)).includes(kind as never), `${kind}: ${kinds(auditOf(html)).join()}`);
+});
+
+test('rows are shown twice only when both copies are on screen', () => {
+  const withTable = (table: string) => kinds(auditOf(`<main><ul><li data-phone-record="true">Row</li></ul><div>${table}</div></main>`, 390));
+  const table = '<div><table><tbody><tr><td>Row</td></tr></tbody></table></div>';
+  assert.ok(withTable(table).includes('table-shown-twice'));
+  assert.ok(withTable(`<details open><summary>All rows</summary>${table}</details>`).includes('table-shown-twice'));
+  assert.ok(!withTable(`<details><summary>All rows</summary>${table}</details>`).includes('table-shown-twice'));
 });
 
 test('a "not found" page, console errors and an overlong phone page fail the view', () => {
