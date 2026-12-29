@@ -6,11 +6,11 @@ The types are `SearchEngine`, `MultiCatalogSearchResponse`, `LiveSearchMatch` an
 
 ## The request
 
-A search is `engine.search(query, { exact })`. It runs in the reader's browser, so an engine that is a separate service must allow requests from the site's address.
+A search is `engine.search(query, { exact, onLocal })`. It runs in the reader's browser, so an engine that is a separate service must allow requests from the site's address.
 
 - `query` is what the reader typed. The site asks for every query of two or more characters, including ZIP codes and other things the built-in search cannot answer.
 - `exact` is true after the reader rejects a spelling correction. Search for the words as typed and return no `correction`.
-- The search box asks after a pause of 180 ms in typing, and nothing is suggested until the answer arrives. The budget is 400 ms for 95% of answers (`UX-54` in `UX_DESIGN_STANDARD.md`).
+- The search box asks after a pause of 180 ms in typing. The optional `onLocal` callback shows local matches while the same request waits for live records. Only the final answer enters the results cache. The budget is 400 ms for 95% of answers (`UX-54` in `UX_DESIGN_STANDARD.md`).
 - To report a failure, throw. The reader then sees "Search unavailable" and a retry button. An empty answer means that nothing matched.
 
 ## The answer
@@ -93,6 +93,10 @@ Two lookups do not go through the engine. The connection tracer finds its two na
 
 ## The built-in search and live DDK adapter
 
-`src/main.tsx` wires `src/utils/ddkSearchEngine.ts` through `provideSearchEngine()` so Node scripts (`npm run check:search`) stay deterministic offline by default. That adapter queries `https://ddk.spicygov.ai/api/search` (handling both DDK Viewer `results[]` with `locator.primaryKey` and raw `ddk-search-graph-v2` `rows[]`), pins official-ID, alias, and exact-name static hits, guards multi-catalog merges with a quota-bounded round-robin merge, uses a tight timeout and failure cooldown circuit breaker, and degrades seamlessly to `src/utils/siteSearch.ts`.
+`src/main.tsx` loads the DDK adapter through `provideSearchEngine()`. The search box and results page share one request per query and spelling mode. The adapter starts `siteSearch` and the six-catalog request together. It gives the live request 15 seconds by default. A timeout affects that query alone. Network and service failures pause new live requests for 30 seconds.
+
+The adapter reads the viewer’s `results[].locator.primaryKey` and the worker’s `rows[].key`. It accepts hyphens and underscores in dataset names. Records with a supported profile key open that profile. Other known tables use `externalUrl` to open the DDK viewer, filtered on one key field when available. A filter on part of a composite key can return several rows. The adapter discards unknown tables and removes withheld records and matching local copies before the final merge. It keeps official IDs, aliases and exact local matches first, then takes turns across catalogs.
+
+`npm run check:search` tests the built-in search. The adapter tests cover live response formats and the two-stage display.
 
 `src/utils/siteSearch.ts` is the static fallback. It knows official ID numbers, and the names in one published file: agencies, committees, members of Congress, judges, named laws, countries and the best-linked organizations. A second file holds the records that a page description marks with `inSearch`, such as unions and large nonprofits. It does not know bill titles, court case names, or other people and companies, and the results page says so.

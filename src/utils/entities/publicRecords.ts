@@ -41,7 +41,8 @@ export function attributionOf(value: unknown, groups?: unknown): Attribution | u
 export function isPublicRecord(value: unknown): boolean {
   if (!fields(value)) return false;
   for (const [key, field] of Object.entries(value)) {
-    if (/(^|_)(status|resolution_status)$|Status$/.test(key) && String(field).trim().toLowerCase() === 'withdrawn') return false;
+    if (/(^|_)(status|resolution_status)$|Status$/.test(key) && /^(withdrawn|withheld)$/i.test(String(field).trim())) return false;
+    if (key === 'withheld' && (field === true || field === 1)) return false;
     if ((key === 'withdrawn' || key.endsWith('_withdrawn') || key.endsWith('Withdrawn')) && field !== false && field !== 0 && field !== BigInt(0) && field != null) return false;
     if ((key === 'audience' || key === 'audienceScope' || key === 'audience_scope') &&
         typeof field === 'string' && field !== 'publishable') return false;

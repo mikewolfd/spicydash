@@ -8,9 +8,8 @@ import type {
 } from '../types/entities';
 import { sanitizeExternalUrl } from '../utils/civicPrimitives';
 import { findSitePages } from '../utils/sitePages';
-import { classifyFetchError, type SafeErrorInfo } from '../utils/userSafeError';
 import { useIsPhone } from './useMediaQuery';
-import { loadSearch, readLoadedSearch } from './searchRequests';
+import { useSearchRequest } from './searchRequests';
 import { useSlowLoading } from './useSlowLoading';
 
 const MIN_QUERY_CHARS = 2;
@@ -89,7 +88,7 @@ function dashboardItem(insight: InsightDashboard): SearchDropdownItem {
 function recordItem(m: MultiCatalogSearchResponse['matches'][number]): SearchDropdownItem {
   return {
     kind: 'archetype',
-    id: `live-${m.archetype}-${m.key}`,
+    id: `live-${m.externalUrl ?? m.archetype}-${m.key}`,
     title: m.title,
     subtitle: m.subtitle,
     credits: m.credits,
@@ -129,52 +128,6 @@ function buildSearchSuggestions(
   return items
     .filter(({ id }) => !seen.has(id) && seen.add(id))
     .slice(0, SUGGESTION_LIMIT);
-}
-
-/**
- * The search answer for the text in the box. The answer is tied to its text, so a
- * late answer to older text is never shown.
- */
-function useSuggestedAnswer(trimmed: string, open: boolean) {
-  const [answer, setAnswer] = useState<{
-    query: string;
-    response?: MultiCatalogSearchResponse;
-    error?: SafeErrorInfo;
-  } | null>(null);
-  const current = useMemo(() => {
-    if (answer?.query === trimmed) return answer;
-    const loaded = trimmed.length >= MIN_QUERY_CHARS ? readLoadedSearch(trimmed) : undefined;
-    return loaded ? { query: trimmed, response: loaded } : null;
-  }, [answer, trimmed]);
-  const isPending = open && trimmed.length >= MIN_QUERY_CHARS && current === null;
-
-  useEffect(() => {
-    if (!isPending) return;
-    let active = true;
-    const timer = setTimeout(() => {
-      loadSearch(trimmed)
-        .then((response) => {
-          if (active) setAnswer({ query: trimmed, response });
-        })
-        .catch((err: unknown) => {
-          console.warn('[useSearchBarState] suggestions failed:', err);
-          if (active) {
-            setAnswer({ query: trimmed, error: classifyFetchError(err, 'instant suggestions') });
-          }
-        });
-    }, 180);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [trimmed, isPending]);
-
-  return {
-    response: current?.response,
-    error: current?.error ?? null,
-    isPending,
-    retry: () => setAnswer(null),
-  };
 }
 
 /** Text for the screen-reader status line under the search box. */
@@ -220,8 +173,8 @@ export function useSearchBarState({
     placeholder ?? (isPhone ? 'Name or ID' : 'Name, topic, law, agency or federal ID');
 
   const trimmed = value.trim();
-  const lookup = useSuggestedAnswer(trimmed, open);
-  const suggestionsSlow = useSlowLoading(lookup.isPending);
+  const lookup = useSearchRequest(trimmed.length >= MIN_QUERY_CHARS ? trimmed : null, false, 'suggestions', open);
+  const suggestionsSlow = useSlowLoading(lookup.loading);
   const suggestionsError = lookup.error?.userMessage ?? null;
   const correction = lookup.response?.correction;
   const correctionLabel = correction
@@ -248,7 +201,7 @@ export function useSearchBarState({
     canLookUp: trimmed.length >= MIN_QUERY_CHARS,
     count: suggestions.length,
     error: suggestionsError,
-    isPending: lookup.isPending,
+    isPending: lookup.loading,
     isSlow: suggestionsSlow,
     correctionLabel,
   });

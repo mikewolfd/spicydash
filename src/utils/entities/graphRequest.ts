@@ -1,4 +1,4 @@
-import { AI_CONNECTION_URL } from '../../config/catalogUrls.ts';
+import { AI_CONNECTION_URL, DDK_ROW_SEARCH_ORIGIN } from '../../config/catalogUrls.ts';
 import { isAllowedDdkEndpointUrl, readBoundedJson, strictBrowserFetch } from '../api.ts';
 import { discardBody } from '../ddkFetch.ts';
 import { isPlainRecord, SpicyEntitiesClientError } from './transport.ts';
@@ -49,9 +49,18 @@ export function serviceUnavailable(err: unknown): boolean {
     (err instanceof SpicyEntitiesClientError && err.code === 'unavailable');
 }
 
+/** The direct row worker is allowed only for graph queries, never as a file or search origin. */
+export function isAllowedGraphApiUrl(url: string, allowLocalHttp = false): boolean {
+  if (isAllowedDdkEndpointUrl(url, allowLocalHttp)) return true;
+  if (!URL.canParse(url)) return false;
+  const endpoint = new URL(url);
+  return endpoint.origin === DDK_ROW_SEARCH_ORIGIN && !endpoint.username && !endpoint.password &&
+    /^\/[a-z0-9-]+\/graph\/(paths|neighbors)\/?$/.test(endpoint.pathname);
+}
+
 export async function postGraph(url: string, body: object, options: GraphRequestOptions = {}): Promise<unknown> {
   const mcp = url === AI_CONNECTION_URL;
-  if (!mcp && !isAllowedDdkEndpointUrl(url, options.allowLocalHttp)) throw new Error('Disallowed graph API URL.');
+  if (!mcp && !isAllowedGraphApiUrl(url, options.allowLocalHttp)) throw new Error('Disallowed graph API URL.');
   const timeout = AbortSignal.timeout(options.timeoutMs ?? 4_000);
   const signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout;
   signal.throwIfAborted();

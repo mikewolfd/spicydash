@@ -1,5 +1,5 @@
-import { checkGraphAccess } from './graphRequest.ts';
-import { ALLOWED_DDK_HOSTS, SPICYENTITIES_PUBLICATION_URL } from '../../config/catalogUrls.ts';
+import { checkGraphAccess, isAllowedGraphApiUrl } from './graphRequest.ts';
+import { SPICYENTITIES_PUBLICATION_URL } from '../../config/catalogUrls.ts';
 import {
   FORBIDDEN_INTERNAL_TABLES,
   FORBIDDEN_TABLE_PREFIXES,
@@ -247,11 +247,7 @@ function parseGraphApiUrl(rawUrl: unknown, allowLocalHttp: boolean): string | un
   if (!isAllowedProtocol(parsed, allowLocalHttp) || parsed.username || parsed.password) {
     throw new SpicyEntitiesClientError('graphArtifacts.graphApiUrl must use HTTPS without credentials', 'security');
   }
-  const isLoopback =
-    allowLocalHttp &&
-    parsed.protocol === 'http:' &&
-    (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost');
-  if (!isLoopback && !ALLOWED_DDK_HOSTS.has(parsed.hostname)) {
+  if (!isAllowedGraphApiUrl(parsed.href, allowLocalHttp)) {
     throw new SpicyEntitiesClientError(
       `graphArtifacts.graphApiUrl host "${parsed.hostname}" is not allowlisted`,
       'security'

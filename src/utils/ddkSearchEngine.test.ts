@@ -305,3 +305,112 @@ describe('ddk-search-graph-v2 search adapter', () => {
     assert.equal(correctedRes.aliasNote, undefined);
   });
 });
+
+describe('live catalog routing', () => {
+  // Reduced from the 2026-12-28 all-catalog climate and election responses.
+  const results = [
+    { title: 'Michael MacCracken', score: 8.928653717041016, snippet: { text: 'Michael MacCracken\nClimate Institute' },
+      locator: { catalogId: 'congressional-tech', dataset: 'witnesses', primaryKey: { witness_key: 'f236eaa0c1db0fc3' } } },
+    { title: 'Solutions Project Inc',
+      locator: { catalogId: 'eavs-clc', dataset: 'irs-990-election-grants-2021-2025', primaryKey: { grant_uid: '8c61ec4c70582abd9b17cd96' } } },
+    { title: 'Climate change and greenhouse gases',
+      locator: { catalogId: 'refspec', dataset: 'atlas-concepts', primaryKey: { resource: 'urn:ref:source-concept:v2:loc-lst:019fc9f2-c758-71a3-b7c0-6df6d6d2f3d8' } } },
+    { title: 'Climate Services Advisory Committee', score: '21.409547805786133', publication_date: '2024-11-20',
+      locator: { catalogId: 'spicygov', dataset: 'federal-register-documents', primaryKey: { document_number: '2024-27064', publication_date: '2024-11-20' } } },
+    { title: 'Presidential Election', metadata: { primary_role: 'hearing_witness', status: 'active' },
+      locator: { catalogId: 'spicyentities', dataset: 'people', primaryKey: { person_id: 'person:a9bfaaa18d4264ec' } } },
+    { title: 'Election', collection: 'state_comments', id: 'state_comments:VA:86343',
+      locator: { catalogId: 'spicyregs', dataset: 'state-comments', primaryKey: { jurisdiction: 'VA', comment_id: 86343 } } },
+    { title: 'SUTTER COUNTY',
+      locator: { catalogId: 'eavs-clc', dataset: 'timeseries', primaryKey: { eavs_row_id: '2020|CA|0610100000|SUTTER COUNTY|1' } } },
+    { title: 'Iowa 2nd Congressional District Election Contest',
+      locator: { catalogId: 'eavs-clc', dataset: 'purcell-litigation-cases', primaryKey: { case_uid: 'democracy_docket:1230' } } },
+  ];
+
+  it('keeps the source catalog, uses viewer field filters and preserves native dossier IDs', () => {
+    const { candidates } = normalizeDdkSearchResponse({ results, page: 1, limit: 48, hasMore: true });
+    assert.deepEqual(candidates.map(({ match }) => match.catalog), results.map((row) => row.locator.catalogId));
+    assert.equal(mergeSearchMatchesSafely([], candidates).length, results.length);
+    assert.equal(candidates[3].score, 21.409547805786133);
+    for (const [i, { match }] of candidates.entries()) {
+      const { catalogId, dataset, primaryKey } = results[i].locator;
+      if (dataset === 'atlas-concepts') {
+        assert.equal(match.archetype, 'atlas-concept');
+        assert.equal(match.key, primaryKey.resource);
+        assert.equal(match.externalUrl, undefined);
+        continue;
+      }
+      const url = new URL(match.externalUrl!);
+      const [field, value] = dataset === 'state-comments' ? ['comment_id', '86343'] : Object.entries(primaryKey)[0];
+      assert.equal(url.origin + url.pathname, 'https://ddk.spicygov.ai/table');
+      assert.deepEqual(Object.fromEntries(url.searchParams), { catalog: catalogId, dataset, find: field, is: value });
+    }
+    const native = normalizeDdkSearchResponse({ results: [
+      { title: 'Bill', locator: { dataset: 'congress-bills', primaryKey: { bill_id: '119-hr-1' } } },
+      { title: 'Report', locator: { dataset: 'crs-reports', primaryKey: { report_id: 'R41302', update_date: '2025-06-20T19:53:57+00:00' } } },
+    ] });
+    assert.deepEqual(native.candidates.map(({ match }) => [match.archetype, match.key, match.externalUrl]),
+      [['bill-diff', '119-hr-1', undefined], ['crs-report', 'R41302', undefined]]);
+  });
+
+  it('handles both spellings of known tables without guessing a dossier from a row ID', () => {
+    const datasets = ['documents', 'court-opinions', 'court-parentheticals', 'courtlistener-bankruptcy-dockets',
+      'federal-register-document-bodies', 'cfr-sections', 'sam-entities', 'proceedings', 'lobbying-activities',
+      'house-disbursements', 'fcc-filings', 'people', 'witnesses', 'state-comments', 'purcell-litigation-cases'];
+    for (const dataset of datasets) {
+      const rows = [dataset, dataset.replaceAll('-', '_')].map((name) => ({ dataset: name, title: 'Report', key: ['r1'] }));
+      const { candidates } = normalizeDdkSearchResponse({ rows });
+      assert.equal(candidates.length, 2, dataset);
+      assert.equal(candidates[0].match.externalUrl, candidates[1].match.externalUrl);
+      assert.equal(new URL(candidates[0].match.externalUrl!).searchParams.get('dataset'), dataset);
+    }
+  });
+
+  it('keeps different source tables and their credits separate when their primary keys coincide', () => {
+    const document = results[3];
+    const body = { ...document, visibility_rank: 1, attr_group_id: 7,
+      locator: { ...document.locator, dataset: 'federal-register-document-bodies' } };
+    const { candidates } = normalizeDdkSearchResponse({ results: [document, body, body] });
+    const merged = mergeSearchMatchesSafely([], candidates);
+    assert.deepEqual(merged.map((m) => m.credits?.[0].group), [undefined, '7']);
+    assert.match(merged[1].externalUrl!, /dataset=federal-register-document-bodies&/);
+  });
+
+  it('blocks withheld duplicates, nested restrictions, placeholder IDs and unpublished tables', () => {
+    const person = results[4];
+    const { candidates, withheld } = normalizeDdkSearchResponse({ results: [
+      person, { ...person, metadata: { withheld: true } },
+      { ...results[0], locator: { ...results[0].locator, status: 'withheld' } },
+      { ...results[1], locator: { ...results[1].locator, dataset: 'unpublished-election-table' } },
+      { ...results[3], locator: { ...results[3].locator, primaryKey: { document_number: 'unknown', publication_date: '2024-11-20' } } },
+      { ...results[5], locator: { ...results[5].locator, primaryKey: { jurisdiction: 'VA', comment_id: 'redacted' } } },
+      { ...results[0], locator: { ...results[0].locator, catalogId: 'eavs-clc' } },
+      { title: 'Bad route', dataset: 'constructor', key: 'r1' },
+      { title: 'Bad key', dataset: 'court-opinions', key: ['0000'], id: 'another-id' },
+      { title: 'Permitted', locator: { catalogId: 'spicygov', dataset: 'sam-entities', primaryKey: { uei: 'M54ZSV3PLA76', entity_eft_indicator: '' } } },
+    ] });
+    assert.deepEqual(candidates.map(({ match }) => match.key), ['M54ZSV3PLA76']);
+    assert.ok(withheld?.has('person:a9bfaaa18d4264ec'));
+    assert.deepEqual(normalizeDdkSearchResponse({ results, audience: 'restricted' }).candidates, []);
+  });
+
+  it('accepts responses beyond 350 ms and does not suppress the next query after one slow timeout', async () => {
+    let calls = 0;
+    const engine = createDdkSearchEngine({
+      fallback: makeFallback(),
+      fetchImpl: async (_, init) => {
+        calls++;
+        if (calls === 1) {
+          await new Promise((resolve) => setTimeout(resolve, 425));
+          init?.signal?.throwIfAborted();
+        }
+        if (calls === 2) throw new DOMException('Delayed search', 'TimeoutError');
+        return Response.json({ results });
+      },
+    });
+    assert.equal((await engine.search('climate', { exact: false })).matches.length, results.length);
+    assert.equal((await engine.search('slow', { exact: false })).matches.length, 0);
+    assert.equal((await engine.search('election', { exact: false })).matches.length, results.length);
+    assert.equal(calls, 3);
+  });
+});

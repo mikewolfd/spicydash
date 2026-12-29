@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type {
   InsightDashboard,
   LiveSearchMatch,
@@ -10,8 +10,7 @@ import type { NameAnswer } from '../types/nameLookup';
 import { VERIFIED_SEARCH_EXAMPLES } from '../data/searchAliases';
 import { groupDirectoryMatches } from '../utils/searchMatching';
 import { findSitePages } from '../utils/sitePages';
-import { classifyFetchError, type SafeErrorInfo } from '../utils/userSafeError';
-import { loadSearch, readLoadedSearch } from './searchRequests';
+import { useSearchRequest } from './searchRequests';
 import { useSlowLoading } from './useSlowLoading';
 
 const MIN_QUERY_CHARS = 2;
@@ -78,57 +77,6 @@ function mapResponseToMeta(res: MultiCatalogSearchResponse | undefined): SearchM
   };
 }
 
-interface SearchOutcome {
-  key: string;
-  response?: MultiCatalogSearchResponse;
-  error?: SafeErrorInfo;
-}
-
-/**
- * Runs the search for `query`, or nothing when it is null. The answer is tied
- * to its request, so a new query is "loading" from its very first render.
- */
-function useSearchRequest(query: string | null, exact: boolean) {
-  const [retryNonce, setRetryNonce] = useState(0);
-  const [settled, setSettled] = useState<SearchOutcome | null>(null);
-  const requestKey = query === null ? '' : `${exact ? 1 : 0}:${retryNonce}:${query}`;
-  const loaded = useMemo(
-    () => (query === null ? undefined : readLoadedSearch(query, exact)),
-    [query, exact]
-  );
-
-  useEffect(() => {
-    if (query === null || loaded) return;
-    let active = true;
-    const timer = setTimeout(() => {
-      loadSearch(query, exact)
-        .then((response) => {
-          if (active) setSettled({ key: requestKey, response });
-        })
-        .catch((err: unknown) => {
-          console.warn('[useSearchResults] search failed:', err);
-          if (active) setSettled({ key: requestKey, error: classifyFetchError(err, 'search results') });
-        });
-    }, 100);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [query, exact, loaded, requestKey]);
-
-  const outcome: SearchOutcome | null = loaded
-    ? { key: requestKey, response: loaded }
-    : settled?.key === requestKey
-      ? settled
-      : null;
-  return {
-    response: outcome?.response,
-    error: outcome?.error ?? null,
-    loading: query !== null && outcome === null,
-    retry: useCallback(() => setRetryNonce((n) => n + 1), []),
-  };
-}
-
 export function useSearchResults(
   query: string,
   insights: InsightDashboard[],
@@ -140,7 +88,7 @@ export function useSearchResults(
 
   const { response, error, loading: searchLoading, retry: retrySearch } = useSearchRequest(
     trimmedQuery.length >= MIN_QUERY_CHARS ? trimmedQuery : null,
-    exactOnly
+    exactOnly, 'results'
   );
   const searchSlow = useSlowLoading(searchLoading);
   const meta = useMemo(() => mapResponseToMeta(response), [response]);
@@ -155,7 +103,7 @@ export function useSearchResults(
   const traceableMatch = useMemo(
     () =>
       liveMatches.find(
-        (m) => m.engineGroup === 'organizations' || m.engineGroup === 'people'
+        (m) => !m.externalUrl && (m.engineGroup === 'organizations' || m.engineGroup === 'people')
       ),
     [liveMatches]
   );

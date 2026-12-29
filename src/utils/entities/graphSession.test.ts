@@ -125,7 +125,7 @@ test('both eager and range-read graph nodes credit the named source behind each 
   }
 });
 
-test('repeated live 404s share one pinned graph, but a 403 or dated request never reuses it', async (t) => {
+test('live 404, 500 and 501 responses share one pinned graph, but a 403 or dated request never reuses it', async (t) => {
   const { nodes, topology } = manifest.graphArtifacts!;
   const publication = {
     schemaVersion: 'spicyentities.publication.v2', releaseId: 'test-release', lockSha256: 'a'.repeat(64),
@@ -153,11 +153,13 @@ test('repeated live 404s share one pinned graph, but a 403 or dated request neve
   assert.equal(short.found, false);
   assert.equal(longer.hopCount, 2);
   assert.equal(longer.manifest?.releaseId, publication.releaseId);
-  assert.equal((await trace(4)).manifest, longer.manifest);
+  for (status of [500, 501]) {
+    assert.equal((await trace(4)).manifest, longer.manifest);
+  }
   await assert.rejects(findPath('org:alpha', 'org:omega', 2, { minHops: 1, asOfYear: 2024 }), { code: 'unavailable' });
   status = 403;
   await assert.rejects(trace(3), { status: 403 });
-  assert.equal(liveReads, 5);
+  assert.equal(liveReads, 6);
   assert.equal(manifestReads, 1);
   assert.deepEqual(wholeFileReads.sort(), [nodes.url, topology.url].sort());
 });

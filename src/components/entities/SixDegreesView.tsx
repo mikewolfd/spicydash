@@ -232,7 +232,7 @@ function resolveCandidateGraphApiUrl(
 ): string | null {
   const advertised = manifest.graphArtifacts?.graphApiUrl;
   if (advertised && isAllowedGraphApiUrl(advertised)) return advertised;
-  if (remoteWorkerUrl && /\/api\/graph\/?$/i.test(remoteWorkerUrl) && isAllowedGraphApiUrl(remoteWorkerUrl)) {
+  if (remoteWorkerUrl && isAllowedGraphApiUrl(remoteWorkerUrl) && /\/(?:api\/graph|[a-z0-9-]+\/graph\/paths)\/?$/i.test(new URL(remoteWorkerUrl).pathname)) {
     return remoteWorkerUrl;
   }
   return GRAPH_PATHS_URL;

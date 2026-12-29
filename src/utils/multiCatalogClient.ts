@@ -78,15 +78,23 @@ export function provideSearchEngine(loader: () => Promise<SearchEngine>): void {
   loadSearchEngine = loader;
 }
 
-export async function fetchMultiCatalogSearch(
-  query: string,
-  options?: { exact?: boolean }
-): Promise<MultiCatalogSearchResponse> {
-  const result = await (await loadSearchEngine()).search(query, { exact: options?.exact ?? false });
+function publicSearchResponse(result: MultiCatalogSearchResponse): MultiCatalogSearchResponse {
   return { ...result, matches: result.matches.filter(safeRecordTree).map((match) => {
     const credits = match.credits ?? creditsOf(match);
     return credits.length ? { ...match, credits } : match;
   }) };
+}
+
+export async function fetchMultiCatalogSearch(
+  query: string,
+  options?: { exact?: boolean; onLocal?: (response: MultiCatalogSearchResponse) => void }
+): Promise<MultiCatalogSearchResponse> {
+  const onLocal = options?.onLocal;
+  const result = await (await loadSearchEngine()).search(query, {
+    exact: options?.exact ?? false,
+    onLocal: onLocal && ((local) => onLocal(publicSearchResponse(local))),
+  });
+  return publicSearchResponse(result);
 }
 
 /** Trails depend on the record type only, so they are not repeated in every record. */

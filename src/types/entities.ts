@@ -99,6 +99,7 @@ export interface LiveSearchMatch {
     | 'refspec'
     | 'congressional-tech'
     | 'spicyregs'
+    | 'eavs-clc'
     | 'curated';
   identifierMatched?: string;
   conflictFlag?: boolean;
@@ -157,7 +158,11 @@ export interface MultiCatalogSearchResponse {
 /** Answers searches. All matching happens behind this, none in the browser. */
 export interface SearchEngine {
   /** `exact` asks for the words as typed, without a spelling correction. */
-  search(query: string, options: { exact: boolean }): Promise<MultiCatalogSearchResponse>;
+  search(query: string, options: {
+    exact: boolean;
+    /** A usable local answer while live records are loading. Only the returned answer is final. */
+    onLocal?: (response: MultiCatalogSearchResponse) => void;
+  }): Promise<MultiCatalogSearchResponse>;
 }
 
 export interface ExecutiveOrderSection {

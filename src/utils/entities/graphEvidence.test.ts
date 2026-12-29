@@ -5,7 +5,7 @@ import { readBoundedJson } from '../api.ts';
 import { createDdkSearchEngine, normalizeDdkSearchResponse } from '../ddkSearchEngine.ts';
 import { providerLane, providerLink } from '../providerOwnership.ts';
 import { unpackNames } from './connectionFiles.ts';
-import { queryDdkGraphPaths } from './ddkGraphClient.ts';
+import { isAllowedGraphApiUrl, queryDdkGraphNeighbors, queryDdkGraphPaths } from './ddkGraphClient.ts';
 import { buildNodeTable } from './graphCore.ts';
 import { fetchMacro, stressTest } from './graphFindings.ts';
 import { checkGraphAccess, MAX_FSGX_RANGE, PrivateGraphError, serviceUnavailable } from './graphRequest.ts';
@@ -20,11 +20,11 @@ const serve = (value: unknown): typeof fetch => async () => Response.json(value)
 test('a historical path request nests policy and skips direct links even if the server returns them', async () => {
   const result = await queryDdkGraphPaths(GRAPH_PATHS_URL, { ...options, maxHops: 10, minHops: 2, asOfYear: 2024 }, {
     fetchImpl: async (url, init) => {
-      assert.equal(new URL(String(url)).pathname, '/v1/graph/paths');
+      assert.equal(String(url), 'https://ddk.spicygov.ai/api/graph');
       assert.equal(init?.method, 'POST');
       assert.deepEqual(JSON.parse(String(init.body)), {
-        action: 'paths', catalogId: 'spicyentities', start: ref('org:first'), target: ref('org:last'),
-        direction: 'both', minHops: 2, maxHops: 6, currentOnly: false, asOfYear: 2024, limit: 5,
+        action: 'paths', catalogId: 'spicyentities', start: { dataset: 'organizations', key: ['org:first'] }, target: { dataset: 'organizations', key: ['org:last'] },
+        direction: 'both', minHops: 1, maxHops: 6, currentOnly: false, asOfYear: 2024, limit: 5,
         fsgxPolicy: { blockConduitTransit: true, allowConduitEndpoints: true, excludeSentinels: true },
       });
       return Response.json({ truncated: true, paths: [
@@ -65,6 +65,10 @@ test('withdrawn judges cannot reappear through a local search duplicate, alias, 
   const result = await engine.search('Planted', { exact: false });
   assert.equal(result.matches.length, 0);
   assert.doesNotMatch(JSON.stringify(result), /Protected Judge|person:planted/);
+  const repeat = await engine.search('Planted', {
+    exact: false, onLocal: () => assert.fail('A cached withdrawal must apply before any preview'),
+  });
+  assert.deepEqual(repeat.matches, []);
   const hits = unpackNames({
     ids: ['person:a', 'person:b', 'person:c', 'person:d'], names: ['Planted', 'Planted', 'Public', 'Credit'],
     status: ['withdrawn', 'active', 'active', 'active'], withdrawn: [false, true, false, false],
@@ -239,5 +243,107 @@ test('buffered and streaming tool responses share event parsing and byte limits'
     await assert.rejects(readBoundedJson(response(frame), size - 1, 'witness', true), /exceeded/);
     await assert.rejects(readBoundedJson(response('event: message'), size, 'witness', true), /Missing tool response/);
     await assert.rejects(readBoundedJson(response(frame), size), SyntaxError);
+  }
+});
+
+test('viewer paths use catalog node tables and honor the returned endpoints, pagination and withdrawals', async () => {
+  const start = { dataset: 'organizations', key: ['org:first'] };
+  const target = { dataset: 'people', key: ['person:last'], external: false };
+  const destination = { ...options, dstEntityId: 'person:last' };
+  const edge = { ...hop('person:last'), target, edgeState: { current: true, asserted: true, conflict: false, quarantined: false } };
+  const answer = {
+    schema_version: 'ddk-search-graph-v2', catalog: 'urn:spicyentities:catalog:public',
+    start, target, paths: [{ hops: [edge], score: 1 }], more: true, unread: false,
+  };
+  const result = await queryDdkGraphPaths('https://ddk.spicygov.ai/v1/graph/paths', destination, {
+    fetchImpl: async (url, init) => {
+      assert.equal(String(url), 'https://ddk.spicygov.ai/api/graph');
+      const body = JSON.parse(String(init?.body));
+      assert.deepEqual(body.start, start);
+      assert.deepEqual(body.target, { dataset: 'people', key: ['person:last'] });
+      return Response.json(answer);
+    },
+  });
+  assert.equal(result.truncated, true);
+  assert.deepEqual(result.paths[0].entityIds, ['org:first', 'person:last']);
+  const hidden = { ...edge, target: { ...target, withheld: true } };
+  assert.equal((await queryDdkGraphPaths(GRAPH_PATHS_URL, destination, {
+    fetchImpl: serve({ ...answer, paths: [...answer.paths, { hops: [hidden] }] }),
+  })).found, false);
+  for (const invalid of [{ target: start }, { start: { ...start, withdrawn: true } }, { target: { ...target, sentinel: true } }]) {
+    await assert.rejects(queryDdkGraphPaths(GRAPH_PATHS_URL, destination, { fetchImpl: serve({ ...answer, ...invalid }) }),
+      (err: unknown) => !serviceUnavailable(err));
+  }
+});
+
+test('explicit worker graph paths stay on the worker and keep the v1 entity format', async () => {
+  const worker = 'https://ddk-row-search.mdeeb.workers.dev';
+  assert.equal(isAllowedGraphApiUrl(worker + '/spicyentities/search'), false);
+  assert.equal(isAllowedGraphApiUrl('https://other.workers.dev/v1/graph/paths'), false);
+  for (const prefix of ['v1', 'spicyentities']) {
+    const endpoint = worker + '/' + prefix + '/graph/paths';
+    const result = await queryDdkGraphPaths(endpoint, options, {
+      fetchImpl: async (url, init) => {
+        assert.equal(String(url), endpoint);
+        const body = JSON.parse(String(init?.body));
+        assert.equal(body.start.dataset, prefix === 'v1' ? 'entities' : 'organizations');
+        if (prefix === 'v1') assert.equal(body.fsgxPolicy.blockConduitTransit, true);
+        else assert.equal(body.fsgxPolicy, undefined);
+        return Response.json({ paths: [
+          { hops: [hop('org:last')] },
+          { hops: [{ ...hop('org:mid'), target: { ...ref('org:mid'), conduit: true } }, hop('org:last')] },
+        ] });
+      },
+    });
+    assert.equal(result.paths.length, 1);
+  }
+});
+
+test('a direct-only shortest path is inconclusive when skipping direct links, unlike an empty or refused result', async () => {
+  const indirect = { ...options, minHops: 2 as const };
+  const direct = { hops: [hop('org:last')] };
+  await assert.rejects(queryDdkGraphPaths(GRAPH_PATHS_URL, indirect, {
+    fetchImpl: serve({ paths: [direct] }),
+  }), serviceUnavailable);
+  for (const payload of [{ paths: [] }, { paths: [], unread: true, filteredWithheld: 1 },
+    { paths: [direct], filteredWithheld: 1 }, { paths: [{ ...direct, withdrawn: true }] }]) {
+    const result = await queryDdkGraphPaths(GRAPH_PATHS_URL, indirect, { fetchImpl: serve(payload) });
+    assert.equal(result.found, false);
+  }
+});
+
+test('the viewer returns neighbors as direct hops, with a cursor and no hidden duplicates', async () => {
+  // From the live Congressional Tech response for the Climate Change Education Act.
+  const node = { dataset: 'bills', key: ['116-hr-2349'] };
+  const committee = (code: string) => ({
+    edgeId: 'urn:congressional-tech:relationship:bills_committees', direction: 'out',
+    target: { dataset: 'committees', key: [code], external: false },
+    edgeState: { current: true, asserted: true, conflict: false, quarantined: false },
+    startYear: null, endYear: null, weight: 1,
+  });
+  const allowed = committee('hsed00');
+  const hidden = committee('hsif00');
+  const result = await queryDdkGraphNeighbors(GRAPH_PATHS_URL, node, {
+    catalogId: 'congressional-tech', limit: 3,
+    fetchImpl: async (url, init) => {
+      assert.equal(String(url), 'https://ddk.spicygov.ai/api/graph');
+      const request = JSON.parse(String(init?.body));
+      assert.equal(request.catalogId, 'congressional-tech');
+      assert.equal(request.action, 'neighbors');
+      assert.deepEqual(request.node, node);
+      assert.equal(request.fsgxPolicy.excludeSentinels, true);
+      return Response.json({
+        schema_version: 'ddk-search-graph-v2', catalog: 'urn:congressional-tech:catalog:archive', node,
+        neighbors: [allowed, hidden, { ...hidden, target: { ...hidden.target, withdrawn: true } },
+          { ...committee('hsif18'), edgeState: { conflict: true } }],
+        more: true, unread: false, nextCursor: 'g0:3',
+      });
+    },
+  });
+  assert.deepEqual(result, { neighbors: [allowed], more: true, unread: false, nextCursor: 'g0:3' });
+  for (const status of [404, 500, 501]) {
+    await assert.rejects(queryDdkGraphNeighbors(GRAPH_PATHS_URL, node, {
+      fetchImpl: async () => new Response(null, { status }),
+    }), serviceUnavailable);
   }
 });

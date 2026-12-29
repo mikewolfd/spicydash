@@ -95,7 +95,8 @@ export function releaseManifestKey(pointerUrl: string, releaseId: string): strin
   return new URL(`releases/${releaseId}/catalog/release.manifest.json`, pointerUrl).pathname.slice(1);
 }
 
-/** Fast Search graph routes on the public DDK service. */
-export const GRAPH_PATHS_URL = new URL('/v1/graph/paths', DDK_GRAPH_API_URL).href;
+/** Both the tracer and Six Degrees use the viewer's action-based graph endpoint. */
+export const GRAPH_PATHS_URL = DDK_GRAPH_API_URL;
+export const DDK_ROW_SEARCH_ORIGIN = 'https://ddk-row-search.mdeeb.workers.dev';
 export const GRAPH_MACRO_URL = new URL('/v1/graph/macro', DDK_GRAPH_API_URL).href;
 export const GRAPH_EXPLORE_URL = new URL('/v1/graph/explore', DDK_GRAPH_API_URL).href;

@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { PUBLISHED_DASHBOARDS } from '../data/dashboardDirectory';
 import type { LiveSearchMatch, MultiCatalogSearchResponse } from '../types/entities';
 import { searchAnswer } from '../test/searchAnswer';
+import { createDdkSearchEngine } from '../utils/ddkSearchEngine';
+import { provideSearchEngine } from '../utils/multiCatalogClient';
 import { installTestDom, mockJsonResponse, uninstallTestDom } from '../test/domSetup';
 
 const originalFetch = globalThis.fetch;
@@ -167,6 +169,41 @@ describe('SearchResultsView', () => {
     await screen.findByText('Showing 18 of 48 matches');
     await new Promise((resolve) => setTimeout(resolve, 250));
     assert.deepEqual(requests, ['/test/search?q=veterans']);
+  });
+
+  it('shows local results in both views, shares the pending request and replaces the preview just once', async () => {
+    const { waitFor, within } = await import('@testing-library/react');
+    let finish!: (response: Response) => void;
+    let requests = 0;
+    const local = makeMatch(9, 'Federal agency');
+    const blocked = { ...makeMatch(10, 'Federal agency'), withdrawn: true };
+    const engine = createDdkSearchEngine({
+      fallback: { search: async (query) => searchAnswer({ query, matches: [local, blocked] }) },
+      fetchImpl: async () => {
+        requests++;
+        return new Promise<Response>((resolve) => { finish = resolve; });
+      },
+    });
+    provideSearchEngine(async () => engine);
+    const screen = await renderResults('climate witness');
+    await screen.findByText(local.title);
+    assert.ok(screen.queryByText(blocked.title) === null);
+    // Join the in-flight search after the preview has already arrived.
+    screen.getByRole('combobox').focus();
+    const suggestions = within(await screen.findByRole('listbox'));
+    assert.ok(suggestions.getByText(local.title));
+    assert.equal(requests, 1);
+    finish(Response.json({ results: [
+      { title: 'Michael MacCracken', locator: { catalogId: 'congressional-tech', dataset: 'witnesses',
+        primaryKey: { witness_key: 'witness-42' } } },
+      { title: local.title, dataset: 'entities', key: local.key, withdrawn: true },
+    ] }));
+    await waitFor(() => assert.ok(suggestions.getByText('Michael MacCracken')));
+    const record = within(screen.getByRole('main')).getByRole('link', { name: /Michael MacCracken/ });
+    assert.equal(record.getAttribute('href'),
+      'https://ddk.spicygov.ai/table?catalog=congressional-tech&dataset=witnesses&find=witness_key&is=witness-42');
+    assert.doesNotMatch(document.body.textContent ?? '', /Federal agency number (9|10)/);
+    assert.equal(requests, 1);
   });
 
   it('says what an official code in the search stands for', async () => {
