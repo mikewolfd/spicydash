@@ -12,6 +12,7 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { congressOfYear } from '../../../utils/congressCalendar.ts';
 import { readWholeTable } from './explorerDatasetHelpers.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 import { createNoScoreTest, metricKey } from '../../scorecardScores.ts';
@@ -22,16 +23,11 @@ const SCORECARDS_TABLE = 'scorecard_member_ratings';
 
 /** Scorecards from this Congress and the one before it are listed. */
 const CONGRESSES_LISTED = 2;
-const FIRST_CONGRESS_YEAR = 1789;
 
 /** The numbers in "119" and "118th Congress". Null when the text holds none. */
 function leadingNumber(raw: unknown): number | null {
   const digits = s(raw).match(/^\d+/);
   return digits ? Number(digits[0]) : null;
-}
-
-function congressOfYear(year: number): number {
-  return Math.floor((year - FIRST_CONGRESS_YEAR) / 2) + 1;
 }
 
 /** The Congress a scorecard covers, from its stated Congress or year. Null when it states neither. */

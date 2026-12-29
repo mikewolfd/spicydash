@@ -316,6 +316,7 @@ function buildMemberAtAGlance(d: LiveArchetypeDossier): string {
   const noun = party ? party.replace(/^Independent$/, 'independent').replace(/^Democratic$/, 'Democrat') : null;
   const who = noun ? `, ${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun},` : '';
   const chamber = inSenate ? 'Senate' : 'House';
+  if (d.congressNote) return `${d.title.trim()}${who} last represented ${state} in the ${chamber}. ${d.congressNote}`;
   // The span covers both chambers, so it is a time in Congress and not in the present chamber.
   if (serving) return `${d.title.trim()}${who} represents ${state} in the ${chamber} and first joined Congress in ${years?.[1] ?? since}.`;
   return years
@@ -368,11 +369,21 @@ function buildCommitteeAtAGlance(d: LiveArchetypeDossier): string {
   const starts = names.map((n) => n.start ?? '').sort();
   const ends = names.map((n) => n.end ?? '').sort();
   const datesKnown = names.length > 0 && [...starts, ...ends].every((x) => ISO_DATE.test(x));
-  const members = countNoun(roleTotal(d, 'committee_member:current') ?? completeStat(d.stats, /current members/i), 'member');
+  const seatStat = d.stats.find((s) => s.filterRole === 'committee_member:current');
+  const fullOldMatch = seatStat?.label.match(/\bin the (\d+(?:st|nd|rd|th) Congress)\b/i);
+  const partialOldMatch = seatStat?.label.match(/\(includes (\d+(?:st|nd|rd|th) Congress)\)/i);
+  const members = countNoun(
+    seatStat?.value ?? roleTotal(d, 'committee_member:current') ?? completeStat(d.stats, /current members/i),
+    'member'
+  );
   const former = countNoun(completeStat(d.stats, /former officials/i), 'entry reports', 'entries report');
   const lead = historical
     ? `${name} no longer exists${datesKnown ? `. It was active from ${starts[0].slice(0, 4)} to ${ends[ends.length - 1].slice(0, 4)}` : ''}.`
-    : members ? `${name} has ${members}.` : `${name} is active. We have no list of its members.`;
+    : fullOldMatch && members
+      ? `${name} had ${members} in the ${fullOldMatch[1]}. SpicyGov does not have the new Congress’s committees yet.`
+      : partialOldMatch && members
+        ? `${name} lists ${members}, some still from the ${partialOldMatch[1]} because not all committees have updated yet.`
+        : members ? `${name} has ${members}.` : `${name} is active. We have no list of its members.`;
   return `${lead}${former ? ` In lobbying filings, ${former} past work there.` : ''}`;
 }
 
@@ -398,7 +409,7 @@ function buildBillAtAGlance(d: LiveArchetypeDossier): string {
   const latest = action?.action
     ? `The latest step we have${actionDate ? `, on ${actionDate},` : ''} is: ${endSentence(truncateClause(action.action, 140))}`
     : '';
-  return [introduction || 'This bill was introduced in Congress.', latest].filter(Boolean).join(' ');
+  return [introduction || 'This bill was introduced in Congress.', latest, d.congressNote].filter(Boolean).join(' ');
 }
 
 function buildCourtCaseAtAGlance(d: LiveArchetypeDossier): string {

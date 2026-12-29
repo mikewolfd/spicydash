@@ -160,11 +160,17 @@ test('a district shows who serves it now, not a past member with the same seat',
     'CA',
     (district) => district === '12'
   );
-  assert.deepEqual(buildPlaceMembersTable(members)[0].rows.map((r) => [r.cells.name, r.cells.seat]), [
+  assert.deepEqual(buildPlaceMembersTable(members, '2026-12-23')[0].rows.map((r) => [r.cells.name, r.cells.seat]), [
     ['A Senator', 'Senate'],
     ['Lateefah Simon', 'House, District 12'],
   ]);
   assert.equal(findRepresentative(members)?.bioguide_id, 'S001231');
+
+  // Until the list of the new Congress arrives, its members can't be named.
+  const old = members.map((row) => ({ ...row, last_term_end: '2027-01-03' }));
+  assert.equal(buildPlaceMembersTable(old, '2027-01-02')[0].title, 'Who represents it in Congress now');
+  assert.equal(buildPlaceMembersTable(old, '2027-01-03')[0].title, 'Who represented it when the 119th Congress ended');
+  assert.match(buildPlaceMembersTable(old, '2027-01-03')[0].subtitle ?? '', /does not have the new Congress’s list/);
 });
 
 test('campaign money covers the newest cycle, and a gap never reads as $0', () => {

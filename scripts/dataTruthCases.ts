@@ -11,7 +11,9 @@ import type { EntityArchetypeId } from '../src/types/navigation.ts';
 import type { KeyStat } from '../src/types/visualizations.ts';
 import { BOARD_LINK_TYPES, DIRECTORY_LINK_TYPES, isStateCommitteeSeat } from '../src/data/connectionGroups.ts';
 import { DASHBOARD_CATALOG } from '../src/data/dashboardCatalog.ts';
+import { findLeadingCongress } from '../src/server/crsTopicData.ts';
 import { TOPIC_SUBJECTS } from '../src/server/topicSubjects.ts';
+import { congressOn } from '../src/utils/congressCalendar.ts';
 import { isChamberOfCongress } from '../src/utils/organizationNames.ts';
 import type { Shown } from './dataTruth.ts';
 import { REPAIRED_CASES } from './dataTruthRepairs.ts';
@@ -703,7 +705,7 @@ const DASHBOARD_CASES: TruthCase[] = [
     },
     truth: async (source) => latest((await source.rows('fcc_filings', ['date_received'])).map((r) => day(r.date_received))),
   },
-  { covers: 'gao-recommendations', what: 'Open recommendations', shown: dashboardFigure('gao-recommendations', 'Open recommendations'), truth: async (source) => (await source.rows('gao_recommendations', ['listed_open'])).filter((r) => r.listed_open === true).length },
+  { covers: 'gao-recommendations', what: 'Open matters and recommendations', shown: dashboardFigure('gao-recommendations', 'Open matters and recommendations'), truth: async (source) => (await source.rows('gao_recommendations', ['listed_open'])).filter((r) => r.listed_open === true).length },
   {
     covers: 'gao-recommendations',
     what: 'rows in the record table',
@@ -727,12 +729,12 @@ const DASHBOARD_CASES: TruthCase[] = [
   { covers: 'policy-topic-vocabularies', what: 'Relationships', shown: dashboardFigure('policy-topic-vocabularies', 'Relationships'), truth: rowTotal('atlas-relations', 'statement_id', 'refspec') },
   {
     covers: 'topic health',
-    what: 'bills in the current Congress',
+    what: 'bills in the Congress that topics lead with',
     shown: (site) => site.topicFigure('health', /Congress bills$/),
     truth: async (source) => {
-      const rows = await source.select('congress_bills', ['policy_area', 'congress'], (r) => asText(r.policy_area) === 'Health');
-      const current = Math.max(...rows.map((r) => Number(r.congress)));
-      return rows.filter((r) => Number(r.congress) === current).length;
+      const rows = await source.select('congress_bills', ['policy_area', 'congress'], (r) => Number(r.congress) >= congressOn() - 2);
+      const { leading } = findLeadingCongress(rows);
+      return rows.filter((r) => Number(r.congress) === leading && asText(r.policy_area) === 'Health').length;
     },
   },
   {

@@ -5,6 +5,7 @@ import { SITE_ADDRESS, SITE_INDEPENDENCE_NOTE, SITE_NAME } from '../data/siteNam
 import { SISTER_SITES } from '../data/sisterSites';
 import type { StaleDataNotice } from '../types/navigation';
 import { installTestDom, mockJsonResponse, uninstallTestDom } from '../test/domSetup';
+import { soFar } from '../utils/congressCalendar';
 
 const originalFetch = globalThis.fetch;
 
@@ -206,9 +207,9 @@ describe('App', () => {
   it('leads the topics page with a finding, plain source names and a bar for each area', async () => {
     const screen = await openApp('#/topics');
     assert.ok(
-      await screen.findByText(/Health has the most bills in the 119th Congress so far, 1,840/)
+      await screen.findByText(new RegExp(`Health has the most bills in the 119th Congress${soFar(119)}, 1,840`))
     );
-    assert.ok(screen.getByText('1,840 bills in the 119th Congress so far, 1,790 in all of the 118th'));
+    assert.ok(screen.getByText(`1,840 bills in the 119th Congress${soFar(119)}, 1,790 in all of the 118th`));
     const text = document.body.textContent ?? '';
     assert.match(text, /Source: Congress\.gov bill records/);
     assert.doesNotMatch(text, /congress_bills/);
