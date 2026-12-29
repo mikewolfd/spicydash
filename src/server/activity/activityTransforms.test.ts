@@ -15,7 +15,8 @@ import {
   ACTIVITY_STREAM_ORDER,
   ACTIVITY_STREAM_REGISTRY,
 } from './registry.ts';
-import { assembleActivityFeed, describeActivityScope } from './feedAssembly.ts';
+import { countDegradedReads } from '../logger.ts';
+import { assembleActivityFeed, describeActivityScope, reportQuietSources } from './feedAssembly.ts';
 import { transformCommitteeReportActivityRows } from './streams/committeeReportsStream.ts';
 import { transformCourtDocketActivityRows } from './streams/courtDocketsStream.ts';
 import { transformCrsReportActivityRows } from './streams/crsReportsStream.ts';
@@ -434,6 +435,22 @@ test('the feed names sources that contributed nothing or could not be read', () 
   // Only part of this table was read, so nothing is claimed about the rest.
   assert.match(note, /The newest rows we read have nothing from the latest 365 days for FCC filings\./);
   assert.match(note, /Could not be loaded just now: foreign agent registrations\./);
+});
+
+test('a source with nothing recent is logged but does not count as a failed read, which stops the site from publishing', (t) => {
+  const warn = t.mock.method(console, 'warn', () => undefined);
+  const feed = assembleActivityFeed(
+    [
+      { id: 'oira', sourceName: 'White House rule reviews', items: [makeItem('a', '2026-12-16')], readWholeTable: true },
+      { id: 'senate-disclosures', sourceName: 'Senate stock trade reports', items: [makeItem('b', '2025-12-10')], readWholeTable: true },
+    ],
+    CAP
+  );
+  const before = { ...countDegradedReads() };
+  reportQuietSources(feed);
+  assert.deepEqual({ ...countDegradedReads() }, before);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(String(warn.mock.calls[0].arguments[0]), /senate-disclosures: no item from .*, 1 older or undated/);
 });
 
 test('every stream finds its newest rows by a date column that it reads', () => {
