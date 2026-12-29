@@ -1,9 +1,13 @@
+import { CONDUIT_HUB_CLASS_LABELS, FLAG_IS_CURRENT } from '../../data/spicyEntitiesMeta.ts';
+import type { PathHop, PublicationV2Manifest, SixDegreesSearchResult } from '../../types/spicyEntities.ts';
+import { countOf } from '../joinNames.ts';
+import { loadFiledName } from './connectionFiles.ts';
 import { AI_CONNECTION_URL } from '../../config/catalogUrls.ts';
 import type { Provenance } from '../../types/recordEvidence.ts';
 import { isSafeHttpsHref } from './format.ts';
 import { postGraph, type GraphRequestOptions } from './graphRequest.ts';
 import { containsLead, creditLine, creditsOf, provenanceOf, PROVENANCE_LABEL, safeRecordTree } from './publicRecords.ts';
-import { isNonNegSafeInt, isPlainRecord, SpicyEntitiesClientError } from './transport.ts';
+import { HEX64_RE, isFailClosedClientError, isNonNegSafeInt, isPlainRecord, sha256Hex, SpicyEntitiesClientError } from './transport.ts';
 
 function refuse(): never {
   throw new SpicyEntitiesClientError('The source packet could not be verified.', 'integrity');
@@ -63,3 +67,89 @@ export async function loadWitnessPack(recordId: string, tier?: Provenance, optio
 }
 
 export type WitnessPack = ReturnType<typeof parseWitnessPack>;
+
+// Keep data in one Markdown code span and one spreadsheet cell. A field cannot
+// start a formula, close the span with backticks, or insert a new line or tab.
+function field(value: string): string {
+  const text = value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').trim().replace(/^[=+@-]/, "'$&");
+  let width = 1;
+  for (const [run] of text.matchAll(/`+/g)) width = Math.max(width, run.length + 1);
+  const fence = '`'.repeat(width);
+  return text.startsWith('`') || text.endsWith('`') ? `${fence} ${text} ${fence}` : fence + text + fence;
+}
+
+function describeHop(hop: PathHop, index: number, names: ReadonlyMap<string, string>): string {
+  const entity = (name: string, id: string, hub: PathHop['toHubClass']) => {
+    const label = names.get(id) ?? name;
+    return (label === id ? field(id) : `${field(label)} (${field(id)})`) +
+      (hub ? ` · ${CONDUIT_HUB_CLASS_LABELS[hub]}` : '');
+  };
+  const from = entity(hop.fromName, hop.fromEntityId, hop.fromHubClass);
+  const to = entity(hop.toName, hop.toEntityId, hop.toHubClass);
+  const arrow = hop.direction === 1 ? '→' : '←';
+  const lines = [`${index + 1}. ${from} ${arrow} ${field(hop.relationshipType)} ${arrow} ${to}`];
+  if (hop.assumedOpen) lines.push('**May have ended** (assumedOpen). The filing gives no end date.');
+  else if (!(hop.flags & FLAG_IS_CURRENT)) lines.push('The record marks this as a past connection.');
+  if (hop.provenance) lines.push(PROVENANCE_LABEL[hop.provenance]);
+  if (hop.recordId) lines.push('Edge ID ' + field(hop.recordId));
+  for (const credit of hop.credits ?? []) lines.push(field(creditLine(credit)));
+  return lines.join('  \n   ');
+}
+
+/** NewsroomVerificationPacketV1. Hash the exact UTF-8 text before the footer, including its final newline. */
+export async function verificationPacket(
+  result: SixDegreesSearchResult,
+  manifest: PublicationV2Manifest,
+  asOfYear?: number,
+  signal?: AbortSignal
+): Promise<string | null> {
+  if (!result.found || !result.paths.length || !safeRecordTree(result) ||
+      !manifest.privacyAudit.passed || !manifest.releaseId || !HEX64_RE.test(manifest.lockSha256)) return null;
+
+  // ReceiptChain checks disclosure before displaying an ID-only endpoint.
+  // The export must wait for the same decision, even for intermediate names.
+  const unresolved = new Set<string>();
+  for (const { hopsDetail } of result.paths) {
+    if (!hopsDetail.length) return null;
+    for (const hop of hopsDetail) {
+      if (hop.fromName === hop.fromEntityId) unresolved.add(hop.fromEntityId);
+      if (hop.toName === hop.toEntityId) unresolved.add(hop.toEntityId);
+    }
+  }
+  const names = new Map<string, string>();
+  await Promise.all(Array.from(unresolved, async (id) => {
+    const name = await loadFiledName(id, signal, { manifest }).catch((error: unknown) =>
+      isFailClosedClientError(error, signal) ? undefined : id);
+    if (name) names.set(id, name);
+  }));
+  if (names.size !== unresolved.size) return null;
+
+  const live = result.liveGraph;
+  const lines = [
+    '# Verification packet',
+    '',
+    `${live ? 'Reference publication' : 'Publication'} ${field(manifest.releaseId)}  `,
+    `Publication lock SHA-256 ${field(manifest.lockSha256)}  `,
+  ];
+  if (live) {
+    if (live.releaseId) lines.push(`Live graph release ${field(live.releaseId)}  `);
+    lines.push(live.releaseSha256
+      ? `Live release SHA-256 ${field(live.releaseSha256)}  `
+      : 'The live service did not supply a release digest. Its match to the publication is unverified.  ');
+  }
+  if (asOfYear !== undefined) lines.push(`As of ${asOfYear}  `);
+  lines.push(
+    'Conduit policy — block pass-through intermediaries, allow them as endpoints.' +
+      (live && !live.policyEnforced ? ' The service did not confirm enforcement.' : ''),
+    '',
+    `Conduits skipped — ${result.conduitNodesSkipped ?? 'unreported'}. Hubs skipped — ${result.hubNodesSkipped ?? 'unreported'}.`,
+  );
+  if (result.truncated) lines.push('', '**Partial results.** The service stopped before checking every route.');
+  result.paths.forEach(({ hopsDetail }, i) => {
+    lines.push('', `## Route ${i + 1} · ${countOf(hopsDetail.length, 'hop')}`, '');
+    hopsDetail.forEach((hop, index) => lines.push(describeHop(hop, index, names)));
+  });
+  const body = lines.join('\n') + '\n\n';
+  const digest = await sha256Hex(new TextEncoder().encode(body));
+  return body + `Snapshot SHA-256 ${field(digest)} (UTF-8 text above, including the blank line)\n`;
+}

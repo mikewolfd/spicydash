@@ -1,8 +1,9 @@
 /**
  * Browser loader and graph algorithms for `csr-slim-v1` (`CSSM0001`, `<= 48 MiB` RAM).
  *
- * Mirrors `spicyentities-v2/web/csr_slim_bibfs.ts` byte-for-byte with native
- * `DecompressionStream('gzip')`, opposing-end BiBFS over one `Uint32Array(N)` queue,
+ * Index-based searches only. The current bit cannot tell whether a filing
+ * omitted its end date. Entity-ID searches use graphSession's Parquet loader.
+ * Uses native `DecompressionStream('gzip')`, opposing-end BiBFS over one `Uint32Array(N)` queue,
  * and multi-edge depth-<=6 pruned-tree LCA. Zero WASM dependencies.
  */
 import type {
@@ -584,16 +585,17 @@ export function findSharedAncestors(
   );
 }
 
-/** Maps a `csr-slim-v1` family code back to SpicyEntities' `RelationshipFamily` when advertised. */
+/** Only an unfiltered search may omit the mask. Missing codes must never widen a search. */
 export function resolveCsrSlimFamilyCodes(
   pin: CsrSlimArtifactsPin,
   families: readonly RelationshipFamily[] | undefined
 ): number[] | undefined {
-  if (!families || families.length === 0 || !pin.familyCodes) return undefined;
+  if (!families?.length) return undefined;
   const wanted = new Set(families);
-  const codes = Object.entries(pin.familyCodes)
-    .filter(([, name]) => wanted.has(name))
-    .map(([code]) => Number(code))
-    .filter((num) => Number.isInteger(num) && num >= 0 && num < 64);
-  return codes.length > 0 ? codes : undefined;
+  const codes = Object.entries(pin.familyCodes ?? {}).filter(([code, name]) =>
+    wanted.has(name) && /^\d+$/.test(code) && Number(code) < 64);
+  if (new Set(codes.map(([, name]) => name)).size !== wanted.size) {
+    throw new SpicyEntitiesClientError('The slim graph cannot apply every requested family.', 'unavailable');
+  }
+  return codes.map(([code]) => Number(code));
 }

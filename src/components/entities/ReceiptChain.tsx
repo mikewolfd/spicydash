@@ -1,4 +1,7 @@
-import { CONDUIT_HUB_CLASS_LABELS } from '../../data/spicyEntitiesMeta';
+import { useEffect, useState, type ComponentProps } from 'react';
+import { verificationPacket } from '../../utils/entities/witnessPack';
+import { CopyButton } from '../ui/CopyButton';
+import { CONDUIT_HUB_CLASS_LABELS, FLAG_IS_CURRENT } from '../../data/spicyEntitiesMeta';
 import type { PathHop, PublicationV2Manifest, RelationshipGroupMeta, SixDegreesSearchResult } from '../../types/spicyEntities';
 import { safeRecordTree } from '../../utils/entities/publicRecords';
 import { loadEdgeReceipts } from '../../utils/entities/dossier';
@@ -30,6 +33,7 @@ function RouteStep({ hop, manifest, mixed }: { hop: PathHop; manifest: Publicati
         badges={
           <>
             <ConnectionBadges assumedOpen={hop.assumedOpen} />
+            {!hop.assumedOpen && !(hop.flags & FLAG_IS_CURRENT) && <StatusBadge>Past connection</StatusBadge>}
             {showTier && hop.provenance && <ProvenanceBadge tier={hop.provenance} />}
             {hop.toHubClass && !(hop.assumedOpen && showTier && hop.provenance) && (
               <StatusBadge tone="warn">{CONDUIT_HUB_CLASS_LABELS[hop.toHubClass]}</StatusBadge>
@@ -146,5 +150,73 @@ export function ReceiptChain({
         </ol>
       )}
     </section>
+  );
+}
+
+type PanelProps = ComponentProps<typeof ReceiptChain> & {
+  manifest: PublicationV2Manifest;
+  asOfYear?: number;
+};
+
+function PacketCopy({ text }: { text: string }) {
+  const [denied, setDenied] = useState(false);
+  return (
+    <div className="space-y-2">
+      <CopyButton
+        className="min-h-11!"
+        label="Copy verification packet"
+        copiedLabel="Packet copied"
+        errorLabel="Copy manually"
+        text={text}
+        onCopyResult={(copied) => setDenied(!copied)}
+      />
+      {denied && (
+        <>
+          <p role="status" className="text-sm text-ink-secondary">
+            Your browser blocked copying. Select the packet below and copy it manually.
+          </p>
+          <textarea
+            aria-label="Verification packet"
+            className="w-full rounded-md border border-line bg-paper p-3 text-sm text-ink"
+            readOnly rows={8} value={text} onFocus={(event) => event.currentTarget.select()}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+export function SixDegreesResultsPanel({ asOfYear, ...props }: PanelProps) {
+  const { result, manifest } = props;
+  const [packet, setPacket] = useState<{
+    result: typeof result;
+    manifest: typeof manifest;
+    asOfYear?: number;
+    text: string;
+  } | null>(null);
+
+  // Prepare before the click so the clipboard write runs inside the user gesture.
+  useEffect(() => {
+    const controller = new AbortController();
+    verificationPacket(result, manifest, asOfYear, controller.signal).then(
+      (text) => {
+        if (!controller.signal.aborted && text) setPacket({ result, manifest, asOfYear, text });
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        console.warn('[SixDegrees] Could not prepare packet', { errorClass: error instanceof Error ? error.name : 'unknown' });
+        setPacket(null);
+      }
+    );
+    return () => controller.abort();
+  }, [result, manifest, asOfYear]);
+
+  return (
+    <>
+      <ReceiptChain {...props} />
+      {packet?.result === result && packet.manifest === manifest && packet.asOfYear === asOfYear && (
+        <PacketCopy text={packet.text} />
+      )}
+    </>
   );
 }

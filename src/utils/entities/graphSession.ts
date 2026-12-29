@@ -165,9 +165,9 @@ export interface CsrSlimSession {
   resolveNodeId: (nodeIdx: number, options?: ClientRequestOptions) => Promise<string>;
 }
 
-/** Whether the publication advertises a browser-sized `csr-slim-v1` bundle (`<= 48 MiB`). */
-export function hasCsrSlimBundle(manifest: PublicationV2Manifest | null): boolean {
-  return csrSlimFitsInBrowser(manifest?.graphArtifacts?.slim, MAX_CSR_SLIM_RAM_BYTES);
+/** Download preflight only. The decoder also checks expanded bytes and working memory. */
+export function hasCsrSlimBundle(manifest: PublicationV2Manifest | null, maxRamBytes = MAX_CSR_SLIM_RAM_BYTES): boolean {
+  return csrSlimFitsInBrowser(manifest?.graphArtifacts?.slim, Math.min(maxRamBytes, MAX_CSR_SLIM_RAM_BYTES));
 }
 
 /** Whether `SixDegreesView` can run a search directly (loadable Parquet shard or live graph API). */
@@ -192,20 +192,24 @@ export async function openCsrSlimSession(
     throw new SpicyEntitiesClientError('This publication does not include a csr-slim-v1 graph bundle.');
   }
   const maxRamBytes = Math.min(options.maxGraphRamBytes ?? MAX_CSR_SLIM_RAM_BYTES, MAX_CSR_SLIM_RAM_BYTES);
+  if (!hasCsrSlimBundle(manifest, maxRamBytes)) {
+    throw new SpicyEntitiesClientError('The slim graph exceeds the browser limit.', 'range_unavailable');
+  }
   const graph = await fetchCsrSlimGraph(slim, manifest.origin, { ...options, maxRamBytes });
+  if (graph.header.release_id !== manifest.releaseId) {
+    throw new SpicyEntitiesClientError('The slim graph belongs to a different release.', 'integrity');
+  }
   const shardsPrefix = slim.nodeIdShardsPrefix ?? 'csr_node_ids';
   return {
     graph,
-    releaseId: graph.header.release_id || manifest.releaseId,
+    releaseId: manifest.releaseId,
     findPathsByIndex: (startIdx, targetIdx, bfsOptions = {}) =>
       biBfsShortestPath(graph, startIdx, targetIdx, bfsOptions),
-    findPathsByFamilies: (startIdx: number, targetIdx: number, families: readonly RelationshipFamily[], bfsOptions = {}) => {
-      const mapped = resolveCsrSlimFamilyCodes(slim, families);
-      return biBfsShortestPath(graph, startIdx, targetIdx, {
+    findPathsByFamilies: (startIdx, targetIdx, families, bfsOptions = {}) =>
+      biBfsShortestPath(graph, startIdx, targetIdx, {
         ...bfsOptions,
-        ...(mapped ? { allowedFamilies: mapped } : {}),
-      });
-    },
+        allowedFamilies: resolveCsrSlimFamilyCodes(slim, families),
+      }),
     sharedAncestors: (nodeA, nodeB, lcaOptions = {}) =>
       findSharedAncestors(graph, nodeA, nodeB, lcaOptions),
     resolveNodeId: (nodeIdx, reqOptions = {}) =>
@@ -263,15 +267,17 @@ export function sessionFromGraph(graph: CsrGraphIndex): GraphSession {
   };
 }
 
+/**
+ * Both Six Degrees and its worker use this Parquet fallback for entity IDs.
+ * Slim v1 resolves indexes to IDs only, and has no exact relationship type or
+ * assumed-open bit. It cannot verify the same routes. An index from another
+ * shard is not interchangeable, even within one release.
+ */
 export async function openGraphSession(
   manifest: PublicationV2Manifest,
   family: ShardFamily,
   options: OpenGraphSessionOptions = {}
 ): Promise<GraphSession> {
-  // When a manifest advertises a csr-slim-v1 bundle alongside an explicit Parquet fallback,
-  // validate the slim pin fits in <= 48 MiB; reverse entityId -> nodeIdx lookup still requires
-  // the Parquet node table or live /api/resolve service, so fall through transparently here
-  // while callers needing index-based BiBFS/LCA call `openCsrSlimSession`.
   const maxRamBytes = Math.min(options.maxGraphRamBytes ?? MAX_GRAPH_RAM_BYTES, MAX_GRAPH_RAM_BYTES);
   const maxParquetBytes = Math.min(options.maxParquetBytes ?? MAX_PARQUET_BYTES, MAX_PARQUET_BYTES);
   const pins = shardPins(manifest, family, maxRamBytes);

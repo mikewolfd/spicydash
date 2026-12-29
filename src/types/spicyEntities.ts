@@ -604,6 +604,12 @@ export interface ShortestPathMatch {
 
 export interface SixDegreesSearchResult {
   truncated?: boolean;
+  /** Only a live reply can attest to its release and its own transit checks. */
+  liveGraph?: {
+    policyEnforced: boolean;
+    releaseId?: string;
+    releaseSha256?: string;
+  };
   srcEntityId: string;
   dstEntityId: string;
   found: boolean;
@@ -611,7 +617,8 @@ export interface SixDegreesSearchResult {
   hubCapUsed: number | null;
   tier1HubCap: number;
   tier2HubCap: number;
-  hubNodesSkipped: number;
+  /** Absent when the service did not report a verified count. */
+  hubNodesSkipped?: number;
   conduitNodesSkipped?: number;
   hubCapExplanation: string;
   mode: 'strict_links' | 'links_with_assumed_open';

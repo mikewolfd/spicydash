@@ -2,28 +2,37 @@
  * Client for the DDK viewer’s `/api/graph` and direct graph workers.
  *
  * Used by `SixDegreesView` when a manifest advertises `graphArtifacts.graphApiUrl`
- * (or an explicit endpoint is passed), degrading cleanly to browser-side `csr-slim-v1`
- * or Parquet shards whenever the remote graph API is unreachable.
+ * (or an explicit endpoint is passed), falling back to publication Parquet
+ * shards for undated searches when live service or required evidence is unavailable.
  */
 import type {
+  ConduitHubClass,
   PathHop,
   RelationshipFamily,
   ShortestPathMatch,
   SixDegreesOptions,
   SixDegreesSearchResult,
 } from '../../types/spicyEntities.ts';
+import { RELATIONSHIP_GROUPS, relationshipGroupOf } from '../../data/connectionGroups.ts';
 import { DDK_GRAPH_API_URL, DDK_ROW_SEARCH_ORIGIN } from '../../config/catalogUrls.ts';
 import { checkGraphAccess, isAllowedGraphApiUrl, postGraph, type GraphRequestOptions } from './graphRequest.ts';
 import { containsLead, creditsOf, provenanceOf, safeRecordTree } from './publicRecords.ts';
 import { countOf } from '../joinNames.ts';
-import { classifyRelationshipFamily, DEFAULT_MAX_HOPS, DEFAULT_TIER1_HUB_CAP, DEFAULT_TIER2_HUB_CAP } from './graphCore.ts';
-import { entityKindFromId, isPlainRecord, isValidEntityId, SpicyEntitiesClientError } from './transport.ts';
+import {
+  classifyRelationshipFamily, decodeConduitHubClass, encodeConduitHubClass,
+  DEFAULT_MAX_HOPS, DEFAULT_TIER1_HUB_CAP, DEFAULT_TIER2_HUB_CAP,
+} from './graphCore.ts';
+import {
+  entityKindFromId, HEX64_RE, isNonNegSafeInt, isPlainRecord, isValidEntityId, SpicyEntitiesClientError,
+} from './transport.ts';
 
 interface DdkGraphNodeRef {
   dataset: string;
   key: (string | number)[];
   external?: boolean;
   conduit?: boolean;
+  hubClass?: unknown;
+  hub_class?: unknown;
   sentinel?: boolean;
   assumedOpen?: boolean;
   assumed_open?: boolean;
@@ -47,6 +56,10 @@ interface DdkGraphHop {
 const isRecord = isPlainRecord;
 
 export { isAllowedGraphApiUrl };
+
+export class UnverifiedEndDateError extends SpicyEntitiesClientError {
+  constructor() { super('End date unverified', 'unavailable'); }
+}
 
 const GRAPH_POLICY = { blockConduitTransit: true, allowConduitEndpoints: true, excludeSentinels: true };
 
@@ -94,24 +107,86 @@ function assumedOpenFlag({ edgeState, target }: DdkGraphHop): boolean | undefine
   return flags.includes(true) ? true : flags.includes(false) ? false : undefined;
 }
 
-function usableEdge(
-  hop: unknown,
-  options: Pick<SixDegreesOptions, 'includeAssumedOpen' | 'asOfYear'> = {},
-  legacy = false
-): hop is DdkGraphHop {
-  if (!isGraphHop(hop)) return false;
-  const state = hop.edgeState;
-  const assumedOpen = assumedOpenFlag(hop);
-  if (assumedOpen === null || state?.conflict || state?.quarantined) return false;
-  // Without an explicit flag, an assumed-open link could look like a verified one.
-  if (options.includeAssumedOpen) return legacy || assumedOpen !== undefined;
-  return !assumedOpen && (options.asOfYear !== undefined || state?.current !== false);
-}
-
 function relTypeFromEdgeId(edgeId: string): string {
   const trimmed = edgeId.trim();
   const tail = trimmed.split(':').pop() ?? trimmed;
   return tail || 'connected_to';
+}
+
+// These joins can prove a direct parent link. Only the published graph covers
+// the rest of Ownership, including fund managers and individual owners.
+const OWNERSHIP_EDGES = [
+  'urn:spicyentities:relationship:organizations-parent',
+  'urn:spicyentities:relationship:organizations-child-organizations',
+];
+
+type LiveFilters = Pick<SixDegreesOptions, 'relationshipFamilies' | 'relationshipGroups'> & {
+  edgeIds?: readonly string[];
+};
+
+function graphFilters(options: LiveFilters, legacy: boolean, allowParentLookup = false) {
+  const { relationshipGroups: groups, relationshipFamilies: families, edgeIds } = options;
+  const ids = edgeIds?.length ? [...new Set(edgeIds)] : undefined;
+  if (!groups?.length && !families?.length) return { edgeIds: ids };
+  const selected = RELATIONSHIP_GROUPS.filter(({ id, family }) =>
+    (!groups?.length || groups.includes(id)) && (!families?.length || families.includes(family)));
+  if (selected.length && legacy) {
+    return { edgeIds: ids, relationshipFamilies: [...new Set(selected.map(({ family }) => family))] };
+  }
+  // Explicit IDs define the requested set. An automatic parent lookup can
+  // only establish a positive match and cannot enumerate all neighbors.
+  if (ids) return { edgeIds: ids };
+  if (allowParentLookup && selected.length === 1 && selected[0].id === 'ownership') {
+    return { edgeIds: OWNERSHIP_EDGES, parentLookup: true };
+  }
+  throw new SpicyEntitiesClientError('This filter needs the published graph.', 'unavailable');
+}
+
+function checkedEdge(
+  value: unknown,
+  options: LiveFilters & Pick<SixDegreesOptions, 'includeAssumedOpen' | 'asOfYear'>,
+  legacy = false
+) {
+  if (!isGraphHop(value) || value.edgeState?.conflict || value.edgeState?.quarantined) return null;
+  const assumed = assumedOpenFlag(value);
+  if (options.includeAssumedOpen && !legacy && assumed == null) return 'unverified';
+  if (assumed === null || (!options.includeAssumedOpen &&
+      (assumed || (options.asOfYear === undefined && value.edgeState?.current === false)))) return null;
+
+  // Recheck every hop. The service can ignore a filter or return a wider family.
+  const { edgeId } = value;
+  if (options.edgeIds?.length && !options.edgeIds.includes(edgeId)) return null;
+  const relationshipType = relTypeFromEdgeId(edgeId);
+  const ownership = OWNERSHIP_EDGES.includes(edgeId);
+  const family = ownership ? 'ownership_control' : classifyRelationshipFamily(relationshipType);
+  if (options.relationshipFamilies?.length && (family === 'other' || !options.relationshipFamilies.includes(family))) return null;
+  if (options.relationshipGroups?.length) {
+    const group = ownership ? 'ownership' : relationshipGroupOf(relationshipType)?.id;
+    if (!group || !options.relationshipGroups.includes(group)) return null;
+  }
+  return { hop: value, relationshipType, family, assumedOpen: assumed === true };
+}
+
+function hubClassOf(node: unknown): ConduitHubClass | undefined {
+  if (!isRecord(node)) return undefined;
+  for (const value of [node.hubClass, node.hub_class]) {
+    const hub = decodeConduitHubClass(isNonNegSafeInt(value) ? value : encodeConduitHubClass(value));
+    if (hub) return hub;
+  }
+  return undefined;
+}
+
+function blockedIntermediate(node: DdkGraphNodeRef): boolean {
+  // A newer, unknown class must not silently turn into an ordinary node.
+  return Boolean(node.conduit) || [node.hubClass, node.hub_class].some((value) =>
+    value != null && value !== 0 && value !== 'none');
+}
+
+function reportedCount(metadata: Record<string, unknown>, key: string, alias: string): number | undefined {
+  const values = [metadata, metadata.fsgxPolicy, metadata.stats, metadata.rangeGets]
+    .filter(isRecord).flatMap((source) => [source[key], source[alias]]).filter((value) => value !== undefined);
+  const first = values[0];
+  return isNonNegSafeInt(first) && values.every((value) => value === first) ? first : undefined;
 }
 
 function entityIdOfNodeRef(ref: DdkGraphNodeRef): string {
@@ -145,13 +220,34 @@ function confirmedPolicy(policy: unknown): boolean {
     policy.blockConduitTransit === true && policy.excludeSentinels === true;
 }
 
+function liveEvidence(metadata: Record<string, unknown>) {
+  const releaseId = metadata.releaseId ?? metadata.release_id;
+  const releaseSha256 = metadata.releaseSha256 ?? metadata.release_sha256;
+  return {
+    liveGraph: {
+      policyEnforced: confirmedPolicy(metadata.fsgxPolicy),
+      releaseId: typeof releaseId === 'string' ? releaseId : undefined,
+      releaseSha256: typeof releaseSha256 === 'string' && HEX64_RE.test(releaseSha256) ? releaseSha256 : undefined,
+    },
+    hubNodesSkipped: reportedCount(metadata, 'hubNodesSkipped', 'hub_nodes_skipped'),
+    conduitNodesSkipped: reportedCount(metadata, 'conduitNodesSkipped', 'conduit_nodes_skipped'),
+    hubCapUsed: isNonNegSafeInt(metadata.hubCapUsed) ? metadata.hubCapUsed : null,
+  };
+}
+
+function hopProvenance(hop: DdkGraphHop, rawPath: unknown, lead: boolean) {
+  if (lead || containsLead(hop) || provenanceOf(rawPath) === 'HYPOTHESIS_SIGNAL') return 'HYPOTHESIS_SIGNAL';
+  return provenanceOf(hop) ?? provenanceOf(hop.edgeState) ?? provenanceOf(rawPath) ??
+    (hop.edgeState?.asserted === true ? 'ASSERTED' : hop.edgeState?.asserted === false ? 'DERIVED' : undefined);
+}
+
 function translateGraphPaths(
   payload: unknown,
-  options: SixDegreesOptions,
+  options: SixDegreesOptions & LiveFilters & { maxHops: number; parentLookup?: boolean },
   legacy: boolean,
   elapsedMs: number
 ): SixDegreesSearchResult {
-  const maxHops = Math.max(0, Math.min(DEFAULT_MAX_HOPS, Math.trunc(options.maxHops ?? DEFAULT_MAX_HOPS)));
+  const { maxHops } = options;
   const includeAssumedOpen = Boolean(options.includeAssumedOpen);
   const families: RelationshipFamily[] = [...(options.relationshipFamilies ?? [])];
   const base = {
@@ -159,8 +255,6 @@ function translateGraphPaths(
     dstEntityId: options.dstEntityId,
     tier1HubCap: options.tier1HubCap ?? DEFAULT_TIER1_HUB_CAP,
     tier2HubCap: options.tier2HubCap ?? DEFAULT_TIER2_HUB_CAP,
-    hubNodesSkipped: 0,
-    conduitNodesSkipped: 0,
     mode: includeAssumedOpen ? ('links_with_assumed_open' as const) : ('strict_links' as const),
     relationshipFamilies: families,
     elapsedMs,
@@ -184,7 +278,10 @@ function translateGraphPaths(
   const withheld = withheldIds(rawPaths);
 
   const paths: ShortestPathMatch[] = [];
-  const policyConfirmed = legacy || confirmedPolicy(metadata.fsgxPolicy);
+  const evidence = liveEvidence(metadata);
+  const policyConfirmed = legacy || evidence.liveGraph.policyEnforced;
+  const { conduitNodesSkipped } = evidence;
+  let missingEndDate = false;
   let refused = Boolean(filteredWithheld) || withheld.size > 0;
   for (const rawPath of rawPaths) {
     if (!safeRecordTree(rawPath)) {
@@ -198,49 +295,48 @@ function translateGraphPaths(
     let prevId = options.srcEntityId;
     const start = rawPath.start ?? payload.start;
     let prevName = isRecord(start) && typeof start.label === 'string' ? start.label : prevId;
+    let fromHubClass = hubClassOf(start) ?? hubClassOf(payload.start);
     const entityIds: string[] = [prevId];
     const hopsDetail: PathHop[] = [];
-    let skippedUnsafe = false;
 
     for (let i = 0; i < rawPath.hops.length; i++) {
-      const hop: unknown = rawPath.hops[i];
-      if (!usableEdge(hop, options, legacy)) {
-        skippedUnsafe = true;
+      const edge = checkedEdge(rawPath.hops[i], options, legacy);
+      if (!edge) break;
+      if (edge === 'unverified') {
+        missingEndDate = true;
         break;
       }
-      const assumedOpen = assumedOpenFlag(hop) === true;
+      const { hop, relationshipType, family, assumedOpen } = edge;
       const nextId = entityIdOfNodeRef(hop.target);
       if (withheld.has(nextId) || !isValidEntityId(nextId) || entityIds.includes(nextId) || !matchesEntity(hop.target, nextId) ||
-          (i < rawPath.hops.length - 1 && hop.target.conduit)) {
-        skippedUnsafe = true;
-        break;
-      }
-      const relationshipType = relTypeFromEdgeId(hop.edgeId);
+          (i < rawPath.hops.length - 1 && blockedIntermediate(hop.target))) break;
       const nextLabel = hop.target.label?.trim() || nextId;
+      const toHubClass = hubClassOf(hop.target) ?? (nextId === options.dstEntityId ? hubClassOf(payload.target) : undefined);
       hopsDetail.push({
         fromEntityId: prevId,
         fromName: prevName,
         recordId: hop.edgeId,
         credits: creditsOf([hop, i === 0 ? [metadata, rawPath.start] : undefined], payload.attr_groups),
-        provenance: lead || containsLead(hop) || provenanceOf(rawPath) === 'HYPOTHESIS_SIGNAL' ? 'HYPOTHESIS_SIGNAL' :
-          provenanceOf(hop) ?? provenanceOf(hop.edgeState) ?? provenanceOf(rawPath) ??
-          (hop.edgeState?.asserted === true ? 'ASSERTED' : hop.edgeState?.asserted === false ? 'DERIVED' : undefined),
+        provenance: hopProvenance(hop, rawPath, lead),
         toEntityId: nextId,
         toName: nextLabel,
         edgeIdx: i,
         relTypeId: i,
         relationshipType,
-        family: classifyRelationshipFamily(relationshipType),
+        family,
+        fromHubClass,
+        toHubClass,
         direction: hop.direction === 'in' ? -1 : 1,
         flags: hop.edgeState?.current === false ? 0 : 1,
         assumedOpen,
       });
       entityIds.push(nextId);
+      fromHubClass = toHubClass;
       prevId = nextId;
       prevName = nextLabel;
     }
 
-    if (skippedUnsafe || prevId !== options.dstEntityId || hopsDetail.length === 0) continue;
+    if (hopsDetail.length !== rawPath.hops.length || prevId !== options.dstEntityId || !hopsDetail.length) continue;
     paths.push({
       tier: 1,
       hops: hopsDetail.length,
@@ -255,27 +351,32 @@ function translateGraphPaths(
 
   // Rejected shortest paths cannot rule out a longer eligible connection.
   // A privacy refusal, unlike an inconclusive search, must never trigger another lookup.
-  if (rawPaths.length && !paths.length && !refused) {
+  if (missingEndDate && !refused) {
+    throw new UnverifiedEndDateError();
+  }
+  if ((rawPaths.length || options.parentLookup) && !paths.length && !refused) {
     throw new SpicyEntitiesClientError('No live route could be verified.', 'unavailable');
   }
 
   return {
     ...base,
+    ...evidence,
     truncated,
     found: paths.length > 0,
     tierUsed: paths.length > 0 ? 1 : null,
-    hubCapUsed: paths.length > 0 ? base.tier1HubCap : null,
-    hubCapExplanation:
-      paths.length > 0
-        ? `Answered by the live connection graph service.`
-        : `No route within ${countOf(maxHops, 'step')} was returned by the live connection graph service.`,
+    hubCapExplanation: (paths.length > 0
+      ? 'The live service found this connection.'
+      : `The live service found no route within ${countOf(maxHops, 'step')}.`) +
+      (conduitNodesSkipped === undefined
+        ? ' It did not report how many pass-through intermediaries it skipped.'
+        : ` It skipped ${countOf(conduitNodesSkipped, 'pass-through intermediary', 'pass-through intermediaries')}.`),
     paths,
   };
 }
 
 export async function queryDdkGraphPaths(
   graphApiUrl: string,
-  options: SixDegreesOptions,
+  options: SixDegreesOptions & LiveFilters,
   requestOptions: GraphRequestOptions & { catalogId?: string } = {}
 ): Promise<SixDegreesSearchResult> {
   checkGraphAccess(options);
@@ -292,11 +393,9 @@ export async function queryDdkGraphPaths(
       dstEntityId: options.dstEntityId,
       found: true,
       tierUsed: 1,
-      hubCapUsed: options.tier1HubCap ?? DEFAULT_TIER1_HUB_CAP,
+      hubCapUsed: null,
       tier1HubCap: options.tier1HubCap ?? DEFAULT_TIER1_HUB_CAP,
       tier2HubCap: options.tier2HubCap ?? DEFAULT_TIER2_HUB_CAP,
-      hubNodesSkipped: 0,
-      conduitNodesSkipped: 0,
       hubCapExplanation: 'Both names are the same record.',
       mode: options.includeAssumedOpen ? 'links_with_assumed_open' : 'strict_links',
       relationshipFamilies: [...(options.relationshipFamilies ?? [])],
@@ -316,16 +415,24 @@ export async function queryDdkGraphPaths(
     };
   }
   const startedAt = performance.now();
-  const maxHops = Math.max(1, Math.min(DEFAULT_MAX_HOPS, Math.trunc(options.maxHops ?? DEFAULT_MAX_HOPS)));
   const endpoint = graphEndpoint(graphApiUrl, 'paths');
   const node = (id: string) => ({ dataset: endpoint.legacy ? 'entities' : entityDataset(id), key: [id] });
+  const catalogId = requestOptions.catalogId ?? 'spicyentities';
+  const start = node(options.srcEntityId);
+  const target = node(options.dstEntityId);
+  const { parentLookup, ...filters } = graphFilters(options, endpoint.legacy,
+    catalogId === 'spicyentities' && options.minHops !== 2 &&
+    start.dataset === 'organizations' && target.dataset === 'organizations');
+  const cap = parentLookup ? 1 : DEFAULT_MAX_HOPS;
+  const maxHops = Math.max(0, Math.min(cap, Math.trunc(options.maxHops ?? cap)));
   const body = {
-    catalogId: requestOptions.catalogId ?? 'spicyentities',
+    catalogId,
+    ...filters,
     action: 'paths',
-    start: node(options.srcEntityId),
-    target: node(options.dstEntityId),
+    start,
+    target,
     direction: 'both',
-    maxHops,
+    maxHops: Math.max(1, maxHops),
     // The viewer rejects minHops > 1 with a target. Filter returned paths below.
     minHops: endpoint.legacy ? options.minHops ?? 1 : 1,
     currentOnly: options.asOfYear === undefined ? !options.includeAssumedOpen : false,
@@ -335,21 +442,25 @@ export async function queryDdkGraphPaths(
   };
 
   const payload = await postGraph(endpoint.href, body, requestOptions);
-  return translateGraphPaths(payload, options, endpoint.legacy, performance.now() - startedAt);
+  return translateGraphPaths(payload, {
+    ...options, maxHops, parentLookup, edgeIds: filters.edgeIds,
+  }, endpoint.legacy, performance.now() - startedAt);
 }
 
 /** A page of direct links. The tracer's ranked two-hop analysis still comes from its published file. */
 export async function queryDdkGraphNeighbors(
   graphApiUrl: string,
   node: DdkGraphNodeRef,
-  options: GraphRequestOptions & { catalogId?: string; limit?: number; cursor?: string } = {}
+  options: GraphRequestOptions & LiveFilters & { catalogId?: string; limit?: number; cursor?: string } = {}
 ) {
   if (!isAllowedGraphApiUrl(graphApiUrl, options.allowLocalHttp) || !safeRecordTree(node)) {
     throw new Error('Disallowed graph request.');
   }
   const endpoint = graphEndpoint(graphApiUrl, 'neighbors');
+  const catalogId = options.catalogId ?? 'spicyentities';
+  const filters = graphFilters(options, endpoint.legacy);
   const payload = await postGraph(endpoint.href, {
-    catalogId: options.catalogId ?? 'spicyentities', action: 'neighbors',
+    catalogId, ...filters, action: 'neighbors',
     node: { dataset: node.dataset, key: node.key }, direction: 'both', currentOnly: true,
     fsgxPolicy: endpoint.fsgxPolicy, limit: options.limit ?? 25, cursor: options.cursor,
   }, options);
@@ -360,10 +471,12 @@ export async function queryDdkGraphNeighbors(
   const { neighbors, filteredWithheld: _omitted, ...metadata } = payload;
   if (!safeRecordTree(metadata) || payload.node.sentinel) throw new Error('This graph is unavailable.');
   const withheld = withheldIds([{ hops: neighbors }], true);
-  const visible = neighbors.filter((hop): hop is DdkGraphHop =>
-    usableEdge(hop) && safeRecordTree(hop) &&
-    !withheld.has(neighborKey(hop.target.dataset, hop.target.key))
-  );
+  const applied = { ...options, edgeIds: filters.edgeIds };
+  const visible = neighbors.filter((hop): hop is DdkGraphHop => {
+    const edge = checkedEdge(hop, applied);
+    return edge !== null && edge !== 'unverified' && safeRecordTree(hop) &&
+      !withheld.has(neighborKey(edge.hop.target.dataset, edge.hop.target.key));
+  });
   return {
     neighbors: visible,
     more: Boolean(payload.more),

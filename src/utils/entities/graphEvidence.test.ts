@@ -4,13 +4,15 @@ import { GRAPH_MACRO_URL, GRAPH_PATHS_URL } from '../../config/catalogUrls.ts';
 import { readBoundedJson } from '../api.ts';
 import { createDdkSearchEngine, normalizeDdkSearchResponse } from '../ddkSearchEngine.ts';
 import { providerLane, providerLink } from '../providerOwnership.ts';
-import { unpackNames } from './connectionFiles.ts';
+import { forgetSiteFiles } from '../siteData.ts';
+import { entityConnectionFileOf, unpackNames } from './connectionFiles.ts';
+import { ENTITY_CONNECTION_FILES, SITE_SHARDS_SCHEMA_VERSION } from './shardConfig.ts';
 import { isAllowedGraphApiUrl, queryDdkGraphNeighbors, queryDdkGraphPaths } from './ddkGraphClient.ts';
 import { buildNodeTable } from './graphCore.ts';
 import { fetchMacro, stressTest } from './graphFindings.ts';
 import { checkGraphAccess, MAX_FSGX_RANGE, PrivateGraphError, serviceUnavailable } from './graphRequest.ts';
 import { creditLine, isPublicRecord, safeRecordTree } from './publicRecords.ts';
-import { loadWitnessPack, parseWitnessPack } from './witnessPack.ts';
+import { loadWitnessPack, parseWitnessPack, verificationPacket } from './witnessPack.ts';
 
 const options = { srcEntityId: 'org:first', dstEntityId: 'org:last' };
 const confirmed = { enforced: true, blockConduitTransit: true, allowConduitEndpoints: true, excludeSentinels: true };
@@ -421,3 +423,176 @@ test('withheld and withdrawn flags reject any nonzero value, including nested so
     for (const value of [true, 1, 2, BigInt(1), 'yes', 'false']) assert.equal(safeRecordTree({ nested: { [flag]: value } }), false);
   }
 });
+
+test('live counts distinguish unreported, invalid and zero, and hub classes identify endpoints only', async () => {
+  const path = {
+    start: { ...ref('org:first'), hub_class: 'registered_agent' },
+    hops: [{ ...hop('org:last'), target: { ...ref('org:last'), hubClass: 'fund_custodian', conduit: true } }],
+  };
+  const search = (metadata: object) => queryDdkGraphPaths(GRAPH_PATHS_URL, options, {
+    fetchImpl: serve({ ...metadata, paths: [path] }),
+  });
+  const result = await search({ fsgxPolicy: { ...confirmed, conduitNodesSkipped: 7 }, hub_nodes_skipped: 3 });
+  assert.equal(result.conduitNodesSkipped, 7);
+  assert.equal(result.hubNodesSkipped, 3);
+  assert.match(result.hubCapExplanation, /7 pass-through intermediaries/);
+  const [step] = result.paths[0].hopsDetail;
+  assert.equal(step.fromHubClass, 'registered_agent');
+  assert.equal(step.toHubClass, 'fund_custodian');
+  assert.equal(step.hubClass, undefined);
+  assert.equal((await search({ conduitNodesSkipped: 0 })).conduitNodesSkipped, 0);
+  for (const metadata of [{}, { conduitNodesSkipped: -1 }, { conduitNodesSkipped: 0.5 },
+    { conduitNodesSkipped: '0' }, { conduitNodesSkipped: 0, stats: { conduit_nodes_skipped: 2 } }]) {
+    const unknown = await search(metadata);
+    assert.equal(unknown.conduitNodesSkipped, undefined);
+    assert.equal(unknown.hubNodesSkipped, undefined);
+    assert.match(unknown.hubCapExplanation, /did not report/);
+  }
+  const same = await queryDdkGraphPaths(GRAPH_PATHS_URL, { ...options, dstEntityId: options.srcEntityId });
+  assert.equal(same.conduitNodesSkipped, undefined);
+  for (const classification of [{ hubClass: 'gov_chamber' }, { hub_class: 1 }, { hub_class: 'new_class' }]) {
+    const middle = { ...hop('org:mid'), target: { ...ref('org:mid'), conduit: false, ...classification } };
+    await assert.rejects(queryDdkGraphPaths(GRAPH_PATHS_URL, options, {
+      fetchImpl: serve({ fsgxPolicy: confirmed, paths: [{ hops: [middle, hop('org:last')] }] }),
+    }), serviceUnavailable);
+  }
+});
+
+test('live filters use catalog edge IDs or legacy families, and cannot override policy or broaden the selection', async () => {
+  const parent = 'urn:spicyentities:relationship:organizations-parent';
+  const child = 'urn:spicyentities:relationship:organizations-child-organizations';
+  const edge = { ...hop('org:last'), edgeId: child };
+  const selected = { ...options, relationshipFamilies: ['ownership_control'] as const };
+  const result = await queryDdkGraphPaths(GRAPH_PATHS_URL, selected, {
+    fetchImpl: async (_, init) => {
+      const body = JSON.parse(String(init?.body));
+      assert.deepEqual(body.edgeIds, [parent, child]);
+      assert.equal(body.relationshipFamilies, undefined);
+      assert.equal(body.fsgxPolicy.blockConduitTransit, true);
+      return Response.json({ paths: [{ hops: [edge] }] });
+    },
+  });
+  assert.equal(result.paths[0].hopsDetail[0].family, 'ownership_control');
+  const middle = { ...hop('org:middle'), edgeId: parent };
+  for (const hops of [[middle, edge], [hop('org:last')]]) {
+    await assert.rejects(queryDdkGraphPaths(GRAPH_PATHS_URL, selected, {
+      fetchImpl: serve({ paths: [{ hops }] }),
+    }), serviceUnavailable);
+  }
+  await assert.rejects(queryDdkGraphPaths(GRAPH_PATHS_URL, { ...options, relationshipGroups: ['boards', 'ownership'] }, {
+    fetchImpl: async () => assert.fail('An incomplete mapping must not search a subset'),
+  }), serviceUnavailable);
+  const legacy = 'https://ddk-row-search.mdeeb.workers.dev/v1/graph/paths';
+  await queryDdkGraphPaths(legacy, { ...options, relationshipGroups: ['boards'] }, {
+    fetchImpl: async (_, init) => {
+      const body = JSON.parse(String(init?.body));
+      assert.deepEqual(body.relationshipFamilies, ['boards_leadership']);
+      assert.equal(body.fsgxPolicy.excludeSentinels, true);
+      return Response.json({ paths: [{ hops: [{ ...edge, edgeId: 'roles:director_of' }] }] });
+    },
+  });
+  const node = ref(options.srcEntityId);
+  const neighbors = await queryDdkGraphNeighbors(GRAPH_PATHS_URL, node, {
+    edgeIds: [child, child],
+    fetchImpl: async (_, init) => {
+      assert.deepEqual(JSON.parse(String(init?.body)).edgeIds, [child]);
+      return Response.json({ node, neighbors: [edge, middle] });
+    },
+  });
+  assert.deepEqual(neighbors.neighbors, [edge]);
+});
+
+test('an unmarked role makes even a mixed live reply inconclusive without retrying a privacy refusal', async () => {
+  const requested = { ...options, includeAssumedOpen: true };
+  const dated = { hops: [{ ...hop('org:last'), edgeState: { assumedOpen: false } }] };
+  const unmarked = { hops: [hop('org:last')] };
+  for (const paths of [[unmarked], [dated, unmarked]]) {
+    await assert.rejects(queryDdkGraphPaths(GRAPH_PATHS_URL, requested, { fetchImpl: serve({ paths }) }),
+      (error: unknown) => serviceUnavailable(error) && error instanceof Error && error.message === 'End date unverified');
+  }
+  const withheld = await queryDdkGraphPaths(GRAPH_PATHS_URL, requested, {
+    fetchImpl: serve({ paths: [unmarked], filteredWithheld: 1 }),
+  });
+  assert.equal(withheld.found, false);
+});
+
+test('Ownership skips parent-only searches for people, government units and indirect-only routes', async () => {
+  const selection = { ...options, relationshipGroups: ['ownership'] as const };
+  let calls = 0;
+  const fetchImpl = async () => { calls++; return Response.json({ paths: [] }); };
+  for (const pair of [{ srcEntityId: 'person:first' }, { dstEntityId: 'person:last' },
+    { srcEntityId: 'gov_unit:first' }, { dstEntityId: 'gov_unit:last' }, { minHops: 2 as const }]) {
+    await assert.rejects(queryDdkGraphPaths(GRAPH_PATHS_URL, { ...selection, ...pair }, { fetchImpl }), serviceUnavailable);
+  }
+  await assert.rejects(queryDdkGraphNeighbors(GRAPH_PATHS_URL, ref(options.srcEntityId), {
+    relationshipFamilies: ['ownership_control'], fetchImpl,
+  }), serviceUnavailable);
+  assert.equal(calls, 0);
+});
+
+test('Ownership treats empty parent joins as inconclusive, while explicit edges and privacy refusals stay final', async () => {
+  const selection = { ...options, relationshipFamilies: ['ownership_control'] as const };
+  const empty = { paths: [] };
+  const requests: { maxHops: number; parentLookup?: boolean }[] = [];
+  await assert.rejects(queryDdkGraphPaths(GRAPH_PATHS_URL, selection, {
+    fetchImpl: async (_, init) => {
+      requests.push(JSON.parse(String(init?.body)));
+      return Response.json(empty);
+    },
+  }), serviceUnavailable);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].maxHops, 1);
+  assert.equal(requests[0].parentLookup, undefined);
+  const exact = await queryDdkGraphPaths(GRAPH_PATHS_URL, {
+    ...options, edgeIds: ['urn:spicyentities:relationship:organizations-parent'],
+  }, { fetchImpl: serve(empty) });
+  assert.equal(exact.found, false);
+  const withheld = await queryDdkGraphPaths(GRAPH_PATHS_URL, selection, {
+    fetchImpl: serve({ ...empty, filteredWithheld: 1 }),
+  });
+  assert.equal(withheld.found, false);
+});
+
+for (const visibility of ['public', 'unlisted', 'withdrawn', 'restricted']) {
+  test(`ID-only packet uses the live release when an intermediate is ${visibility}`, async (t) => {
+    forgetSiteFiles();
+    t.after(forgetSiteFiles);
+    const origin = 'https://data.spicygov.ai';
+    const prefix = 'releases/seed-v74/site-shards';
+    const baseUrl = `${origin}/spicyentities/${prefix}`;
+    const manifest = {
+      schemaVersion: 'spicyentities.publication.v2' as const, releaseId: 'seed-v74', lockSha256: 'a'.repeat(64),
+      origin, baseUrl: origin + '/spicyentities', publishedAt: '2026-12-26T00:00:00Z',
+      privacyAudit: { passed: true as const }, statutoryNotice: '', tables: {},
+      siteShards: { schemaVersion: SITE_SHARDS_SCHEMA_VERSION, baseUrl, prefix,
+        connectionsPrefix: 'entity-connections', namesPrefix: 'entity-names', connectionBuckets: ENTITY_CONNECTION_FILES },
+    };
+    const ids = [options.srcEntityId, 'person:bridge', options.dstEntityId];
+    const names = ['First Company', 'Newly Filed Name', 'Last Company'];
+    const urls = ids.map((id) => `${baseUrl}/${entityConnectionFileOf(id)}.json.gz`);
+    const reads: string[] = [];
+    t.mock.method(globalThis, 'fetch', async (url: RequestInfo | URL) => {
+      reads.push(String(url));
+      const index = urls.indexOf(String(url));
+      // The old static build still lists the intermediate as public.
+      if (String(url).endsWith('entity-shards-config.json.gz')) return Response.json({ mode: 'local', releaseId: 'seed-v73' });
+      if (index < 0) return Response.json({ ids, names: ids.map(() => 'Stale public name') });
+      if (index === 1 && visibility === 'unlisted') return Response.json({ ids: [], names: [] });
+      return Response.json({ ids: [ids[index]], names: [names[index]],
+        withdrawn: [index === 1 && visibility === 'withdrawn'],
+        audience: [index === 1 && visibility === 'restricted' ? 'restricted' : 'publishable'] });
+    });
+    const result = await queryDdkGraphPaths(GRAPH_PATHS_URL, options, {
+      fetchImpl: serve({ fsgxPolicy: confirmed, paths: [{ hops: [hop(ids[1]), hop(ids[2])] }] }),
+    });
+    const packet = await verificationPacket(result, manifest);
+    if (visibility === 'public') {
+      assert.ok(packet);
+      for (const value of [...names, manifest.releaseId, manifest.lockSha256]) assert.ok(packet.includes(value));
+      assert.doesNotMatch(packet, /Stale public name/);
+    } else {
+      assert.equal(packet, null);
+    }
+    assert.deepEqual(reads.sort(), urls.sort(), 'each ID must be checked once against the live release');
+  });
+}
