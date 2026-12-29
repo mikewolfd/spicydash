@@ -81,7 +81,7 @@ test('the SEC page says in its headline that it covers two companies', () => {
   const page = merge('sec-corporate-reports', [distress(null)]);
   assert.equal(
     page.cardHeadline,
-    '2 companies filed 3 reports with the SEC, 2023 to 2024. 2 of them are insider trades (Form 4)'
+    '2 companies filed 3 reports with the SEC, 2023 to 2024. 2 of them use Form 4 (insider trades)'
   );
   assert.deepEqual(page.stats.map((s) => s.label), ['SEC filings', 'SEC financial facts']);
 });
@@ -100,8 +100,8 @@ test('the SEC page distinguishes filing companies from the source file populatio
     9
   );
   const page = merge('sec-corporate-reports', [wide]);
-  assert.equal(page.cardHeadline, '8 companies filed 8 reports with the SEC, 2025. 5 of them are major events (Form 8-K)');
-  assert.match(page.plainSummary ?? '', /^All filings in this release, .*identify 9 issuers\.$/);
+  assert.equal(page.cardHeadline, '8 companies filed 8 reports with the SEC, 2025. 5 of them use Form 8-K (major events)');
+  assert.match(page.plainSummary ?? '', /^All filings we have, .*identify 9 issuers\.$/);
 });
 
 test('figures are chosen by key, whatever their order or wording', () => {

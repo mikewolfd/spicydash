@@ -96,7 +96,7 @@ const FOREIGN_CLIENTS = ask(
   'Use the foreign agent tables, and leave out registrations and clients that have ended.'
 );
 const SUED_AGENCIES = ask(
-  'Which federal agencies are sued most often in our cases, and over what?',
+  'Which federal agencies are sued most often in the cases here, and over what?',
   'Use "court-dockets". It is a selection of cases, not every lawsuit, and one case can appear more than once.'
 );
 const BILLS_THAT_CHANGED = ask(
@@ -210,6 +210,23 @@ export function aiQuestionsOfDashboard(slug: string | undefined): readonly AskAi
   return (slug && BY_DASHBOARD[getCanonicalDashboardSlug(slug)]) || GENERAL_AI_QUESTIONS;
 }
 
+/** For sources without a dashboard of their own: the dashboard whose questions suit them best. */
+const DASHBOARD_LIKE_SOURCE: Readonly<Record<string, string>> = {
+  'federal-register': 'federal-rulemaking',
+  'regulations-gov': 'federal-rulemaking',
+  'federal-judges': 'supreme-court-cases',
+  'roll-call-votes': 'scorecards-and-votes',
+  'enacted-laws': 'popular-acts-and-us-code',
+  nominations: 'executive-orders-and-statements',
+  'crs-reports': 'bill-version-changes',
+  'sam-registrations': 'awards-and-leases',
+  'foreign-assistance': 'foreign-agent-registrations',
+  'nonprofit-returns': 'campaign-committees-and-groups',
+};
+
+export const aiQuestionsOfSource = ({ id, dashboards }: { id: string; dashboards: readonly string[] }): readonly AskAiStarter[] =>
+  aiQuestionsOfDashboard(dashboards[0] ?? DASHBOARD_LIKE_SOURCE[id]);
+
 const supremeCourtOn = (subject: string, issueArea: number): AskAiStarter =>
   ask(
     `How has the Supreme Court ruled on ${subject} since 2010, and how did the justices split?`,
@@ -262,10 +279,10 @@ const BY_POLICY_AREA: Readonly<Record<string, AskAiStarter>> = {
   'civil-rights-and-liberties-minority-issues': supremeCourtOn('civil rights', 2),
 };
 
-type TopicFacts = Pick<TopicBriefingPayload, 'slug' | 'name' | 'rules' | 'reports' | 'lobbyingSummary' | 'totalBills'>;
+type TopicFacts = Pick<TopicBriefingPayload, 'slug' | 'name' | 'rules' | 'reports' | 'lobbyingSummary' | 'movingBills'>;
 
 /** For a topic: only what its own records can answer, and first who commented on its rules. */
-export function aiQuestionsOfTopic({ slug, name, rules, reports, lobbyingSummary, totalBills }: TopicFacts): AskAiStarter[] {
+export function aiQuestionsOfTopic({ slug, name, rules, reports, lobbyingSummary, movingBills }: TopicFacts): AskAiStarter[] {
   const questions: AskAiStarter[] = [];
   if (rules) questions.push(commentStarterOfTopic(name));
   const ofArea = BY_POLICY_AREA[slug];
@@ -287,7 +304,7 @@ export function aiQuestionsOfTopic({ slug, name, rules, reports, lobbyingSummary
       )
     );
   }
-  if (totalBills > 0) {
+  if (movingBills.length > 0) {
     questions.push(
       ask(
         `What would the newest “${name}” bills that got past committee change?`,
@@ -329,6 +346,8 @@ const DASHBOARD_OF_RECORD: Partial<Record<EntityArchetypeId, string>> = {
   'usc-section': 'popular-acts-and-us-code',
   'cfr-part': 'federal-rulemaking',
   docket: 'federal-rulemaking',
+  nomination: 'executive-orders-and-statements',
+  'crs-report': 'bill-version-changes',
   amendment: 'bill-version-changes',
   country: 'foreign-agent-registrations',
 };
@@ -378,7 +397,8 @@ const OWN_QUESTIONS: Partial<Record<EntityArchetypeId, (record: RecordFacts) => 
 /** For one record: a question about it where the tables can answer one, then questions about its kind. */
 export function aiQuestionsOfRecord(dossier: LiveArchetypeDossier): AskAiStarter[] {
   const { archetype, key, title } = dossier;
-  const own = OWN_QUESTIONS[archetype]?.({
+  // A list of records that share a name is not a record to ask about.
+  const own = key.startsWith('name:') ? undefined : OWN_QUESTIONS[archetype]?.({
     name: `the ${getRecordTypeLabel(archetype, 1)} “${truncateText(title, MOST_TITLE, '…')}”${/^urn:|^org:/.test(key) || key === title ? '' : ` (${key})`}`,
     short: shortRecordLabel(dossier),
   });

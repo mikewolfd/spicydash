@@ -71,7 +71,7 @@ export function buildSameNameChoicesDossier(input: SameNameChoicesInput): LiveAr
     ? `The words in “${name}” are in the names of too many ${input.noun.plural} to list them all. Here are some. Add a less common word to find the one you want.`
     : exactName
     ? `${totalText} ${noun} share the name “${name}”. Choose one to open its record.`
-    : `No record is named exactly “${name}”. ${totalText} ${noun} ${total === 1 ? 'has' : 'have'} those words in the name. Choose one to open its record.`;
+    : `No record is named exactly “${name}”. ${totalText} ${noun} ${total === 1 ? 'has' : 'have'} those words in the name. ${total === 1 ? 'Open it below.' : 'Choose one to open its record.'}`;
   const summary = input.summary ?? nameSummary;
   return {
     // Not a record key: the prefix keeps the name from resolving to any one record.

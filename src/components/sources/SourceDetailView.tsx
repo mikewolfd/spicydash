@@ -3,7 +3,7 @@ import { SOURCE_LIMITS_REVIEWED } from '../../data/sourceRegistry';
 import { useLazyResource } from '../../hooks/useLazyResource';
 import type { NextQuestionLink } from '../../types/entities';
 import type { SourceDetailPayload, SourceGuide } from '../../types/sources';
-import { aiQuestionsOfDashboard } from '../../utils/aiQuestions';
+import { aiQuestionsOfSource } from '../../utils/aiQuestions';
 import { DDK_CATALOG_WEB_URL } from '../../utils/ddkBridge';
 import { formatHumanSourceTableName, formatReadableDate } from '../../utils/homepageFormatting';
 import { fetchSourceDetail } from '../../utils/multiCatalogClient';
@@ -80,7 +80,7 @@ function SourcePage({ guide, backLabel, onBack, onGoHome, ...search }: SourceDet
             {guide.name}
           </h1>
           <p className="mt-2 max-w-3xl text-sm sm:text-base text-ink-secondary leading-relaxed">
-            <GlossaryText text={`${guide.about} Published by ${guide.publisher}.`} />
+            <GlossaryText text={`${guide.about} Publisher: ${guide.publisher}.`} />
           </p>
           {guide.officialUrl && (
             <ExternalLink href={guide.officialUrl} className="mt-1 text-sm font-semibold">
@@ -115,7 +115,7 @@ function SourcePage({ guide, backLabel, onBack, onGoHome, ...search }: SourceDet
 
         {detail.data && <SourceTables detail={detail.data} />}
 
-        <NextQuestions askAi={aiQuestionsOfDashboard(guide.dashboards[0])} questions={buildQuestions(guide)} />
+        <NextQuestions askAi={aiQuestionsOfSource(guide)} questions={buildQuestions(guide)} />
       </main>
     </div>
   );
@@ -158,18 +158,18 @@ function SourceFigures({ guide, detail }: { guide: SourceGuide; detail: SourceDe
 
       <StatGrid>
         {coverage.recordCount !== null && (
-          <StatTile label="Records held" value={coverage.recordCount.toLocaleString('en-US')} />
+          <StatTile label={`${guide.records.plural.charAt(0).toUpperCase()}${guide.records.plural.slice(1)} held`} value={coverage.recordCount.toLocaleString('en-US')} />
         )}
         {firstYear !== undefined && <StatTile label="Earliest year" value={firstYear} />}
         {coverage.newest && (
           <StatTile label="Newest record" value={formatReadableDate(coverage.newest)} />
         )}
         {coverage.publishedOn && (
-          <StatTile label="Last collected copy" value={formatReadableDate(coverage.publishedOn)} />
+          <StatTile label="Data file published" value={formatReadableDate(coverage.publishedOn)} />
         )}
         {coverage.newerCopyPublished && (
           <StatTile
-            label="Last collected copy"
+            label="This site’s copy"
             value="Newer copy waiting"
             sublabel="This site will show it after its next data refresh."
           />

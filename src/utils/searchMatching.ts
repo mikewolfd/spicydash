@@ -165,3 +165,6 @@ export function matchesBoundaryAwareQuery(
 const QUERY_STOP_WORDS: ReadonlySet<string> = new Set([
   'of', 'the', 'and', 'for', 'in', 'on', 'to', 'by', 'at', 'an', 'with', 'or', 'as', 'from', 'vs',
 ]);
+
+/** The reason given when a record's text holds the words, whatever its name is. */
+export const TEXT_ONLY_MATCH = 'Matched text in public records';

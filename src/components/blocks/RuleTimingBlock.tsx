@@ -163,7 +163,7 @@ function ReviewCards({ overdue }: Pick<RuleTiming['reviews'], 'overdue'>) {
             <ReviewTitle title={title} rin={rin} />
             <p>{agencyName || agencyCode || 'Office not reported'}{stage && ` · ${stage}`}</p>
             <p>Received {formatUtcShortDate(receivedDate)}{rin && ` · ${rin}`}</p>
-            {economicallySignificant != null && <p>{economicallySignificant ? 'Marked economically significant' : 'Not marked economically significant'}</p>}
+            {economicallySignificant && <p>Marked economically significant</p>}
           </li>
         ))}
       </ol>

@@ -106,7 +106,7 @@ export const GAO_REPORT: PageSpec = {
           value: (row) => STATUS_WORDS[s(row.status).toLowerCase()] ?? s(row.status),
           note: (row) => (row.priority === true ? 'GAO calls this a priority' : ''),
         },
-        { key: 'progress', label: 'Progress so far', value: (row) => stripDossierHtml(s(row.comments)), fullWidth: true },
+        { key: 'progress', label: 'GAO’s update', value: (row) => stripDossierHtml(s(row.comments)), fullWidth: true },
       ],
     },
     {

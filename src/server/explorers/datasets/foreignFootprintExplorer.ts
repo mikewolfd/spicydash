@@ -16,7 +16,7 @@ import { NOT_REPORTED, fmtReportedUsd } from '../../reportedText.ts';
 
 export const FOREIGN_TABS: DashboardExplorerTab[] = [
   { id: 'fara', label: 'Foreign clients (FARA)', sourceTable: 'fara_foreign_principals' },
-  { id: 'lda', label: 'Foreign entities in Senate LDA', sourceTable: 'lobbying_foreign_entities' },
+  { id: 'lda', label: 'Foreign ties in lobbying reports', sourceTable: 'lobbying_foreign_entities' },
 ];
 
 export function transformLdaForeignEntityRows(
@@ -126,7 +126,7 @@ export async function loadForeignFootprintExplorer(
     const rows = transformLdaForeignEntityRows(raw);
     return {
       title: 'Agents of foreign governments and companies',
-      subtitle: 'Foreign parent companies and affiliates disclosed on domestic Senate lobbying filings.',
+      subtitle: 'Foreign owners, funders and affiliates named in Senate lobbying reports, and what each put toward the lobbying.',
       searchPlaceholder: 'Search foreign company or country…',
       sourceTable: 'lobbying_foreign_entities',
       tabs: FOREIGN_TABS,

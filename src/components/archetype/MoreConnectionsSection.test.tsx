@@ -46,7 +46,7 @@ describe('MoreConnectionsSection', () => {
     const { MoreConnectionsSection } = await import('./MoreConnectionsSection');
     render(<MoreConnectionsSection entityId="org:college" />);
     assert.ok(await screen.findByRole('link', { name: 'Sample Foundation' }));
-    assert.ok(screen.getByText('75 records. This page holds 1, the first of each kind by name.'));
+    assert.ok(screen.getByText('This page holds 1 of 75 records, in name order within each kind.'));
     assert.equal(filesRead, 1);
   });
 });

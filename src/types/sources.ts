@@ -23,6 +23,8 @@ export interface SourceGuide {
     countedBy?: string;
     /** Years before this are typing errors in the source. */
     earliestYear?: number;
+    /** Set when the source holds every record, so a year without one had none. */
+    isComplete?: true;
   };
   /** Other tables that come from the same source. */
   otherTables: readonly string[];

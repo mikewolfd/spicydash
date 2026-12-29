@@ -59,7 +59,7 @@ describe('independent expenditures', () => {
       withReports
     );
     const [spender] = transformFecOutsideSpenderExplorerRows(totals);
-    assert.equal(spender.cellSubtext?.committee, 'Largest target: opposing Sherrod Brown');
+    assert.equal(spender.cellSubtext?.committee, 'Most spent: against Sherrod Brown');
     assert.deepEqual([spender.sortValues?.total, spender.sortValues?.support, spender.sortValues?.oppose], [173, 70, 103]);
   });
 });

@@ -66,10 +66,12 @@ export function NotFoundView({
             <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Go to home</span>
           </Button>
-          <Button variant="secondary" onClick={onBack}>
-            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{backLabel}</span>
-          </Button>
+          {!/\bhome$/i.test(backLabel) && (
+            <Button variant="secondary" onClick={onBack}>
+              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{backLabel}</span>
+            </Button>
+          )}
         </>
       }
     >

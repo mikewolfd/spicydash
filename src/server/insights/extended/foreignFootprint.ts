@@ -123,7 +123,7 @@ export function transformForeignFootprint(
       }),
       countStat({
         key: 'without-end-date',
-        label: 'No termination reported',
+        label: 'No end date reported',
         value: withoutEnd.length,
         plainNote: 'Registrations without an end date on file',
         scopeNote: 'Not proof that they are still active',

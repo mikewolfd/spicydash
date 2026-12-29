@@ -6,7 +6,7 @@ const YEAR_LABEL_RE = /^(?:FY )?(?:19|20)\d{2}$/;
 
 /** "$2.08B in-house expenses" reads as "$2.08B" where the series is already named. */
 function amountOnly(label: string): string {
-  return label.match(/^[-−]?\$?[\d,.]+(?:[KMBT]|%)?/)?.[0] ?? label;
+  return label.match(/^[-−]?\$?[\d,.]+(?:[KMBT]|%)?(?: (?:years?|days?)\b)?/)?.[0] ?? label;
 }
 
 /** "95% LCV" is the LCV score. */
@@ -41,7 +41,7 @@ function PairedScores({ chart }: { chart: ComparisonChartSection }) {
  * against each other shows both for its first two groups, since one score alone would mislead.
  */
 export function CardChart({ chart }: { chart?: ComparisonChartSection }) {
-  if (!chart) return null;
+  if (!chart || chart.isBackground) return null;
   if (chart.variant === 'polarization-dumbbell') return <PairedScores chart={chart} />;
   const points = pickPoints(chart.points);
   // Bars of one length say nothing

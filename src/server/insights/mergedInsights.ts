@@ -351,7 +351,9 @@ function buildFormerOfficialsMerged(base: InsightDashboard, parts: PartsMap): In
 
 function buildHearingsWitnessesMerged(base: InsightDashboard, parts: PartsMap): InsightDashboard | null {
   const hearings = parts.get('insight-hearing-intelligence');
-  const matches = parts.get('insight-revolving-door');
+  const found = parts.get('insight-revolving-door');
+  // That source also reads senators' trades, which this page doesn't show
+  const matches = found && { ...found, ddkTables: found.ddkTables.filter(({ tableName }) => !tableName.startsWith('senate_disclosure')) };
   return mergeDashboardParts({
     slug: 'hearings-and-witnesses',
     base,

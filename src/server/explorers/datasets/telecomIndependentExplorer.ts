@@ -101,7 +101,7 @@ export async function loadTelecomIndependentExplorer(
   const oldest = rows[rows.length - 1]?.cells.received;
   return {
     title: 'All FCC filings',
-    subtitle: `Comments, notices, and other papers filed with the Federal Communications Commission${oldest && oldest !== NOT_REPORTED ? ` since ${spellOutDates(oldest)}` : ''}.`,
+    subtitle: `Comments, notices, and other papers filed with the Federal Communications Commission${oldest && oldest !== NOT_REPORTED ? ` since ${spellOutDates(oldest)}` : ''}. A name that may be a private person’s is not shown.`,
     searchPlaceholder: 'Search proceeding topic, docket number, filer, or bureau…',
     sourceTable: 'fcc_filings',
     activeTab: 'default',

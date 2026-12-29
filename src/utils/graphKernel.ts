@@ -271,10 +271,15 @@ function readCodes(raw?: string): string[] {
 
 export const topicKey = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');
 
+const MIXED_CASE_NAMES: Record<string, string> = {
+  Elibrary: 'eLibrary', Ecfr: 'eCFR', Courtlistener: 'CourtListener', Usaspending: 'USAspending',
+};
+
 export function schemeLabel(scheme: string) {
   return scheme.replace(/^urn:ref:atlas-resource-scheme:/, '').replace(/[:-]/g, ' ')
     .replace(/\b\w/g, letter => letter.toUpperCase())
-    .replace(/\b(Crs|Api|Omb|Cfr|Lda|Usc|Fec|Naics|Gao|A11)\b/g, word => word.toUpperCase());
+    .replace(/\b(Crs|Api|Omb|Cfr|Lda|Usc|Fec|Naics|Gao|A11|Ferc|Sam|Cra)\b/g, word => word.toUpperCase())
+    .replace(/\b(Elibrary|Ecfr|Courtlistener|Usaspending)\b/g, word => MIXED_CASE_NAMES[word]);
 }
 
 // The index lives with one release. Same-label records share a page while
