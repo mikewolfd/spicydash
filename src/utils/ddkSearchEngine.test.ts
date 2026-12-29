@@ -506,11 +506,11 @@ describe('search visibility and availability across requests', () => {
     const previews: string[][] = [];
     const fallback = makeFallback([local, { ...other, key: 'group', groupedSamRegistrations: [local] }, other]);
     let calls = 0;
-    const engine = createDdkSearchEngine({ fallback, fetchImpl: async () => {
+    const engine = createDdkSearchEngine({ fallback, retryDelayMs: 0, fetchImpl: async () => {
       calls++;
       if (calls === 2) return Response.json({ rows: [{ ...person, key: 'PERSON:EXAMPLE', source_withheld: 'yes' }] });
       if (calls === 3) throw new DOMException('slow', 'TimeoutError');
-      if (calls === 4) return new Response(null, { status: 503 });
+      if (calls >= 4) return new Response(null, { status: 503 });
       return Response.json({ rows: [person] });
     } });
     assert.ok((await engine.search('initial', { exact: false })).matches.some((m) => m.key === person.key));
@@ -523,22 +523,48 @@ describe('search visibility and availability across requests', () => {
     for (const response of responses) assert.deepEqual(response.matches.map((m) => m.key), [other.key]);
     assert.deepEqual(previews, [[other.key], [other.key]]);
     assert.deepEqual(responses.map((res) => Boolean(res.degraded)), [false, true, true, true]);
-    assert.equal(calls, 4);
+    assert.equal(calls, 5);
+  });
+
+  it('asks a briefly unavailable service once more before it backs off', async () => {
+    let calls = 0;
+    const engine = createDdkSearchEngine({ fallback: makeFallback(), retryDelayMs: 0,
+      fetchImpl: async () => ++calls === 1 ? new Response(null, { status: 503 }) : Response.json({ rows: [visible] }) });
+    const answer = await engine.search('busy', { exact: false });
+    assert.equal(calls, 2);
+    assert.deepEqual(answer.matches.map((m) => m.key), [visible.key]);
+    assert.equal(Boolean(answer.degraded), false);
+  });
+
+  it('warns about a table that was not searched, not about one with an older index or long rows', async () => {
+    const answer = async (reasons: string[]) => {
+      const engine = createDdkSearchEngine({ fallback: makeFallback(), fetchImpl: async () => Response.json({
+        rows: [visible], skippedCatalogs: reasons.map((reason) => ({ catalogId: 'spicyregs', reason })),
+      }) });
+      return Boolean((await engine.search('coverage', { exact: false })).degraded);
+    };
+    // The live service sent these two notes with every answer on 2026-12-29.
+    assert.equal(await answer(['dockets:older_index', 'gao-reports:long_rows']), false);
+    for (const reason of ['dockets:not_fully_searched', 'search_unavailable', 'bills:hidden_columns']) {
+      assert.equal(await answer(['dockets:older_index', reason]), true, reason);
+    }
   });
 
   it('backs off only for service failures and keeps partial or failed live answers distinct from valid empty ones', async () => {
     for (const status of [400, 403, 404, 408, 429, 500, 501, 502, 503, 504, 302]) {
       let calls = 0;
+      const tries = [500, 502, 503].includes(status) ? 2 : 1;
       const engine = createDdkSearchEngine({
         fallback: makeFallback([other]),
-        fetchImpl: async () => ++calls === 1 ? new Response(null, { status }) : Response.json({ results: [] }),
+        retryDelayMs: 0,
+        fetchImpl: async () => ++calls <= tries ? new Response(null, { status }) : Response.json({ results: [] }),
       });
       const failed = await engine.search('first', { exact: false });
       assert.equal(failed.degraded, true);
       assert.equal(failed.matches[0].key, other.key);
       const next = await engine.search('next', { exact: false });
       const backsOff = [429, 500, 502, 503, 302].includes(status);
-      assert.equal(calls, backsOff ? 1 : 2, String(status));
+      assert.equal(calls, backsOff ? tries : tries + 1, String(status));
       assert.equal(Boolean(next.degraded), backsOff);
     }
     for (const payload of [{ degraded: true, results: [] }, { unread: true, rows: [{ ...person, dataset: 'unmapped' }] },

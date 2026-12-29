@@ -35,7 +35,15 @@ const MIN_QUERY_CHARS = 2;
 const DEFAULT_LIVE_LIMIT = 48;
 /** The six-catalog request can take over 12 seconds. Local suggestions never wait for this deadline. */
 export const DEFAULT_LIVE_TIMEOUT_MS = 15_000;
-export const DEFAULT_FAILURE_COOLDOWN_MS = 30_000;
+export const DEFAULT_FAILURE_COOLDOWN_MS = 10_000;
+/** The service answers 503 for a moment under load, so ask once more before giving up on it. */
+export const DEFAULT_RETRY_DELAY_MS = 1_000;
+const BRIEF_OUTAGE = new Set([500, 502, 503]);
+/**
+ * Notes that the service adds to every answer about a table it did search: the table has changed since
+ * it was indexed, or some of its rows are too long to index whole. Asking again changes neither.
+ */
+const STANDING_NOTE_RE = /(?:^|:)(?:older_index|long_rows)$/;
 const DEFAULT_MAX_PER_CATALOG = 18;
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 const LIVE_CACHE_TTL_MS = 60 * 1000;
@@ -175,6 +183,7 @@ export interface DdkSearchEngineOptions {
   catalogIds?: string;
   timeoutMs?: number;
   cooldownMs?: number;
+  retryDelayMs?: number;
   limit?: number;
   maxPerCatalog?: number;
   fetchImpl?: typeof fetch;
@@ -291,7 +300,8 @@ export function normalizeDdkSearchResponse(
   const { filteredWithheld: _omitted, ...response } = payload;
   const publicResponse = isPublicRecord(response);
   const topCatalog = normalizeCatalogName(payload.catalog ?? payload.catalogId);
-  const skipped = Array.isArray(payload.skippedCatalogs) && payload.skippedCatalogs.length > 0;
+  const skipped = Array.isArray(payload.skippedCatalogs) && payload.skippedCatalogs.some((entry) =>
+    !(isPlainRecord(entry) && typeof entry.reason === 'string' && STANDING_NOTE_RE.test(entry.reason)));
   const degraded = Boolean(payload.degraded || payload.unread || skipped);
   const candidates: DdkSearchRowCandidate[] = [];
   const withheld = new Set<string>();
@@ -510,6 +520,7 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
   const catalogIds = options.catalogIds ?? 'all';
   const timeoutMs = options.timeoutMs ?? DEFAULT_LIVE_TIMEOUT_MS;
   const cooldownMs = options.cooldownMs ?? DEFAULT_FAILURE_COOLDOWN_MS;
+  const retryDelayMs = options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
   const limit = options.limit ?? DEFAULT_LIVE_LIMIT;
   const maxPerCatalog = options.maxPerCatalog ?? DEFAULT_MAX_PER_CATALOG;
   const fetchImpl = options.fetchImpl;
@@ -547,16 +558,19 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
     target.searchParams.set('page', '1');
     if (exact) target.searchParams.set('searchMode', 'literal');
     const timeout = AbortSignal.timeout(timeoutMs);
-    const res = await strictBrowserFetch(
+    const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const ask = () => strictBrowserFetch(
       target.href,
-      {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-        redirect: 'error',
-        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      },
+      { method: 'GET', headers: { Accept: 'application/json' }, redirect: 'error', signal: deadline },
       fetchImpl
     );
+    let res = await ask();
+    if (BRIEF_OUTAGE.has(res.status)) {
+      await discardBody(res);
+      await new Promise((resolve) => { setTimeout(resolve, retryDelayMs); });
+      deadline.throwIfAborted();
+      res = await ask();
+    }
     if (res.redirected || (res.status >= 300 && res.status < 400)) {
       await discardBody(res);
       throw Object.assign(new Error('Live search redirected unexpectedly.'), { redirected: true, status: res.status });
@@ -587,7 +601,7 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
       if (signal?.aborted || (err instanceof Error && err.name === 'AbortError')) return null;
       // Client errors and gateway timeouts can be specific to one query.
       if (err instanceof TypeError || (isPlainRecord(err) && (err.redirected === true ||
-          [429, 500, 502, 503].includes(Number(err.status))))) cooldownUntil = now() + cooldownMs;
+          Number(err.status) === 429 || BRIEF_OUTAGE.has(Number(err.status))))) cooldownUntil = now() + cooldownMs;
       console.warn('[ddkSearchEngine] live search unavailable, using built-in index', {
         source: 'ddk-search-graph-v2',
         op: 'search',
