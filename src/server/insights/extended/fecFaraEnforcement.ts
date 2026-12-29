@@ -3,7 +3,7 @@ import type { InsightDashboard } from '../../../types/entities.ts';
 import { asString as str } from '../../../utils/civicPrimitives.ts';
 import { titleCaseOrg } from '../core/coreTypes.ts';
 import { optionalSortValue } from '../../dashboardSources.ts';
-import { countStat, usdStat } from '../insightStats.ts';
+import { countStat } from '../insightStats.ts';
 import { formatFecMatterLabel, summarizeFecMatters } from '../../fecMatters.ts';
 import {
   makeBars,
@@ -11,6 +11,13 @@ import {
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
+
+/**
+ * The table holds a few recent cases, so no total of its fines is shown: 16 fines of $94,311 stood on
+ * the page as if they were all. The FEC counts 4,593 closed fine cases and $11.0 million for 2001 to
+ * 2025: https://www.fec.gov/documents/3471/enforcementstats1977to2025.pdf
+ */
+const SAMPLE_NOTE = 'Only a small part of all FEC cases. The FEC closed more than 4,500 fine cases from 2001 to 2025.';
 
 export function transformFecFaraEnforcement(
   base: InsightDashboard,
@@ -31,9 +38,6 @@ export function transformFecFaraEnforcement(
       minimumFractionDigits: 0,
       maximumFractionDigits: 2,
     });
-  const total = summary.determinations.length
-    ? usd(summary.total)
-    : 'Couldn’t load';
   const rows: DataTableRow[] = summary.determinations.map((fine) => ({
     id: fine.number,
     cells: {
@@ -60,32 +64,16 @@ export function transformFecFaraEnforcement(
     updatedDate,
     releaseId,
     dataSource: 'live',
-    cardHeadline: summary.determinations.length
-      ? `The FEC set ${total} in fines across ${rows.length} cases in this data`
-      : `${countLabel} FEC legal matters are on record`,
-    cardSummary: `The data holds ${countLabel} Federal Election Commission cases, including ${rows.length} fines that total ${total}. The FEC may have more cases.`,
+    cardHeadline: `This data holds ${countLabel} FEC legal matters, a small part of the FEC’s cases`,
+    cardSummary: `The data holds ${countLabel} Federal Election Commission cases. ${SAMPLE_NOTE}`,
     stats: [
       countStat({
         key: 'fec-matters',
-        label: 'FEC legal matters',
+        label: 'FEC legal matters in this data',
         value: summary.matters.length,
-        plainNote: 'Enforcement cases, fines and other matters. Each is counted once.',
+        plainNote: SAMPLE_NOTE,
         stafferNote: 'fec_legal_matters · distinct matters',
       }),
-      ...(summary.determinations.length > 0
-        ? [
-            {
-              ...usdStat({
-                key: 'fec-fines',
-                label: 'Administrative fines set by the FEC',
-                value: summary.total,
-                plainNote: `Total of ${rows.length} fines. What was actually paid can differ.`,
-                stafferNote: 'fec_legal_matters · final amounts, once per matter',
-              }),
-              value: total,
-            },
-          ]
-        : []),
       countStat({
         key: 'conviction-filings',
         label: 'Lobbying filings',
@@ -105,7 +93,7 @@ export function transformFecFaraEnforcement(
       id: 'fec-enforcement-by-type',
       title: 'FEC legal matters by type',
       subtitle:
-        'Counts cover the matters in our data. The FEC may have additional cases.',
+        `Shows which cases this data holds, not how common each type is. ${SAMPLE_NOTE}`,
       sourceTable: 'fec_legal_matters',
       primarySeriesName: 'Matters',
       unit: 'count',
@@ -120,9 +108,9 @@ export function transformFecFaraEnforcement(
     tables: [
       {
         id: 'fec-legal-matters-table',
-        title: 'Fines set by the FEC, largest first',
+        title: 'FEC fines in this data, largest first',
         subtitle:
-          'Final amounts determined by the FEC. Open a matter number for details, including payment status when available.',
+          `Final amounts determined by the FEC. ${SAMPLE_NOTE} Open a matter number for details, including payment status when available.`,
         scopeNote: summary.missingOrConflicting
           ? `${summary.missingOrConflicting} fines excluded because amounts are missing or disagree.`
           : undefined,

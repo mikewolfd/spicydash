@@ -193,7 +193,7 @@ function buildLobbyingMerged(base: InsightDashboard, parts: PartsMap): InsightDa
         'outside-spending',
         'outside-opposed',
       ]),
-      ...figuresFrom(enforcement, ['fec-matters', 'fec-fines']),
+      ...figuresFrom(enforcement, ['fec-matters']),
     ],
     tables: [money.tables, enforcement?.tables ?? []],
   });
