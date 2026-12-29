@@ -4,10 +4,13 @@ name: Page size
 # changes to the code that reads the data, which the live data checks leave out. Those build the
 # same site but also run five other gates, which take longer and can fail because the public data
 # changed. This needs the build, 30 to 45 minutes, and one gate.
+#
+# It also runs on main, for commits that were pushed without a pull request. The site is published
+# by its own workflow (site.yml), which doesn't wait for this one, so a failure here only reports.
 on:
   workflow_dispatch:
   pull_request:
-    paths:
+    paths: &data_reading_code
       - '.github/workflows/page-size.yml'
       - 'src/server/**'
       - 'src/utils/**'
@@ -16,6 +19,9 @@ on:
       - '!src/server/insights/**'
       - '!**/*.test.ts'
       - '!**/*.test.tsx'
+  push:
+    branches: [main]
+    paths: *data_reading_code
 
 permissions:
   contents: read
