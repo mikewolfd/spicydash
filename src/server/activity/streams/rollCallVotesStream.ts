@@ -33,6 +33,7 @@ function billNames(rows: Record<string, unknown>[]): Map<string, string> {
 }
 
 /** "of T.X." is how the Senate prints a nominee's home state. */
+const withoutQuestionLabel = (text: string): string => text.replace(/^(?:Confirmation|Nomination):\s+/i, '');
 const withoutStateInitials = (text: string): string => text.replace(/,? of (?:the )?[A-Z]\.\s?[A-Z]\.(?=,|\s|$)/g, '');
 
 /** The newest votes that decided something, each with its result and count. */
@@ -59,18 +60,19 @@ export function transformRollCallActivityRows(
     seen.add(voteId);
     const [yes, no] = [asOptionalNumber(vote.yea), asOptionalNumber(vote.nay)];
     const count = yes !== null && no !== null ? `${yes} to ${no}` : '';
+    const outcome = [str(vote.result), count].filter(Boolean).join(', ');
     const url = officialVoteUrl(voteId, date);
     items.push({
       id: `vote-${voteId}`,
       date,
       branch: 'legislative',
       stream: 'legislation',
-      title: clipActivityText(withoutStateInitials(title), 112),
+      title: clipActivityText(withoutQuestionLabel(withoutStateInitials(title)), 112),
       entityName: ref.chamber,
       entitySubtitle: `${ref.chamber} vote ${ref.roll}`,
-      outcome: [str(vote.result), count].filter(Boolean).join(', '),
+      outcome,
       tone: 'neutral',
-      plainDetail: [`${ref.chamber} vote`, detail ? question : ''].filter(Boolean).join(' · '),
+      plainDetail: [`${ref.chamber} vote`, outcome || (detail ? question : '')].filter(Boolean).join(' · '),
       stafferCitation: `${ref.chamber} roll call ${ref.roll} | ${date}`,
       ddkTable: 'roll_call_votes',
       targetArchetype: 'roll-call-vote',

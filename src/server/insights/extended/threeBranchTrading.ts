@@ -188,6 +188,14 @@ function tradingHeadline(assets: TradedAsset[], years: string): string | null {
     : `${countOf(top.senators, 'senator', 'senators')} each reported trades in ${names} ${when}, more than any other stock or fund we could identify`;
 }
 
+/** Most House reports are scans, so the count of trades must not pass for all of them. */
+function describeUnread(reports: SourceRow[]): string {
+  const unread = reports.filter((r) => str(r.extraction_status) === 'refused').length;
+  return unread > 0
+    ? `${unread.toLocaleString('en-US')} of ${reports.length.toLocaleString('en-US')} reports could not be read by computer.`
+    : 'Only reports that could be read reliably. Many are scans.';
+}
+
 export function transformThreeBranchTrading(
   base: InsightDashboard,
   releaseId: string,
@@ -218,10 +226,14 @@ export function transformThreeBranchTrading(
   const senateTrades = withoutRepeatedTrades(senateTx.rows, senators);
   const assets = assetsTradedByMostSenators(senateTrades, senators);
   const withoutTicker = senateTx.rows.filter((r) => NO_TICKER.has(str(r.ticker))).length;
+  // Late reports hold trades of earlier years, so the trades' own dates would promise years that are not covered.
+  const reportDates = (sources.senateReports ?? []).map((r) => str(r.submitted_date)).filter(Boolean);
+  const reportYears = yearSpan(reportDates.length > 0 ? reportDates : senate.map((t) => t.date));
   const headline =
-    tradingHeadline(assets, yearSpan(senate.map((t) => t.date))) ??
+    tradingHeadline(assets, reportYears) ??
     `${senateTx.totalRows.toLocaleString('en-US')} trades by senators are on record, ${coverage(senate)}`;
   const tickerNote = `${withoutTicker.toLocaleString('en-US')} of ${countOf(senateTx.totalRows, 'Senate trade', 'Senate trades')} give no ticker symbol, such as bonds, and are not ranked.`;
+  const officialCount = new Set(officials.values()).size;
   const coverageNote = [
     `Senate trades run ${coverage(senate)}`,
     ...(house.length > 0 ? [`House trades ${coverage(house)}`] : []),
@@ -241,7 +253,7 @@ export function transformThreeBranchTrading(
         key: 'senate-trades',
         label: 'Senate transactions',
         value: senateTx.totalRows,
-        plainNote: `Trades reported by senators, ${coverage(senate)}`,
+        plainNote: `Trades in reports that senators filed in ${reportYears}`,
         stafferNote: 'senate_disclosure_transactions · rows',
       }),
       ...(house.length > 0
@@ -251,7 +263,7 @@ export function transformThreeBranchTrading(
               label: 'House transactions',
               value: house.length,
               plainNote: `Trades reported by House members, ${coverage(house)}`,
-              scopeNote: 'Only reports that could be read reliably. Many are scans.',
+              scopeNote: describeUnread(sources.houseReports ?? []),
               stafferNote: 'house_disclosure_transactions · rows',
             }),
           ]
@@ -260,8 +272,8 @@ export function transformThreeBranchTrading(
         key: 'executive-trades',
         label: 'Executive transactions',
         value: execTx.totalRows,
-        plainNote: `Trades by top executive officials, ${coverage(executive)}`,
-        scopeNote: 'A selection of public filings, not every official',
+        plainNote: `Trades reported by ${officialCount > 0 ? countOf(officialCount, 'executive official', 'executive officials') : 'executive officials'}, ${coverage(executive)}`,
+        scopeNote: 'Not a full list for the executive branch',
         stafferNote: 'executive_disclosure_transactions · rows',
       }),
       countStat({
@@ -330,7 +342,7 @@ export async function buildThreeBranchTradingInsight(
       ),
       ctx.read(
         'senate_disclosure_reports',
-        ['report_id', 'first_name', 'last_name', 'source_url'],
+        ['report_id', 'first_name', 'last_name', 'source_url', 'submitted_date'],
         10_000
       ),
       ctx.read(
@@ -338,7 +350,7 @@ export async function buildThreeBranchTradingInsight(
         ['report_id', 'asset_raw', 'action_raw', 'transaction_date', 'notification_date', 'amount_raw', 'amount_upper_usd'],
         60_000
       ),
-      ctx.read('house_disclosure_reports', ['report_id', 'filer_name_raw', 'source_uri'], 30_000),
+      ctx.read('house_disclosure_reports', ['report_id', 'filer_name_raw', 'source_uri', 'extraction_status'], 30_000),
     ]);
   return transformThreeBranchTrading(
     ctx.base,

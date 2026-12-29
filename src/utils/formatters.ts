@@ -70,7 +70,7 @@ export function formatBytesCompact(bytes: number): string {
 
 const RELATIONSHIP_LABELS: Record<string, string> = {
   ultimate_parent: 'Parent company',
-  connected_organization: 'Connected PAC sponsor',
+  connected_organization: 'Connected organization',
   former_official_of: 'Former official',
   testified_representing: 'Testified for',
   ten_percent_owner_of: 'Major shareholder (10%+)',
@@ -99,7 +99,7 @@ export type RelationshipPerspective = 'subject' | 'object';
 const DIRECTIONAL_RELATIONSHIP_LABELS: Record<string, { fromSubject: string; fromObject: string }> = {
   ultimate_parent: { fromSubject: 'Parent company', fromObject: 'Subsidiary' },
   subsidiary_of: { fromSubject: 'Parent company', fromObject: 'Subsidiary' },
-  connected_organization: { fromSubject: 'Connected PAC sponsor', fromObject: 'Connected committee' },
+  connected_organization: { fromSubject: 'Connected organization', fromObject: 'Connected committee' },
   former_official_of: { fromSubject: 'Former government employer', fromObject: 'Former official' },
   testified_representing: { fromSubject: 'Testified for', fromObject: 'Hearing witness' },
   ten_percent_owner_of: { fromSubject: 'Company owned 10% or more', fromObject: 'Major shareholder (10%+)' },
@@ -237,11 +237,19 @@ const RELATIONSHIP_PROVENANCE: Record<string, RelationshipProvenance> = {
   },
 };
 
+const APPOINTEE_LIST: RelationshipProvenance = {
+  sourceLabel: 'OPM list of appointees',
+  reason: 'Named in the government’s list of appointed posts',
+};
+
 export function getRelationshipProvenance(
-  raw: string | null | undefined
+  raw: string | null | undefined,
+  roleDetail?: string | null
 ): RelationshipProvenance | null {
   if (!raw) return null;
   const base = raw.split(':')[0].trim().toLowerCase().replace(/[\s-]+/g, '_');
+  // Only that list ends a post with a code for how it is filled
+  if (base === 'appointed_to' && /\[(?:PAS|PA|NA|SC)\]$/i.test(roleDetail?.trim() ?? '')) return APPOINTEE_LIST;
   return RELATIONSHIP_PROVENANCE[base] ?? null;
 }
 

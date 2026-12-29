@@ -442,7 +442,8 @@ export function normalizeDisplayName(raw: string | null | undefined): string {
   );
 }
 
-export function normalizeCaseName(raw: string | null | undefined): string {
+/** `parties` is 'people' where "DOE" is always an unnamed person and never the Energy Department, as in Supreme Court case names. */
+export function normalizeCaseName(raw: string | null | undefined, parties: 'any' | 'people' = 'any'): string {
   const prepped = normalizePunctuationAndAbbreviations(
     String(raw ?? '').replace(/\s+/g, ' ').trim()
   );
@@ -453,7 +454,7 @@ export function normalizeCaseName(raw: string | null | undefined): string {
   // cleanly even when the other side is already mixed-case.
   const sides = prepped.split(/\s+(?:v\.?|vs\.?|V\.?|VS\.?)\s+/);
   const formatted = sides
-    .map((side) => normalizeDisplayName(side))
+    .map((side) => (parties === 'people' && /^DOE\b/.test(side) ? normalizeDisplayName(side).replace(/^DOE\b/, 'Doe') : normalizeDisplayName(side)))
     .join(' v. ');
   return normalizePunctuationAndAbbreviations(formatted)
     .replace(/\s+v\.\s+/gi, ' v. ')
@@ -501,6 +502,8 @@ export function cleanRoleDetail(raw: string | null | undefined, personName?: str
   if (/^[0-9a-f]{10,}$/i.test(s) || /^\d{5,}$/.test(s)) {
     return '';
   }
+  // How the post is filled, in the codes of the government's list of appointees
+  s = s.replace(/\s*\[(?:PAS|PA|NA|SC)\]$/i, '');
   if (/^ccl\s+candidate_committee_link$/i.test(s)) {
     return 'Candidate committee link';
   }

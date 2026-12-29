@@ -69,7 +69,7 @@ export function ConnectionTracerBlock({
               <span className="font-mono tabular-nums text-ink-secondary">
                 {state.analysis.summary.directConnections.toLocaleString('en-US')}
               </span>{' '}
-              direct ties
+              {state.analysis.summary.directConnections === 1 ? 'direct connection' : 'direct connections'}
             </span>
             {state.analysis.summary.multiBridgePartnersCount > 0 && (
               <span>
@@ -80,20 +80,8 @@ export function ConnectionTracerBlock({
                   )}
                 </span>{' '}
                 {state.analysis.summary.multiBridgePartnersCount === 1
-                  ? 'multi-connector link'
-                  : 'multi-connector links'}
-              </span>
-            )}
-            {state.analysis.summary.closedTrianglesCount > 0 && (
-              <span>
-                ·{' '}
-                <span className="font-mono tabular-nums text-ink-secondary">
-                  {state.analysis.summary.closedTrianglesCount}
-                </span>{' '}
-                direct + indirect{' '}
-                {state.analysis.summary.closedTrianglesCount === 1
-                  ? 'overlap'
-                  : 'overlaps'}
+                  ? 'name linked in more than one way'
+                  : 'names linked in more than one way'}
               </span>
             )}
           </div>

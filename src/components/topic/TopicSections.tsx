@@ -133,7 +133,7 @@ export function TopicRules({ briefing }: SectionProps) {
                 </ItemList>
               ) : (
                 <p className="mt-2 text-sm text-ink-secondary">
-                  No rule tagged {name} is taking comments now.
+                  No rule on {name} is taking comments now.
                 </p>
               )}
               {rules.openCount > rules.openForComment.length && (
@@ -297,7 +297,7 @@ export function TopicReports({ briefing }: SectionProps) {
             {reports.openAdviceCount > reports.openAdvice.length && (
               <p className="mt-2 text-xs text-ink-secondary">
                 {reports.openAdvice.length} of {reports.openAdviceCount.toLocaleString('en-US')},
-                with GAO’s own priorities first.
+                starting with any that name this topic.
               </p>
             )}
           </SubCard>
@@ -317,7 +317,7 @@ export function TopicReports({ briefing }: SectionProps) {
               ))}
             </ItemList>
             <p className="mt-2 text-xs text-ink-secondary">
-              {countOf(reports.total, 'report')} on this topic in all,{' '}
+              {countOf(reports.total, 'report')} in GAO’s closest subjects,{' '}
               {reports.pastYear.toLocaleString('en-US')} from the past 12 months.
             </p>
           </SubCard>
@@ -400,7 +400,7 @@ function LobbyingCard({ briefing }: SectionProps) {
   const summary = briefing.lobbyingSummary;
   if (!summary) return <MissingNote>{briefing.missingNotes.lobbying}</MissingNote>;
   return (
-    <SubCard heading="Lobbying">
+    <SubCard heading={`Lobbying, ${summary.period}`}>
       <BarList
         className="mt-3"
         bars={[

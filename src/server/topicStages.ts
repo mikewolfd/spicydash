@@ -24,6 +24,12 @@ export function formatBillStage(stage: string): string {
   return STAGE_LABELS[stage] ?? 'Stage not reported';
 }
 
+const NOT_MOVING = new Set(['', 'introduced', 'committee', 'law', 'failed', 'vetoed', 'held_by_vote', 'postponed']);
+
+/** Past committee and still able to go on. A simple resolution is finished once its own chamber agrees to it. */
+export const isStillMoving = ({ stage, billType }: { stage: string; billType: string }): boolean =>
+  !NOT_MOVING.has(stage) && !/^[hs]res$/i.test(billType);
+
 /** Stages in which a bill waits for the floor. The records keep them after a vote to go on has failed. */
 const WAITING_STAGES = new Set(['calendared', 'other_chamber']);
 

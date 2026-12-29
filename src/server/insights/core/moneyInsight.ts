@@ -281,8 +281,8 @@ export function buildMoneyInsight(
         variant: 'horizontal',
         title:
           lobby.topIssues.length > 0
-            ? `Issues named by the biggest lobbying spenders (${lobbyingPeriod(lobby)})`
-            : 'Issues named by the biggest lobbying spenders',
+            ? `Issues on the reports with the most lobbying money (${lobbyingPeriod(lobby)})`
+            : 'Issues on the reports with the most lobbying money',
         subtitle:
           lobby.topIssues.length > 0
             ? 'Each report counts its full amount under every issue it names, so the bars overlap and cannot be added. In-house expenses can include outside firm fees.'

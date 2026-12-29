@@ -9,7 +9,6 @@ import { asOptionalNumber, asString as s } from '../../../utils/civicPrimitives.
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { groupBy } from '../../../utils/groupBy.ts';
-import { countOf } from '../../../utils/joinNames.ts';
 import { loadSiteFile, shardOf } from '../../../utils/siteData.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 import { nameWithoutLegalForm, normalizeLegalName } from './legalNames.ts';
@@ -300,7 +299,7 @@ function buildStat(lobbying: CompanyLobbying | undefined, asOf: string): KeyStat
     value: reports.toLocaleString('en-US'),
     numericValue: reports,
     scopeNote: `Filed under this name for ${spanOfYears(years[years.length - 1].year, years[0].year)}.`,
-    plainNote: `Reports to the Senate, including those of ${countOf(years[0].firms, 'outside firm')} in ${years[0].year}.`,
+    plainNote: 'Reports to the Senate by the company and its outside firms.',
     targetSectionId: YEARS_TABLE_ID,
   };
 }

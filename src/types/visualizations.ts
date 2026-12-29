@@ -260,6 +260,8 @@ export interface ComparisonChartSection {
     | 'stacked-composition'
     | 'gao-backlog'
     | 'polarization-dumbbell';
+  /** Set on a chart of background figures, which would pass for the dashboard's own records on a card. */
+  isBackground?: true;
   /** Said under the card's bars when they count some amounts more than once. */
   overlapNote?: string;
   primarySeriesName: string;

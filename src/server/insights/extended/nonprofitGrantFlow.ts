@@ -94,7 +94,7 @@ export function transformNonprofitGrantFlow(
     stats: [
       countStat({
         key: 'irs-reports',
-        label: `${year} reports`,
+        label: `IRS reports, ${year}`,
         value: inYear.length,
         periodLabel: year,
         plainNote: `IRS reports by political groups for periods ending through ${through}`,
@@ -103,7 +103,7 @@ export function transformNonprofitGrantFlow(
       }),
       countStat({
         key: 'irs-organizations',
-        label: 'Organizations',
+        label: 'IRS political groups',
         value: orgs,
         periodLabel: year,
         plainNote: `Different groups that filed for ${year}`,
@@ -144,7 +144,7 @@ export function transformNonprofitGrantFlow(
     tables: [
       {
         id: 'irs-reports',
-        title: 'Money raised and spent, by report',
+        title: 'Largest spending reports by IRS political groups',
         subtitle:
           'Original reports ranked by spending. Periods vary in length and may overlap, so do not add the rows together.',
         sourceTable: 'irs527_form8872',

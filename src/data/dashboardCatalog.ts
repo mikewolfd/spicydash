@@ -113,10 +113,10 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
   },
   {
     slug: 'awards-and-leases',
-    coverageNote: { kind: 'partial', label: '1 Agency Only', scopeText: 'Only the individual payments tab covers a single agency. Recipient totals cover the whole government.' },
+    coverageNote: { kind: 'partial', label: 'One Tab Is Partial', scopeText: 'The individual awards tab covers one agency. Recipient totals cover the whole government.' },
     groupId: 'budget-and-spending',
     title: 'Federal awards, barred companies and leased buildings',
-    cardSummary: 'Who receives the most federal money, who is barred from federal work, and which buildings does the government lease?',
+    cardSummary: 'Who is awarded the most federal money, who is barred from federal work, and which buildings does the government lease?',
     primaryLegacyId: 'insight-contracting-atlas',
     legacyIds: ['insight-contracting-atlas'],
     relatedSlugs: ['federal-budget', 'company-ownership-and-boards', 'gao-recommendations'],
@@ -125,7 +125,7 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
   {
     slug: 'house-office-spending',
     groupId: 'budget-and-spending',
-    title: 'House and Senate office budgets',
+    title: 'House office budgets and Senate spending',
     cardSummary: 'How much can each House office spend, and where does the Senate’s money go?',
     primaryLegacyId: 'insight-office-spending',
     legacyIds: ['insight-office-spending'],

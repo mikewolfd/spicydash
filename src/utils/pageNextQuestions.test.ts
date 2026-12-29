@@ -34,7 +34,7 @@ describe('next questions', () => {
     assert.equal(questions.length, 3);
     assert.equal(
       questions[0].question,
-      'What is the bigger picture behind “Defense Contracting: Actions Needed”?'
+      'What else is in “Recommendations from the government’s watchdog (GAO)”?'
     );
     assert.equal(questions[1].question, 'What else is on record for Department of Defense?');
     assert.equal(questions[1].href, '#/entity/federal-agency/DOD');

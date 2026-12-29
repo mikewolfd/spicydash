@@ -87,7 +87,7 @@ export function transformJudiciaryPrecedent(
   const rows: DataTableRow[] = recentCases.slice(0, 12).map((r, idx) => ({
     id: `scdb-${idx}`,
     cells: {
-      caseName: normalizeCaseName(str(r.case_name)),
+      caseName: normalizeCaseName(str(r.case_name), 'people'),
       term: str(r.term, 'Not reported'),
       vote: fmtCourtVote(r),
       cite: str(r.us_cite, formatDateOrFallback(r.date_decision)),
@@ -138,7 +138,7 @@ export function transformJudiciaryPrecedent(
       id: 'scdb-by-chief',
       title: 'Decisions that changed precedent, by chief justice',
       subtitle:
-        'Named for the chief justice at the time. Chief justices served for different lengths of time, so compare the shares as well as the counts.',
+        'The 7 largest. Named for the chief justice at the time. Chief justices served for different lengths of time, so compare the shares as well as the counts.',
       sourceTable: 'scdb_cases',
       primarySeriesName: 'Decisions that changed precedent',
       unit: 'count',
@@ -156,7 +156,7 @@ export function transformJudiciaryPrecedent(
           { key: 'caseName', label: 'Case name' },
           { key: 'term', label: 'Term', mono: true },
           { key: 'vote', label: 'Vote split', mono: true },
-          { key: 'cite', label: 'U.S. citation or date', mono: true },
+          { key: 'cite', label: 'Decided', mono: true },
           { key: 'precedent', label: 'Changed precedent?' },
         ],
         rows,

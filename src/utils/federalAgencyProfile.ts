@@ -291,7 +291,7 @@ function buildGaoStat(input: AgencyProfileMetricsInput): KeyStat | null {
   return {
     ...base,
     value: fmtCount(input.gaoRecommendationCount),
-    scopeNote: describeScope('recommendations, open and closed,', isExact, input.gaoSampleSize, input.gaoTableTotalRows),
+    scopeNote: describeScope('recommendations that are open or recently were,', isExact, input.gaoSampleSize, input.gaoTableTotalRows),
     plainNote: 'Changes that the Government Accountability Office asked this agency to make.',
     stafferNote: isExact
       ? 'Exact row count across gao_recommendations.'
@@ -367,7 +367,7 @@ function buildDirectoryStats(input: AgencyProfileMetricsInput): KeyStat[] {
       count: input.connectedRecordCount,
       label: 'Relationship records',
       unit: 'records',
-      scopeNote: 'Every link found in public records',
+      scopeNote: 'Jobs, nominations and testimony only',
       plainNote:
         'Relationship records linking former officials, witnesses, nominations, and organizations across public filings.',
       stafferNote: 'Uncapped node degree in compiled projected_relationships graph.',

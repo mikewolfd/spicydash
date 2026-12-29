@@ -107,6 +107,9 @@ function isOpenEnded(edge: GraphEdgeRecord): boolean {
   );
 }
 
+/** The first day of the committee lists we have. A seat dated that day began then or earlier. */
+const FIRST_COMMITTEE_LIST = '2012-11-09';
+
 export function formatEdgeDates(
   edge: GraphEdgeRecord,
   undatedFallback = 'Undated'
@@ -116,6 +119,7 @@ export function formatEdgeDates(
     const start = from ? `Since ${formatRecordDate(from, precision)}, last` : 'Last';
     return `${start} confirmed ${formatRecordDate(lastConfirmed, 'exact_day')}`;
   }
+  if (edge.relationshipType === 'committee_member' && from?.slice(0, 10) === FIRST_COMMITTEE_LIST && isOpenEnded(edge)) return 'Since at least 2012';
   const verb = FILING_DATE_VERBS[edge.relationshipType];
   const prefix = verb ? `${verb} ` : '';
   if (from && through && from !== through) {
@@ -283,7 +287,8 @@ function buildGroupDateSummary(edges: GraphEdgeRecord[]): string {
   const parts = describeYearSpans(
     recorded.filter((s) => openSince === null || s.start < openSince)
   );
-  if (openSince !== null) parts.push(`${openSince} to present`);
+  const isFirstList = edges.some((e) => e.relationshipType === 'committee_member' && e.validFrom?.slice(0, 10) === FIRST_COMMITTEE_LIST);
+  if (openSince !== null) parts.push(isFirstList && openSince === 2012 ? 'Since at least 2012' : `${openSince} to present`);
   if (filed.length > 0) {
     const text = `filed ${describeYearSpans(filed).join(', ')}`;
     parts.push(parts.length === 0 ? text.charAt(0).toUpperCase() + text.slice(1) : text);
@@ -372,7 +377,7 @@ export function groupProfileRelationships(
       if (edge.conflict) conflictCount += 1;
 
       const { roleKey, roleLabel } = getEdgeRole(edge, selfSide);
-      const provenance = getRelationshipProvenance(edge.relationshipType);
+      const provenance = getRelationshipProvenance(edge.relationshipType, edge.roleDetail);
       const roleEntry = roleMap.get(roleKey);
       if (roleEntry) {
         roleEntry.count += 1;

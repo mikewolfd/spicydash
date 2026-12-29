@@ -161,14 +161,14 @@ export function transformCorporateDistress(
   const { byForm, issuers, missingIssuer } = filings;
   const companies = countOf(issuers, 'company', 'companies');
   const dates = byForm.flatMap((form) => [form.first, form.last]);
-  const secScope = `All filings in this release, ${readableSpan(dates)}, including corrections.` +
+  const secScope = `All filings we have, ${readableSpan(dates)}, including corrections.` +
     (issuerSourceCount == null ? '' : ` The SEC source files identify ${countOf(issuerSourceCount, 'issuer')}.`) +
     (missingIssuer ? ` ${countOf(missingIssuer, 'filing')} without a company number.` : '');
   const topForm = byForm[0];
   const filingsCount = filings.totalRows.toLocaleString('en-US');
   const commonForm =
     topForm && topForm.reports > 1
-      ? `. ${topForm.reports.toLocaleString('en-US')} of them are ${secFormLabel(topForm.form).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`
+      ? `. ${topForm.reports.toLocaleString('en-US')} of them report ${secFormLabel(topForm.form).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`
       : '';
   const years = yearSpan(dates);
   const headline = !topForm || missingIssuer

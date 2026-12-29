@@ -46,7 +46,7 @@ export function transformSecEnforcement(
   const casesIn = (year: number) => inYear(court, year) + inYear(proceedings, year);
 
   const headline = `The SEC published ${count(casesIn(lastFullYear))} releases on its enforcement cases in ${lastFullYear}${comparedWith(lastFullYear, casesIn(lastFullYear), casesIn(lastFullYear - 1))}`;
-  const soFar = `${count(casesIn(lastFullYear + 1))} more came out in ${lastFullYear + 1}, up to ${formatUtcShortDate(newest)}.`;
+  const soFar = `The SEC published ${count(casesIn(lastFullYear + 1))} case releases in ${lastFullYear + 1}, up to ${formatUtcShortDate(newest)}.`;
   const span = `${formatUtcShortDate(oldest)} to ${formatUtcShortDate(newest)}`;
   const points = Array.from({ length: YEARS_CHARTED }, (_, i): ComparisonPoint => {
     const year = lastFullYear - YEARS_CHARTED + 1 + i;

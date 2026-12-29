@@ -120,6 +120,9 @@ const NAMED_WHEN_EMPTY: ReadonlySet<DossierList> = new Set([
   'sanctions',
 ]);
 
+/** Yearly reports list these, so the last date is that of the last report and seldom that of a sale. */
+const FROM_YEARLY_LISTS: ReadonlySet<DossierList> = new Set(['parents', 'subsidiaries', 'ownership']);
+
 /** The groups of connections that this name has now, the largest first. */
 export function currentGroupsOf(dossier: EntityDossier): string[] {
   const counts = new Map<string, number>();
@@ -222,7 +225,7 @@ function PublicEntityProfile({
           {tiles.map(({ list, short, shownTotal, isPast }) => (
             <StatTile
               key={list}
-              label={isPast ? `${short}, past` : short}
+              label={!isPast ? short : FROM_YEARLY_LISTS.has(list) ? `${short}, last reported` : `${short}, past`}
               value={shownTotal.toLocaleString('en-US')}
               href={currentPageHref()}
               onClick={(e) => {
@@ -270,7 +273,11 @@ function PublicEntityProfile({
       )}
 
       {listed.map(({ list, title: listTitle, source, items, hidden, isPast, shownTotal }) => {
-        const howMany = `${countOf(shownTotal, 'connection')}${isPast ? ' that ended or may have ended' : ''}`;
+        const howMany = !isPast
+          ? countOf(shownTotal, 'connection')
+          : FROM_YEARLY_LISTS.has(list)
+            ? `${countOf(shownTotal, 'connection')} from past reports that may still hold`
+            : `${countOf(shownTotal, 'connection')} that ended or may have ended`;
         return (
           <ListCard
             key={list}
@@ -301,7 +308,8 @@ function PublicEntityProfile({
 
       {absent.length > 0 && (
         <p className="text-sm text-ink-secondary">
-          None in these records: {joinNames(absent.map(({ short }) => short.toLowerCase()))}.
+          Not linked to this name: {joinNames(absent.map(({ short }) => short.toLowerCase()))}. The records can hold them under{' '}
+          <a href="#/entities" className="text-link underline underline-offset-2">another spelling</a>.
         </p>
       )}
 

@@ -4,6 +4,7 @@ import { SITE_NAME } from '../../../data/siteName.ts';
 import { sourceTables } from '../../dashboardSources.ts';
 import { namesOfOneEntity } from '../../tableFilterNames.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
+import { countOf } from '../../../utils/joinNames.ts';
 import { directoryDestination } from '../../graph/graphIndexBuilders.ts';
 import { countStat } from '../insightStats.ts';
 import { witnessMatchTable } from '../witnessMatches.ts';
@@ -79,7 +80,6 @@ export function hydrateHearingIntelligenceInsight(
     ...hearingOrganizations.flatMap((org) => [...org.linked.keys()]),
     ...(data.unlinkedWitnessIds ?? []),
   ]).size;
-  const activeCommittees = data.congressionalCommittees.filter((c) => c.is_current).length;
   const matchTable = witnessMatchTable(
     HEARING_MATCH_TABLE_ID,
     acceptedWitnessRows,
@@ -168,7 +168,7 @@ export function hydrateHearingIntelligenceInsight(
               label: 'Hearing videos',
               value: data.congressionalRecordingCount,
               plainNote: 'Committee videos on official channels, including excerpts',
-              scopeNote: activeCommittees > 0 ? `${activeCommittees} active committees` : undefined,
+              scopeNote: channels.length > 0 ? `From ${countOf(channels.length, 'channel')}` : undefined,
               stafferNote: 'congressional-tech.recordings · row count',
               targetSectionId: channels.length > 0 ? CHANNELS_TABLE_ID : undefined,
             }),

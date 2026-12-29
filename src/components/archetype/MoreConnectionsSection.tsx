@@ -54,7 +54,7 @@ function MoreConnectionsCard({ list, total, items, hasRepeats }: MoreConnectionL
       source={source}
       note={
         items.length < total
-          ? `${howMany}. This page holds ${items.length.toLocaleString('en-US')}, the first of each kind by name${hasRepeats ? ', and lists a repeated one once' : ''}.`
+          ? `Showing ${items.length.toLocaleString('en-US')} of ${howMany}, in name order within each kind.${hasRepeats ? ' Repeats are listed once.' : ''}`
           : howMany
       }
       items={items}

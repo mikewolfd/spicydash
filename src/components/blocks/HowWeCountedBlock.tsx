@@ -1,10 +1,23 @@
 import { findSourceGuideForTable, findSourceGuidesForDashboard } from '../../data/sourceRegistry';
+import type { SourceGuide } from '../../types/sources';
 import { Card } from '../ui/Card';
 import { SectionHeader } from '../ui/SectionHeader';
 import { GlossaryText } from '../ui/TermDef';
 
+const describeOneRecord = (slug: string, { id, records }: SourceGuide): string => {
+  const one = COUNTED_HERE[slug]?.[id] ?? records.singular;
+  return one && `One record is one ${one}.`;
+};
+
 /** More sources than this make a list that nobody reads; the rest have their own pages. */
 const MAX_SOURCES = 3;
+
+/** For dashboards that list something other than the main records of their source. An empty word leaves the sentence out. */
+const COUNTED_HERE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  'fcc-filings': { 'fcc-proceedings': 'filing' },
+  'gao-recommendations': { 'gao-reports': 'recommendation' },
+  'clinician-industry-payments': { 'medicare-and-medicaid': '' },
+};
 
 /** What one record is and what is missing, for the main sources behind a page. */
 export function HowWeCountedBlock({
@@ -34,7 +47,7 @@ export function HowWeCountedBlock({
               </a>
             </dt>
             <dd className="mt-1 text-ink-secondary">
-              <GlossaryText text={`One record is one ${guide.records.singular}. ${guide.knownLimits.join(' ')}`} />
+              <GlossaryText text={[describeOneRecord(dashboardSlug, guide), ...guide.knownLimits].filter(Boolean).join(' ')} />
             </dd>
           </div>
         ))}

@@ -274,7 +274,7 @@ function AppFooter({
   onGoToSection: (section: NavigableHeaderSection) => void;
 }) {
   return (
-    <footer className="border-t border-line bg-paper">
+    <footer className="border-t border-line bg-paper max-lg:pb-14 print:pb-0">
       <div className="mx-auto flex max-w-6xl flex-col sm:flex-row items-start sm:items-center justify-between gap-3 px-4 sm:px-6 py-6 text-xs text-ink-secondary">
         <div className="flex items-center gap-1.5">
           <span aria-hidden="true" className="text-link">

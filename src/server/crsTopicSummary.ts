@@ -1,4 +1,4 @@
-import { formatRecordDate } from '../utils/recordDates.ts';
+import { formatRecordDateRange } from '../utils/recordDates.ts';
 import type {
   TopicBriefingPayload,
   TopicCongressTrendPoint,
@@ -96,7 +96,7 @@ function describeRecentRules(evidence: TopicEvidenceSet, today: string): string 
   if (proposed + final === 0) {
     return `Agencies have published no rules tagged with this subject in the past 12 months.`;
   }
-  const published = `Agencies published ${countOf(proposed, 'proposed rule')} and ${countOf(final, 'final rule')} on this in the past 12 months.`;
+  const published = `Agencies published ${[proposed, final].map((count, i) => countOf(count, i === 0 ? 'proposed rule' : 'final rule').replace(/^0 /, 'no ')).join(' and ')} on this in the past 12 months.`;
   return open > 0
     ? `${published} ${open === 1 ? 'One is' : `${open.toLocaleString('en-US')} are`} open for public comment now.`
     : published;
@@ -156,7 +156,7 @@ export function buildTopicStats(facts: TopicBillFacts, evidence: TopicEvidenceSe
         'Rules in the past 12 months',
         proposed + final,
         `${proposed.toLocaleString('en-US')} proposed, ${final.toLocaleString('en-US')} final`,
-        'Published in the Federal Register with this subject.',
+        'Published in the Federal Register with a related subject.',
         'federal_register_documents · by topics'
       )
     );
@@ -181,7 +181,7 @@ export function buildTopicStats(facts: TopicBillFacts, evidence: TopicEvidenceSe
         'Open GAO advice',
         reports.openRecommendations.length,
         reports.openRecommendations.length === 1 ? 'recommendation' : 'recommendations',
-        'Advice to agencies or Congress that GAO still lists as open.',
+        'Advice in GAO’s closest subjects that it still lists as open.',
         'gao_recommendations · listed_open'
       )
     );
@@ -200,7 +200,7 @@ function buildLobbyingStat(lobbying: TopicLobbyingEvidence): KeyStat {
     unitKind: 'usd',
     unit: `${countOf(lobbying.issues.length, 'lobbying issue')} matched`,
     asOfDate: lobbying.periodEnd,
-    plainNote: `Full totals of the reports filed for ${formatRecordDate(lobbying.periodStart)} to ${formatRecordDate(lobbying.periodEnd)} that list a related issue.`,
+    plainNote: `Full totals of the reports filed for ${formatRecordDateRange(lobbying.periodStart, lobbying.periodEnd)} that list a related issue.`,
     stafferNote: 'lobbying_issue_financial_observations, each filing counted once.',
   };
 }
@@ -224,7 +224,7 @@ export function buildTopicNotes(
     notes.rules = `No rules in the Federal Register are tagged ${topicName}.`;
   }
   if (rules.state !== 'loaded' || rules.agencies.length === 0) {
-    notes.agencies = rules.state === 'failed' ? `Agencies ${TRY_AGAIN}` : `No agency has published a rule tagged ${topicName} in the past three years.`;
+    notes.agencies = rules.state === 'failed' ? `Agencies ${TRY_AGAIN}` : rules.state === 'not_mapped' ? `No rules were looked up for ${topicName}, so no agencies are listed.` : `No agency has published a rule tagged ${topicName} in the past three years.`;
   }
 
   if (reports.state === 'failed') {
@@ -267,7 +267,7 @@ export function buildTopicLimits(facts: TopicBillFacts, evidence: TopicEvidenceS
   if (rules.state === 'loaded' && rules.total > 0 && rules.coverage.total > 0) {
     const untagged = 1 - rules.coverage.tagged / rules.coverage.total;
     if (untagged >= UNTAGGED_WORTH_NOTING) {
-      limits.rules = `Agencies left the subject off ${Math.round(untagged * 100)}% of rules in the past three years, so some rules on ${facts.topicName} are missing here. Notices never carry one.`;
+      limits.rules = `Agencies left the subject off ${Math.round(untagged * 100)}% of rules in the past three years, so some rules on ${facts.topicName} are missing here.`;
     }
   }
   if (facts.isRetired) {

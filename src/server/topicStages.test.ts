@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkBillStage, findFailedSteps } from './topicStages.ts';
+import { checkBillStage, findFailedSteps, isStillMoving } from './topicStages.ts';
 
 const bill = (stage: string, latestActionText: string) => ({ stage, latestActionText, latestActionDate: '2026-07-16' });
 const stageOf = (stage: string, text: string, day?: string) => checkBillStage(bill(stage, text), day).stage;
@@ -26,4 +26,11 @@ test('the vote table counts when the bill record is behind', () => {
   const later = findFailedSteps([vote('119-senate-2-9', '2026-12-20', 'Cloture Motion Agreed to'), vote('119-senate-2-1', '2026-01-02', 'Cloture Motion Rejected')]);
   assert.equal(later.size, 0);
   assert.equal(findFailedSteps([vote('119-senate-2-9', '2026-12-20', 'Amendment Rejected', 'On the Amendment')]).size, 0);
+});
+
+test('a bill that failed, or a resolution that is done, is not still moving', () => {
+  const moves = (stage: string, billType = 'hr') => isStillMoving({ stage, billType });
+  for (const stage of ['', 'introduced', 'committee', 'law', 'failed', 'vetoed', 'held_by_vote', 'postponed']) assert.ok(!moves(stage), stage);
+  assert.ok(moves('calendared') && moves('passed_house') && moves('passed_house', 'hjres'));
+  assert.ok(!moves('passed_house', 'hres') && !moves('calendared', 'SRES'));
 });

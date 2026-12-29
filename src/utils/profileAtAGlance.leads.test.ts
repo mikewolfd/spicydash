@@ -71,7 +71,7 @@ test('a Supreme Court case opens with its result and its subject', () => {
       stats: [stat('Vote split', '6–3'), stat('Outcome', 'Set aside', 'The Court canceled the lower ruling.'), stat('Issue area', 'Civil rights')],
     })
   );
-  assert.equal(lead, 'On Jun 28, 2024, the Supreme Court ruled 6–3 in Roe v. Doe. The Court canceled the lower ruling. The case was about civil rights.');
+  assert.equal(lead, 'On Jun 28, 2024, the Supreme Court ruled 6–3 in Roe v. Doe. The Court canceled the lower ruling. The Supreme Court Database files it under civil rights.');
 });
 
 test('an official term opens with its definition, or says that the list has none', () => {

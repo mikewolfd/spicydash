@@ -207,7 +207,7 @@ describe('dashboard tables', () => {
     const { render, fireEvent, screen } = await import('@testing-library/react');
     const { DataTableBlock } = await import('../DataTableBlock');
     render(<DataTableBlock section={LONG_TABLE} />);
-    assert.ok(screen.getByText('Showing 14 of 14 loaded rows (164,016 in total)'));
+    assert.ok(screen.getByText('Showing 14 of 164,016 rows'));
     fireEvent.change(screen.getByLabelText(`Filter ${LONG_TABLE.title}`), { target: { value: 'boeing' } });
     assert.ok(screen.getByText(/^Showing matches from 14 of 164,016 rows\./));
   });

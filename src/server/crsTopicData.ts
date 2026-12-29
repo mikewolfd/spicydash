@@ -13,7 +13,7 @@ import {
 import { TtlCache } from '../utils/ttlCache.ts';
 import { openReleaseTableParts, readFullTableColumns } from './core/parquetSlice.ts';
 import { CRS_POLICY_CROSSWALK } from './crsTopicCrosswalk.ts';
-import { checkBillStage, findFailedSteps } from './topicStages.ts';
+import { checkBillStage, findFailedSteps, isStillMoving } from './topicStages.ts';
 import {
   getCatalogManifest,
   getLiveManifest,
@@ -208,8 +208,6 @@ const COMMITTEE_COLUMNS = ['bill_id', 'system_code', 'name', 'chamber', 'is_subc
 const RECENT_BILLS_KEPT = 30;
 
 /** Stages the bill records use for a bill that has not left committee. */
-const EARLY_STAGES = new Set(['', 'introduced', 'committee']);
-
 function compareNewestAction(a: TopicBill, b: TopicBill): number {
   return b.latestActionDate.localeCompare(a.latestActionDate) || b.congress - a.congress;
 }
@@ -272,7 +270,7 @@ function addBillToAggregate(agg: BillAggregate, bill: TopicBill): void {
   if (bill.stage === 'law') {
     increment(agg.lawsByCongress, bill.congress);
     keepNewest(agg.laws, bill, compareNewestCongress);
-  } else if (!EARLY_STAGES.has(bill.stage)) {
+  } else if (isStillMoving(bill)) {
     keepNewest(agg.movedBills, bill, compareNewestCongress);
   }
   keepNewest(agg.recentBills, bill, compareNewestAction);

@@ -260,13 +260,18 @@ export function buildMemberDossierTables(
 }
 
 function describeServiceSpan(memberTerms: RawDossierRow[]): string {
-  const starts = memberTerms.map((t) => s(t.term_start)).filter(Boolean).sort();
-  const ends = memberTerms.map((t) => s(t.term_end)).filter(Boolean).sort();
-  const first = starts[0]?.slice(0, 4);
-  const lastEnd = ends[ends.length - 1];
-  if (!first) return '';
-  const stillServing = !lastEnd || parseDossierSortableDate(lastEnd) > Date.now();
-  return stillServing ? `${first}–present` : `${first}–${lastEnd.slice(0, 4)}`;
+  // Someone who left and came back gets one span for each time, or the years away would count as service
+  const spans: { start: string; end: string }[] = [];
+  const terms = memberTerms.map((t) => ({ start: s(t.term_start), end: s(t.term_end) })).filter(({ start }) => start);
+  for (const { start, end } of terms.sort((a, b) => a.start.localeCompare(b.start))) {
+    const last = spans.at(-1);
+    if (last && (!last.end || Number(start.slice(0, 4)) - Number(last.end.slice(0, 4)) < 1)) {
+      if (!end || (last.end && end > last.end)) last.end = end;
+    } else spans.push({ start, end });
+  }
+  return spans
+    .map(({ start, end }) => `${start.slice(0, 4)}–${!end || parseDossierSortableDate(end) > Date.now() ? 'present' : end.slice(0, 4)}`)
+    .join(', ');
 }
 
 function introducedYears(bills: RawDossierRow[]): string {

@@ -3,7 +3,7 @@ import type { CivicDestination, DdkTableRef } from '../../../types/navigation.ts
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
-import { countOf } from '../../../utils/joinNames.ts';
+import { countOf, joinNames } from '../../../utils/joinNames.ts';
 import type { LookupTable } from '../../core/lookupFiles.ts';
 import { linkTo, type RawDossierRow } from '../dossierHelpers.ts';
 import { readKeyedRows, type KeyedRows } from '../keyedReads.ts';
@@ -54,11 +54,20 @@ function grantFields(label: string): TableField[] {
 const howMany = (count: unknown, listed: number, noun: string): string =>
   n(count) > listed ? `The ${listed} largest of ${countOf(n(count), noun)}, by all grants in the returns that we have.` : 'All grants in the returns that we have, largest first.';
 
+/** The table alone would read as complete. */
+function describeMissingYears(row: RawDossierRow): string {
+  const years = new Set(returnsOf(row).map(({ end }) => Number(s(end).slice(0, 4))).filter(Boolean));
+  if (years.size === 0) return '';
+  const first = Math.min(...years);
+  const missing = Array.from({ length: Math.max(...years) - first }, (_, i) => first + i).filter((year) => !years.has(year));
+  return missing.length > 0 ? `We have no return for ${joinNames(missing.map(String))}.` : '';
+}
+
 const TABLES = [
   {
     id: 'nonprofit-years',
     title: 'Money by year',
-    subtitle: 'From the return that it files with the IRS each year (Form 990).',
+    subtitle: ({ row }: { row: RawDossierRow }) => ['From the return that it files with the IRS each year (Form 990).', describeMissingYears(row)].filter(Boolean).join(' '),
     rowsOf: returnsOf,
     fields: [
       { key: 'end', label: 'Year ending', value: 'end', as: 'date', mono: true, note: (row) => (n(row.months) < 12 ? `Covers only ${countOf(n(row.months), 'month')}` : '') },

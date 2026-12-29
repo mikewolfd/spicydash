@@ -348,6 +348,14 @@ const wordsOf = (text: string): string[] =>
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
 
+const COMPANY_FORMS = new Set(['the', 'co', 'company', 'corp', 'corporation', 'inc', 'incorporated', 'llc', 'llp', 'lp', 'ltd', 'limited', 'plc']);
+
+/** "The Boeing Company" and "Boeing Co" are what a reader means by "Boeing". */
+const withoutCompanyForm = (words: readonly string[]): string => {
+  const kept = words.filter((word) => !COMPANY_FORMS.has(word));
+  return (kept.length > 0 ? kept : words).join(' ');
+};
+
 const nameFileFor = (word: string): string => `${DEFAULT_NAMES_PREFIX}/${word.slice(0, LETTERS_OF_A_NAME_FILE)}`;
 
 const nameShardKeyOf = (file: string): string =>
@@ -440,19 +448,20 @@ export async function searchEntityNames(
   };
   let matches = await readMatches(first);
   if (matches.length === 0) matches = await readMatches(more);
-  const asTyped = typed.join(' ');
+  const asTyped = withoutCompanyForm(typed);
   const found = new Map<string, { item: DirectoryEntityItem; rank: number }>();
   for (const entry of matches) {
     const [entityId, name] = entry;
     if (found.has(entityId)) continue;
-    const whole = wordsOf(name).join(' ');
+    const whole = withoutCompanyForm(wordsOf(name));
     found.set(entityId, {
       rank: whole === asTyped ? 0 : whole.startsWith(asTyped) ? 1 : 2,
       item: directoryItem(entry),
     });
   }
   return [...found.values()]
-    .sort((a, b) => a.rank - b.rank || b.item.strictDegree - a.item.strictDegree)
+    // A registered company comes before the loose names that match it as well.
+    .sort((a, b) => a.rank - b.rank || Number(a.item.isTier2Ref) - Number(b.item.isTier2Ref) || b.item.strictDegree - a.item.strictDegree)
     .slice(0, limit)
     .map(({ item }) => item);
 }

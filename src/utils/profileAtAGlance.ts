@@ -1,4 +1,4 @@
-import { countOf } from './joinNames.ts';
+import { countOf, joinNames } from './joinNames.ts';
 import { capitalize } from './civicPrimitives.ts';
 import type { EntityArchetypeId } from '../types/navigation.ts';
 import type { LiveArchetypeDossier } from '../types/entities.ts';
@@ -93,7 +93,7 @@ const ROLE_SENTENCES: RoleSentence[] = [
   { type: 'ultimate_parent', side: 'object', plural: 'companies', records: 'ownership records', text: (it, n) => `Federal records name ${it} as the parent company of ${n}` },
   { type: 'ultimate_parent', side: 'subject', plural: 'companies', records: 'ownership records', text: (it, n) => `${it} lists ${n} as its parent company` },
   { type: 'judge_of', side: 'subject', publicBodies: true, plural: 'courts', records: 'terms', text: (it, n) => `${it} served as a judge at ${n}` },
-  { type: 'appointed_to', side: 'subject', publicBodies: true, plural: 'bodies', records: 'nominations', text: (it, n, many) => `${it} was nominated by the President to ${many ? 'posts' : 'a post'} at ${n}` },
+  { type: 'appointed_to', side: 'subject', publicBodies: true, plural: 'bodies', records: 'nominations', text: (it, n, many) => `${it} was nominated or appointed to ${many ? 'posts' : 'a post'} at ${n}` },
   { type: 'testified_representing', side: 'subject', publicBodies: true, plural: 'organizations', records: 'appearances', text: (it, n) => `${it} testified before Congress for ${n}` },
   { type: 'former_official_of', side: 'subject', publicBodies: true, plural: 'offices', records: 'filings', text: (it, n) => `Lobbying filings say ${it === it.toLowerCase() ? it : it.replace(/^This /, 'this ')} once worked at ${n}` },
   { type: 'director_of', side: 'subject', plural: 'companies', records: 'filings', text: (it, n) => `${it} is or was a board director of ${n}, according to SEC filings` },
@@ -288,7 +288,10 @@ function buildOfficialAtAGlance(d: LiveArchetypeDossier): string {
   const [first, ...others] = nominatedPosts(d);
   if (!first) return buildPersonAtAGlance(d);
   const more = countNoun(others.length, 'other post');
-  return `${d.title.trim()} was nominated by the President to be ${first.replace(/^Member\b/, 'a member')}${more ? `, and to ${more}` : ''}.`;
+  // The government's list of appointees marks the staff jobs that never go to the Senate
+  const isStaffJob = /\[(?:PA|NA|SC)\]$/i.test(first);
+  const post = first.replace(/\s*\[(?:PAS|PA|NA|SC)\]$/i, '');
+  return `${d.title.trim()} was ${isStaffJob ? 'appointed' : 'nominated by the President to be'} ${post.replace(/^Member\b/, 'a member')}${more ? `, and to ${more}` : ''}.`;
 }
 
 function buildPersonAtAGlance(d: LiveArchetypeDossier): string {
@@ -308,8 +311,8 @@ function buildMemberAtAGlance(d: LiveArchetypeDossier): string {
   const place = findIdentifier(d, /^state$/i) ?? parts.find((p) => /^[A-Z]{2}(?:-\d+)?$/.test(p));
   const span = findIdentifier(d, /service span/i) ?? completeStat(d.stats, /^terms served$/i);
   const since = parts.find((p) => /^serving since \d{4}/i.test(p))?.match(/\d{4}/)?.[0];
-  const years = (findIdentifier(d, /service span/i) ?? d.stats.find((s) => /^terms served$/i.test(s.label))?.scopeNote ?? '')
-    .match(/^(\d{4})\s*[–-]\s*(present|\d{4})$/i);
+  const spans = findIdentifier(d, /service span/i) ?? d.stats.find((s) => /^terms served$/i.test(s.label))?.scopeNote ?? '';
+  const years = spans.match(/^(\d{4})\b.*[–-]\s*(present|\d{4})$/i);
   const state = stateName(place);
   if (!state || !(years || since || span)) return d.plainSummary.trim();
   const serving = years ? /present/i.test(years[2]) : Boolean(since);
@@ -318,6 +321,7 @@ function buildMemberAtAGlance(d: LiveArchetypeDossier): string {
   const chamber = inSenate ? 'Senate' : 'House';
   // The span covers both chambers, so it is a time in Congress and not in the present chamber.
   if (serving) return `${d.title.trim()}${who} represents ${state} in the ${chamber} and first joined Congress in ${years?.[1] ?? since}.`;
+  if (years && spans.includes(',')) return `${d.title.trim()}${who} served in Congress in ${joinNames(spans.split(', '))}, most recently representing ${state} in the ${chamber}.`;
   return years
     ? `${d.title.trim()}${who} served in Congress from ${years[1]} to ${years[2]}, most recently representing ${state} in the ${chamber}.`
     : d.plainSummary.trim();
@@ -426,7 +430,7 @@ function courtCaseResult(d: LiveArchetypeDossier): string {
   const outcome = d.stats.find((s) => s.label === 'Outcome')?.plainNote;
   const issue = completeStat(d.stats, /^issue area$/i);
   const subject = issue && !/^miscellaneous$/i.test(issue)
-    ? `The case was about ${/^First Amendment$/.test(issue) ? 'the First Amendment' : issue.toLowerCase()}.`
+    ? `The Supreme Court Database files it under ${/^First Amendment$/.test(issue) ? 'the First Amendment' : issue.toLowerCase()}.`
     : '';
   return [outcome, subject].filter(Boolean).map((part) => ` ${part}`).join('');
 }

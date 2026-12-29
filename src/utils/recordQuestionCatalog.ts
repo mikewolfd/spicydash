@@ -314,7 +314,7 @@ export const ROLE_QUESTIONS: RoleQuestion[] = [
   { type: 'ultimate_parent', side: 'object', question: (n) => `Which companies list ${n} as their parent?` },
   { type: 'ultimate_parent', side: 'subject', question: (n) => `Who is the parent company of ${n}?` },
   { type: 'testified_representing', side: 'subject', question: (n) => `When did ${n} testify before Congress, and for whom?` },
-  { type: 'appointed_to', side: 'subject', question: (n) => `Which posts was ${n} nominated to?` },
+  { type: 'appointed_to', side: 'subject', question: (n) => `Which federal posts was ${n} named to?` },
   { type: 'former_official_of', side: 'subject', question: (n) => `Where in government did ${n} work before lobbying?` },
   { type: 'former_official_of', side: 'object', question: (n) => `Which lobbyists report past work at ${n}?` },
   { type: 'judge_of', side: 'subject', question: (n) => `Which courts has ${n} served on?` },
@@ -329,7 +329,7 @@ export const ROLE_QUESTIONS: RoleQuestion[] = [
   { type: 'principal_campaign_committee', side: 'object', question: (n) => `Which candidate is ${n} the main committee for?` },
   { type: 'leadership_pac_sponsor', side: 'object', question: (n) => `Who sponsors ${n}?` },
   { type: 'joint_fundraising_participant', side: 'object', question: (n) => `Who raises money through ${n}?` },
-  { type: 'appointed_to', side: 'object', question: (n) => `Who has been nominated to ${n}?` },
+  { type: 'appointed_to', side: 'object', question: (n) => `Who has been named to posts at ${n}?` },
 ];
 
 export interface GeneralQuestion {
@@ -354,7 +354,7 @@ const HEARINGS: GeneralQuestion = {
   hint: 'Browse hearing transcripts and witnesses.',
 };
 const NAMED_LAWS: GeneralQuestion = {
-  question: 'Where do other named laws appear in the U.S. Code?',
+  question: 'Where do named laws appear in the U.S. Code?',
   href: '#/dashboard/popular-acts-and-us-code',
   hint: 'Browse named laws and their citations.',
 };
@@ -432,7 +432,7 @@ export const GENERAL_QUESTIONS: Record<EntityArchetypeId, GeneralQuestion> = {
   'hearing-video': HEARINGS,
   'popular-act': NAMED_LAWS,
   'bill-diff': {
-    question: 'How have other bills changed between versions?',
+    question: 'How have bills changed between versions?',
     href: '#/dashboard/bill-version-changes',
     hint: 'Browse additions and removals between bill versions.',
   },

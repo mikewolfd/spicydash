@@ -199,7 +199,7 @@ function splitItem(spender: OutsideSpender, cycle: string): StackedSplitItem {
   return {
     id: `outside-${spender.id}`,
     label: truncateText(spender.name, 42, '…'),
-    sublabel: spender.topTarget ? `Largest target: ${spender.topTarget}` : undefined,
+    sublabel: spender.topTarget ? `Most spent: ${spender.topTarget.replace(/^(?:For|Against)\b/, (word) => word.toLowerCase())}` : undefined,
     primaryValue: spender.oppose,
     secondaryValue: spender.support,
     totalValue: spender.total,
@@ -229,7 +229,7 @@ export function outsideSpendingTable(
       { key: 'spender', label: 'Outside spender' },
       { key: 'against', label: 'Against candidates', align: 'right', mono: true },
       { key: 'support', label: 'In support', align: 'right', mono: true },
-      { key: 'target', label: 'Largest target' },
+      { key: 'target', label: 'Most spent' },
       { key: 'total', label: 'Total', align: 'right', mono: true },
     ],
     rows: summary.topSpenders.map((spender, i) => ({

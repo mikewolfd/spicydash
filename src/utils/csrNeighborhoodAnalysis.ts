@@ -1,3 +1,4 @@
+import { cleanRoleDetail } from './displayNormalization.ts';
 import type {
   GraphEdgeRecord,
   GraphNeighborhoodAnalysis,
@@ -50,9 +51,9 @@ const CLUSTER_META: Record<
     description: 'Shared former officials, appointees, or public-service personnel.',
   },
   cross_sector: {
-    label: 'Cross-sector bridges',
+    label: 'Other shared ties',
     description:
-      'Intermediaries spanning two domains, such as government service plus corporate governance or testimony.',
+      'Linked through names with more than one kind of tie, such as a government job and a board seat.',
   },
   ownership_governance: {
     label: 'Ownership and boards',
@@ -122,7 +123,7 @@ function collectDirectNeighbors(
 }
 
 function dedupeBridgeRoleNotes(edge1: GraphEdgeRecord, edge2: GraphEdgeRecord): string | undefined {
-  const roleNotes = [edge1.roleDetail?.trim(), edge2.roleDetail?.trim()].filter(
+  const roleNotes = [cleanRoleDetail(edge1.roleDetail), cleanRoleDetail(edge2.roleDetail)].filter(
     (x): x is string => Boolean(x)
   );
   const deduped = roleNotes.filter((note, idx) => {
@@ -137,6 +138,10 @@ function dedupeBridgeRoleNotes(edge1: GraphEdgeRecord, edge2: GraphEdgeRecord): 
   });
   return deduped.join(' · ') || undefined;
 }
+
+/** What `otherId` is to the name at the other end. Without a side, a company that Lilly part owns reads as Lilly's shareholder. */
+const labelOfOtherEnd = (edge: GraphEdgeRecord, otherId: string): string =>
+  formatRelationshipLabel(edge.relationshipType, edge.subjectId === otherId ? 'object' : 'subject');
 
 function emptyTargetAccum(targetIdx: number, isClosedTriangle: boolean): TargetAccum {
   return {
@@ -184,8 +189,8 @@ function addBridgeToTarget(
     label: nodeLabels[viaIdx],
     kind: nodeKinds[viaIdx],
     degree: nodeDegrees[viaIdx],
-    relToAnchor: formatRelationshipLabel(edge1.relationshipType),
-    relToTarget: formatRelationshipLabel(edge2.relationshipType),
+    relToAnchor: labelOfOtherEnd(edge1, nodeIds[viaIdx]),
+    relToTarget: labelOfOtherEnd(edge2, nodeIds[viaIdx]),
     roleDetail: dedupeBridgeRoleNotes(edge1, edge2),
     conflict,
   });
@@ -276,14 +281,14 @@ function buildKeystoneCandidate(
       id: nodeIds[item.idx],
       label: lbl,
       kind: nodeKinds[item.idx],
-      relationshipLabel: formatRelationshipLabel(item.edge2.relationshipType),
+      relationshipLabel: labelOfOtherEnd(item.edge2, nodeIds[item.idx]),
     });
     if (topConnections.length >= 4) break;
   }
 
   return {
     node: toCsrNodeSummary(storage, viaIdx),
-    roleAtAnchor: formatRelationshipLabel(edge1.relationshipType),
+    roleAtAnchor: labelOfOtherEnd(edge1, nodeIds[viaIdx]),
     outsideReachCount: outsideTargets.length,
     brokerageScore: Math.round(brokerageScore * 100) / 100,
     crossDomain: hasCross,
