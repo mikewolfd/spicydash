@@ -423,8 +423,8 @@ test('payment rates use distinct active individuals in the same year and interse
     { ...provider, npi: '1234567894', benefit_year: 2023 }]);
   const paid = { aggregation_level: 'recipients', program_year: 2024, npi: provider.npi, general_amount_usd: 4 };
   cohort.recipients([paid, paid, { ...paid, npi: '9876543210' }, { ...paid, npi: '1234567891', program_year: 2023 }]);
-  assert.deepEqual(statePaymentRates(cohort.counts().get('OH')), { active: 2, perClinician: 2, paidShare: 50 });
-  assert.deepEqual(statePaymentRates(cohort.counts().get('NY')), { active: null, perClinician: null, paidShare: null });
+  assert.deepEqual(statePaymentRates(cohort.counts().get('OH')), { active: 2, perClinician: 2, paidShare: 50, medianPaid: 4 });
+  assert.deepEqual(statePaymentRates(cohort.counts().get('NY')), { active: null, perClinician: null, paidShare: null, medianPaid: null });
 });
 
 test('a reported zero is distinct from missing, suppressed or conflicting annual payments', () => {
@@ -437,9 +437,9 @@ test('a reported zero is distinct from missing, suppressed or conflicting annual
     }
     return statePaymentRates(cohort.counts().get('OH'));
   };
-  assert.deepEqual(rates([0]), { active: 1, paidShare: 0, perClinician: 0 });
+  assert.deepEqual(rates([0]), { active: 1, paidShare: 0, perClinician: 0, medianPaid: null });
   for (const values of [[null], [10, -77], [10, 12], [12, 10]]) {
-    assert.deepEqual(rates(values), { active: 1, paidShare: null, perClinician: null });
+    assert.deepEqual(rates(values), { active: 1, paidShare: null, perClinician: null, medianPaid: null });
   }
 });
 
@@ -458,7 +458,8 @@ test('state rates pair only same-year Medicare clinicians, exclude ambiguous sta
   cohort.providers([...eligible, ...small, ...tiny, ...ambiguous, ...fewPaid]);
   cohort.providers([...people(11, 200, 'NY'), ...ambiguous]);
   assert.equal(statePaymentRates(cohort.counts().get('OH')).perClinician, null);
-  cohort.recipients(eligible.slice(0, 50).map(p => payment(p, 20)));
+  // One huge payment lifts the average for the state and leaves the typical total where it was
+  cohort.recipients(eligible.slice(0, 50).map((p, i) => payment(p, i === 49 ? 100_020 : 20)));
   cohort.recipients(fewPaid.slice(0, 10).map(p => payment(p, 50_000)));
   cohort.recipients([payment(eligible[0], 20), ...[...small, ...tiny, ...ambiguous, provider(999, 'OH')].map(p => payment(p, 5000))]);
   const summary = (payment_category: string, state?: string) =>
@@ -469,11 +470,12 @@ test('state rates pair only same-year Medicare clinicians, exclude ambiguous sta
   const dashboard = (states: string[]) => transformProviderIntegrity(base('insight-provider-integrity'), 'r', '2026-12-28',
     [...summary('General'), ...summary('Research'), ...states.flatMap(s => summary('General', s))], cohort).dashboard;
   const { comparisonChart, tables } = dashboard(['OH', 'GU', 'AA', 'KY']);
-  assert.deepEqual(comparisonChart.points.map(p => [p.label, p.primaryValue]), [['Ohio', 10]]);
+  assert.deepEqual(comparisonChart.points.map(p => [p.label, p.primaryValue]), [['Ohio', 1010]]);
+  assert.match(comparisonChart.points[0].meta ?? '', /50\.0% paid · typical total for those paid: \$20$/);
   assert.match(comparisonChart.subtitle, /at least 100/);
   assert.match(comparisonChart.subtitle, /11 .*more than one state/);
   assert.deepEqual(tables[0].rows.find(r => r.id === 'OH')?.sortValues, {
-    payments: 2000, amount: 1_600_000, active: 100, perClinician: 10, paidShare: 50,
+    payments: 2000, amount: 1_600_000, active: 100, perClinician: 1010, paidShare: 50, medianPaid: 20,
   });
   assert.equal(tables[0].rows.find(r => r.id === 'GU')?.sortValues?.perClinician, 5000);
   assert.equal(tables[0].rows.find(r => r.id === 'AA')?.sortValues?.perClinician, undefined);
@@ -481,6 +483,7 @@ test('state rates pair only same-year Medicare clinicians, exclude ambiguous sta
   assert.equal(withheld.cells.active, '100');
   assert.equal(withheld.sortValues?.perClinician, undefined);
   assert.equal(withheld.sortValues?.paidShare, undefined);
+  assert.equal(withheld.sortValues?.medianPaid, undefined);
   assert.equal(dashboard(['GU', 'AA']).comparisonChart.points.length, 0);
 });
 
