@@ -46,6 +46,8 @@ const BRIEF_OUTAGE = new Set([500, 502, 503]);
  * it was indexed, or some of its rows are too long to index whole. Asking again changes neither.
  */
 const STANDING_NOTE_RE = /(?:^|:)(?:older_index|long_rows)$/;
+/** The service ran out of time in one table. It searched the others in full. */
+const CUT_SHORT_RE = /^(.+):not_fully_searched$/;
 const DEFAULT_MAX_PER_CATALOG = 18;
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 const LIVE_CACHE_TTL_MS = 60 * 1000;
@@ -283,7 +285,7 @@ function extractSnippetText(row: Record<string, unknown>): string {
 export function normalizeDdkSearchResponse(
   payload: unknown,
   fallbackCatalog?: SearchCatalog
-): { candidates: DdkSearchRowCandidate[]; coverageLabels: string[]; degraded: boolean; withheld?: Set<string> } {
+): { candidates: DdkSearchRowCandidate[]; coverageLabels: string[]; degraded: boolean; unfinishedTables?: string[]; withheld?: Set<string> } {
   if (!isPlainRecord(payload) || (!Array.isArray(payload.results) && !Array.isArray(payload.rows))) {
     return { candidates: [], coverageLabels: [], degraded: true };
   }
@@ -295,9 +297,13 @@ export function normalizeDdkSearchResponse(
   const { filteredWithheld: _omitted, ...response } = payload;
   const publicResponse = isPublicRecord(response);
   const topCatalog = normalizeCatalogName(payload.catalog ?? payload.catalogId);
-  const skipped = Array.isArray(payload.skippedCatalogs) && payload.skippedCatalogs.some((entry) =>
-    !(isPlainRecord(entry) && typeof entry.reason === 'string' && STANDING_NOTE_RE.test(entry.reason)));
-  const degraded = Boolean(payload.degraded || payload.unread || skipped);
+  const reasons = (Array.isArray(payload.skippedCatalogs) ? payload.skippedCatalogs : [])
+    .map((entry) => (isPlainRecord(entry) && typeof entry.reason === 'string' ? entry.reason : ''))
+    .filter((reason) => !STANDING_NOTE_RE.test(reason));
+  const degraded = Boolean(payload.degraded || payload.unread || reasons.length);
+  const cutShort = reasons.map((reason) => CUT_SHORT_RE.exec(reason)?.[1]);
+  const unfinishedTables = !payload.unread && cutShort.length > 0 && cutShort.every((name) => name !== undefined)
+    ? [...new Set(cutShort)] : undefined;
   const candidates: DdkSearchRowCandidate[] = [];
   const withheld = new Set<string>();
 
@@ -385,6 +391,7 @@ export function normalizeDdkSearchResponse(
 
   const visible = candidates.filter(({ match }) => !withheld.has(match.key.toLowerCase()));
   return { candidates: visible, coverageLabels: [...new Set(visible.map((item) => item.coverageLabel))], degraded,
+    ...(unfinishedTables && { unfinishedTables }),
     ...(withheld.size && { withheld }) };
 }
 
@@ -398,8 +405,10 @@ function isPinnedFallbackMatch(match: LiveSearchMatch, normQ: string): boolean {
 }
 
 /**
- * Merges static fallback matches with live DDK hits without letting one high-volume
- * catalog drown out smaller catalogs or displacing official-ID, alias, or exact-name hits.
+ * Merges the site's own name matches with live hits. Official IDs, other names and exact names
+ * come first. After that the site's matches and each catalog take turns, so no catalog drowns out
+ * the others. The site's match goes first in each turn: it was found by name and ranked, so
+ * "Schumer" leads with the senator and not with a record that only mentions one.
  */
 export function mergeSearchMatchesSafely(
   fallbackMatches: readonly LiveSearchMatch[],
@@ -479,6 +488,11 @@ export function mergeSearchMatchesSafely(
   let progressed = true;
   for (let round = 0; progressed && merged.length < limit; round++) {
     progressed = false;
+    const known = restFallback[round];
+    if (known) {
+      progressed = true;
+      pushIfNew(known, false);
+    }
     for (const queue of queues) {
       if (merged.length >= limit) break;
       const item = queue[round];
@@ -488,10 +502,6 @@ export function mergeSearchMatchesSafely(
     }
   }
 
-  for (const m of restFallback) {
-    if (merged.length >= limit) break;
-    pushIfNew(m, false);
-  }
   for (const item of sortedLive) {
     if (merged.length >= limit) break;
     pushIfNew(toPublicSearchMatch(item.match), false);
@@ -649,6 +659,7 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
       // Another query may have learned a withdrawal during either lookup.
       local.matches = local.matches.filter(isMatchVisible);
       if (eligible && (!live || live.degraded)) local.degraded = true;
+      if (live?.unfinishedTables) local.unfinishedTables = live.unfinishedTables;
       const candidates = live?.candidates.filter(({ match }) => isMatchVisible(match));
       if (!live || !candidates?.length) return local;
 

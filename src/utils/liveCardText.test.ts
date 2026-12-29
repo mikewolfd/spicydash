@@ -36,6 +36,23 @@ describe('the line under a live result', () => {
       ', "general_issue_code_display": "Travel/Tourism", "des', '', 'Travel/Tourism'],
     ['drops the end of a title that the text begins with', 'Approval of Implementation Plans; Indiana',
       'ans; Indiana\n04-24822 · The EPA is proposing to approve revisions.', '', '04-24822 · The EPA is proposing to approve revisions.'],
+    ['drops a case-mismatched title and isolates internal IDs on the next line', 'ANN EXAMPLE',
+      'Ann Example\nperson:215077ee6a05d9d2 · lobbyist', '', 'Lobbyist'],
+    ['keeps internal IDs stripped when line 0 is not the title', 'ANN EXAMPLE',
+      'Related filing\nperson:215077ee6a05d9d2 · lobbyist', '', 'Related filing · lobbyist'],
+    ['keeps prose containing a quoted word and colon', 'Covered Entities Rule',
+      'The Act defines "covered": any entity that holds federal records.', '',
+      'The Act defines "covered": any entity that holds federal records.'],
+    ['falls back when non-lobbying JSON has no lobbying keys', 'Filing Record',
+      '{"status": "active", "office": "oversight"}', '2024-05-01',
+      '2024-05-01 · {"status": "active", "office": "oversight"}'],
+    ['unescapes escaped quotes inside a leading JSON description tail', 'EXAMPLE GROUP, INC.',
+      'letter about \\"ERC\\" tax credits"}, {"general_issue_code": "TOU", "d', '2025-04-17',
+      '2025-04-17 · … letter about "ERC" tax credits'],
+    ['preserves year-only and year-month partial dates without adding Jan 1', 'Annual Report',
+      'Summary text', '2024', '2024 · Summary text'],
+    ['preserves year-month partial dates without adding day 01', 'Monthly Report',
+      'Summary text', '2024-05', '2024-05 · Summary text'],
   ];
   for (const [name, title, raw, date, expected] of cases) {
     it(name, () => assert.equal(liveCardSubtitle(raw, title, 'Record type', date), expected));
@@ -45,6 +62,12 @@ describe('the line under a live result', () => {
     const raw = `ractices or other activity. ${'Bills introduced in the 110th Congress would address this. '.repeat(3)}`;
     const text = liveCardSubtitle(raw, 'Reporting Issues', 'Report', '2008-10-24 04:00:00+00:00');
     assert.match(text, /^2008-10-24 · … or other activity\. .*…$/);
+  });
+
+  it('falls back cleanly instead of emitting a lone ellipsis when a long lowercase snippet strips to empty', () => {
+    const raw = `${'a'.repeat(120)}`;
+    assert.equal(liveCardSubtitle(raw, raw, 'Record type', '2024-05-01'), '2024-05-01');
+    assert.equal(liveCardSubtitle(raw, raw, 'Record type', ''), 'Record type');
   });
 });
 

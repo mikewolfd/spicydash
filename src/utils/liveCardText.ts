@@ -35,22 +35,28 @@ function unescapeJson(text: string): string {
   }
 }
 
+const LOBBYING_JSON_RE = /"(?:description|general_issue_code(?:_display)?)":\s*"/;
+
 /** What a part of a stored JSON list says: its descriptions, or else its issue names. */
 function readJsonPart(text: string): string {
   const valuesOf = (field: string) =>
     [...text.matchAll(new RegExp(`"?${field}":\\s*"((?:[^"\\\\]|\\\\.)*)`, 'g'))].map(([, value]) => unescapeJson(value).trim());
-  // The part can begin inside a description.
-  const tail = /^([^"]{20,})"[,}]/.exec(text)?.[1];
-  const descriptions = [...(tail ? [`… ${tail.trim()}`] : []), ...valuesOf('description')].filter(Boolean);
+  // The part can begin inside a description, which may contain escaped quotes.
+  const rawTail = /^((?:[^"\\]|\\.)+)"[,}]/.exec(text)?.[1];
+  const unescapedTail = rawTail ? unescapeJson(rawTail).trim() : '';
+  const tail = unescapedTail.length >= 20 ? unescapedTail : '';
+  const descriptions = [...(tail ? [`… ${tail}`] : []), ...valuesOf('description')].filter(Boolean);
   return [...new Set(descriptions.length ? descriptions : valuesOf('general_issue_code_display'))].join(' · ');
 }
 
-/** Lines without the title and the codes, joined back into one text. */
+/** Lines without the title and the codes, joined back as separate fields. */
 function readableLines(raw: string, title: string): string {
   const lines = raw.split('\n').map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const [first = ''] = lines;
-  const isTitle = title.endsWith(first) || title.startsWith(first);
-  return lines.filter((line, i) => (i === 0 ? !isTitle : !isCodeLine(line))).join(' ');
+  const lowerTitle = title.toLowerCase();
+  const lowerFirst = first.toLowerCase();
+  const isTitle = lowerFirst !== '' && (lowerTitle.endsWith(lowerFirst) || lowerTitle.startsWith(lowerFirst));
+  return lines.filter((line, i) => (i === 0 ? !isTitle : !isCodeLine(line))).join(' · ');
 }
 
 /** The fields of a text that say something the title and the fields before them do not. */
@@ -74,15 +80,18 @@ const cap = (text: string): string => (text.length > MAX_CHARS ? `${text.slice(0
 
 /** The line under a live result's title. */
 export function liveCardSubtitle(raw: string, title: string, label: string, dateText: string): string {
-  const date = formatIsoDate(dateText, dateText);
+  const trimmedDate = dateText.trim();
+  const date = /^\d{4}(?:-\d{2})?$/.test(trimmedDate) ? trimmedDate : formatIsoDate(trimmedDate, trimmedDate);
+  const jsonText = LOBBYING_JSON_RE.test(raw) ? readJsonPart(raw.replace(/\s+/g, ' ').trim()) : '';
   let text: string;
-  if (/"\w+":/.test(raw)) {
-    text = readJsonPart(raw.replace(/\s+/g, ' ').trim());
+  if (jsonText) {
+    text = jsonText;
   } else {
     text = newFields(readableLines(raw, title), title).join(' · ');
     // A part cut out of a long text can begin inside a word.
-    if (raw.length > CUT_OUT_CHARS && /^[a-z]/.test(raw) && raw.startsWith(text.slice(0, 20))) {
-      text = `… ${text.replace(/^\S+\s+/, '')}`;
+    if (text && raw.length > CUT_OUT_CHARS && /^[a-z]/.test(raw) && raw.startsWith(text.slice(0, 20))) {
+      const remainder = text.replace(/^\S+\s+/, '').trim();
+      text = remainder ? `… ${remainder}` : '';
     }
   }
   const capped = cap(text.replace(/^[a-z]/, (letter) => letter.toUpperCase()));
