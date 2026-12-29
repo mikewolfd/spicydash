@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **956** (724 app/script, 232 tests) |
-| Total lines of code | **177,291** |
+| Total lines of code | **177,282** |
 | Total internal edges | **5409** (4274 runtime/side-effect/dynamic, 1135 type-only, 91 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **2** |
@@ -26,7 +26,7 @@ flowchart TD
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n26 files · 4,850 lines"]
   L4_server_core["L4 server-core\n12 files · 2,006 lines"]
-  L5_server_domain["L5 server-domain\n372 files · 67,552 lines"]
+  L5_server_domain["L5 server-domain\n372 files · 67,543 lines"]
   L5_ui_components["L5 ui-components\n226 files · 33,847 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 402 lines"]
@@ -3639,7 +3639,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/chartTableFilters.test.ts`, `src/server/explorers/datasets/corporateDistressExplorer.ts`, `src/server/insights/extended/extendedTransforms.test.ts`, `src/server/insights/extended/registry.ts`, `src/server/insights/mergedInsights.test.ts`
 
 ### `src/server/insights/extended/disclosureAndCourtTransforms.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 498 · **Fan-out:** 16 · **Fan-in:** 0
+- **Layer:** L5 server-domain · **Lines:** 501 · **Fan-out:** 16 · **Fan-in:** 0
 - **Imports (internal):** `src/data/dashboardDirectory.ts`, `src/server/insights/extended/billDiffs.ts`, `src/server/insights/extended/execLegFriction.ts`, `src/server/insights/extended/fecFaraEnforcement.ts`, `src/server/insights/extended/foreignFootprint.ts`, `src/server/insights/extended/gaoOversight.ts`, `src/server/insights/extended/judicialRecusal.ts`, `src/server/insights/extended/judiciaryPrecedent.ts`, `src/server/insights/extended/loperBrightRisk.ts`, `src/server/insights/extended/officeSpending.ts`, `src/server/insights/extended/providerIntegrity.ts`, `src/server/insights/extended/registry.ts`, `src/server/insights/extended/telecomIndependent.ts`, `src/server/insights/extended/threeBranchTrading.ts`, `src/server/insights/insightStats.ts`, `src/types/entities.ts` *(type)*
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
@@ -3661,7 +3661,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/server/insights/extended/fecFaraEnforcement.ts`
-- **Layer:** L5 server-domain · **Lines:** 174 · **Fan-out:** 8 · **Fan-in:** 3
+- **Layer:** L5 server-domain · **Lines:** 162 · **Fan-out:** 8 · **Fan-in:** 3
 - **Imports (internal):** `src/server/dashboardSources.ts`, `src/server/fecMatters.ts`, `src/server/insights/core/coreTypes.ts`, `src/server/insights/extended/extendedHelpers.ts`, `src/server/insights/insightStats.ts`, `src/types/entities.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/civicPrimitives.ts`
 - **Imported by:** `src/server/chartTableFilters.test.ts`, `src/server/insights/extended/disclosureAndCourtTransforms.test.ts`, `src/server/insights/extended/registry.ts`
 
