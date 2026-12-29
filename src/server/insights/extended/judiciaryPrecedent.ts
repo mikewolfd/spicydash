@@ -175,6 +175,7 @@ export async function buildJudiciaryPrecedentInsight(
       'term',
       'chief',
       'case_name',
+      'docket',
       'date_decision',
       'maj_votes',
       'min_votes',

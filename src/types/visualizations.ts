@@ -37,6 +37,7 @@ export interface MoneyItem {
 }
 
 export interface ScorecardItem {
+  id?: string;
   group: string;
   topic: string;
   score: number;
@@ -300,11 +301,24 @@ export interface RuleTiming {
   advance_proposed: RuleCohort;
   reviews: {
     asOf: string;
+    concluded: number;
+    withdrawn: number;
+    pending: number;
     dated: number;
     over90: number;
     over120: number;
     overYear: number;
-    overdue: { days: number; title: string }[];
+    overdue: {
+      days: number;
+      title: string;
+      rin: string | null;
+      agencyCode: string | null;
+      agencyName: string | null;
+      stage: string | null;
+      receivedDate: string;
+      economicallySignificant: boolean | null;
+      reginfoUrl: string | null;
+    }[];
   };
 }
 
@@ -312,6 +326,14 @@ export interface CourtCoalitions {
   earlier: { decisions: number; sixThree: number };
   recent: { decisions: number; sixThree: number };
   cases: {
+    caseId: string;
+    caseName: string;
+    term: number;
+    dateDecision: string;
+    usCite: string;
+    docket: string;
+    majorityJustices: string[];
+    dissentJustices: string[];
     coalition: 'bloc' | 'cross' | 'unknown';
     law: 'Constitutional' | 'Statutory' | 'Other';
     issue: string;

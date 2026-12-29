@@ -13,13 +13,18 @@ const PAYMENT_NOTES: Readonly<Record<string, string>> = {
 };
 
 type Row = Record<string, unknown>;
-type StateCounts = { active: number; paid: number | null };
+type StateCounts = { active: number; paid: number | null; matchedAmountUsd: number | null };
+const MIN_RANKED_CLINICIANS = 100;
+const MIN_CELL = 11;
+const smallCell = (n: number) => n > 0 && n < MIN_CELL;
 
 /** Count each individual provider once, in their Medicare practice state, in the payment year. */
 export class ClinicianCohort {
   private stateByNpi = new Map<string, string>();
-  private paid = new Set<string>();
+  private centsByNpi = new Map<string, number>();
+  private payments = new Map<string, { paid: number; cents: number; incomplete: boolean }>();
   private hasPaymentData = false;
+  excludedMultiState = 0;
 
   constructor(readonly year: number) {}
 
@@ -31,7 +36,11 @@ export class ClinicianCohort {
       if (!/^\d{10}$/.test(npi) || !state) continue;
       const known = this.stateByNpi.get(npi);
       // An ambiguous practice state must not put one clinician in two denominators.
-      this.stateByNpi.set(npi, known === undefined || known === state ? state : '');
+      if (known === undefined) this.stateByNpi.set(npi, state);
+      else if (known && known !== state) {
+        this.stateByNpi.set(npi, '');
+        this.excludedMultiState++;
+      }
     }
   }
 
@@ -39,35 +48,60 @@ export class ClinicianCohort {
     for (const row of rows) {
       if (Number(row.program_year) !== this.year || row.aggregation_level !== 'recipients') continue;
       const npi = asString(row.npi);
+      if (!/^\d{10}$/.test(npi)) continue;
       const amount = asOptionalNumber(row.general_amount_usd);
-      if (!/^\d{10}$/.test(npi) || amount == null) continue;
-      this.hasPaymentData = true;
-      if (amount > 0) this.paid.add(npi);
+      if (amount != null && amount >= 0) this.hasPaymentData = true;
+      const state = this.stateByNpi.get(npi);
+      if (!state) continue;
+      const totals = this.payments.get(state) ?? { paid: 0, cents: 0, incomplete: false };
+      this.payments.set(state, totals);
+      // Each recipient row is an annual summary. Count repeats once, never pick a conflicting amount.
+      const cents = amount == null ? null : Math.round(amount * 100);
+      const known = this.centsByNpi.get(npi);
+      if (cents == null || cents < 0 || !Number.isSafeInteger(cents) || (known != null && known !== cents)) {
+        totals.incomplete = true;
+      } else if (known == null) {
+        this.centsByNpi.set(npi, cents);
+        totals.cents += cents;
+        if (cents > 0) totals.paid++;
+      }
     }
   }
 
   counts(): Map<string, StateCounts> {
     const counts = new Map<string, StateCounts>();
-    for (const [npi, state] of this.stateByNpi) {
+    for (const state of this.stateByNpi.values()) {
       if (!state) continue;
-      const row = counts.get(state) ?? { active: 0, paid: this.hasPaymentData ? 0 : null };
+      let row = counts.get(state);
+      if (!row) {
+        const totals = this.payments.get(state);
+        const available = this.hasPaymentData && !totals?.incomplete;
+        row = { active: 0, paid: available ? totals?.paid ?? 0 : null,
+          matchedAmountUsd: available ? (totals?.cents ?? 0) / 100 : null };
+        counts.set(state, row);
+      }
       row.active++;
-      if (row.paid != null && this.paid.has(npi)) row.paid++;
-      counts.set(state, row);
     }
     return counts;
   }
 }
 
-const rateScope = 'State dollars cover all clinicians. We divide by individuals who billed Medicare that year. The paid share counts those same clinicians with a reported general payment, matched by provider number.';
-
-export function statePaymentRates(amount: number, counts?: StateCounts) {
-  const { active, paid } = counts ?? { active: 0, paid: null };
+export function statePaymentRates(counts?: StateCounts) {
+  const { active = 0, paid, matchedAmountUsd } = counts ?? {};
   return {
     active: active || null,
-    perClinician: active > 0 ? amount / active : null,
+    perClinician: active > 0 && matchedAmountUsd != null ? matchedAmountUsd / active : null,
     paidShare: paid == null ? null : shareOf(paid, active),
   };
+}
+
+function publicPaymentRates(state?: StateCounts) {
+  const rates = statePaymentRates(state && !smallCell(state.active) ? state : undefined);
+  if (state?.paid != null) {
+    if (smallCell(state.paid)) rates.perClinician = null;
+    if (smallCell(state.paid) || smallCell(state.active - state.paid)) rates.paidShare = null;
+  }
+  return rates;
 }
 
 export function transformProviderIntegrity(
@@ -80,15 +114,19 @@ export function transformProviderIntegrity(
   const table = 'cms_open_payments_summaries';
   const { year, general, research, states } = openPaymentsTotals(rows);
   const scope = 'Covers doctors and other clinicians. Payments to teaching hospitals are not included.';
-  const counts = cohort?.year === year ? cohort.counts() : undefined;
-  const rates = states.map((row) => ({
-    ...row, ...statePaymentRates(row.amount, counts?.get(row.state)),
-  })).sort((a, b) => (b.perClinician ?? -1) - (a.perClinician ?? -1) || b.amount - a.amount);
-  const bars = rates.flatMap(({ state, amount, perClinician, paidShare }) => perClinician == null ? [] : [{
+  const matched = cohort?.year === year ? cohort : undefined;
+  const counts = matched?.counts();
+  const excluded = matched?.excludedMultiState ?? 0;
+  const rateScope = 'We match general payments to Medicare clinicians by provider number. We divide the matched amount by all clinicians who billed Medicare in that state that year.' +
+    (matched ? ` We excluded ${smallCell(excluded) ? 'fewer than 11' : excluded.toLocaleString('en-US')} provider numbers with practices in more than one state.` : '');
+  const rates = states.map(row => ({ ...row, ...publicPaymentRates(counts?.get(row.state)) }))
+    .sort((a, b) => (b.perClinician ?? -1) - (a.perClinician ?? -1) || b.amount - a.amount);
+  const bars = rates.flatMap(({ state, active, perClinician, paidShare }) =>
+    perClinician == null || !active || active < MIN_RANKED_CLINICIANS ? [] : [{
     label: postalAreaName(state),
     value: perClinician,
     valueLabel: formatUsdCompact(perClinician),
-    meta: `${formatUsdCompact(amount)} total · ${paidShare == null ? 'Paid share unavailable' : `${paidShare.toFixed(1)}% paid`}`,
+    meta: `${active.toLocaleString('en-US')} clinicians · ${paidShare == null ? 'Paid share unavailable' : `${paidShare.toFixed(1)}% paid`}`,
   }]);
   const stats = [general, research].flatMap(({ category, amount, payments }) => [
     usdStat({
@@ -124,19 +162,18 @@ export function transformProviderIntegrity(
       id: 'general-payments-by-state',
       sourceTable: table,
       unit: 'usd',
-      title: bars.length ? `General payments per active clinician in ${year}` : `General payments in ${year}`,
-      subtitle: bars.length ? rateScope : 'No matching Medicare cohort for this year. Only raw totals are available.',
-      primarySeriesName: bars.length ? 'Dollars per active clinician' : 'General payments',
-      points: makeBars(bars.length ? bars : states.map(({ state, amount }) => ({
-        label: postalAreaName(state), value: amount, valueLabel: formatUsdCompact(amount), meta: 'Total',
-      }))),
+      title: `General payments per Medicare clinician in ${year}`,
+      subtitle: `${rateScope} Rankings require at least ${MIN_RANKED_CLINICIANS} active clinicians.` +
+        (bars.length ? '' : ' No locations have a reportable rate at that size. See the totals below.'),
+      primarySeriesName: 'Dollars per active clinician',
+      points: makeBars(bars),
     },
     tables: [
       {
         id: 'provider-open-payments-table',
         sourceTable: table,
         title: `Payments to clinicians by state in ${year}`,
-        subtitle: `${rateScope} A missing denominator leaves the rate unknown. Includes territories and military mail areas.`,
+        subtitle: `${rateScope} Payment counts and totals cover all clinicians, including those outside Medicare. The table includes territories and military mail areas. We withhold rates for groups below ${MIN_CELL}.`,
         columns: [
           { key: 'state', label: 'Location' },
           { key: 'perClinician', label: 'Per active clinician', align: 'right' },

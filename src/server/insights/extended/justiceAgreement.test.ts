@@ -41,7 +41,8 @@ test('a 6–3 count alone cannot establish a bloc, and each justice must cast on
   const split = { chief: 'Roberts', maj_votes: 6, min_votes: 3, term: 2020 };
   const result = courtCoalitions([
     { ...split, case_id: 'old', term: 2019 },
-    { ...split, case_id: 'one', law_type: 2, issue_area: 1 },
+    { ...split, case_id: 'one', law_type: 2, issue_area: 1, case_name: 'ALPHA v. BETA',
+      date_decision: new Date('2021-06-01'), us_cite: '100 U.S. 200', docket: '20-100' },
     { ...split, case_id: 'two', law_type: 6 },
     { ...split, case_id: 'no-votes' },
     { ...split, case_id: 'close', maj_votes: 5, min_votes: 4 },
@@ -51,5 +52,13 @@ test('a 6–3 count alone cannot establish a bloc, and each justice must cast on
   assert.deepEqual(result.cases.map((c) => [c.coalition, c.law]), [
     ['bloc', 'Constitutional'], ['cross', 'Statutory'], ['unknown', 'Other'],
   ]);
-  assert.equal(result.cases[0].issue, 'Criminal procedure');
+  assert.deepEqual(result.cases[0], {
+    coalition: 'bloc', law: 'Constitutional', issue: 'Criminal procedure', caseId: 'one',
+    caseName: 'Alpha v. Beta', term: 2020, dateDecision: '2021-06-01', usCite: '100 U.S. 200', docket: '20-100',
+    majorityJustices: ['Roberts', 'Thomas', 'Gorsuch', 'Alito', 'Barrett', 'Kavanaugh'],
+    dissentJustices: ['Sotomayor', 'Jackson', 'Kagan'],
+  });
+  assert.deepEqual(result.cases[1].dissentJustices, ['Thomas', 'Sotomayor', 'Jackson']);
+  assert.deepEqual(result.cases[2].majorityJustices, []);
+  assert.deepEqual(result.cases[2].dissentJustices, []);
 });

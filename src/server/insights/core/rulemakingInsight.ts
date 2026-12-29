@@ -2,7 +2,8 @@ import type { CivicDestination } from '../../../types/navigation.ts';
 import type { DataTableRow } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import type { AgencyLookupCandidate } from '../../../utils/federalAgencyMatching.ts';
-import { formatIsoDate, isPlaceholderEntityKey } from '../../../utils/civicPrimitives.ts';
+import { formatIsoDate } from '../../../utils/civicPrimitives.ts';
+import { findRecordPage } from '../../../utils/officialRecordLinks.ts';
 import { reportedYes } from '../../dashboardSources.ts';
 import { oiraAgencyLinker } from '../../oiraAgencies.ts';
 import { warnEmpty } from '../../logger.ts';
@@ -14,7 +15,7 @@ import {
   type OpenDocket,
 } from '../../openCommentPeriods.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
-import { kaplanMeier, overdueReviews, reviewObservation, ruleCohort, type Observation, type RuleHistory } from './ruleTiming.ts';
+import { kaplanMeier, overdueReviews, reviewObservation, reviewStatus, ruleCohort, type Observation, type RuleHistory } from './ruleTiming.ts';
 import type { KeyedStat } from '../insightStats.ts';
 import {
   type CoreInsightLoaderContext,
@@ -51,9 +52,7 @@ export function buildRulemakingInsight(
   const linkTo = ({ code, label }: { code: string; label: string }): CivicDestination =>
     linkAgency(code, label) ?? { kind: 'none' };
 
-  const underReview = oiraReviews.filter(
-    (r) => String(r.review_status ?? '').toLowerCase() === 'under review'
-  );
+  const underReview = oiraReviews.filter((r) => reviewStatus(r) === 'pending');
   // A RIN can be used for several reviews. The log does not have a review-specific join key.
   const completedMeetings = oiraMeetings.filter(
     (r) => r.meeting_status === 'Completed'
@@ -82,32 +81,35 @@ export function buildRulemakingInsight(
   const ruleTiming = {
     proposed: ruleCohort(histories, 'proposed', asOf, agencyName),
     advance_proposed: ruleCohort(histories, 'advance_proposed', asOf, agencyName),
-    reviews: overdueReviews(underReview, reviewDate),
+    reviews: overdueReviews(oiraReviews, reviewDate),
   };
   const proposal = ruleTiming.proposed.federal;
   const offices = new Map<string, {
-    office: ReturnType<typeof officeOf>; waits: Observation[]; major: number;
+    office: ReturnType<typeof officeOf>; waits: Observation[]; major: number; withdrawn: number;
   }>();
   const waits: Observation[] = [];
+  let withdrawn = 0;
   for (const review of oiraReviews) {
     if (formatIsoDate(review.received_date) < '2024-01-01') continue;
     const wait = reviewObservation(review, reviewDate);
     if (!wait) continue;
     waits.push(wait);
+    if (wait.status === 'withdrawn') withdrawn++;
     const office = officeOf(review);
     if (!office.code) continue;
     const key = `${office.code}|${office.label}`;
-    const group = offices.get(key) ?? { office, waits: [], major: 0 };
+    const group = offices.get(key) ?? { office, waits: [], major: 0, withdrawn: 0 };
     group.waits.push(wait);
+    if (wait.status === 'withdrawn') group.withdrawn++;
     if (reportedYes(review.economically_significant) || reportedYes(review.major)) group.major++;
     offices.set(key, group);
   }
   const all = kaplanMeier(waits, -1);
   const ranked = [...offices.values()]
     .filter((group) => group.waits.length >= 25)
-    .flatMap(({ office, waits, major }) => {
+    .flatMap(({ office, waits, major, withdrawn }) => {
       const { median, q1, q3, p90, events } = kaplanMeier(waits, -1);
-      return median == null ? [] : [{ office, median, q1, q3, p90, major, count: waits.length, pending: waits.length - events }];
+      return median == null ? [] : [{ office, median, q1, q3, p90, major, withdrawn, count: waits.length, pending: waits.length - events }];
     })
     .sort((a, b) => b.median - a.median || a.office.label.localeCompare(b.office.label))
     .slice(0, 6);
@@ -123,6 +125,7 @@ export function buildRulemakingInsight(
     .map((r, idx): DataTableRow => {
       const office = officeOf(r);
       const received = formatIsoDate(r.received_date);
+      const page = findRecordPage(r.rin ?? '');
       return {
         id: `live-oira-${idx}`,
         cells: {
@@ -134,7 +137,7 @@ export function buildRulemakingInsight(
         },
         cellDestinations: {
           agency: linkTo(office),
-          ...(isPlaceholderEntityKey(r.rin) ? {} : { rule: { kind: 'archetype' as const, archetype: 'federal-rule' as const, key: String(r.rin) } }),
+          ...(page?.archetype === 'federal-rule' ? { rule: page } : {}),
         },
         sortValues: { received },
       };
@@ -162,7 +165,8 @@ export function buildRulemakingInsight(
       label: 'Estimated median review time',
       value: `${all.median} days`,
       numericValue: all.median,
-      plainNote: `Across ${all.count.toLocaleString('en-US')} reviews ${period}, including ${all.count - all.events} still pending`,
+      plainNote: `Across ${all.count.toLocaleString('en-US')} reviews ${period}, including ${withdrawn} withdrawn and ${all.count - all.events} still pending`,
+      scopeNote: 'A withdrawal ends the review. Reviews without a known duration are excluded.',
       stafferNote: 'oira_reviews · Kaplan–Meier median',
     }]),
     ...(proposal.median == null ? [] : [{
@@ -172,7 +176,7 @@ export function buildRulemakingInsight(
       numericValue: proposal.median,
       plainNote: `Estimated across ${proposal.count.toLocaleString('en-US')} proposed rules at least three years old, including unfinished rules`,
       scopeNote: 'White House review is only one part of this time.',
-      stafferNote: 'rulemaking_lifecycles · proposed · Kaplan–Meier median',
+      stafferNote: 'rulemaking_lifecycles · proposed · Aalen–Johansen cumulative incidence through day 1,095',
     }]),
     {
       key: 'meetings',
@@ -199,26 +203,29 @@ export function buildRulemakingInsight(
     comparisonChart: ranked.length ? {
       id: 'oira-median-days',
       title: 'Which offices wait longest for White House review?',
-      subtitle: `Estimated median days for offices with at least 25 reviews ${period}. Pending reviews count until the data ends. Offices that have yet to reach a median are unranked.`,
+      subtitle: `Median time to close a review for offices with at least 25 reviews ${period}. Withdrawal ends a review. Pending reviews count until tracking ends. Offices without a median are unranked.`,
       primarySeriesName: 'Median days',
       unit: 'days',
       sourceTable: 'oira_reviews',
-      points: ranked.map(({ office, median, q1, q3, p90, count, pending, major }) => ({
+      points: ranked.map(({ office, median, q1, q3, p90, count, pending, withdrawn, major }) => ({
         label: office.label,
         destination: linkTo(office),
         primaryValue: median,
         primaryLabel: `${median} days`,
         meta: (q3 == null ? `25th percentile ${q1} days · 75th percentile not reached` : `Middle 50% from ${q1} to ${q3} days`) +
           ` · 90th percentile ${p90 == null ? 'not reached' : p90 + ' days'}`,
-        note: `${count} reviews, ${pending} pending, ${major} marked major or economically significant`,
+        note: `${count} reviews, ${pending} pending, ${withdrawn} withdrawn, ${major} marked major or economically significant`,
         quantiles: { median, q1, q3, p90 },
       })),
     } : {
       id: 'oira-coverage', title: 'Reviews with known wait times', unit: 'count', sourceTable: 'oira_reviews',
       subtitle: 'No office with at least 25 reviews has an estimated median yet.',
       primarySeriesName: 'Reviews since January 2024',
-      points: [{ label: 'Concluded', primaryValue: all.events, primaryLabel: String(all.events) },
-        { label: 'Pending', primaryValue: all.count - all.events, primaryLabel: String(all.count - all.events) }],
+      points: [
+        { label: 'Concluded', primaryValue: all.events - withdrawn, primaryLabel: String(all.events - withdrawn) },
+        { label: 'Withdrawn', primaryValue: withdrawn, primaryLabel: String(withdrawn) },
+        { label: 'Pending', primaryValue: all.count - all.events, primaryLabel: String(all.count - all.events) },
+      ],
     },
     tables: [
       ...openCommentsTable(openDockets, agencies),
@@ -254,6 +261,7 @@ export async function loadRulemakingInsight(
         'title',
         'stage',
         'review_status',
+        'review_outcome',
         'received_date',
         'concluded_date',
         'review_days',

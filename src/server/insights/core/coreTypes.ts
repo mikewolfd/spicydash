@@ -142,6 +142,7 @@ export interface OiraReviewRow {
   title?: string | null;
   stage?: string | null;
   review_status?: string | null;
+  review_outcome?: string | null;
   received_date?: string | Date | null;
   concluded_date?: string | Date | null;
   review_days?: number | bigint | string | null;
@@ -187,12 +188,13 @@ export interface CmsMedicaidRow {
 }
 
 export interface HospitalCostReportRow {
+  report_id?: string | null;
   ccn?: string | null;
   cohort_year?: number | bigint | string | null;
+  fiscal_end?: string | Date | null;
 }
 
-export interface HospitalMeasureRow {
-  ccn?: string | null;
+export interface HospitalMeasureRow extends HospitalCostReportRow {
   measure?: string | null;
   value?: number | string | null;
 }

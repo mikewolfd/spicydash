@@ -20,7 +20,8 @@ export function sumDrugAmounts(rows: CmsPartDRow[], key: 'total_spending_usd' | 
   let total = 0;
   for (const row of rows) {
     const amount = asOptionalNumber(row[key]);
-    if (amount == null) return null;
+    // Neither spending nor beneficiary counts can use negative suppression codes.
+    if (amount == null || amount < 0) return null;
     total += amount;
   }
   return total;

@@ -6,7 +6,7 @@ import type {
 } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { formatRowCount, formatUsdCompact } from '../../../utils/formatters.ts';
-import { asNumber } from '../../../utils/civicPrimitives.ts';
+import { asNumber, asOptionalNumber, formatIsoDate } from '../../../utils/civicPrimitives.ts';
 import { countStat, scaledUsdChart, usdStat } from '../insightStats.ts';
 import {
   cleanDrugBrand,
@@ -26,8 +26,50 @@ function spendingParts(d: DrugSpending): string {
   return `Medicare Part D ${value(d.partDUsd)}, Medicaid ${value(d.medicaidUsd)}`;
 }
 
-function sumSpending(rows: { total_spending_usd?: number | string | null }[]): number {
-  return rows.reduce((sum, r) => sum + asNumber(r.total_spending_usd), 0);
+/** Select the period before checking values. A missing latest report must not revive an older bed count. */
+function latestHospitalBeds(reports: HospitalCostReportRow[], measures: HospitalMeasureRow[]) {
+  const byId = new Map<string, HospitalCostReportRow>();
+  const latest = new Map<string, { period: string; beds: Set<number>; multiple: boolean }>();
+  function select(ccn: string, row: HospitalCostReportRow) {
+    const end = formatIsoDate(row.fiscal_end);
+    const year = asOptionalNumber(row.cohort_year) ?? Number(end.slice(0, 4));
+    const period = `${year}|${end}`;
+    const current = latest.get(ccn);
+    if (current?.period === period) return current;
+    if (current && current.period > period) {
+      current.multiple = true;
+      return;
+    }
+    const next = { period, beds: new Set<number>(), multiple: Boolean(current) };
+    latest.set(ccn, next);
+    return next;
+  }
+  for (const report of reports) {
+    if (!report.ccn) continue;
+    if (report.report_id) byId.set(report.report_id, report);
+    select(report.ccn, report);
+  }
+  for (const m of measures) {
+    if (m.measure !== 'hospital_beds' || !m.ccn || !latest.has(m.ccn)) continue;
+    // The published measures carry fiscal_end but only reports carry cohort_year.
+    const report = m.report_id ? byId.get(m.report_id) : undefined;
+    if (m.report_id && report?.ccn !== m.ccn) continue;
+    const dated = report || m.fiscal_end || m.cohort_year;
+    // Older single-period files can supply a count by CCN alone. With multiple
+    // periods, an undated count cannot be assigned to the newest report.
+    const current = dated
+      ? select(m.ccn, { cohort_year: report?.cohort_year ?? m.cohort_year, fiscal_end: report?.fiscal_end ?? m.fiscal_end })
+      : latest.get(m.ccn);
+    if (!dated && current?.multiple) continue;
+    const value = asOptionalNumber(m.value);
+    if (current && value != null && value >= 0) current.beds.add(value);
+  }
+  const reported = [...latest.values()].filter(({ beds }) => beds.size === 1);
+  return {
+    uniqueHospitalCcnsCount: latest.size,
+    reportedBedsCount: reported.length,
+    totalHospitalBeds: reported.reduce((sum, { beds }) => sum + [...beds][0], 0),
+  };
 }
 
 function drugLabel(d: DrugSpending): string {
@@ -47,7 +89,8 @@ function buildHealthcareTables(params: {
   hospitalCohortLabel: string;
   partDCount: number;
   partDTotalUsd: number | null;
-  partB: CmsPartBRow[];
+  partBCount: number;
+  partBTotalUsd: number | null;
   uniqueHospitalCcnsCount: number;
   reportedBedsCount: number;
   totalHospitalBeds: number;
@@ -62,7 +105,8 @@ function buildHealthcareTables(params: {
     hospitalCohortLabel,
     partDCount,
     partDTotalUsd,
-    partB,
+    partBCount,
+    partBTotalUsd,
     uniqueHospitalCcnsCount,
     reportedBedsCount,
     totalHospitalBeds,
@@ -116,8 +160,6 @@ function buildHealthcareTables(params: {
     };
   });
 
-  const partBRowsInYear = partB.filter((r) => Math.round(asNumber(r.benefit_year)) === maxBY);
-
   const oversightRows: DataTableRow[] = [
     {
       id: 'hc-live-1',
@@ -132,10 +174,10 @@ function buildHealthcareTables(params: {
     {
       id: 'hc-live-2',
       cells: {
-        cohort: `Medicare Part B clinic drugs (${maxBY})`,
-        records: `${partBRowsInYear.length.toLocaleString('en-US')} billing codes`,
-        keyFigure: formatUsdCompact(sumSpending(partBRowsInYear)),
-        context: `Drugs given by a doctor or clinic in ${maxBY}, not part of the Part D and Medicaid total`,
+        cohort: `Medicare Part B clinic drugs (${maxBY || 'year not reported'})`,
+        records: `${partBCount.toLocaleString('en-US')} billing codes`,
+        keyFigure: partBTotalUsd == null ? 'Unknown' : formatUsdCompact(partBTotalUsd),
+        context: 'Drugs given by a doctor or clinic. Counted separately from Part D and Medicaid.',
       },
       sortValues: { keyFigure: 2 },
     },
@@ -144,8 +186,8 @@ function buildHealthcareTables(params: {
       cells: {
         cohort: `Hospital cost reports (${hospitalCohortLabel})`,
         records: `${uniqueHospitalCcnsCount.toLocaleString('en-US')} hospitals`,
-        keyFigure: `${Math.round(totalHospitalBeds).toLocaleString('en-US')} beds`,
-        context: `Counted one value per facility for ${reportedBedsCount.toLocaleString('en-US')} hospitals. Missing or conflicting counts are left out.`,
+        keyFigure: reportedBedsCount ? `${Math.round(totalHospitalBeds).toLocaleString('en-US')} beds` : 'Unknown',
+        context: `The latest reporting period gave a single bed count for ${reportedBedsCount.toLocaleString('en-US')} hospitals. Missing or conflicting counts are left out.`,
       },
       sortValues: { keyFigure: 3 },
     },
@@ -305,12 +347,10 @@ export function buildHealthcareInsight(
   const leadingMedicaidUsd = leaders.reduce((s, d) => s + d.medicaidUsd, 0);
   const leadingTotalUsd = leadingPartDUsd + leadingMedicaidUsd;
 
-  const topPartB = [...partB]
-    .filter(
-      (r) =>
-        Math.round(asNumber(r.benefit_year)) === maxBY &&
-        asNumber(r.total_spending_usd) > 0
-    )
+  const partBRows = partB.filter((r) => maxBY > 0 && asNumber(r.benefit_year) === maxBY);
+  const partBTotalUsd = sumDrugAmounts(partBRows, 'total_spending_usd');
+  const topPartB = partBRows
+    .filter((r) => asNumber(r.total_spending_usd) > 0)
     .sort((a, b) => asNumber(b.total_spending_usd) - asNumber(a.total_spending_usd))
     .slice(0, 6);
 
@@ -327,33 +367,6 @@ export function buildHealthcareInsight(
       : hospitalCohortYears.length === 1
         ? `${hospitalCohortYears[0]}`
         : `${hospitalCohortYears[0]}-${hospitalCohortYears[hospitalCohortYears.length - 1]}`;
-
-  const uniqueHospitalCcns = new Set(
-    hospitalReports.map((h) => String(h.ccn ?? '')).filter(Boolean)
-  );
-  const bedsByFacility = new Map<string, Set<number>>();
-  for (const m of hospitalMeasures) {
-    if (
-      m.measure !== 'hospital_beds' ||
-      !m.ccn ||
-      !uniqueHospitalCcns.has(m.ccn) ||
-      m.value == null ||
-      !String(m.value).trim() ||
-      !Number.isFinite(Number(m.value))
-    ) {
-      continue;
-    }
-    const values = bedsByFacility.get(m.ccn) ?? new Set<number>();
-    values.add(Number(m.value));
-    bedsByFacility.set(m.ccn, values);
-  }
-  const reportedBeds = [...bedsByFacility.values()].filter(
-    (values) => values.size === 1
-  );
-  const totalHospitalBeds = reportedBeds.reduce(
-    (total, values) => total + [...values][0],
-    0
-  );
 
   const chartPoints: ComparisonPoint[] = leaders.map((d) => ({
     label: drugLabel(d),
@@ -380,16 +393,14 @@ export function buildHealthcareInsight(
     hospitalCohortLabel,
     partDCount: partDAllMftrRows.length,
     partDTotalUsd,
-    partB,
-    uniqueHospitalCcnsCount: uniqueHospitalCcns.size,
-    reportedBedsCount: reportedBeds.length,
-    totalHospitalBeds,
+    partBCount: partBRows.length,
+    partBTotalUsd,
+    ...latestHospitalBeds(hospitalReports, hospitalMeasures),
     openPaymentsRowCount,
     samExclusionsRowCount,
   });
 
   const leader = leaders[0];
-  const partBTotalUsd = sumSpending(partB.filter((r) => Math.round(asNumber(r.benefit_year)) === maxBY));
   const headline = partDTotalUsd == null
     ? `Medicare Part D spending is incomplete for ${combinedYear}`
     : `Medicare Part D drug spending reached ${formatUsdCompact(partDTotalUsd)} in ${combinedYear} before rebates`;
@@ -438,7 +449,7 @@ export function buildHealthcareInsight(
         stafferNote: `cms_part_d_drug_spending · cms_medicaid_drug_spending · ${combinedYear}`,
         targetSectionId: 'cms-drug-manufacturers-live',
       })] : []),
-      ...(partBTotalUsd > 0
+      ...(partBTotalUsd != null
         ? [
             usdStat({
               key: 'part-b-total',
@@ -447,7 +458,7 @@ export function buildHealthcareInsight(
               periodLabel: String(maxBY),
               plainNote: 'Medicare Part B, counted separately from pharmacy drugs',
               stafferNote: `cms_part_b_drug_spending · ${maxBY}`,
-              targetSectionId: 'cms-part-b-biologics-live',
+              targetSectionId: topPartB.length ? 'cms-part-b-biologics-live' : 'hospital-oversight-live',
             }),
           ]
         : []),
@@ -512,11 +523,15 @@ export async function loadHealthcareInsight(
         'total_spending_usd',
       ]),
       loaderCtx.read<HospitalCostReportRow>('hospital_cost_reports', [
+        'report_id',
         'ccn',
         'cohort_year',
+        'fiscal_end',
       ]),
       loaderCtx.read<HospitalMeasureRow>('hospital_cost_report_measures', [
+        'report_id',
         'ccn',
+        'fiscal_end',
         'measure',
         'value',
       ]),

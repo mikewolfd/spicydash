@@ -1,5 +1,6 @@
 import type { DataTableSection, CourtCoalitions } from '../../../types/visualizations.ts';
-import { asNumber as num, asOptionalNumber, asString as str } from '../../../utils/civicPrimitives.ts';
+import { asNumber as num, asOptionalNumber, asString as str, formatIsoDate } from '../../../utils/civicPrimitives.ts';
+import { normalizeCaseName } from '../../../utils/displayNormalization.ts';
 import { justiceSurname, SCDB_ISSUE_AREAS } from '../../justiceNames.ts';
 import { rankedBars, shareOf } from '../insightStats.ts';
 
@@ -164,10 +165,19 @@ export function courtCoalitions(cases: SourceRow[], votes: SourceRow[]): CourtCo
   for (const vote of votes) byId.get(str(vote.case_id))?.push(vote);
   return {
     earlier, recent,
-    cases: split.map((row) => ({
-      coalition: classifySixThree(byId.get(str(row.case_id)) ?? []),
-      law: legalBasis(row.law_type),
-      issue: SCDB_ISSUE_AREAS[num(row.issue_area)] ?? 'Issue not reported',
-    })),
+    cases: split.map((row) => {
+      const caseId = str(row.case_id);
+      const votes = byId.get(caseId) ?? [];
+      const side = (code: number) => votes.flatMap(vote =>
+        asOptionalNumber(vote.majority) === code ? [justiceSurname(str(vote.justice_name))] : []);
+      return {
+        caseId, caseName: normalizeCaseName(str(row.case_name)), term: num(row.term),
+        dateDecision: formatIsoDate(row.date_decision), usCite: str(row.us_cite), docket: str(row.docket),
+        majorityJustices: side(MAJORITY), dissentJustices: side(DISSENT),
+        coalition: classifySixThree(votes),
+        law: legalBasis(row.law_type),
+        issue: SCDB_ISSUE_AREAS[num(row.issue_area)] ?? 'Issue not reported',
+      };
+    }),
   };
 }

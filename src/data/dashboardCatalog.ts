@@ -253,7 +253,7 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
     slug: 'scorecards-and-votes',
     groupId: 'congress-and-laws',
     title: 'How advocacy groups score lawmakers',
-    cardSummary: 'How do environmental and conservative groups rate the same lawmakers?',
+    cardSummary: 'How do the League of Conservation Voters and Heritage Action rate the same lawmakers?',
     primaryLegacyId: 'insight-scorecards',
     legacyIds: ['insight-scorecards'],
     relatedSlugs: ['bill-version-changes', 'hearings-and-witnesses', 'lobbying-and-outside-spending'],

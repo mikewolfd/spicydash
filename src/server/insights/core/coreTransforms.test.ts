@@ -294,6 +294,10 @@ test('scorecards lead with the party gap, and one member is never a group averag
     ctx
   );
   assert.match(out.cardHeadline, /^The League of Conservation Voters gave Senate Democrats an average of 95% for 2025 and Republicans 3%/);
+  assert.doesNotMatch(JSON.stringify(out), /conservative group|environmental score|conservative score/);
+  for (const text of [out.plainSummary, out.comparisonChart.subtitle, out.tables[0].subtitle]) {
+    assert.match(text ?? '', /LCV.*2025.*Heritage Action.*119th Congress \(2025–2026\)/);
+  }
   assert.deepEqual(out.comparisonChart.points.map((p) => p.label), ['Senate Democrats', 'Senate Republicans']);
   assert.match(out.comparisonChart.subtitle, /Senate Independents \(1\)/);
   const atLarge = out.tables[0].rows.find((r) => r.cells.lawmaker === 'Rep. Member A000001');
@@ -308,12 +312,13 @@ test('Kaplan–Meier uses tied censors in the risk set and never invents an unre
   assert.equal(kaplanMeier([{ days: 50, event: false }]).median, null);
 });
 
-test('three-year rule cohorts separate advance notices and censor pending or withdrawn rules at last observation', () => {
+test('a withdrawal before a final rule keeps the three-year incidence at one in three, not one in two', () => {
   const row = { agency_code: 'DOT', proposal_form: 'proposed', proposal_date: '2021-03-01', censor_date: '2024-03-01' };
   const rows = [
     { ...row, outcome: 'final', final_date: '2021-03-11' },
     { ...row, outcome: 'censored' },
     { ...row, outcome: 'withdrawn', withdrawal_date: '2021-03-05' },
+    { ...row, outcome: 'withdrawn', withdrawal_date: '2021-02-27' },
     { ...row, outcome: 'final', proposal_date: '2021-03-02', final_date: '2021-03-03' },
     { ...row, proposal_form: 'advance_proposed', outcome: 'censored' },
     { ...row, proposal_form: 'correction', outcome: 'censored' },
@@ -321,9 +326,25 @@ test('three-year rule cohorts separate advance notices and censor pending or wit
   const cohort = ruleCohort(rows, 'proposed', '2026-01-01', String);
   assert.equal(cohort.federal.count, 3);
   assert.equal(cohort.withdrawn, 1);
-  assert.deepEqual(cohort.federal.steps, [[10, 0.5]]);
-  assert.equal(cohort.agencies[0].median, 10);
+  assert.equal(cohort.excluded, 1);
+  for (const curve of [cohort.federal, cohort.agencies[0]]) {
+    assert.equal(curve.steps.length, 1);
+    assert.equal(curve.steps[0][0], 10);
+    assert.ok(Math.abs(curve.steps[0][1] - 1 / 3) < 1e-12);
+    assert.equal(curve.median, null);
+  }
   assert.equal(ruleCohort(rows, 'advance_proposed', '2026-01-01', String).federal.count, 1);
+});
+
+test('withdrawals survive to the cutoff and late finalizations cannot establish a three-year median', () => {
+  const row = { proposal_form: 'proposed', proposal_date: '2020-01-01', censor_date: '2026-01-01' };
+  const cohort = ruleCohort([
+    { ...row, outcome: 'withdrawn', withdrawal_date: '2020-01-02' },
+    { ...row, outcome: 'final', final_date: '2024-01-02' },
+  ], 'proposed', '2025-01-01', String);
+  assert.equal(cohort.federal.observedDays, 1827);
+  assert.deepEqual(cohort.federal.steps, []);
+  assert.equal(cohort.federal.median, null);
 });
 
 test('OIRA age counts use strict nested thresholds and only pending reviews', () => {
@@ -333,4 +354,62 @@ test('OIRA age counts use strict nested thresholds and only pending reviews', ()
   }));
   const strip = overdueReviews([...rows, { ...rows[5], review_status: 'Concluded', review_days: 60 }], asOf);
   assert.deepEqual([strip.over90, strip.over120, strip.overYear], [5, 3, 1]);
+});
+
+test('OIRA separates both withdrawal encodings and links only valid pending regulation IDs', () => {
+  const review = { agency_code: 'AAA', agency_name: 'Example office', received_date: '2025-01-01',
+    rin: '1234-AB01', stage: 'Proposal', title: 'Example rule', economically_significant: 'Yes' };
+  const pending = { ...review, rin: 'RIN 1234-ab01', review_status: 'Under Review' };
+  const closed = { ...review, review_status: 'Concluded', concluded_date: '2025-07-20', review_days: 200 };
+  const out = buildRulemakingInsight(base('insight-rulemaking'), [
+    pending, { ...pending, rin: '1234-AB01&x=1', economically_significant: null },
+    closed, { ...closed, review_outcome: 'Withdrawn by agency' },
+    { ...closed, review_status: 'Withdrawn', review_days: null },
+    { ...review, review_status: 'Withdrawn' },
+  ], [], [], ctx);
+  const log = out.ruleTiming!.reviews;
+  assert.deepEqual([log.concluded, log.withdrawn, log.pending, log.over90], [1, 3, 2, 2]);
+  assert.deepEqual(log.overdue[0], {
+    days: 200, title: review.title, agencyCode: 'AAA', agencyName: 'Example office', rin: '1234-AB01',
+    stage: 'Proposal', receivedDate: '2025-01-01', economicallySignificant: true,
+    reginfoUrl: 'https://www.reginfo.gov/public/do/eoDetails?rin=1234-AB01',
+  });
+  assert.equal(log.overdue[1].reginfoUrl, null);
+  assert.equal(log.overdue[1].economicallySignificant, null);
+  assert.deepEqual(out.comparisonChart.points.map(p => [p.label, p.primaryValue]),
+    [['Concluded', 1], ['Withdrawn', 2], ['Pending', 2]]);
+  assert.match(pickStats(out, ['review-median'])[0].plainNote, /2 withdrawn/);
+});
+
+test('hospital beds use the newest report per facility before deciding which values conflict', () => {
+  const drug = { benefit_year: 2024, brand_name: 'A', generic_name: 'B', aggregation_level: 'all_manufacturers', total_spending_usd: 20 };
+  const report = (ccn: string, report_id: string, cohort_year: number, fiscal_end = `${cohort_year}-12-31`) =>
+    ({ ccn, report_id, cohort_year, fiscal_end });
+  const bed = (ccn: string, report_id: string, value: number | null) => ({ ccn, report_id, measure: 'hospital_beds', value });
+  const reports = [report('A', 'new', 2024), report('A', 'prior', 2024, '2024-02-28'), report('A', 'old', 2023),
+    report('B', 'only', 2022), report('C', 'conflict', 2024), report('C', 'stale', 2022),
+    report('D', 'missing', 2024), report('D', 'superseded', 2023)];
+  const beds = [bed('A', 'new', 50), bed('A', 'prior', 51), bed('A', 'old', 20), bed('A', 'new', 50),
+    bed('B', 'only', 80), bed('C', 'conflict', 5), bed('C', 'conflict', 6), bed('C', 'stale', 20),
+    bed('D', 'missing', null), bed('D', 'superseded', 35), bed('D', '', 99), bed('Z', 'new', 10_000)];
+  for (const order of [beds, [...beds].reverse()]) {
+    const out = buildHealthcareInsight(base('insight-healthcare'), [drug], [], [], reports, order, 0, 0, ctx);
+    const cells = out.tables.at(-1)!.rows[2].cells;
+    assert.equal(cells.keyFigure, '130 beds');
+    assert.match(cells.context, /2 hospitals/);
+  }
+});
+
+test('Part B reports unknown for a missing component in the latest year, and keeps real zero', () => {
+  const drug = { benefit_year: 2024, brand_name: 'A', generic_name: 'B', aggregation_level: 'all_manufacturers', total_spending_usd: 20 };
+  const page = (values: (number | null)[]) => buildHealthcareInsight(base('insight-healthcare'), [drug],
+    [{ ...drug, benefit_year: 2023 }, ...values.map(total_spending_usd => ({ ...drug, total_spending_usd }))],
+    [], [], [], 0, 0, ctx);
+  for (const values of [[2, null], [null], [200, -66], [-77], [-88], [-99]]) {
+    const result = page(values);
+    assert.equal(result.tables.at(-1)!.rows[1].cells.keyFigure, 'Unknown');
+    assert.deepEqual(pickStats(result, ['part-b-total']), []);
+  }
+  assert.equal(page([0]).tables.at(-1)!.rows[1].cells.keyFigure, '$0');
+  assert.equal(pickStats(page([2, 3]), ['part-b-total'])[0].numericValue, 5);
 });

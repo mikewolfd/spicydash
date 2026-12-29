@@ -1,6 +1,9 @@
-import type { RuleCurve, RuleCohort, TimeQuantiles } from '../../../types/visualizations.ts';
-import { asOptionalNumber, formatIsoDate } from '../../../utils/civicPrimitives.ts';
+import type { RuleCurve, RuleCohort, RuleTiming, TimeQuantiles } from '../../../types/visualizations.ts';
+import { asOptionalNumber, asString, formatIsoDate } from '../../../utils/civicPrimitives.ts';
+import { reginfoReviewUrl } from '../../../utils/officialUrlComposer.ts';
 import type { OiraReviewRow } from './coreTypes.ts';
+
+const HORIZON = 1095;
 
 export interface RuleHistory {
   agency_code?: string | null;
@@ -56,15 +59,23 @@ export function kaplanMeier(observations: Observation[], plotDays = Infinity): R
   return { ...quantiles, count: observations.length, events, observedDays, steps };
 }
 
-export function reviewObservation(row: OiraReviewRow, asOf: string): Observation | null {
+/** The log usually files agency withdrawals as concluded, with a separate outcome. */
+export function reviewStatus(row: OiraReviewRow) {
+  const status = asString(row.review_status).toLowerCase();
+  if (status === 'withdrawn' || /^withdrawn\b/i.test(asString(row.review_outcome))) return 'withdrawn';
+  if (status === 'under review') return 'pending';
+  return status === 'concluded' ? 'concluded' : null;
+}
+
+export function reviewObservation(row: OiraReviewRow, asOf: string) {
   const start = formatIsoDate(row.received_date);
   const elapsed = elapsedDays(start, asOf);
-  if (elapsed == null) return null;
-  const status = row.review_status?.toLowerCase();
-  if (status === 'under review') return { event: false, days: elapsed };
-  const days = asOptionalNumber(row.review_days);
-  if (status !== 'concluded' || days == null || days < 0 || days > elapsed) return null;
-  return { event: true, days };
+  const status = reviewStatus(row);
+  if (elapsed == null || !status) return null;
+  if (status === 'pending') return { status, event: false, days: elapsed };
+  const days = asOptionalNumber(row.review_days) ?? elapsedDays(start, formatIsoDate(row.concluded_date));
+  if (days == null || days < 0 || days > elapsed) return null;
+  return { status, event: true, days };
 }
 
 export function ruleCohort(
@@ -90,10 +101,13 @@ export function ruleCohort(
     const withdrawal = row.outcome === 'withdrawn';
     const end = final ? formatIsoDate(row.final_date) : withdrawal ? formatIsoDate(row.withdrawal_date) : cutoff;
     if ((!final && !withdrawal && row.outcome !== 'censored') || !end) { excluded++; continue; }
-    const days = elapsedDays(start, end > cutoff ? cutoff : end);
+    if (withdrawal && elapsedDays(start, end) == null) { excluded++; continue; }
+    // Everyone has at least 1,095 days of follow-up. Keeping withdrawals as non-final
+    // through cutoff makes 1 − survival equal the Aalen–Johansen incidence over this window.
+    const days = elapsedDays(start, final && end < cutoff ? end : cutoff);
     if (days == null) { excluded++; continue; }
     if (withdrawal && end <= cutoff) withdrawn++;
-    const observation = { days, event: final && end <= cutoff };
+    const observation = { days, event: final && end <= cutoff && days <= HORIZON };
     federal.push(observation);
     const code = row.agency_code?.trim();
     if (!code) continue;
@@ -102,25 +116,41 @@ export function ruleCohort(
     offices.set(code, group);
   }
   const agencies = Array.from(offices, ([code, observations]) => ({
-    code, name: agencyName(code), ...kaplanMeier(observations, 1095),
+    code, name: agencyName(code), ...kaplanMeier(observations, HORIZON),
   })).sort((a, b) => a.name.localeCompare(b.name));
-  return { federal: kaplanMeier(federal, 1095), agencies, withdrawn, excluded };
+  return { federal: kaplanMeier(federal, HORIZON), agencies, withdrawn, excluded };
 }
 
-export function overdueReviews(reviews: OiraReviewRow[], asOf: string) {
+export function overdueReviews(reviews: OiraReviewRow[], asOf: string): RuleTiming['reviews'] {
+  const counts = { pending: 0, withdrawn: 0, concluded: 0 };
   const waiting = reviews.flatMap((review) => {
-    const observation = reviewObservation(review, asOf);
-    return observation && !observation.event ? [{ review, days: observation.days }] : [];
+    const status = reviewStatus(review);
+    if (status) counts[status]++;
+    if (status !== 'pending') return [];
+    const receivedDate = formatIsoDate(review.received_date);
+    const days = elapsedDays(receivedDate, asOf);
+    return days == null ? [] : [{ review, receivedDate, days }];
   }).sort((a, b) => b.days - a.days);
   const overdue = waiting.filter(({ days }) => days > 90);
   return {
-    asOf, dated: waiting.length,
+    ...counts, asOf, dated: waiting.length,
     over90: overdue.length,
     over120: overdue.filter(({ days }) => days > 120).length,
-    overYear: overdue.filter(({ review }) => {
-      const start = formatIsoDate(review.received_date);
-      return String(Number(start.slice(0, 4)) + 1) + start.slice(4) < asOf;
-    }).length,
-    overdue: overdue.map(({ review, days }) => ({ days, title: review.title || review.rin || 'Title not reported' })),
+    overYear: overdue.filter(({ receivedDate }) =>
+      String(Number(receivedDate.slice(0, 4)) + 1) + receivedDate.slice(4) < asOf
+    ).length,
+    overdue: overdue.map(({ review, days, receivedDate }) => {
+      const rin = asString(review.rin).toUpperCase().replace(/^RIN\s+/, '');
+      const significant = asString(review.economically_significant).toLowerCase();
+      return {
+        days, title: asString(review.title) || rin || 'Title not reported',
+        rin: rin || null, reginfoUrl: reginfoReviewUrl(rin),
+        agencyCode: asString(review.agency_code) || null,
+        agencyName: asString(review.agency_name) || null,
+        stage: asString(review.stage) || null, receivedDate,
+        economicallySignificant: significant === 'yes' || significant === 'true' ? true
+          : significant === 'no' || significant === 'false' ? false : null,
+      };
+    }),
   };
 }

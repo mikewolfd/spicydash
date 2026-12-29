@@ -11,6 +11,19 @@ export interface ComposedOfficialLink {
   label: string;
 }
 
+const REGULATION_ID = /^(?:RIN\s+)?(\d{4}-[A-Z]{2}\d{2})$/i;
+const REGINFO_BASE = 'https://www.reginfo.gov/public/do/';
+export const REGINFO_PENDING_REVIEWS = `${REGINFO_BASE}eoReviewSearch`;
+
+export function reginfoReviewUrl(rin: string): string | null {
+  const id = rin.trim().match(REGULATION_ID)?.[1];
+  return id ? `${REGINFO_BASE}eoDetails?rin=${encodeURIComponent(id.toUpperCase())}` : null;
+}
+
+export function courtListenerSearchUrl(query: string): string {
+  return `https://www.courtlistener.com/?q=${encodeURIComponent(query)}`;
+}
+
 /**
  * Compose an official FCC ECFS filing URL from a submission ID.
  */
@@ -137,7 +150,7 @@ function matchRegulatoryAndDocketLink(
   }
 
   // 2. Regulation Identifier Number (RIN) (e.g. 2040-AG12, 2120-AL82, RIN 3084-AB77)
-  const rinMatch = val.match(/^(?:RIN\s+)?(\d{4}-[A-Z]{2}\d{2})$/i);
+  const rinMatch = val.match(REGULATION_ID);
   if (rinMatch) {
     const rin = rinMatch[1].toUpperCase();
     return {
@@ -435,7 +448,7 @@ function matchEntityAndIdentifierLink(
   // 17. Federal Court Case ("X v. Y")
   if (/\sv\.\s/.test(val)) {
     return {
-      url: `https://www.courtlistener.com/?q=${encodeURIComponent(val)}`,
+      url: courtListenerSearchUrl(val),
       sourceName: 'CourtListener',
       label: `Search ${val} on CourtListener`,
     };

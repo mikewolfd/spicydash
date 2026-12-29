@@ -201,7 +201,7 @@ export function transformGaoOversight(
         rows: groups.map(({ agency, executive, congress, open, dated, median, olderShare }) => ({
           id: agency,
           cells: {
-            agency, type: congress ? 'Matters for Congressional Consideration' : executive ? 'Executive agency' : 'Other',
+            agency, type: congress ? 'Recommendations for Congress' : executive ? 'Executive agency' : 'Other',
             open: String(open), dated: String(dated), median: median == null ? 'Unknown' : years(median),
             share: olderShare == null ? 'Unknown' : `${olderShare.toFixed(1)}%`,
           },

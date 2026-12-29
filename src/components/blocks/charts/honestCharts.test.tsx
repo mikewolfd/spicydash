@@ -56,7 +56,7 @@ it('ignores a pointer on a zero-width rule curve and resumes scrubbing once it h
     federal: { count: 1, events: 0, observedDays: 1095, steps: [], median: null, q1: null, q3: null, p90: null },
     agencies: [], withdrawn: 0, excluded: 0,
   };
-  const reviews = { asOf: '2026-12-23', dated: 0, over90: 0, over120: 0, overYear: 0, overdue: [] };
+  const reviews = { asOf: '2026-12-23', concluded: 0, withdrawn: 0, pending: 0, dated: 0, over90: 0, over120: 0, overYear: 0, overdue: [] };
   const { container, getByRole, fireEvent } = await renderNode(
     <RuleTimingBlock timing={{ proposed: cohort, advance_proposed: cohort, reviews }} />
   );
@@ -66,27 +66,116 @@ it('ignores a pointer on a zero-width rule curve and resumes scrubbing once it h
   let width = 0;
   t.mock.method(curve, 'getBoundingClientRect', () => ({ left: 10, width }));
   fireEvent.pointerDown(curve, { clientX: 110 });
-  assert.match(slider.getAttribute('aria-valuetext') ?? '', /^365 days/);
+  assert.equal(slider.getAttribute('step'), '15');
+  assert.match(slider.getAttribute('aria-valuetext') ?? '', /^360 days/);
   width = 200;
   fireEvent.pointerDown(curve, { clientX: 110 });
-  assert.match(slider.getAttribute('aria-valuetext') ?? '', /^548 days/);
+  assert.match(slider.getAttribute('aria-valuetext') ?? '', /^555 days/);
+});
+
+it('shows exact milestones and synchronizes overdue dots with the right review even for repeated RINs', async () => {
+  const { RuleTimingBlock } = await import('../RuleTimingBlock');
+  const cohort = {
+    federal: { count: 2, events: 1, observedDays: 1095, steps: [[365, 0.5] as [number, number]], median: 365, q1: 365, q3: null, p90: null },
+    agencies: [], withdrawn: 1, excluded: 0,
+  };
+  const review = { title: 'First review', rin: '1234-AA00', days: 121, stage: 'Proposal',
+    receivedDate: '2026-08-24', agencyName: 'Example office', agencyCode: 'AAA', economicallySignificant: true,
+    reginfoUrl: 'https://www.reginfo.gov/public/do/eoDetails?rin=1234-AA00' };
+  const reviews = { asOf: '2026-12-23', concluded: 42, withdrawn: 3, pending: 3, dated: 3, over90: 3, over120: 1, overYear: 0,
+    overdue: [review, { ...review, title: 'Second review', days: 120, receivedDate: '2026-08-25' },
+      { ...review, title: 'Unlinked', days: 110, rin: null, reginfoUrl: null }] };
+  const { container, getByRole, getByText, fireEvent } = await renderNode(
+    <RuleTimingBlock timing={{ proposed: cohort, advance_proposed: cohort, reviews }} />
+  );
+  const table = getByText('Show the numbers').parentElement!;
+  assert.deepEqual([...table.querySelectorAll('tbody tr')].map(row => [...row.children].map(cell => cell.textContent)), [
+    ['30', '0.0%'], ['90', '0.0%'], ['180', '0.0%'], ['365', '50.0%'], ['730', '50.0%'], ['1,095', '50.0%'],
+  ]);
+  assert.match(container.textContent!, /90 days.*30 days.*120 days/);
+  assert.match(container.textContent!, /3 withdrawn/);
+  assert.doesNotMatch(container.textContent!, /same pattern|Kaplan–Meier/);
+  const dot = getByRole('button', { name: /Second review/ });
+  fireEvent.click(dot);
+  const card = document.getElementById(dot.getAttribute('aria-controls')!)!;
+  assert.equal(dot.getAttribute('aria-pressed'), 'true');
+  assert.match(card.textContent!, /Second review.*Example office.*Proposal/);
+  assert.equal(card.querySelector('a')?.getAttribute('href'), '#/entity/federal-rule/1234-AA00');
+  assert.equal(card.querySelector('a[target="_blank"]')?.getAttribute('href'), review.reginfoUrl);
+  const pendingList = getByRole('link', { name: /Reginfo.gov pending reviews/ });
+  assert.equal(pendingList.getAttribute('href'), 'https://www.reginfo.gov/public/do/eoReviewSearch');
+  assert.equal(container.querySelectorAll('ol a').length, 4);
+  // Keep the absolutely positioned new-tab hints inside the scrolling list.
+  assert.ok(container.querySelector('ol.relative.overflow-x-auto .sr-only'));
+  fireEvent.focus(container.querySelector('ol a')!);
+  assert.equal(getByRole('button', { name: /First review/ }).getAttribute('aria-pressed'), 'true');
 });
 
 it('counts only classified decisions in the coalition comparison and updates the wording after filtering', async () => {
   const { CourtCoalitionsBlock } = await import('../CourtCoalitionsBlock');
-  const { getByText, getByRole, fireEvent } = await renderNode(
+  const item = { term: 2023, dateDecision: '2024-06-01', docket: '23-1', usCite: '100 U.S. 200',
+    issue: 'Civil rights', majorityJustices: ['A', 'B', 'C', 'D', 'E', 'F'], dissentJustices: ['G', 'H', 'I'] };
+  const { getByText, getByRole, container, fireEvent } = await renderNode(
     <CourtCoalitionsBlock data={{
       earlier: { decisions: 0, sixThree: 0 }, recent: { decisions: 3, sixThree: 3 },
       cases: [
-        { coalition: 'bloc', law: 'Statutory', issue: 'Civil rights' },
-        { coalition: 'cross', law: 'Statutory', issue: 'Civil rights' },
-        { coalition: 'unknown', law: 'Other', issue: 'Civil rights' },
+        { ...item, caseId: 'two', caseName: 'Gamma v. Delta', coalition: 'cross', law: 'Statutory' },
+        { ...item, caseId: 'one', caseName: 'Alpha v. Beta', coalition: 'bloc', law: 'Statutory' },
+        { ...item, caseId: 'three', caseName: 'Unclassified', coalition: 'unknown', law: 'Other', majorityJustices: [], dissentJustices: [] },
       ],
     }} />
   );
   assert.ok(getByText(/^Of 2 classified 6–3 decisions since the 2020 term, 1 had a majority/));
+  assert.match(container.textContent!, /full-court nine-justice decisions/);
+  assert.doesNotMatch(container.textContent!, /proxy for ideology/);
+  assert.equal(getByText('Show all 3 decisions as a table').parentElement!.querySelectorAll('tbody tr').length, 3);
+  const circle = getByRole('button', { name: /Gamma v. Delta/ });
+  assert.equal(circle.querySelector('circle')?.getAttribute('r'), '8.5');
+  const square = getByRole('button', { name: /Alpha v. Beta/ });
+  assert.ok(square.querySelector('rect'));
+  fireEvent.focus(circle);
+  const panel = document.getElementById(circle.getAttribute('aria-controls')!)!;
+  assert.equal(panel.getAttribute('aria-live'), 'polite');
+  assert.ok(panel.querySelector('a[href="#/entity/court-case/two"]'));
+  assert.ok(panel.querySelector('a[href^="https://www.courtlistener.com/"]'));
+  assert.match(panel.textContent!, /A, B, C, D, E, F.*G, H, I/);
+  fireEvent.click(square);
+  assert.equal(square.getAttribute('aria-pressed'), 'true');
+  assert.ok(panel.querySelector('a[href="#/entity/court-case/one"]'));
+  assert.equal(document.activeElement?.getAttribute('href'), '#/entity/court-case/one');
   fireEvent.click(getByRole('button', { name: 'Statutory' }));
   assert.ok(getByText(/^Of 2 decisions since the 2020 term, 1 had a majority/));
+  assert.ok(getByText('Show all 2 decisions as a table'));
+  fireEvent.click(getByRole('button', { name: 'Constitutional' }));
+  assert.ok(!container.querySelector('a[href^="#/entity/court-case/"]'));
+});
+
+it('lets a long dashboard breadcrumb wrap on narrow phones without dropping a link', async () => {
+  const { Breadcrumb } = await import('../../ui/Breadcrumb');
+  const { getByRole } = await renderNode(<Breadcrumb items={[
+    { label: 'Home', href: '#/' }, { label: 'Dashboards', href: '#/dashboards' },
+    { label: 'Oversight and accountability', href: '#/dashboards?group=oversight' },
+    { label: 'Pending White House reviews' },
+  ]} />);
+  const nav = getByRole('navigation', { name: 'Breadcrumb' });
+  assert.ok(nav.querySelector('ol')?.classList.contains('max-[420px]:flex-wrap'));
+  assert.equal(nav.querySelectorAll('li.max-w-full a').length, 3);
+  assert.equal(nav.querySelector('[aria-current="page"]')?.textContent, 'Pending White House reviews');
+});
+
+it('uses one labelled age scale, outlines GAO tracks and stacks narrow rows', async () => {
+  const { GaoBacklogChart } = await import('./GaoBacklogChart');
+  const { container, getByText } = await renderNode(<GaoBacklogChart points={[
+    { label: 'Congress', primaryValue: 730, primaryLabel: '2.00 years', backlog: { open: 4, dated: 2, congress: true, olderShare: 0 } },
+    { label: 'Office', primaryValue: 365, primaryLabel: '1.00 year', backlog: { open: 1, dated: 1, congress: false, olderShare: 0 } },
+  ]} />);
+  assert.ok(getByText('Recommendations for Congress'));
+  assert.match(container.textContent!, /[Uu]ndated.*open.*age/);
+  assert.equal(container.querySelectorAll('.ring-1.ring-line').length, 2);
+  assert.equal(container.querySelectorAll('.grid-cols-1').length, 2);
+  const tracks = container.querySelectorAll('[aria-hidden="true"] .bg-line-strong');
+  assert.equal(leftOf(tracks[1]?.firstElementChild), 50);
+  assert.match(tracks[1].parentElement!.textContent!, /0.*2.00 years/);
 });
 
 describe('bars', () => {
@@ -329,6 +418,19 @@ describe('split bars', () => {
 });
 
 describe('cards and tiles', () => {
+  it('keeps scorecards distinct across repeated groups, topics and cycles when the list changes', async () => {
+    const { ScorecardListBlock } = await import('../ScorecardListBlock');
+    const item = { group: '1234-AA00', topic: 'Match rate', maxScore: 100, cycle: '2025', stafferMethodology: '' };
+    const cards = [2024, 2025, 2025].map((year, i) => ({ ...item, id: `card-${i}`, cycle: String(year),
+      score: 80 + i, plainNote: `Edition ${i}` }));
+    const { container, getByText, rerender } = await renderNode(<ScorecardListBlock title="Coverage" scorecards={cards} />);
+    const last = getByText('Edition 2');
+    rerender(<ScorecardListBlock title="Coverage" scorecards={[cards[2], cards[0]]} />);
+    assert.equal(getByText('Edition 2') === last, true);
+    assert.equal(container.querySelectorAll('svg.ring-1.ring-line').length, 2);
+    assert.match(container.querySelector('a')!.className, /min-h-11 sm:min-h-6/);
+    assert.doesNotMatch(container.textContent!, /Edition 1/);
+  });
   it('uses one ink colour for every figure in the coverage grid', async () => {
     const { CoverageGridVisual } = await import('../visualizers/CoverageGridVisual');
     const card = { secondaryMetric: '1', secondaryLabel: 'x', primaryLabel: 'y', description: 'd' };
