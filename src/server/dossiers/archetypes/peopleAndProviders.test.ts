@@ -8,6 +8,7 @@ import { createMemberSeatLookup } from '../../memberSeatLookup.ts';
 import { buildMemberTradeDisclosures, type MemberTradeSources } from './memberDisclosures.ts';
 import {
   buildMemberDossierTables,
+  describeMemberChoice,
   describeMemberSeat,
   findMemberCandidates,
   matchMemberRecord,
@@ -270,6 +271,24 @@ describe('member identity and seats', () => {
       { ...terms[0], term_start: '2023-01-03', term_end: '2029-01-03' },
     ], []);
     assert.equal(split.identifiers.find((i) => i.label === 'Service span')?.value, '2017–2019, 2023–present');
+  });
+
+  it('shows the last year for retired members once settled, hides it during settling, and avoids repeating single years', (t) => {
+    const choice = (first_term_start: string, last_term_end: string) =>
+      describeMemberChoice({
+        current_term_type: 'rep',
+        current_term_state: 'OH',
+        current_term_district: '1',
+        current_term_party: 'Democrat',
+        first_term_start,
+        last_term_end,
+      });
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-29T18:00:00Z') });
+    assert.equal(choice('2019-01-03', '2025-01-03'), 'U.S. House · OH-01 · Democrat · first in Congress in 2019, last in 2025');
+    assert.equal(choice('1868-07-01', '1868-12-01'), 'U.S. House · OH-01 · Democrat · in Congress in 1868');
+    t.mock.timers.reset();
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2027-01-03T18:00:00Z') });
+    assert.equal(choice('2019-01-03', '2027-01-03'), 'U.S. House · OH-01 · Democrat · first in Congress in 2019');
   });
 
   it('does not print or link district -1', () => {

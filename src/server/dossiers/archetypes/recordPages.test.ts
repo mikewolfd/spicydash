@@ -358,6 +358,16 @@ describe('bill pages', () => {
     assert.deepEqual([direct.label, direct.count], ['Changed sections', 500]);
   });
 
+  it('says where the count of edits stops when a later text was not compared', () => {
+    const early = [{ ...step('introduced-in-house', 'engrossed-in-house', 0, 1, 0), from_version_date: '2009-09-17', to_version_date: '2009-10-08' }];
+    const cut = summarizeSectionChanges(early, '2009-12-24');
+    assert.equal(cut.label, 'Changed sections through Oct 8, 2009');
+    assert.match(cut.note, /Later texts of the bill were not compared/);
+    const toFinal = [{ ...early[0], to_version_code: 'enrolled-bill', to_version_date: null }];
+    assert.equal(summarizeSectionChanges(toFinal, '2009-12-24').label, 'Changed sections');
+    assert.equal(summarizeSectionChanges(early, '2009-10-08').label, 'Changed sections');
+  });
+
   it('writes one full stop, the right ordinal, and only sections that changed', () => {
     const dossier = transformBillDiffDossier(
       specOf('bill-diff'), 'legal', '103-hr-1',

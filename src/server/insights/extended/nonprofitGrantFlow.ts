@@ -144,7 +144,7 @@ export function transformNonprofitGrantFlow(
     tables: [
       {
         id: 'irs-reports',
-        title: 'Largest spending reports by 527 political groups',
+        title: 'Largest spending reports by political groups',
         subtitle:
           'Original reports ranked by spending. Periods vary in length and may overlap, so do not add the rows together.',
         sourceTable: 'irs527_form8872',

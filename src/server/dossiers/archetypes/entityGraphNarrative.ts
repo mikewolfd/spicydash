@@ -78,11 +78,11 @@ function collectSentences(resolved: ResolvedEntityGraphRecord): Sentence[] {
 
   const owners = relatedParties(resolved, 'ten_percent_owner_of', 'object');
   if (owners.length > 0) {
-    sentences.push((it) => `${nameOwners(owners)} reported owning 10% or more of ${it}`);
+    sentences.push((it) => `${nameOwners(owners)} reported owning more than 10% of ${it}`);
   }
   const holdings = names('ten_percent_owner_of', 'subject');
   if (holdings.length > 0) {
-    sentences.push((it) => `${it} reported owning 10% or more of ${nameAFew(holdings)}`);
+    sentences.push((it) => `${it} reported owning more than 10% of ${nameAFew(holdings)}`);
   }
   if (parentOrg && !parentOrg.isSelfParent) {
     sentences.push(
@@ -241,16 +241,16 @@ const DIRECTIONAL_STATS: Record<
   },
   ten_percent_owner_of: {
     asSubject: {
-      label: 'Stakes of 10% or more',
+      label: 'Stakes of more than 10%',
       unit: ['company', 'companies'],
-      note: 'Companies this owner reported holding 10% or more of.',
+      note: 'Companies this owner reported holding more than 10% of.',
       source: 'SEC ownership reports',
       distinct: true,
     },
     asObject: {
-      label: 'Owners of 10% or more',
+      label: 'Owners of more than 10%',
       unit: ['owner', 'owners'],
-      note: 'Owners that reported holding 10% or more. Funds of one manager can each count as an owner.',
+      note: 'Owners that reported holding more than 10%. Funds of one manager can each count as an owner.',
       source: 'SEC ownership reports',
       distinct: true,
     },

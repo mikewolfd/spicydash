@@ -96,7 +96,7 @@ function EdgeChangeRow({ change }: { change: PowerDiffEdgeChange }) {
             </p>
             <div className="flex flex-wrap gap-2 empty:hidden">
               <ChangeBadge kind={change.change_kind} />
-              <ConnectionBadges assumedOpen={change.assumed_open} />
+              <ConnectionBadges assumedOpen={change.assumed_open && !change.valid_through} />
             </div>
           </div>
         }

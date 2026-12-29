@@ -11,7 +11,7 @@ import { describeTieBreaker } from '../archetypes/billVotes.ts';
 import { describePosition } from '../archetypes/memberVotes.ts';
 import { linkTo, listOf, type RawDossierRow } from '../dossierHelpers.ts';
 import { readKeyedRows, type KeyedRows } from '../keyedReads.ts';
-import { describeVoteQuestion, officialVoteUrl, parseVoteId, ROLL_CALL_COLUMNS } from '../rollCallVotes.ts';
+import { describeVotesNeeded, describeVoteQuestion, officialVoteUrl, parseVoteId, ROLL_CALL_COLUMNS } from '../rollCallVotes.ts';
 import { amendmentIdOf } from './amendment.ts';
 import { dayOf } from './buildDefinedRecord.ts';
 import type { PageRecord, PageSpec } from './pageSpec.ts';
@@ -29,7 +29,7 @@ const VOTES: LookupTable = {
 export const NOMINATION_VOTES: FiledTable = {
   table: 'roll_call_votes',
   keyColumn: 'nomination_id',
-  columns: [...ROLL_CALL_COLUMNS, 'yea', 'nay', 'documents'],
+  columns: [...ROLL_CALL_COLUMNS, 'yea', 'nay', 'majority_requirement', 'documents'],
   keysOf: (row) => documentsOf(row).map(({ nomination_id }) => s(nomination_id)),
 };
 
@@ -148,8 +148,9 @@ export const ROLL_CALL_VOTE: PageSpec = {
     if (isForCandidates(row)) return `The ${chamber} chose between candidates${day ? ` on ${day}` : ''}. The result: ${s(row.result) || 'not reported'}.`;
     const split = splitByParty(related.positions.rows);
     const tie = describeTieBreaker(row);
+    const needed = describeVotesNeeded(row);
     return [
-      `The ${chamber} voted${yes !== null && no !== null ? ` ${yes} to ${no}` : ''}${day ? ` on ${day}` : ''}. The result: ${(s(row.result) || 'not reported').toLowerCase()}.`,
+      `The ${chamber} voted${yes !== null && no !== null ? ` ${yes} to ${no}` : ''}${day ? ` on ${day}` : ''}. The result: ${(s(row.result) || 'not reported').toLowerCase()}.${needed && ` It ${needed}.`}`,
       describeSubject(row),
       split ? `By party, yes to no: ${split}.` : '',
       tie ? `${tie}.` : '',

@@ -57,7 +57,7 @@ const CLUSTER_META: Record<
   },
   ownership_governance: {
     label: 'Ownership and boards',
-    description: 'Shared 10%+ investors, corporate parents, officers, or directors.',
+    description: 'Shared investors with more than 10%, corporate parents, officers, or directors.',
   },
   political_network: {
     label: 'Committees and campaigns',

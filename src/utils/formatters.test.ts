@@ -50,7 +50,7 @@ test('formatRelationshipLabel names the other party from the side the page is ab
   // Record: a person -> former_official_of -> an agency.
   assert.equal(formatRelationshipLabel('former_official_of', 'object'), 'Former official');
   assert.equal(formatRelationshipLabel('former_official_of', 'subject'), 'Former government employer');
-  assert.equal(formatRelationshipLabel('ten_percent_owner_of', 'subject'), 'Company owned 10% or more');
+  assert.equal(formatRelationshipLabel('ten_percent_owner_of', 'subject'), 'Company owned (over 10%)');
   assert.equal(formatRelationshipLabel('ultimate_parent'), 'Parent company');
 });
 

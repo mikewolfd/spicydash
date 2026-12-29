@@ -4,10 +4,13 @@ import {
   awaitsNewMemberList,
   congressionalDay,
   congressOn,
+  congressStart,
   describeEndedCongress,
+  isCongressSettling,
   NO_NEW_MEMBER_LIST,
 } from '../../../utils/congressCalendar.ts';
 import { formatRecordDate } from '../../../utils/recordDates.ts';
+import { serviceSpans, yearsServed } from '../../../utils/serviceSpans.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
 import type { LiveArchetypeDossier, RecordOpening, ShowOpening } from '../../../types/entities.ts';
@@ -109,17 +112,27 @@ export function describeMemberSeat(stateRaw: string, districtRaw: string): Membe
   return { label: district === 0 ? `${state} (at large)` : districtKey, districtKey };
 }
 
-function describeMemberChoice(m: RawDossierRow): string {
+export function describeMemberChoice(m: RawDossierRow): string {
   const type = s(m.current_term_type).toLowerCase();
   const chamber = type === 'sen' ? 'U.S. Senate' : type === 'rep' ? 'U.S. House' : '';
-  const served = describeServiceSpan([
-    { term_start: m.first_term_start, term_end: m.last_term_end },
-  ]);
+  // Only the first and last day are known here, so a time away in between can't be ruled out.
+  const first = s(m.first_term_start).slice(0, 4);
+  const lastEnd = s(m.last_term_end);
+  // A term that ran to the end of the last Congress may have been followed by one not listed yet.
+  const ended =
+    lastEnd !== '' &&
+    (isCongressSettling() ? lastEnd < congressStart(congressOn()) : lastEnd <= congressionalDay());
+  const last = ended ? lastEnd.slice(0, 4) : '';
+  const years = !first
+    ? ''
+    : last && first === last
+      ? `in Congress in ${first}`
+      : `first in Congress in ${first}${last ? `, last in ${last}` : ''}`;
   return [
     chamber,
     describeMemberSeat(s(m.current_term_state), s(m.current_term_district)).label,
     s(m.current_term_party),
-    served ? `served ${served}` : '',
+    years,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -266,25 +279,10 @@ export function buildMemberDossierTables(
   return tables;
 }
 
-const MAX_CONTINUOUS_TERM_GAP_MS = 31 * 86_400_000;
-
 function describeServiceSpan(memberTerms: RawDossierRow[], listedOn = ''): string {
-  // Someone who left and came back gets one span for each time, or the years away would count as service
-  const spans: { start: string; end: string }[] = [];
-  const terms = memberTerms.map((t) => ({ start: s(t.term_start), end: s(t.term_end) })).filter(({ start }) => start);
-  for (const { start, end } of terms.sort((a, b) => a.start.localeCompare(b.start))) {
-    const last = spans.at(-1);
-    const startMs = Date.parse(start);
-    const endMs = last?.end ? Date.parse(last.end) : NaN;
-    const continuous = Boolean(
-      last && (!last.end || (Number.isFinite(startMs) && Number.isFinite(endMs) && startMs - endMs <= MAX_CONTINUOUS_TERM_GAP_MS))
-    );
-    if (continuous && last) {
-      if (!end || (last.end && end > last.end)) last.end = end;
-    } else spans.push({ start, end });
-  }
+  const spans = serviceSpans(memberTerms.map((t) => ({ start: s(t.term_start), end: s(t.term_end) })));
   const served = spans
-    .map(({ start, end }) => `${start.slice(0, 4)}–${!end || end > congressionalDay() ? 'present' : end.slice(0, 4)}`)
+    .map(({ start, end }) => yearsServed(start, !end || end > congressionalDay() ? 'present' : end))
     .join(', ');
   const lastEnd = spans.at(-1)?.end;
   return lastEnd && awaitsNewMemberList(lastEnd, listedOn)
@@ -334,7 +332,8 @@ function describeMember(spec: ArchetypeSpec, matched: RawDossierRow, termRows: R
     ...(awaitsNewMemberList(s(latestTerm?.term_end), listedOn)
       ? { congressNote: `That was in ${describeEndedCongress(congressOn() - 1)}. ${NO_NEW_MEMBER_LIST}` }
       : {}),
-    subtitle: [latestChamber, latestParty, seat.label, serviceSpan].filter(Boolean).join(' · '),
+    // The years cover both chambers, and the seat only the latest one
+    subtitle: [latestChamber, latestParty, seat.label, serviceSpan && `in Congress ${serviceSpan}`].filter(Boolean).join(' · '),
     identifiersHeading: 'Member record',
     identifiers: [
       { label: 'Bioguide ID', value: bioguideId, system: 'congress_gov', href: congressUrl },

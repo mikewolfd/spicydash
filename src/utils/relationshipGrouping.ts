@@ -121,6 +121,7 @@ export function formatEdgeDates(
     return `${start} confirmed ${formatRecordDate(lastConfirmed, 'exact_day')}`;
   }
   if (isFirstList && isOpenEnded(edge)) return 'Since at least 2012';
+  if (isFirstList && through && through !== from) return `At least 2012 to ${formatRecordDate(through, precision)}`;
   const verb = FILING_DATE_VERBS[edge.relationshipType];
   const prefix = verb ? `${verb} ` : '';
   if (from && through && from !== through) {

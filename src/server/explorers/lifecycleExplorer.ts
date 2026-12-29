@@ -87,7 +87,7 @@ function toLifecycleRow(record: LifecycleRecord, filterBy: 'kind' | 'year'): Exp
     id: record.id,
     cells: {
       date: record.date || 'Undated',
-      entity: record.entityName ? normalizeDisplayName(record.entityName) : 'Earlier record, name not listed',
+      entity: record.entityName ? normalizeDisplayName(record.entityName) : filterBy === 'year' ? 'Not reported' : 'Earlier record, name not listed',
       change: kind,
       related: record.relatedName ? normalizeDisplayName(record.relatedName) : '—',
       ...(record.note ? { evidence: record.note } : {}),

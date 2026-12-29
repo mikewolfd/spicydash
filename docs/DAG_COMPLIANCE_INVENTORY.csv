@@ -958,3 +958,8 @@ order,file,layer,lines,fan_in,fan_out,imports,status,axiom_ii_issues,axiom_iii_o
 957,src/test/rankSearchFixtures.ts,L7 test-helper,32,2,3,src/types/entities.ts[type]; src/utils/searchQuery.ts; src/utils/searchRanking.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
 958,src/test/searchAnswer.ts,L7 test-helper,9,3,1,src/types/entities.ts[type],compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
 959,src/test/servedParts.ts,L7 test-helper,34,1,5,src/types/graph.ts[type]; src/utils/api.ts; src/utils/multiCatalogClient.ts; src/utils/recordPages.ts; src/utils/siteData.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
+164,src/utils/serviceSpans.ts,L3 utils,31,3,0,,compliant,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
+425,src/components/records/recordMatcher.ts,L5 ui-components,26,2,2,src/types/recordLists.ts[type]; src/utils/searchMatching.ts,compliant,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
+798,src/components/records/recordMatcher.test.tsx,L5 ui-components,24,0,1,src/components/records/recordMatcher.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
+847,src/server/dossiers/votesNeeded.test.ts,L5 server-domain,13,0,1,src/server/dossiers/rollCallVotes.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
+898,src/server/serviceYears.test.ts,L5 server-domain,20,0,2,src/server/directory.ts; src/utils/serviceSpans.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,

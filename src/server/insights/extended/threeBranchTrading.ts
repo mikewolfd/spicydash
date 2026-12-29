@@ -173,6 +173,8 @@ function assetsTradedByMostSenators(rows: SourceRow[], filers: ReadonlyMap<strin
     .sort((a, b) => b.senators - a.senators || b.trades - a.trades || a.label.localeCompare(b.label));
 }
 
+const during = (years: string): string => (years.includes(' to ') ? `from ${years}` : `in ${years}`);
+
 /** The leading asset, or every leader when several were traded by the same number of senators. */
 function tradingHeadline(assets: TradedAsset[], years: string): string | null {
   const [top] = assets;
@@ -182,7 +184,7 @@ function tradingHeadline(assets: TradedAsset[], years: string): string | null {
     return `No single stock or fund stands out: ${leaders.length} were each in the reports of ${countOf(top.senators, 'senator', 'senators')}, ${years}`;
   }
   const names = joinNames(leaders.map((a) => a.label));
-  const when = years.includes(' to ') ? `from ${years}` : `in ${years}`;
+  const when = during(years);
   return leaders.length === 1
     ? `${countOf(top.senators, 'senator', 'senators')} reported trades in ${names} ${when}, more than any other stock or fund we could identify`
     : `${countOf(top.senators, 'senator', 'senators')} each reported trades in ${names} ${when}, more than any other stock or fund we could identify`;
@@ -192,8 +194,8 @@ function tradingHeadline(assets: TradedAsset[], years: string): string | null {
 function describeUnread(reports: SourceRow[]): string {
   const unread = reports.filter((r) => str(r.extraction_status) === 'refused').length;
   return unread > 0
-    ? `${unread.toLocaleString('en-US')} of ${reports.length.toLocaleString('en-US')} reports could not be read by computer.`
-    : 'Only reports that could be read reliably. Many are scans.';
+    ? `${unread.toLocaleString('en-US')} of ${reports.length.toLocaleString('en-US')} reports could not be read by computer, so their trades are missing.`
+    : 'Only reports that could be read reliably. Many are scans, and their trades are missing.';
 }
 
 export function transformThreeBranchTrading(
@@ -235,7 +237,7 @@ export function transformThreeBranchTrading(
   const tickerNote = `${withoutTicker.toLocaleString('en-US')} of ${countOf(senateTx.totalRows, 'Senate trade', 'Senate trades')} give no ticker symbol, such as bonds, and are not ranked.`;
   const officialCount = new Set(executive.map((t) => t.filer).filter((name) => name !== 'Not reported')).size;
   const coverageNote = [
-    `Senate trades come from reports filed in ${reportYears}`,
+    `Senate trades come from reports filed ${during(reportYears)}`,
     ...(house.length > 0 ? [`House trades are dated ${coverage(house)}`] : []),
     `executive branch trades are dated ${coverage(executive)}`,
   ].join('; ');
@@ -253,7 +255,7 @@ export function transformThreeBranchTrading(
         key: 'senate-trades',
         label: 'Senate transactions',
         value: senateTx.totalRows,
-        plainNote: `Trades in reports that senators filed in ${reportYears}`,
+        plainNote: `Trades in reports that senators filed ${during(reportYears)}`,
         stafferNote: 'senate_disclosure_transactions · rows',
       }),
       ...(house.length > 0
@@ -288,7 +290,7 @@ export function transformThreeBranchTrading(
       id: 'three-branch-top-tickers',
       sourceTable: 'senate_disclosure_transactions',
       title: 'Stocks and funds traded by the most senators',
-      subtitle: `Number of senators who reported a trade, in reports filed in ${reportYears}. ${withoutTicker > 0 ? tickerNote : ''}`.trim(),
+      subtitle: `Number of senators who reported a trade, in reports filed ${during(reportYears)}. ${withoutTicker > 0 ? tickerNote : ''}`.trim(),
       primarySeriesName: 'Senators',
       unit: 'count',
       points: makeBars(

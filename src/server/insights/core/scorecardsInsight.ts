@@ -422,7 +422,7 @@ export function buildScorecardsInsight(
       }),
       countStat({
         key: 'roll-calls',
-        label: 'Votes the groups scored',
+        label: 'Scored votes we matched',
         value: distinctRollCalls,
         plainNote: `${totalVerified.toLocaleString('en-US')} matched comparisons across all scorecards`,
         stafferNote: 'scorecard_action_comparisons',

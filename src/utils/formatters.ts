@@ -74,7 +74,7 @@ const RELATIONSHIP_LABELS: Record<string, string> = {
   connected_organization: 'Connected organization',
   former_official_of: 'Former official',
   testified_representing: 'Testified for',
-  ten_percent_owner_of: 'Major shareholder (10%+)',
+  ten_percent_owner_of: 'Major shareholder (over 10%)',
   director_of: 'Board director',
   officer_of: 'Officer',
   joint_fundraising_participant: 'Joint fundraising partner',
@@ -103,7 +103,7 @@ const DIRECTIONAL_RELATIONSHIP_LABELS: Record<string, { fromSubject: string; fro
   connected_organization: { fromSubject: 'Connected organization', fromObject: 'Connected committee' },
   former_official_of: { fromSubject: 'Former government employer', fromObject: 'Former official' },
   testified_representing: { fromSubject: 'Testified for', fromObject: 'Hearing witness' },
-  ten_percent_owner_of: { fromSubject: 'Company owned 10% or more', fromObject: 'Major shareholder (10%+)' },
+  ten_percent_owner_of: { fromSubject: 'Company owned (over 10%)', fromObject: 'Major shareholder (over 10%)' },
   director_of: { fromSubject: 'Board seat', fromObject: 'Board director' },
   officer_of: { fromSubject: 'Officer position', fromObject: 'Officer' },
   joint_fundraising_participant: { fromSubject: 'Joint fundraising committee', fromObject: 'Joint fundraising partner' },
@@ -214,7 +214,7 @@ const RELATIONSHIP_PROVENANCE: Record<string, RelationshipProvenance> = {
   },
   ten_percent_owner_of: {
     sourceLabel: 'SEC ownership filing',
-    reason: 'Disclosed 10%+ beneficial ownership in SEC Form 3, 4, or 5 filings',
+    reason: 'Reported owning more than 10% of the company in SEC Form 3, 4, or 5 filings',
   },
   director_of: {
     sourceLabel: 'SEC insider filing',

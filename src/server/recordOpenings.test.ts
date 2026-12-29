@@ -202,7 +202,7 @@ test('a serving member is named from the directory, a past one only from the mem
   const serving = await openPage('member-of-congress', 'S000001');
   assert.ok(serving.error);
   assert.deepEqual(serving.shown.map(({ opening }) => [opening.title, opening.subtitle]), [
-    ['Ada Serving', 'U.S. Representative · Democrat · VT (at large) · 2019–present'],
+    ['Ada Serving', 'U.S. Representative · Democrat · VT (at large) · in Congress 2019–present'],
   ]);
   assert.ok(!serving.shown[0].after.some((name) => name.includes('members')));
 

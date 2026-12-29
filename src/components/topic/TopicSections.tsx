@@ -224,11 +224,11 @@ export function TopicBills({ briefing }: SectionProps) {
         <>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <BillCard
-              heading={hasEnded ? `Got past committee in ${congress}` : 'Moving in Congress'}
+              heading={hasEnded ? `Past committee when ${congress} ended` : 'Moving in Congress'}
               bills={movingBills}
               note={
                 hasEnded
-                  ? `No other ${name} bill got past committee in ${congress}.`
+                  ? `We found no ${name} bill that was past committee and still waiting when ${congress} ended.`
                   : `No ${name} bill in this Congress has got past committee and is still waiting.`
               }
             />

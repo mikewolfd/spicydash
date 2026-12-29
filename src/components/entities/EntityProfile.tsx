@@ -245,7 +245,7 @@ function PublicEntityProfile({
           <p className="text-xs font-semibold text-ink-secondary">Also show connections that</p>
           <ChipRow label="Also show connections that">
             <FilterChip
-              label="May have ended"
+              label="Reported no end date"
               title="Company roles and appointments whose records report no end date"
               selected={includeAssumedOpen}
               onClick={() => onToggleAssumedOpen(!includeAssumedOpen)}
@@ -275,7 +275,7 @@ function PublicEntityProfile({
       {listed.map(({ list, title: listTitle, source, items, hidden, isPast, shownTotal }) => {
         const howMany = !isPast
           ? countOf(shownTotal, 'connection')
-          : `${countOf(shownTotal, 'connection')} that ended or may have ended`;
+          : `${countOf(shownTotal, 'connection')} that ended, or reported no end date`;
         return (
           <ListCard
             key={list}
@@ -331,7 +331,7 @@ function PublicEntityProfile({
 function EndedConnections({ count, onShow }: { count: number; onShow: () => void }) {
   return (
     <p className="flex flex-wrap items-center gap-x-2 text-sm text-ink-secondary">
-      <span>{countOf(count, 'more connection')} ended or may have ended.</span>
+      <span>{countOf(count, 'more connection')} ended, or reported no end date.</span>
       <button
         type="button"
         className="min-h-11 font-semibold text-link underline-offset-2 hover:underline sm:min-h-8 cursor-pointer"

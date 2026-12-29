@@ -113,7 +113,7 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
   },
   {
     slug: 'awards-and-leases',
-    coverageNote: { kind: 'partial', label: 'One Tab Is Partial', scopeText: 'The individual awards tab covers one agency. Recipient totals cover the whole government.' },
+    coverageNote: { kind: 'partial', label: 'Awards Tab: 1 Agency', scopeText: 'The individual awards tab covers one agency. Recipient totals cover the whole government.' },
     groupId: 'budget-and-spending',
     title: 'Federal awards, barred companies and leased buildings',
     cardSummary: 'Who is awarded the most federal money, who is barred from federal work, and which buildings does the government lease?',

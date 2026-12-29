@@ -1,5 +1,5 @@
 import type { DataTableRow } from '../../types/visualizations.ts';
-import { asString as s, truncateText as clip } from '../../utils/civicPrimitives.ts';
+import { asOptionalNumber, asString as s, truncateText as clip } from '../../utils/civicPrimitives.ts';
 import { linkTo, type RawDossierRow } from './dossierHelpers.ts';
 
 const VOTE_ID_RE = /^(\d+)-(house|senate)-(\d+)-(\d+)$/;
@@ -52,6 +52,26 @@ export function describeVoteQuestion(vote: RawDossierRow): { question: string; d
   );
   return { question: clip(question, 160), detail: clip(detail ?? '', 220) };
 }
+
+/** What the source says that a vote needed. The House's votes often leave it out. */
+const LARGER_MAJORITIES: Record<string, string> = { '2/3': 'two-thirds', '3/5': 'three-fifths' };
+const TWO_THIRDS_RE = /\bsuspend(?:ing)? the rules\b|\bveto\b|\bobjections of the president\b/i;
+/** Votes about a veto message or a rule that a plain majority settles. */
+const SIDE_STEP_RE = /\b(?:refer|table|postpone|recommit|adjourn|ordering the previous question|second|cloture|waive|motion to proceed)\b/i;
+const LOST_RE = /\b(?:failed|rejected|defeated|veto sustained|not (?:passed|agreed to|invoked|confirmed|ratified))\b/i;
+
+/** "needed two-thirds". Without this a vote of 250 to 160 that failed would look like a mistake. */
+export function describeVotesNeeded(vote: RawDossierRow): string {
+  const [yes, no] = [asOptionalNumber(vote.yea), asOptionalNumber(vote.nay)];
+  if (yes === null || no === null || yes <= no || !LOST_RE.test(s(vote.result))) return '';
+  const question = `${s(vote.question)} ${s(vote.vote_question_text)}`;
+  const stated = s(vote.majority_requirement);
+  const needed = stated ? LARGER_MAJORITIES[stated] : TWO_THIRDS_RE.test(question) && !SIDE_STEP_RE.test(question) ? 'two-thirds' : '';
+  return needed ? `needed ${needed}` : '';
+}
+
+/** The same, as a line of its own under a result. */
+export const votesNeededNote = (vote: RawDossierRow): string => describeVotesNeeded(vote).replace(/^n/, 'N');
 
 /** The cells every table of votes shares: date, chamber, question (linked to the page of the vote), result. */
 export function sharedVoteCells(vote: RawDossierRow): Pick<DataTableRow, 'cells' | 'cellSubtext' | 'cellDestinations'> {

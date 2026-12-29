@@ -40,7 +40,8 @@ export function ListedConnectionRow({
       entityId={item.otherId}
       name={item.otherName}
       relation={formatEntityRelLabel(item.relationshipType, item.direction === 'outgoing' ? 'subject' : 'object')}
-      badges={<ConnectionBadges assumedOpen={item.assumedOpen} conflict={item.conflict} />}
+      // With a last date, the row says "Last reported", which is all that the records show.
+      badges={<ConnectionBadges assumedOpen={item.assumedOpen && !item.validThrough} conflict={item.conflict} />}
       meta={[
         // The periods are folded into one row, which keeps the role of one: a chair then would read as the chair now.
         !(item.relationshipType === 'committee_member' && (item.episodeCount ?? 1) > 1) && item.roleDetail,

@@ -98,8 +98,8 @@ const ROLE_SENTENCES: RoleSentence[] = [
   { type: 'former_official_of', side: 'subject', publicBodies: true, plural: 'offices', records: 'filings', text: (it, n) => `Lobbying filings say ${it === it.toLowerCase() ? it : it.replace(/^This /, 'this ')} once worked at ${n}` },
   { type: 'director_of', side: 'subject', plural: 'companies', records: 'filings', text: (it, n) => `${it} is or was a board director of ${n}, according to SEC filings` },
   { type: 'officer_of', side: 'subject', plural: 'companies', records: 'filings', text: (it, n) => `${it} is or was an officer of ${n}, according to SEC filings` },
-  { type: 'ten_percent_owner_of', side: 'subject', plural: 'companies', records: 'filings', text: (it, n) => `${it} reported owning 10% or more of ${n}` },
-  { type: 'ten_percent_owner_of', side: 'object', plural: 'shareholders', records: 'filings', text: (it, n, many) => `${n} ${many ? 'have each' : 'has'} reported owning 10% or more of ${it}` },
+  { type: 'ten_percent_owner_of', side: 'subject', plural: 'companies', records: 'filings', text: (it, n) => `${it} reported owning more than 10% of ${n}` },
+  { type: 'ten_percent_owner_of', side: 'object', plural: 'shareholders', records: 'filings', text: (it, n, many) => `${n} ${many ? 'have each' : 'has'} reported owning more than 10% of ${it}` },
   { type: 'director_of', side: 'object', plural: 'directors', records: 'filings', text: (it, n) => `SEC filings list ${n} on the board of ${it}` },
   { type: 'principal_campaign_committee', side: 'subject', plural: 'committees', records: 'filings', text: (it, n) => `${it} has raised campaign money through ${n}` },
   { type: 'principal_campaign_committee', side: 'object', plural: 'candidates', records: 'filings', text: (it, n) => `${it} is the main campaign committee for ${n}` },
@@ -291,7 +291,7 @@ function buildOfficialAtAGlance(d: LiveArchetypeDossier): string {
   // The government's list of appointees marks the staff jobs that never go to the Senate
   const isStaffJob = edgesForRole(d, 'appointed_to', 'subject')
     .some(({ roleDetail, postCode }) => postCode && postCode !== 'PAS' && roleDetail?.includes(first));
-  return `${d.title.trim()} was ${isStaffJob ? 'appointed' : 'nominated by the President to be'} ${first.replace(/^Member\b/, 'a member')}${more ? `, and to ${more}` : ''}.`;
+  return `${d.title.trim()} was ${isStaffJob ? 'appointed' : 'nominated by the President to be'} ${first.replace(/^Member\b/, 'a member')}${more ? `. These records also name ${more}` : ''}.`;
 }
 
 function buildPersonAtAGlance(d: LiveArchetypeDossier): string {

@@ -95,7 +95,7 @@ export function hydrateJfcCoalitionsInsight(
     stats: [
       countStat({
         key: 'joint-committees',
-        label: 'Joint committees linked to a candidate',
+        label: 'Joint fundraising committees with a named candidate',
         value: jointCommittees,
         plainNote: `They name ${candidates.length.toLocaleString('en-US')} different candidates. Past committees are included.`,
         scopeNote: describeNamedCandidates(data.edges),

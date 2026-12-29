@@ -299,7 +299,7 @@ function buildStat(lobbying: CompanyLobbying | undefined, asOf: string): KeyStat
     value: reports.toLocaleString('en-US'),
     numericValue: reports,
     scopeNote: `Filed under this name for ${spanOfYears(years[years.length - 1].year, years[0].year)}.`,
-    plainNote: 'Reports to the Senate by the company and its outside firms.',
+    plainNote: 'Reports to the Senate by the company or firms it hired.',
     targetSectionId: YEARS_TABLE_ID,
   };
 }

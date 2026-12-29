@@ -47,14 +47,16 @@ export function indexCourtTerms(termRows: RawDossierRow[]): Map<string, CourtTer
 
 function applyTerm(edge: GraphEdgeRecord, term: CourtTerm | undefined): GraphEdgeRecord {
   if (!term || (!term.seniorDate && !term.endDate)) return edge;
-  const status = term.endDate
-    ? `Service ended ${term.endDate}${term.endReason ? ` (${term.endReason})` : ''}`
-    : `Senior status since ${term.seniorDate}`;
+  const status = [
+    term.seniorDate && `Senior status ${term.endDate ? 'from' : 'since'} ${term.seniorDate}`,
+    term.endDate && `Service ended ${term.endDate}${term.endReason ? ` (${term.endReason})` : ''}`,
+  ].filter(Boolean);
   return {
     ...edge,
     isCurrent: false,
-    validThrough: term.endDate || term.seniorDate,
-    roleDetail: [edge.roleDetail, status].filter(Boolean).join(' · '),
+    // Active service ends at senior status. A justice who retired can live, and keep that status, for years.
+    validThrough: term.seniorDate || term.endDate,
+    roleDetail: [edge.roleDetail, ...status].filter(Boolean).join(' · '),
   };
 }
 

@@ -42,10 +42,10 @@ function describeConnections(dossier: EntityDossier, includesEnded: boolean): st
   const hidden = sum(dossier.hidden);
   if (shown + hidden === 0) return 'These public records show no connection between this name and another.';
   if (shown === 0) {
-    return `These public records show ${countOf(hidden, 'past connection')} for this name, and none that is known to be current.`;
+    return `These public records show ${countOf(hidden, 'connection')} for this name, and none that is known to be current.`;
   }
   const kind = includesEnded ? 'connection' : 'current connection';
-  const ended = hidden > 0 ? ` Another ${hidden.toLocaleString('en-US')} ended or may have ended.` : '';
+  const ended = hidden > 0 ? ` Another ${hidden.toLocaleString('en-US')} ended, or reported no end date.` : '';
   return `These public records show ${countOf(shown, kind)} between this name and others.${ended}`;
 }
 
