@@ -117,13 +117,32 @@ describe('public record safeguards', () => {
       if (!expected.has(slug)) assert.equal(markup, '', slug);
     }
     const law = renderToStaticMarkup(<StatutoryLifecycleRail subject="Endangered Species Act of 1973" textUrl="https://example.gov/law" />);
-    assert.equal(law.match(/<a /g)?.length, 5);
+    assert.match(law, /lg:grid-cols-5/);
+    const lawLinks = [...law.matchAll(/<a [^>]+>.*?<\/a>/g)].map((m) => m[0]);
+    assert.equal(lawLinks.length, 5);
     assert.match(law, /01.*Text of the law.*02.*Bills.*03.*rule reviews.*04.*Public comments.*05.*Court challenges/);
     assert.match(law, /href="https:\/\/example\.gov\/law"/);
+    // External steps open safely in a new tab with screen-reader notice; internal dashboard routes stay same-tab.
+    for (const i of [0, 1, 3]) {
+      assert.match(lawLinks[i], /target="_blank"/);
+      assert.match(lawLinks[i], /rel="noopener noreferrer"/);
+      assert.match(lawLinks[i], /\(opens in new tab\)/);
+      assert.match(lawLinks[i], /aria-hidden="true"/);
+    }
+    for (const i of [2, 4]) {
+      assert.doesNotMatch(lawLinks[i], /target="_blank"|rel="noopener noreferrer"|opens in new tab/);
+    }
     // Rule and case titles leave the year out: 54 reviews name this act, and 2 of them add "of 1973".
     assert.match(law, /federal-rulemaking\?q=Endangered%20Species%20Act"/);
     const subject = renderToStaticMarkup(<StatutoryLifecycleRail subject="Medicare" />);
+    assert.match(subject, /lg:grid-cols-4/);
     assert.equal(subject.match(/<a /g)?.length, 4);
     assert.match(subject, /01.*Bills.*04.*Court challenges/);
+    for (const unsafeUrl of ['   ', 'javascript:alert(1)', 'data:text/html,<script>alert(1)</script>']) {
+      const sanitized = renderToStaticMarkup(<StatutoryLifecycleRail subject="Medicare" textUrl={unsafeUrl} />);
+      assert.match(sanitized, /lg:grid-cols-4/);
+      assert.doesNotMatch(sanitized, /lg:grid-cols-5|Text of the law|javascript:|data:/);
+      assert.equal(sanitized.match(/<a /g)?.length, 4);
+    }
   });
 });
