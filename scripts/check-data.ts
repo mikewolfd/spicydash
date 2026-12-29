@@ -92,6 +92,7 @@ export function openSource(): SourceView {
     return tables.select(table, columns, () => true);
   });
   return {
+    asOf: async () => (await catalog('spicygov')).asOf ?? '',
     rows: (table, columns, name = 'spicygov') => kept([name, table, ...columns].join('\u0000')),
     select: async (table, columns, keep, name = 'spicygov') => (await catalog(name)).select(table, columns, keep),
   };

@@ -130,7 +130,7 @@ export function describeSourceLead(guide: SourceGuide, coverage: SourceCoverage,
   if (coverage.recordCount === null) {
     return `We could not load the ${guide.records.plural} just now, so there is nothing to count.`;
   }
-  const held = `We hold ${countRecords(guide, coverage.recordCount)}`;
+  const held = `SpicyGov has ${countRecords(guide, coverage.recordCount)}`;
   const limit = guide.mainLimit ? ` ${guide.mainLimit}` : '';
   const first = coverage.years[0];
   if (!first || !coverage.newest) return `${held}.${limit}`;

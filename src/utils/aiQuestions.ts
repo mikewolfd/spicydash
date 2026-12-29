@@ -1,4 +1,4 @@
-import { getCanonicalDashboardSlug } from '../data/dashboardCatalog.ts';
+import { getCanonicalDashboardSlug, getDashboardCatalogEntry } from '../data/dashboardCatalog.ts';
 import { getRecordTypeLabel } from '../data/recordTypeLabels.ts';
 import type { AskAiStarter } from '../types/askAi.ts';
 import type { LiveArchetypeDossier, TopicBriefingPayload } from '../types/entities.ts';
@@ -164,6 +164,11 @@ const BUSIEST_RULE_WRITERS = ask(
   'Use "federal-register-documents". One rule can name more than one agency.'
 );
 
+const FACILITY_OWNERS = ask(
+  'Which facilities changed owners?',
+  'Use CMS sales filings. Keep possible identity matches separate.'
+);
+
 /**
  * Questions for each dashboard that its own first screen doesn't answer. Each one was matched
  * against the tables and limits in src/data/sources/. Tables behind company ownership, agency
@@ -173,14 +178,14 @@ const BUSIEST_RULE_WRITERS = ask(
 const BY_DASHBOARD: Readonly<Record<string, readonly AskAiStarter[]>> = {
   'federal-budget': [SPENDING_GROWTH, INTEREST_COSTS, GAO_PATTERNS],
   'awards-and-leases': [AWARDS_AND_LOBBYING, LEASES, ONE_COMPANY],
-  'house-office-spending': [TOP_WITNESSES, HEARING_VIEWS, SPENDING_GROWTH],
+  'house-office-spending': [SPENDING_GROWTH, STOCK_TRADES, TOP_WITNESSES],
   'lobbying-and-outside-spending': [LOBBYING_ON_AI, FORMER_OFFICIALS, AWARDS_AND_LOBBYING],
   'campaign-committees-and-groups': [CANDIDATE_MONEY, GROUPS_AND_DONORS, RATINGS],
   'foreign-agent-registrations': [FOREIGN_CLIENTS, AID_BY_COUNTRY, FORMER_OFFICIALS],
   'company-ownership-and-boards': [ONE_COMPANY, AWARDS_AND_LOBBYING, RETAIL_BANKRUPTCIES],
   'sec-corporate-reports': [APPLE_RESULTS, ONE_COMPANY, AWARDS_AND_LOBBYING],
-  'sec-enforcement-actions': [REPEATED_SEC_CASES, ONE_COMPANY, APPLE_RESULTS],
-  'bankruptcy-filings': [RETAIL_BANKRUPTCIES, ONE_COMPANY, APPLE_RESULTS],
+  'sec-enforcement-actions': [REPEATED_SEC_CASES, ONE_COMPANY, RETAIL_BANKRUPTCIES],
+  'bankruptcy-filings': [RETAIL_BANKRUPTCIES, ONE_COMPANY, REPEATED_SEC_CASES],
   'official-financial-disclosures': [STOCK_TRADES, JUDGES_TRAVEL, RATINGS],
   'former-officials-and-data-flags': [FORMER_OFFICIALS, LOBBYING_ON_AI, FOREIGN_CLIENTS],
   'hearings-and-witnesses': [HEARING_VIEWS, TOP_WITNESSES, BILLS_THAT_CHANGED],
@@ -189,15 +194,15 @@ const BY_DASHBOARD: Readonly<Record<string, readonly AskAiStarter[]>> = {
   'popular-acts-and-us-code': [CHANGED_LAWS, BILLS_THAT_CHANGED, SUED_AGENCIES],
   'executive-orders-and-statements': [ORDERS_THIS_YEAR, VETO_THREATS, NAME_CHANGES_BY_ORDER],
   'federal-rulemaking': [RULES_WITH_MOST_COMMENTS, WAITING_RULES, BUSIEST_RULE_WRITERS],
-  'fcc-filings': [FCC_FILERS, LOBBYING_ON_AI, HEARING_VIEWS],
+  'fcc-filings': [FCC_FILERS, RULES_WITH_MOST_COMMENTS, AWARDS_AND_LOBBYING],
   'gao-recommendations': [GAO_PATTERNS, OPEN_ADVICE, RULES_WITH_MOST_COMMENTS],
   'medicare-medicaid-drugs': [DRUG_COSTS, PAYMENTS_TO_DOCTORS, RULES_WITH_MOST_COMMENTS],
   'healthcare-provider-ownership': [
-    ask('Which facilities changed owners?', 'Use CMS sales filings. Keep possible identity matches separate.'),
+    FACILITY_OWNERS,
     ask('Who controls a facility through another company?', 'Trace direct owners and indirect owners separately.'),
     PAYMENTS_TO_DOCTORS,
   ],
-  'clinician-industry-payments': [PAYMENTS_TO_DOCTORS, DRUG_COSTS, ONE_COMPANY],
+  'clinician-industry-payments': [PAYMENTS_TO_DOCTORS, DRUG_COSTS, FACILITY_OWNERS],
   'agency-history': [NAME_CHANGES_BY_ORDER, BUSIEST_RULE_WRITERS, OPEN_ADVICE],
   'supreme-court-cases': [JUSTICES_TOGETHER, JUDGES_TRAVEL, SUED_AGENCIES],
   'agency-court-challenges': [SUED_AGENCIES, RULES_WITH_MOST_COMMENTS, JUSTICES_TOGETHER],
@@ -209,6 +214,28 @@ const BY_DASHBOARD: Readonly<Record<string, readonly AskAiStarter[]>> = {
 export function aiQuestionsOfDashboard(slug: string | undefined): readonly AskAiStarter[] {
   return (slug && BY_DASHBOARD[getCanonicalDashboardSlug(slug)]) || GENERAL_AI_QUESTIONS;
 }
+
+/** What asking adds, by category of dashboard. Each line also has to fit the pages of single records and sources. */
+const INTRO_BY_GROUP: Readonly<Record<string, string>> = {
+  'budget-and-spending': 'Compare years, agencies or places, or set federal money beside lobbying reports. Your AI app can work from the same records.',
+  'elections-and-lobbying': 'Lobbying reports and election records can show who pays, who is paid and for what. Your AI app can read them together.',
+  'companies-and-ownership': 'One company can turn up in contracts, lobbying reports, court cases and SEC filings. Your AI app can look in all of them at once.',
+  'ethics-and-disclosures': 'Disclosures and lobbying reports can show who traded, who paid for a trip and who used to work where. Your AI app can read them together.',
+  'congress-and-laws': 'Bills, hearings, votes and White House statements are kept in separate tables. Your AI app can follow one subject through all of them.',
+  'agencies-rules-and-health': 'Rules, public comments, audits and health spending are kept in separate tables. Your AI app can bring them together.',
+  'courts-and-reference': 'Your AI app can compare how justices voted, who takes federal agencies to court and which laws and rules are at issue.',
+};
+
+/** Reference lists, which are in the category of courts but not about them. */
+const HAS_GENERAL_INTRO: ReadonlySet<string> = new Set(['policy-topic-vocabularies', 'identifier-verification']);
+
+const AID_INTRO = 'Aid, foreign agents and lobbying are kept in separate tables. Your AI app can compare countries or years across them.';
+
+/** Undefined for an unknown page, which then says what fits any page. */
+export const aiIntroOfDashboard = (slug: string | undefined): string | undefined =>
+  slug && !HAS_GENERAL_INTRO.has(getCanonicalDashboardSlug(slug))
+    ? INTRO_BY_GROUP[getDashboardCatalogEntry(getCanonicalDashboardSlug(slug))?.groupId ?? '']
+    : undefined;
 
 /** For sources without a dashboard of their own: the dashboard whose questions suit them best. */
 const DASHBOARD_LIKE_SOURCE: Readonly<Record<string, string>> = {
@@ -226,6 +253,9 @@ const DASHBOARD_LIKE_SOURCE: Readonly<Record<string, string>> = {
 
 export const aiQuestionsOfSource = ({ id, dashboards }: { id: string; dashboards: readonly string[] }): readonly AskAiStarter[] =>
   aiQuestionsOfDashboard(dashboards[0] ?? DASHBOARD_LIKE_SOURCE[id]);
+
+export const aiIntroOfSource = ({ id, dashboards }: { id: string; dashboards: readonly string[] }): string | undefined =>
+  id === 'foreign-assistance' ? AID_INTRO : aiIntroOfDashboard(dashboards[0] ?? DASHBOARD_LIKE_SOURCE[id]);
 
 const supremeCourtOn = (subject: string, issueArea: number): AskAiStarter =>
   ask(
@@ -352,9 +382,28 @@ const DASHBOARD_OF_RECORD: Partial<Record<EntityArchetypeId, string>> = {
   country: 'foreign-agent-registrations',
 };
 
+/** Where the questions of that dashboard are about another subject than the record is. */
+const QUESTIONS_OF_RECORD: Partial<Record<EntityArchetypeId, readonly AskAiStarter[]>> = {
+  'lobbyist-witness': [FORMER_OFFICIALS, TOP_WITNESSES, AWARDS_AND_LOBBYING],
+  'congressional-committee': [TOP_WITNESSES, BILLS_THAT_CHANGED, SUBJECTS_ON_THE_RISE],
+  'hearing-video': [TOP_WITNESSES, BILLS_THAT_CHANGED, SUBJECTS_ON_THE_RISE],
+  'hospital-research': [TOP_WITNESSES, AWARDS_AND_LOBBYING, GROUPS_AND_DONORS],
+  'healthcare-provider': [PAYMENTS_TO_DOCTORS, DRUG_COSTS, FACILITY_OWNERS],
+};
+
+const INTRO_OF_RECORD: Partial<Record<EntityArchetypeId, string>> = {
+  'lobbyist-witness': 'Lobbying reports and hearing records name thousands of people and the organizations they spoke for. Your AI app can read them together.',
+  'hospital-research': 'Universities, hospitals and research centers turn up in hearings, awards and lobbying reports. Your AI app can look in all of them at once.',
+  country: AID_INTRO,
+  'place-district': 'Your AI app can compare places by federal leases, awards and more.',
+};
+
 /** For the list of one type of record. */
 export const aiQuestionsOfRecordType = (archetype: EntityArchetypeId): readonly AskAiStarter[] =>
-  aiQuestionsOfDashboard(DASHBOARD_OF_RECORD[archetype]);
+  QUESTIONS_OF_RECORD[archetype] ?? aiQuestionsOfDashboard(DASHBOARD_OF_RECORD[archetype]);
+
+export const aiIntroOfRecordType = (archetype: EntityArchetypeId): string | undefined =>
+  INTRO_OF_RECORD[archetype] ?? aiIntroOfDashboard(DASHBOARD_OF_RECORD[archetype]);
 
 type RecordFacts = { name: string; short: string };
 
@@ -388,11 +437,17 @@ const OWN_QUESTIONS: Partial<Record<EntityArchetypeId, (record: RecordFacts) => 
     label: `How did the justices split in later cases on the same subject as ${short}?`,
     question: `How did the justices split in later cases on the same subject as ${name}? Find its issue_area in "scdb-cases", and compare the cases of the next five terms.`,
   }),
+  'hospital-research': ({ name, short }) => ({
+    label: `Where does ${short} show up in public records?`,
+    question: `Where does ${name} show up in public records? Check federal awards, lobbying reports, grants and hearings. Say which spellings of the name you searched for, and group what you find by source.`,
+  }),
   country: ({ name, short }) => ({
     label: `How has U.S. aid to ${short} changed over 10 years?`,
     question: `How has U.S. aid to ${name} changed over 10 years? Use "foreign-assistance-observations". It measures the same aid in several ways, so use one: disbursements by fiscal year, in current dollars.`,
   }),
 };
+
+export const aiIntroOfRecord = ({ archetype }: LiveArchetypeDossier): string | undefined => aiIntroOfRecordType(archetype);
 
 /** For one record: a question about it where the tables can answer one, then questions about its kind. */
 export function aiQuestionsOfRecord(dossier: LiveArchetypeDossier): AskAiStarter[] {

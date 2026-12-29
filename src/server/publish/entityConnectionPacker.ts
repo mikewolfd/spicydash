@@ -2,7 +2,7 @@
  * Pure bounded Top-K accumulator, columnar `EntityConnectionFile` packer, and search-file
  * collector shared by in-memory and bucket-spilled `entityConnections` builds.
  */
-import { connectionDetail } from '../../utils/entities/connectionDetail.ts';
+import { connectionDetail, electionAmountOf } from '../../utils/entities/connectionDetail.ts';
 import {
   addressOf,
   ASSUMED_OPEN,
@@ -78,7 +78,12 @@ const EXAMPLES = 6;
 
 const compareTexts = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+/** Election amounts come first, the largest on top, so that a list cut short keeps them. The rest go by name. */
 function compareKeptRows(a: KeptRow, b: KeptRow): number {
+  if (a.detail !== b.detail) {
+    const difference = electionAmountOf(b.detail) - electionAmountOf(a.detail);
+    if (difference !== 0) return difference;
+  }
   if (a.otherName !== b.otherName) return a.otherName < b.otherName ? -1 : 1;
   return a.seq - b.seq;
 }
@@ -126,7 +131,7 @@ export function buildEntityDirectory(names: ReadonlyMap<string, string>): Entity
   return { ids, nameTexts, positions, positionsOfFile, addresses, shardOfPos };
 }
 
-/** Maintains a max-heap of at most `MOST_CONNECTIONS_FILED` smallest rows by `(otherName, seq)`. */
+/** Maintains a max-heap of at most `MOST_CONNECTIONS_FILED` first rows in the order of `compareKeptRows`. */
 function pushBoundedRow(heap: KeptRow[], entry: KeptRow): void {
   if (heap.length < MOST_CONNECTIONS_FILED) {
     heap.push(entry);

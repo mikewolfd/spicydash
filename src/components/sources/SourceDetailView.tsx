@@ -3,7 +3,7 @@ import { SOURCE_LIMITS_REVIEWED } from '../../data/sourceRegistry';
 import { useLazyResource } from '../../hooks/useLazyResource';
 import type { NextQuestionLink } from '../../types/entities';
 import type { SourceDetailPayload, SourceGuide } from '../../types/sources';
-import { aiQuestionsOfSource } from '../../utils/aiQuestions';
+import { aiIntroOfSource, aiQuestionsOfSource } from '../../utils/aiQuestions';
 import { DDK_CATALOG_WEB_URL } from '../../utils/ddkBridge';
 import { formatHumanSourceTableName, formatReadableDate } from '../../utils/homepageFormatting';
 import { fetchSourceDetail } from '../../utils/multiCatalogClient';
@@ -115,7 +115,7 @@ function SourcePage({ guide, backLabel, onBack, onGoHome, ...search }: SourceDet
 
         {detail.data && <SourceTables detail={detail.data} />}
 
-        <NextQuestions askAi={aiQuestionsOfSource(guide)} questions={buildQuestions(guide)} />
+        <NextQuestions askAi={aiQuestionsOfSource(guide)} askAiIntro={aiIntroOfSource(guide)} questions={buildQuestions(guide)} />
       </main>
     </div>
   );

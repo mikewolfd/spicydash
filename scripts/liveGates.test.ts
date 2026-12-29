@@ -143,6 +143,29 @@ test('data gate: a dashboard that is missing, listed twice or failed to build fa
   assert.match((await problemWith(() => { throw new Error('Missing dashboard measures for bankruptcy-filings'); })) ?? '', /bankruptcy-filings/);
 });
 
+test('data gate: Lilly lobbying uses release asOf date instead of max(dt_posted) across Feb 1 cutoff', async () => {
+  const lobbying = TRUTH_CASES.find((c) => c.covers === 'corporate-family' && c.what.includes('lobbying costs'));
+  assert.ok(lobbying);
+  const rows = [
+    { client_name: 'Eli Lilly and Company', client_id: 'c1', registrant_id: 'r1', filing_type: 'Q4', filing_year: 2025, filing_period: 'fourth_quarter', dt_posted: '2026-01-20', expenses: 100 },
+    { client_name: 'Eli Lilly and Company', client_id: 'c1', registrant_id: 'r1', filing_type: 'Q4', filing_year: 2026, filing_period: 'fourth_quarter', dt_posted: '2027-01-25', expenses: 250 },
+  ];
+  const sourceAt = (asOf: string): SourceView => ({ ...NO_SOURCE, asOf: async () => asOf, select: async () => rows });
+  const siteWith = (value: string, numericValue: number, periodLabel: string, asOfDate: string): SiteView => ({
+    ...NO_SITE,
+    record: async () => ({
+      stats: [{ label: 'Spent on lobbying', value, numericValue, periodLabel, asOfDate, plainNote: '', stafferNote: '' }],
+    }) as unknown as Awaited<ReturnType<SiteView['record']>>,
+  });
+  // On Feb 1, 2027 both sides select 2026 even though the newest filing dt_posted is Jan 25, 2027.
+  assert.equal((await runTruthCase(lobbying, siteWith('$250', 250, '2026', 'Feb 1, 2027'), sourceAt('2027-02-01'))).problem, null);
+  assert.match((await runTruthCase(lobbying, siteWith('$100', 100, '2025', 'Feb 1, 2027'), sourceAt('2027-02-01'))).problem ?? '', /shows \$100, the source gives 250/);
+  assert.equal((await runTruthCase(lobbying, siteWith('$100', 100, '2025', 'Jan 31, 2027'), sourceAt('2027-01-31'))).problem, null);
+  assert.match((await runTruthCase(lobbying, siteWith('$250', 250, '2026', 'Jan 31, 2027'), sourceAt('2027-01-31'))).problem ?? '', /a text is shown where a figure is expected/);
+  const badPeriod = await lobbying.shown(siteWith('$250', 250, '2026', 'Jan 31, 2027'));
+  assert.match(badPeriod?.kind === 'text' ? badPeriod.text : '', /does not match asOfDate/);
+});
+
 test('data gate: printed dates are compared by day, and a year counts once all four quarters are in', () => {
   assert.equal(printedDay('Dec 21, 2026'), '2026-12-21');
   assert.equal(printedDay('2026-12-21'), '2026-12-21');

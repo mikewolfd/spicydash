@@ -70,7 +70,7 @@ export function splitExecutiveOrderAnnex(body: string): {
       heading: 'Not shown here',
       missingText: 'all',
       paragraphs: [
-        'The Federal Register printed the pages after this order as pictures, so their text is not in our copy. The official document has them.',
+        'The Federal Register printed the pages after this order as pictures, so their text is not on SpicyGov. The official document has them.',
       ],
     },
   };

@@ -240,7 +240,7 @@ test('court cases open their own page, and other suits are not counted as agency
       { cl_docket_id: 71234568, case_name: 'Doe v. Roe', docket_number: '1:26-cv-1', date_filed: '2026-12-19', nature_of_suit: '442 Civil Rights: Jobs' },
     ])
   );
-  assert.match(out.cardHeadline, /^We hold 1 court case that asks a judge to review a federal agency’s decision/);
+  assert.match(out.cardHeadline, /^SpicyGov has 1 court case that asks a judge to review a federal agency’s decision/);
   assert.deepEqual(values(out, ['agency-review-cases']), ['1']);
   const [row] = out.tables[0].rows;
   assert.deepEqual(row.cellDestinations?.caseName, { kind: 'archetype', archetype: 'agency-lawsuit', key: '71234567', label: 'Open City of Rochester v. Trump' });
@@ -315,6 +315,25 @@ test('a Supreme Court case without recorded votes has no split, and bars open ex
   const [bar] = out.comparisonChart.points;
   assert.equal(bar.primaryValue, 1);
   assert.deepEqual('tableFilter' in bar && bar.tableFilter, { tab: 'altered', filter: 'Roberts Court' });
+  // Without decisions of earlier terms there is nothing to compare 6–3 splits with.
+  assert.match(out.cardHeadline ?? '', /^The Supreme Court changed its own precedent/);
+});
+
+test('the Supreme Court page leads with how often it splits 6–3, against the same chief justice’s earlier terms', () => {
+  const decided = (term: number, maj_votes: number, min_votes: number) => ({ term, chief: 'Roberts', case_name: 'A v. B', maj_votes, min_votes, precedent_alteration: 0 });
+  const out = transformJudiciaryPrecedent(
+    base('insight-judiciary-precedent'), 'r1', 'Dec 22, 2026',
+    table([decided(2021, 6, 3), decided(2022, 9, 0), decided(2010, 6, 3), decided(2011, 9, 0), decided(2012, 9, 0), decided(2013, 5, 4)]),
+    9
+  );
+  assert.equal(out.cardHeadline, 'Since the 2020 term, 50.0% of Supreme Court decisions split 6–3, up from 25.0% in Chief Justice Roberts’s earlier terms');
+  assert.equal(out.stats[0].plainNote, 'Of 2 decisions in those terms');
+  const zeroRecent = transformJudiciaryPrecedent(
+    base('insight-judiciary-precedent'), 'r1', 'Dec 22, 2026',
+    table([decided(2021, 9, 0), decided(2010, 6, 3), decided(2011, 9, 0)]),
+    3
+  );
+  assert.equal(zeroRecent.cardHeadline, 'Since the 2020 term, 0.0% of Supreme Court decisions split 6–3, down from 50.0% in Chief Justice Roberts’s earlier terms');
 });
 
 test('amendment documents are ranked apart from full bill texts, and a bill has one bar', () => {

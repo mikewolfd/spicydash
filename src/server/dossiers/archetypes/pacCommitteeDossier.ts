@@ -174,13 +174,13 @@ function buildOutsideSpendingSection(
 ): CommitteeEnrichment {
   const cycles = groupSpendingByCycle(rows);
   const total = cycles.reduce((acc, c) => acc + c.total, 0);
-  const scopeNote = `Counts only spending on the ${candidatesCovered.toLocaleString('en-US')} federal candidates this source follows. The group may have spent more on others.`;
+  const scopeNote = `Counts only spending on the ${candidatesCovered.toLocaleString('en-US')} federal candidates this source follows. The group may have spent far more on others.`;
   return {
     tables: [
       {
         id: 'pac-outside-spending',
         title: 'Spending for and against candidates',
-        subtitle: 'Independent spending reported to the FEC: ads and other efforts made without coordinating with a campaign.',
+        subtitle: 'Independent spending reported to the FEC: ads and other efforts made without coordinating with a campaign. Any payments listed elsewhere on this page come from another FEC file, which can cover more candidates, so the amounts can differ.',
         sourceTable: 'fec_outside_spending_spenders',
         scopeNote,
         coverage: coverage?.state === 'partial_sample' ? coverage : undefined,

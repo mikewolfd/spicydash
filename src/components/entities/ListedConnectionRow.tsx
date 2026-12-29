@@ -1,4 +1,5 @@
 import type { EvidenceReceipt } from '../../types/spicyEntities.ts';
+import { electionAmountOf } from '../../utils/entities/connectionDetail.ts';
 import {
   formatEntityDateSpan,
   formatEntityEpisodeMeta,
@@ -26,6 +27,14 @@ export interface ListedConnection {
 
 export const connectionKey = (item: ListedConnection): string =>
   [item.relationshipType, item.direction, item.otherId, item.validFrom, item.validThrough, item.roleDetail].join('|');
+
+/** Which records a list keeps when it does not have them all. Older files keep election amounts by name, so a larger one can be left out. */
+export function describeCutList(items: readonly Pick<ListedConnection, 'roleDetail'>[]): string {
+  const has = `This page has ${items.length.toLocaleString('en-US')} of them`;
+  return items.some(({ roleDetail }) => electionAmountOf(roleDetail) >= 0)
+    ? `${has}. Election amounts go from the largest to the smallest, and some large ones may be missing.`
+    : `${has}, the first of each kind by name.`;
+}
 
 /** A connection in a list, with its dates and source. */
 export function ListedConnectionRow({

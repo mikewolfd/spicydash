@@ -15,6 +15,8 @@ import type {
 } from '../../types/spicyEntities.ts';
 import { isPlainLeftClick, jumpToSectionById } from '../../utils/destinationModel.ts';
 import { loadEdgeReceipts, loadOtherNames, loadReceiptsByKeys } from '../../utils/entities/dossier.ts';
+import { electionAmountOf } from '../../utils/entities/connectionDetail.ts';
+import { standingRank } from '../../utils/entities/moreConnections.ts';
 import { loadEntityJudgements } from '../../utils/entities/dossierHelpers.ts';
 import {
   formatEntityName,
@@ -38,7 +40,7 @@ import { EntityLink } from './EntityLink.tsx';
 import { EntityProfileHeader, type IdentifierMatches } from './EntityProfileHeader.tsx';
 import { EvidenceReceiptList } from './EvidenceReceiptList.tsx';
 import { ListCard } from './ListCard.tsx';
-import { connectionKey, ListedConnectionRow, type ListedConnection } from './ListedConnectionRow.tsx';
+import { connectionKey, describeCutList, ListedConnectionRow, type ListedConnection } from './ListedConnectionRow.tsx';
 import { MetaLine } from './MetaLine.tsx';
 
 export interface EntityProfileProps {
@@ -70,6 +72,10 @@ interface ConnectionListSpec {
 const fromOwnership = (items: EntityDossier['ownershipTree']['parents']): ListedConnection[] =>
   items.map((item) => ({ ...item, otherId: item.entityId, otherName: item.canonicalName }));
 
+/** Current non-election ties first, then election amounts largest first, then ended ties. */
+const largestElectionAmountsFirst = (items: ListedConnection[]): ListedConnection[] =>
+  items.sort((a, b) => standingRank(a) - standingRank(b) || electionAmountOf(b.roleDetail) - electionAmountOf(a.roleDetail));
+
 const listFromGroup = (
   list: RelationshipList,
   { title, label, source }: Pick<RelationshipGroupMeta, 'title' | 'label' | 'source'>
@@ -79,7 +85,9 @@ const listFromGroup = (
   short: label,
   source,
   itemsOf: ({ relationships }) =>
-    (relationships[list] ?? []).map((item) => ({ ...item, otherId: item.counterpartyId, otherName: item.counterpartyName })),
+    largestElectionAmountsFirst(
+      (relationships[list] ?? []).map((item) => ({ ...item, otherId: item.counterpartyId, otherName: item.counterpartyName }))
+    ),
 });
 
 /** The lists of a page, in the order a reader asks for them. */
@@ -170,7 +178,12 @@ function PublicEntityProfile({
     return { ...spec, items, total, hidden, isPast, shownTotal: isPast ? hidden : total };
   });
   const listed = counted.filter(({ total, hidden }) => total + hidden > 0);
-  const absent = counted.filter(({ list, total, hidden }) => total + hidden === 0 && NAMED_WHEN_EMPTY.has(list));
+  // Owners whose records disagree are listed with the other ownership ties (or counted as hidden), so the page can't say there are none.
+  const ownersAreDisputed =
+    Boolean(dossier.hasDisputedOwnership) ||
+    (dossier.relationships.ownership ?? []).some(({ conflict }) => conflict);
+  const absent = counted.filter(({ list, total, hidden }) =>
+    total + hidden === 0 && NAMED_WHEN_EMPTY.has(list) && !(ownersAreDisputed && (list === 'parents' || list === 'subsidiaries')));
   const tiles = listed.filter(({ shownTotal }) => shownTotal > 0);
   const includesEnded = includeAssumedOpen || includeHistorical;
   const hasEnded = includesEnded || listed.some(({ hidden, isPast }) => hidden > 0 && !isPast);
@@ -286,7 +299,7 @@ function PublicEntityProfile({
               shownTotal === 0
                 ? 'No current connection of this kind.'
                 : items.length < shownTotal
-                  ? `${howMany}. This page holds ${items.length.toLocaleString('en-US')}, the first of each kind by name.`
+                  ? `${howMany}. ${describeCutList(items)}`
                   : howMany
             }
             items={items}

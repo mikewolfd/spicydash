@@ -331,6 +331,7 @@ export interface DossierOwnershipEdge {
   isCurrent: boolean;
   assumedOpen: boolean;
   conflict: boolean;
+  assertedBy?: string | null;
   episodeCount: number | null;
   datePrecision: string | null;
   /** In words, such as the share owned. */
@@ -370,6 +371,8 @@ export interface EntityDossier {
   totals: Partial<Record<DossierList, number>>;
   /** Connections of each list that the page leaves out, because they ended or may have ended. */
   hidden: Partial<Record<DossierList, number>>;
+  /** True when the same company appeared as both owner and subsidiary in the same period, even if hidden. */
+  hasDisputedOwnership?: boolean;
   /** The release that the connections come from, when it is not the one that the rest comes from. */
   connectionsReleaseId: string | null;
   /** What did not load. */

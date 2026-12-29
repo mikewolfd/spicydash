@@ -317,7 +317,7 @@ export function transformFederalRuleDossier(
               targetSectionId: matchedMeetings.length > 0 ? 'rule-oira-meetings' : undefined,
               plainNote:
                 notCovered && meetingSpan
-                  ? `We hold no meeting records outside ${describeLogYears(meetingSpan)}.`
+                  ? `SpicyGov has no meeting records outside ${describeLogYears(meetingSpan)}.`
                   : 'Meetings that outside groups held with White House reviewers.',
               stafferNote: 'oira_meetings by rin (full table read).',
             },

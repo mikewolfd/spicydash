@@ -228,7 +228,7 @@ const WITH_RULES: TopicEvidenceSet = {
 test('the opening says what agencies and Congress did lately, and calls an unfinished Congress no drop', () => {
   assert.equal(
     buildTopicSummary(FACTS, WITH_RULES, TODAY),
-    'Agencies published 1 proposed rule and 1 final rule on this in the past 12 months. One is open for public comment now. The 119th Congress has seen 40 bills on it so far, compared with 50 in all of the 118th. 1 bill has become law.'
+    'Agencies published 1 proposed rule and 1 final rule on this in the past 12 months. One was open for public comment on Dec 23, 2026. The 119th Congress has seen 40 bills on it so far, compared with 50 in all of the 118th. 1 bill has become law.'
   );
 });
 
@@ -287,8 +287,8 @@ test('a failed read, a missing mapping and an empty result are three different s
     lobbying: { state: 'loaded', total: { firmIncomeUsd: 0, inHouseExpensesUsd: 0, filings: 0 }, issues: [], periodStart: '', periodEnd: '' },
   });
   assert.match(empty.rules!, /No rules in the Federal Register are tagged/);
-  assert.match(empty.reports!, /No GAO reports in our data/);
-  assert.match(empty.lobbying!, /No lobbying reports in our data/);
+  assert.match(empty.reports!, /No GAO reports on SpicyGov/);
+  assert.match(empty.lobbying!, /No lobbying reports on SpicyGov/);
 });
 
 function page(rows: DataTableRow[]): DashboardExploreResponse {

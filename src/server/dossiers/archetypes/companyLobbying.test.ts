@@ -49,6 +49,22 @@ test('company spending and firm income stay apart, and a corrected report counts
   assert.equal(tables[0].rows[1].cells.expenses, 'Not reported');
 });
 
+test('the figure is what the company spent in its last full year, not the year in progress', () => {
+  const found = match(['Example Inc'], [
+    report('EXAMPLE INC', 2026, { expenses: 1_000_000 }),
+    report('EXAMPLE INC', 2025, { expenses: 5_000_000 }),
+  ]).get('example incorporated');
+  const [stat] = describeCompanyLobbying(found, '2026-12-23').stats;
+  assert.deepEqual([stat.label, stat.value, stat.periodLabel], ['Spent on lobbying', '$5M', '2025']);
+  assert.equal(stat.scopeNote, 'In 2025. 2 lobbying reports in all. Filed under this name for 2025 to 2026.');
+  assert.equal(describeCompanyLobbying(found, 'Dec 23, 2026').stats[0].periodLabel, '2025');
+  assert.equal(describeCompanyLobbying(found, '').stats[0].label, 'Lobbying reports');
+  // Reports for the last quarter are due in January.
+  assert.equal(describeCompanyLobbying(found, '2027-01-10').stats[0].periodLabel, '2025');
+  assert.equal(describeCompanyLobbying(found, '2027-02-01').stats[0].periodLabel, '2026');
+  assert.equal(describeCompanyLobbying(found, '2031-02-01').stats[0].label, 'Lobbying reports');
+});
+
 test('a short name that two companies share is not counted for either', () => {
   const found = match(['Premier Inc', 'Premier LLC'], [report('Premier', 2026)]);
   assert.deepEqual([...found.values()].map(({ years }) => years), [[], []]);

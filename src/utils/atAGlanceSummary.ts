@@ -178,7 +178,7 @@ export const DASHBOARD_MEANINGS: Readonly<Record<string, DashboardMeaning>> = {
     text: 'When an agency is renamed, split or merged, its older rules and reports stay under the old name. Use this page to follow an agency across names. It is not a full history of agency changes.',
   },
   'supreme-court-cases': {
-    text: 'A precedent is an earlier decision that courts are expected to follow. The Court rarely changes one, so each case that did is worth a look.',
+    text: 'In a 6–3 decision, six justices agreed on the result and three did not. A precedent is an earlier decision that courts are expected to follow, and the Court rarely changes one.',
     facts: (figure) => [about(figure('justice-votes'), (value) => `The records also hold ${value} votes by individual justices.`)],
   },
   'agency-court-challenges': {

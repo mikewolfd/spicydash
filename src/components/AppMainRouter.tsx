@@ -3,7 +3,7 @@ import { ABOUT_PAGES } from '../data/aboutPages';
 import { getCanonicalDashboardSlug } from '../data/dashboardCatalog';
 import { getDashboardGroupForEntry, getStableDashboardTitle, isKnownDashboardId } from '../data/dashboardDirectory';
 import { getCapitalizedRecordTypeLabel, getRecordTypeLabel } from '../data/recordTypeLabels';
-import { aiQuestionsOfDashboard } from '../utils/aiQuestions';
+import { aiIntroOfDashboard, aiQuestionsOfDashboard } from '../utils/aiQuestions';
 import { sisterLinkOfDashboard } from '../utils/sisterLinks';
 import { ENTITIES_PAGE_NAME, REPORT_PAGE_TITLE } from '../data/siteName';
 import { getSourceGuide } from '../data/sourceRegistry';
@@ -507,7 +507,7 @@ function DashboardRoute({
           )}
         </div>
 
-        <NextQuestions askAi={aiQuestionsOfDashboard(insightId)} questions={getDashboardNextQuestions(insightId)} className="mt-10" />
+        <NextQuestions askAi={aiQuestionsOfDashboard(insightId)} askAiIntro={aiIntroOfDashboard(insightId)} questions={getDashboardNextQuestions(insightId)} className="mt-10" />
         <SisterSiteNote link={sisterLinkOfDashboard(getCanonicalDashboardSlug(insightId))} className="mt-6" />
       </main>
     </div>

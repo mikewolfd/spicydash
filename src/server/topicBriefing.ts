@@ -249,6 +249,7 @@ function summarizeRules(rules: TopicEvidenceSet['rules'], today: string): TopicB
   return {
     openForComment: rules.openForComment.slice(0, OPEN_COMMENTS_SHOWN).map((r) => toRuleItem(r, today)),
     openCount: rules.openForComment.length,
+    asOf: today,
     latest: latest.slice(0, ITEMS_SHOWN).map((r) => toRuleItem(r, today)),
     proposedPastYear: pastYear.proposed,
     finalPastYear: pastYear.final,

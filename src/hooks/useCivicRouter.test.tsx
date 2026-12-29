@@ -599,15 +599,17 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
   });
 
   it('N2: filtering Recent activity stays on the page, and a filtered link opens filtered', async () => {
-    const { render, screen, fireEvent, cleanup } = await import('@testing-library/react');
+    const { render, screen, fireEvent, cleanup, within } = await import('@testing-library/react');
     window.location.hash = '#/activity';
     render(<RouterTestHarness />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Courts' }));
+    // The list of contents has a Courts button too, which only scrolls.
+    const filters = await screen.findByRole('group', { name: 'Filter activity by kind' });
+    fireEvent.click(within(filters).getByRole('button', { name: 'Courts' }));
 
     assert.equal(window.location.hash, '#/activity?stream=courts');
     assert.ok(screen.getByRole('heading', { level: 1, name: 'Recent activity' }));
     const records = () =>
-      Array.from(document.querySelectorAll('ol[aria-label="Recent records"] h3')).map((h) => h.textContent);
+      Array.from(document.querySelectorAll('main ol h3')).map((h) => h.textContent);
     assert.deepEqual(records(), ['Learning Resources v. Trump']);
 
     fireEvent.click(screen.getByRole('button', { name: 'All activity' }));

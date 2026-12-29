@@ -203,6 +203,15 @@ describe('company records', () => {
   const meetingsFor = (name: string, orgs: string[]) =>
     transformCorporateFamilyEnrichment({ name }, [], [], orgs.map(meeting)).tables[0]?.rows.map((r) => r.cells.org) ?? [];
 
+  it('says that a company that lobbies has no meeting, and which days the log covers', () => {
+    const statsOf = (lobbies: boolean, orgs = ['Other Inc']) =>
+      transformCorporateFamilyEnrichment({ name: 'Pfizer Inc.' }, [], [], orgs.map(meeting), undefined, undefined, undefined, lobbies).stats;
+    assert.deepEqual(statsOf(true).map(({ value, scopeNote }) => [value, scopeNote]), [['None found', 'The log covers Mar 1, 2024']]);
+    assert.deepEqual(statsOf(false), []);
+    assert.deepEqual(statsOf(true, ['Pfizer Inc']), []);
+    assert.deepEqual(statsOf(true, []), []);
+  });
+
   it('accepts a different spelling of the legal form and nothing looser', () => {
     assert.deepEqual(
       meetingsFor('SOUTHERN CO', ['Southern Environmental Law Center', 'Southern Company', 'Southern', 'The Southern Company']),
@@ -230,7 +239,7 @@ describe('company records', () => {
   it('gives no award total and says how small the extract is', () => {
     const { stats, tables } = transformCorporateFamilyEnrichment({ name: 'x', uei: 'YLNGDQKYAT95' }, [], awards, []);
     assert.deepEqual(stats, []);
-    assert.match(tables[0].scopeNote ?? '', /2 transactions from 1 agency/);
+    assert.match(tables[0].scopeNote ?? '', /2 USAspending transactions from 1 agency/);
     assert.deepEqual(tables[0].rows[0].cells.agency, 'Denali Commission');
     assert.doesNotMatch(JSON.stringify(tables[0].rows[0].cells), /513|ASST_/);
   });

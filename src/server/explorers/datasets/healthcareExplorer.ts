@@ -264,8 +264,8 @@ export async function loadHealthcareExplorer(
     return {
       title: 'Drug spending and hospital reports',
       subtitle: isTotals
-        ? 'Gross Medicaid spending on each drug, all manufacturers together, before rebates. Switch to “Medicaid drugs (by manufacturer)” for company-level rows.'
-        : 'Gross Medicaid spending on each drug by manufacturer, before rebates. Switch to “Medicaid drugs (all manufacturers)” for combined drug totals.',
+        ? 'Medicaid spending on each drug, all manufacturers together, before rebates. Switch to “Medicaid drugs (by manufacturer)” for company-level rows.'
+        : 'Medicaid spending on each drug by manufacturer, before rebates. Switch to “Medicaid drugs (all manufacturers)” for combined drug totals.',
       searchPlaceholder: isTotals
         ? 'Search drug brand or generic name (e.g. Humira, Biktarvy)…'
         : 'Search drug brand, generic, or manufacturer (e.g. Humira, Biktarvy)…',
@@ -305,8 +305,8 @@ export async function loadHealthcareExplorer(
   return {
     title: 'Drug spending and hospital reports',
     subtitle: isTotals
-      ? 'All-manufacturer combined Medicare Part D totals for each brand drug. Switch to “Medicare Part D (by manufacturer)” for company-level rows.'
-      : 'Gross Medicare Part D spending broken out by manufacturer before rebates. Switch to “Medicare Part D (all manufacturers)” for combined drug totals.',
+      ? 'All-manufacturer combined Medicare Part D totals for each brand drug, before rebates. Switch to “Medicare Part D (by manufacturer)” for company-level rows.'
+      : 'Medicare Part D spending broken out by manufacturer, before rebates. Switch to “Medicare Part D (all manufacturers)” for combined drug totals.',
     searchPlaceholder: isTotals
       ? 'Search drug name or generic (e.g. Eliquis, Ozempic, Jardiance)…'
       : 'Search drug name or manufacturer (e.g. Eliquis, Ozempic, Eli Lilly, Pfizer)…',

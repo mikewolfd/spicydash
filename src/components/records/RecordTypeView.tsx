@@ -4,7 +4,7 @@ import { getCapitalizedRecordTypeLabel, getRecordTypeLabel } from '../../data/re
 import { useLazyResource } from '../../hooks/useLazyResource';
 import type { EntityArchetypeId } from '../../types/navigation';
 import type { ListedRecord, RecordList } from '../../types/recordLists';
-import { aiQuestionsOfRecordType } from '../../utils/aiQuestions';
+import { aiIntroOfRecordType, aiQuestionsOfRecordType } from '../../utils/aiQuestions';
 import { buildDestinationHref } from '../../utils/destinationModel';
 import { fetchRecordList } from '../../utils/multiCatalogClient';
 import { findRecordPage } from '../../utils/officialRecordLinks';
@@ -72,7 +72,7 @@ export function RecordTypeView({
           <RecordFinder archetype={archetype} records={list.data?.records ?? []} isWhole={Boolean(list.data) && !list.data?.total && !list.data?.hasMore} />
         )}
 
-        <NextQuestions askAi={aiQuestionsOfRecordType(archetype)} questions={withGeneralQuestions([GENERAL_QUESTIONS[archetype]], `#/records/${archetype}`)} />
+        <NextQuestions askAi={aiQuestionsOfRecordType(archetype)} askAiIntro={aiIntroOfRecordType(archetype)} questions={withGeneralQuestions([GENERAL_QUESTIONS[archetype]], `#/records/${archetype}`)} />
       </main>
     </div>
   );

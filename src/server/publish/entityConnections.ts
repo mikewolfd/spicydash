@@ -24,6 +24,7 @@ import {
   type FiledController,
   type FiledNames,
 } from '../../utils/entities/connectionFiles.ts';
+import { CONNECTION_COUNT_FILE, countConnectionsIn } from '../../utils/entities/connectionCount.ts';
 import { trimmedText } from '../../utils/entities/dossierHelpers.ts';
 import { fetchPublicationV2 } from '../../utils/entities/manifest.ts';
 import {
@@ -586,10 +587,14 @@ export async function buildEntityConnectionFiles(
     manifestUrl ?? (process.env.VITE_SPICYENTITIES_PUBLICATION_URL?.trim() || undefined);
   const manifest = await fetchPublicationV2(effectiveManifestUrl, options);
   const shardsConfig = await resolvePublishedEntityShards(manifest, options);
+  const addSmallFiles = async () => {
+    await files.addPage(ENTITY_SHARDS_CONFIG_FILE, shardsConfig);
+    await files.addPage(CONNECTION_COUNT_FILE, countConnectionsIn(manifest));
+  };
   if (shardsConfig.mode === 'remote') {
     await files.removeFolder?.(DEFAULT_CONNECTIONS_PREFIX);
     await files.removeFolder?.(DEFAULT_NAMES_PREFIX);
-    await files.addPage(ENTITY_SHARDS_CONFIG_FILE, shardsConfig);
+    await addSmallFiles();
     console.log(
       `[publish] entities: offloaded to remote R2 site-shards at ${shardsConfig.baseUrl} (release ${manifest.releaseId}; skipped local entity-connections/ and entity-names/)`
     );
@@ -640,5 +645,5 @@ export async function buildEntityConnectionFiles(
       addCredit(String(row.object_entity_id).trim(), credit);
     },
   });
-  await files.addPage(ENTITY_SHARDS_CONFIG_FILE, shardsConfig);
+  await addSmallFiles();
 }

@@ -15,6 +15,7 @@ import {
   countConnections,
   emptyConnectionLists,
   listOfConnection,
+  setAsideOwnershipConflicts,
   type ConnectionLists,
 } from './connectionLists.ts';
 import {
@@ -67,6 +68,7 @@ function listConnections(
       });
     }
   }
+  setAsideOwnershipConflicts(lists);
   return lists;
 }
 
@@ -189,7 +191,7 @@ export async function loadEntityDossier(
       ])
     : [[], []];
   const controller = filed?.entity?.controller;
-  const { ownershipTree, relationships, totals, hidden } = live ?? listConnections(filed?.entity, options);
+  const { ownershipTree, relationships, totals, hidden, hasDisputedOwnership } = live ?? listConnections(filed?.entity, options);
 
   return {
     found,
@@ -216,6 +218,7 @@ export async function loadEntityDossier(
     relationships,
     totals,
     hidden,
+    ...(hasDisputedOwnership ? { hasDisputedOwnership } : {}),
     connectionsReleaseId: filed && filed.releaseId !== manifest.releaseId ? filed.releaseId : null,
     warnings,
     provenance: {

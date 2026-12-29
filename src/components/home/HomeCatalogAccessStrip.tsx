@@ -1,6 +1,8 @@
 import { AI_GUIDE_HREF } from '../../config/siteLinks';
 import { Database, MessageCircleQuestion } from 'lucide-react';
+import { SITE_NAME } from '../../data/siteName';
 import type { LiveDdkIndex } from '../../types/catalog';
+import { useConnectionCount } from '../../hooks/useConnectionCount';
 import { DDK_CATALOG_WEB_URL, DDK_POINTER_URL } from '../../utils/ddkBridge';
 import { formatCatalogSize } from '../../utils/formatters';
 import { HOME_AI_QUESTIONS } from '../../utils/aiQuestions';
@@ -21,6 +23,7 @@ interface HomeCatalogAccessStripProps {
 export function HomeCatalogAccessStrip({
   liveDdkIndex,
 }: HomeCatalogAccessStripProps) {
+  const connectionCount = useConnectionCount();
   return (
     <section
       id="ask-your-own"
@@ -35,7 +38,16 @@ export function HomeCatalogAccessStrip({
       </h2>
       <p className="mt-1 mb-5 text-sm text-ink-secondary">
         The same public records, from Medicare drug spending to foreign aid, can answer many more
-        questions. Pick one, and we write the prompt for your AI app.
+        questions. {connectionCount && (
+          <>
+            {SITE_NAME} also has{' '}
+            <a href="#/entities" className="font-medium text-link underline underline-offset-2">
+              {connectionCount} connections
+            </a>{' '}
+            between people, companies and agencies.{' '}
+          </>
+        )}
+        Pick a question, and we write the prompt for your AI app.
       </p>
       <AskAiQuestionList questions={HOME_AI_QUESTIONS} className="mb-5" />
       <Card>

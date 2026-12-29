@@ -126,7 +126,6 @@ export function transformForeignFootprint(
         label: 'No end date reported',
         value: withoutEnd.length,
         plainNote: 'Registrations without an end date on file',
-        scopeNote: 'Not proof that they are still active',
         stafferNote: 'fara_foreign_principals · blank termination date',
       }),
       countStat({
@@ -148,7 +147,7 @@ export function transformForeignFootprint(
     comparisonChart: {
       id: 'foreign-fara-countries',
       title: 'Countries with the most foreign agent registrations',
-      subtitle: `Registrations with the Justice Department from ${dates}, including ended ones. One client can be registered many times.`,
+      subtitle: `Registrations with the Justice Department from ${dates}, including ended ones.`,
       sourceTable: 'fara_foreign_principals',
       primarySeriesName: 'Registrations',
       unit: 'count',

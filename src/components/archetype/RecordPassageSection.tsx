@@ -24,7 +24,7 @@ export function RecordPassageSection({ passage }: { passage: RecordPassage }) {
       </div>
       <p className="mt-3 text-sm text-ink-secondary">
         {credit}
-        {isCut && ' Our copy has only the beginning.'}
+        {isCut && ' SpicyGov has only the beginning.'}
         {isCut && more && (
           <>
             {' '}

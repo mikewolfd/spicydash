@@ -531,7 +531,9 @@ export interface TopicAdviceItem {
 
 export interface TopicRulesSection {
   openForComment: TopicRuleItem[];
+  /** Rules that took comments on `asOf`, the day the page's file was made. */
   openCount: number;
+  asOf?: string;
   latest: TopicRuleItem[];
   proposedPastYear: number;
   finalPastYear: number;

@@ -8,6 +8,7 @@ import type { KeyStat } from '../types/visualizations.ts';
 import { formatOrdinal } from '../utils/civicPrimitives.ts';
 import { hasCongressEnded, soFar } from '../utils/congressCalendar.ts';
 import { formatUsdCompact } from '../utils/formatters.ts';
+import { formatReadableDate } from '../utils/homepageFormatting.ts';
 import { countOf } from '../utils/joinNames.ts';
 import type { TopicEvidenceSet, TopicLobbyingEvidence, TopicRulesEvidence } from './crsTopicEvidence.ts';
 
@@ -99,7 +100,7 @@ function describeRecentRules(evidence: TopicEvidenceSet, today: string): string 
   }
   const published = `Agencies published ${[proposed, final].map((count, i) => countOf(count, i === 0 ? 'proposed rule' : 'final rule').replace(/^0 /, 'no ')).join(' and ')} on this in the past 12 months.`;
   return open > 0
-    ? `${published} ${open === 1 ? 'One is' : `${open.toLocaleString('en-US')} are`} open for public comment now.`
+    ? `${published} ${open === 1 ? 'One was' : `${open.toLocaleString('en-US')} were`} open for public comment on ${formatReadableDate(today)}.`
     : published;
 }
 
@@ -130,7 +131,7 @@ function describeRecentBills(facts: TopicBillFacts, today: string): string {
 /** What changed lately, in up to four short sentences. */
 export function buildTopicSummary(facts: TopicBillFacts, evidence: TopicEvidenceSet, today: string): string {
   const text = [describeRecentRules(evidence, today), describeRecentBills(facts, today)].filter(Boolean).join(' ');
-  return text || `Our records hold little on “${facts.topicName}” yet. What there is appears below.`;
+  return text || `SpicyGov has little on “${facts.topicName}” yet. What there is appears below.`;
 }
 
 function countTile(label: string, count: number, unit: string | undefined, plainNote: string, stafferNote: string): KeyStat {
@@ -156,7 +157,7 @@ export function buildTopicStats(facts: TopicBillFacts, evidence: TopicEvidenceSe
         'Open for comment',
         rules.openForComment.length,
         rules.openForComment.length === 1 ? 'rule' : 'rules',
-        'Rules on this subject that still take public comments.',
+        `Rules on this subject taking public comments on ${formatReadableDate(today)}.`,
         'federal_register_documents · comments_close_on not passed'
       ),
       countTile(
@@ -240,13 +241,13 @@ export function buildTopicNotes(
   } else if (reports.state === 'not_mapped') {
     notes.reports = `GAO has no subject that matches ${topicName}, so no reports were looked up.`;
   } else if (reports.reports.length === 0 && reports.openRecommendations.length === 0) {
-    notes.reports = `No GAO reports in our data are listed under ${topicName}.`;
+    notes.reports = `No GAO reports on SpicyGov are listed under ${topicName}.`;
   }
 
   if (!facts.isBillSubject) {
     notes.bills = `Congress does not use ${topicName} as a subject on bills, so no bills were looked up.`;
   } else if (facts.totalBills === 0) {
-    notes.bills = `No bills in our data are listed under ${topicName}.`;
+    notes.bills = `No bills on SpicyGov are listed under ${topicName}.`;
   }
   if (facts.committees.length === 0) {
     notes.committees = `No committee has received ${topicName} bills in the current or previous Congress.`;
@@ -260,7 +261,7 @@ export function buildTopicNotes(
   } else if (lobbying.state === 'not_mapped') {
     notes.lobbying = `We have not linked any Senate lobbying issue to ${topicName}, so no lobbying reports were looked up.`;
   } else if (lobbying.issues.length === 0) {
-    notes.lobbying = `No lobbying reports in our data list an issue related to ${topicName}.`;
+    notes.lobbying = `No lobbying reports on SpicyGov list an issue related to ${topicName}.`;
   }
   return notes;
 }

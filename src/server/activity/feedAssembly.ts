@@ -88,7 +88,7 @@ export function describeActivityScope(
   return [
     'We’ve included the newest records from a sampling of sources. This is not a full list of updates to all the data.',
     noneRecent.length > 0
-      ? `Our data has nothing from the latest ${windowDays} days for ${joinNames(noneRecent)}.`
+      ? `SpicyGov has nothing from the latest ${windowDays} days for ${joinNames(noneRecent)}.`
       : '',
     noneRecentInNewestRows.length > 0
       ? `The newest rows we read have nothing from the latest ${windowDays} days for ${joinNames(noneRecentInNewestRows)}.`

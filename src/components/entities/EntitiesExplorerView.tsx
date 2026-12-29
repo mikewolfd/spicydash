@@ -7,7 +7,7 @@ import type {
   EntitiesTab,
   PublicationV2Manifest,
 } from '../../types/spicyEntities.ts';
-import { aiQuestionsOfDashboard } from '../../utils/aiQuestions.ts';
+import { aiIntroOfDashboard, aiQuestionsOfDashboard } from '../../utils/aiQuestions.ts';
 import { loadExampleNames } from '../../utils/entities/connectionFiles.ts';
 import {
   entitiesRouteHref,
@@ -220,7 +220,7 @@ export function EntitiesExplorerView({
           />
         )}
 
-        <NextQuestions askAi={aiQuestionsOfDashboard('company-ownership-and-boards')} questions={withGeneralQuestions([], '#/entities')} className="pt-4" />
+        <NextQuestions askAi={aiQuestionsOfDashboard('company-ownership-and-boards')} askAiIntro={aiIntroOfDashboard('company-ownership-and-boards')} questions={withGeneralQuestions([], '#/entities')} className="pt-4" />
       </main>
     </div>
   );
