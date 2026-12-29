@@ -105,10 +105,11 @@ test('FEC fines are a dollar total of distinct matters and say so', () => {
     ]),
     table([{ filing_uuid: 'u1' }, { filing_uuid: 'u1' }])
   );
-  const [matters, fines, filings] = pickStats(out, ['fec-matters', 'fec-fines', 'conviction-filings']);
+  const [matters, filings] = pickStats(out, ['fec-matters', 'conviction-filings']);
   assert.equal(matters.value, '2');
-  assert.deepEqual([fines.value, fines.unitKind], ['$8,165', 'usd']);
-  assert.match(fines.label, /fines set by the FEC/);
+  assert.match(matters.plainNote ?? '', /small part of all FEC cases/);
+  // A few recent fines must not be added up as if they were all.
+  assert.doesNotMatch(JSON.stringify([out.stats, out.cardHeadline, out.cardSummary]), /\$8,165/);
   assert.equal(filings.value, '1');
 });
 
