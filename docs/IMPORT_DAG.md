@@ -7,8 +7,8 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **956** (724 app/script, 232 tests) |
-| Total lines of code | **177,014** |
-| Total internal edges | **5411** (4275 runtime/side-effect/dynamic, 1136 type-only, 92 dynamic) |
+| Total lines of code | **177,025** |
+| Total internal edges | **5412** (4276 runtime/side-effect/dynamic, 1136 type-only, 92 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **2** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -21,13 +21,13 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 flowchart TD
   L0_config["L0 config\n4 files · 135 lines"]
   L1_types["L1 types\n15 files · 2,654 lines"]
-  L2_data["L2 data\n34 files · 5,394 lines"]
+  L2_data["L2 data\n34 files · 5,398 lines"]
   L3_utils["L3 utils\n203 files · 47,893 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n26 files · 4,850 lines"]
   L4_server_core["L4 server-core\n12 files · 2,006 lines"]
   L5_server_domain["L5 server-domain\n372 files · 67,547 lines"]
-  L5_ui_components["L5 ui-components\n226 files · 33,784 lines"]
+  L5_ui_components["L5 ui-components\n226 files · 33,791 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 402 lines"]
   L7_root_config["L7 root-config\n1 files · 38 lines"]
@@ -59,7 +59,7 @@ flowchart TD
   L5_server_domain -->|199| L4_server_core
   L5_ui_components -->|14| L0_config
   L5_ui_components -->|179| L1_types
-  L5_ui_components -->|60| L2_data
+  L5_ui_components -->|61| L2_data
   L5_ui_components -->|306| L3_utils
   L5_ui_components -->|3| L4_context
   L5_ui_components -->|40| L4_hooks
@@ -1248,8 +1248,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/home/homeSections.test.tsx`, `src/components/SearchHomeView.tsx`
 
 ### `src/components/home/HomeHeroSection.tsx`
-- **Layer:** L5 ui-components · **Lines:** 219 · **Fan-out:** 10 · **Fan-in:** 2
-- **Imports (internal):** `src/components/ActionDestination.tsx`, `src/components/ai/AskAiButton.tsx`, `src/components/SearchBar.tsx`, `src/components/ui/TermDef.tsx`, `src/data/siteName.ts`, `src/hooks/useMediaQuery.ts`, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/dataTypeVisuals.ts`, `src/utils/destinationModel.ts`
+- **Layer:** L5 ui-components · **Lines:** 226 · **Fan-out:** 11 · **Fan-in:** 2
+- **Imports (internal):** `src/components/ActionDestination.tsx`, `src/components/ai/AskAiButton.tsx`, `src/components/SearchBar.tsx`, `src/components/ui/TermDef.tsx`, `src/data/searchStartRecords.ts`, `src/data/siteName.ts`, `src/hooks/useMediaQuery.ts`, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/dataTypeVisuals.ts`, `src/utils/destinationModel.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/components/home/homeSections.test.tsx`, `src/components/SearchHomeView.tsx`
 
@@ -1912,9 +1912,9 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/hooks/useSearchResults.ts`, `src/server/dossiers/batch1Dossiers.test.ts`, `src/utils/searchQuery.ts`
 
 ### `src/data/searchStartRecords.ts`
-- **Layer:** L2 data · **Lines:** 68 · **Fan-out:** 1 · **Fan-in:** 1
+- **Layer:** L2 data · **Lines:** 72 · **Fan-out:** 1 · **Fan-in:** 2
 - **Imports (internal):** `src/types/navigation.ts` *(type)*
-- **Imported by:** `src/components/search/SearchStart.tsx`
+- **Imported by:** `src/components/home/HomeHeroSection.tsx`, `src/components/search/SearchStart.tsx`
 
 ### `src/data/sisterSites.ts`
 - **Layer:** L2 data · **Lines:** 42 · **Fan-out:** 1 · **Fan-in:** 5
