@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **959** (725 app/script, 234 tests) |
-| Total lines of code | **178,086** |
+| Total lines of code | **178,149** |
 | Total internal edges | **5453** (4314 runtime/side-effect/dynamic, 1139 type-only, 91 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **2** |
@@ -26,7 +26,7 @@ flowchart TD
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n26 files · 4,850 lines"]
   L4_server_core["L4 server-core\n12 files · 2,006 lines"]
-  L5_server_domain["L5 server-domain\n373 files · 68,047 lines"]
+  L5_server_domain["L5 server-domain\n373 files · 68,110 lines"]
   L5_ui_components["L5 ui-components\n226 files · 33,879 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 402 lines"]
@@ -134,7 +134,7 @@ None detected.
 | `src/components/sources/SourceDetailView.tsx` | L5 ui-components | 236 | 26 | 0 |
 | `src/server/dossiers/dossierTransforms.test.ts` | L5 server-domain | 491 | 26 | 2 |
 | `src/components/entities/PowerDiffView.tsx` | L5 ui-components | 560 | 24 | 1 |
-| `src/server/dossiers/archetypes/memberOfCongressDossier.ts` | L5 server-domain | 685 | 24 | 0 |
+| `src/server/dossiers/archetypes/memberOfCongressDossier.ts` | L5 server-domain | 692 | 24 | 0 |
 | `src/server/insights/extended/registry.ts` | L5 server-domain | 162 | 24 | 0 |
 
 ## Zero-Importer Non-Test Files (Entry Points, Scripts & Potential Orphans)
@@ -2341,7 +2341,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/crsTopicData.ts`, `src/server/crsTopicEvidence.ts` *(type)*, `src/server/crsTopics.test.ts`, `src/server/explorers/explorerEntityLinking.ts`, `src/server/topicBriefing.ts`, `src/server/topicDirectory.ts`
 
 ### `src/server/crsTopicData.ts`
-- **Layer:** L5 server-domain · **Lines:** 639 · **Fan-out:** 8 · **Fan-in:** 8
+- **Layer:** L5 server-domain · **Lines:** 638 · **Fan-out:** 8 · **Fan-in:** 8
 - **Imports (internal):** `src/config/catalogUrls.ts`, `src/server/core/parquetSlice.ts`, `src/server/crsTopicCrosswalk.ts`, `src/server/manifestService.ts`, `src/server/topicStages.ts`, `src/utils/civicPrimitives.ts`, `src/utils/topicSlug.ts`, `src/utils/ttlCache.ts`
 - **Imports (external):** `hyparquet`, `hyparquet-compressors`
 - **Imported by:** `scripts/dataTruthCases.ts`, `src/server/crsTopicEvidence.ts`, `src/server/crsTopics.test.ts`, `src/server/crsTopicService.ts`, `src/server/crsTopicTables.ts` *(type)*, `src/server/topicBills.ts` *(type)*, `src/server/topicBriefing.ts` *(type)*, `src/server/topicEvidence.test.ts`
@@ -2646,7 +2646,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/dossiers/archetypes/memberOfCongressDossier.ts`, `src/server/dossiers/archetypes/peopleAndProviders.test.ts`, `src/server/publish/billPageFiles.test.ts`, `src/server/publish/lookupTables.ts`, `src/server/publish/sitePages.ts`
 
 ### `src/server/dossiers/archetypes/memberOfCongressDossier.ts`
-- **Layer:** L5 server-domain · **Lines:** 685 · **Fan-out:** 24 · **Fan-in:** 6
+- **Layer:** L5 server-domain · **Lines:** 692 · **Fan-out:** 24 · **Fan-in:** 6
 - **Imports (internal):** `src/data/archetypeRegistry.ts` *(type)*, `src/server/core/parquetSlice.ts`, `src/server/directory.ts`, `src/server/dossiers/archetypes/fecProfiles.ts`, `src/server/dossiers/archetypes/memberCampaignMoney.ts`, `src/server/dossiers/archetypes/memberDisclosures.ts`, `src/server/dossiers/archetypes/memberOfficeSpending.ts`, `src/server/dossiers/archetypes/memberScorecards.ts`, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/fullTableReads.ts`, `src/server/dossiers/reportedValues.ts`, `src/server/dossiers/sameNameChoices.ts`, `src/server/logger.ts`, `src/server/manifestService.ts`, `src/types/coverage.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/civicLabelFormatters.ts`, `src/utils/civicPrimitives.ts`, `src/utils/congressCalendar.ts`, `src/utils/coverageDisplay.ts`, `src/utils/displayNormalization.ts`, `src/utils/recordDates.ts`
 - **Imported by:** `src/server/dossiers/archetypes/entityGraphDossier.ts`, `src/server/dossiers/archetypes/peopleAndProviders.test.ts`, `src/server/dossiers/dossierTransforms.test.ts`, `src/server/dossiers/registry.ts`, `src/server/dossiers/unreadableSources.test.ts`, `src/server/publish/lookupTables.ts`
 
@@ -2692,7 +2692,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/dossiers/archetypes/atlasConceptDossier.ts`, `src/server/dossiers/archetypes/recordPages.test.ts`, `src/server/dossiers/dossierTransforms.test.ts`, `src/server/publish/lookupTables.ts`
 
 ### `src/server/dossiers/archetypes/peopleAndProviders.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 291 · **Fan-out:** 9 · **Fan-in:** 0
+- **Layer:** L5 server-domain · **Lines:** 305 · **Fan-out:** 9 · **Fan-in:** 0
 - **Imports (internal):** `src/data/archetypeRegistry.ts`, `src/server/dossiers/archetypes/healthcareProviderDossier.ts`, `src/server/dossiers/archetypes/memberDisclosures.ts`, `src/server/dossiers/archetypes/memberOfCongressDossier.ts`, `src/server/dossiers/archetypes/memberScorecards.ts`, `src/server/explorers/datasets/threeBranchTradingExplorer.ts`, `src/server/memberSeatLookup.ts`, `src/server/scorecardScores.ts`, `src/utils/profileAtAGlance.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
@@ -2844,13 +2844,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/dossiers/definedRecords/index.ts`
 
 ### `src/server/dossiers/definedRecords/nonprofit.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 25 · **Fan-out:** 3 · **Fan-in:** 0
+- **Layer:** L5 server-domain · **Lines:** 44 · **Fan-out:** 3 · **Fan-in:** 0
 - **Imports (internal):** `src/data/archetypeRegistry.ts`, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/nonprofit.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/server/dossiers/definedRecords/nonprofit.ts`
-- **Layer:** L5 server-domain · **Lines:** 155 · **Fan-out:** 11 · **Fan-in:** 4
+- **Layer:** L5 server-domain · **Lines:** 173 · **Fan-out:** 11 · **Fan-in:** 4
 - **Imports (internal):** `src/data/nonprofitFields.ts`, `src/server/core/lookupFiles.ts` *(type)*, `src/server/dossiers/definedRecords/buildDefinedRecord.ts`, `src/server/dossiers/definedRecords/pageSpec.ts` *(type)*, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/keyedReads.ts`, `src/types/navigation.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/formatters.ts`, `src/utils/joinNames.ts`
 - **Imported by:** `src/server/dossiers/archetypes/entityGraphDossier.ts`, `src/server/dossiers/definedRecords/index.ts`, `src/server/dossiers/definedRecords/nonprofit.test.ts`, `src/server/publish/nonprofitJoins.ts`
 
@@ -3651,7 +3651,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/server/insights/extended/execLegFriction.ts`
-- **Layer:** L5 server-domain · **Lines:** 269 · **Fan-out:** 7 · **Fan-in:** 4
+- **Layer:** L5 server-domain · **Lines:** 272 · **Fan-out:** 7 · **Fan-in:** 4
 - **Imports (internal):** `src/server/insights/extended/extendedHelpers.ts`, `src/server/insights/insightStats.ts`, `src/types/entities.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/displayNormalization.ts`, `src/utils/officialUrlComposer.ts`
 - **Imported by:** `src/server/chartTableFilters.test.ts`, `src/server/insights/extended/disclosureAndCourtTransforms.test.ts`, `src/server/insights/extended/extendedTransforms.test.ts`, `src/server/insights/extended/registry.ts`
 
@@ -3661,7 +3661,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/dashboardMeasures.test.ts`, `src/server/insights/extended/awardRecipients.ts`, `src/server/insights/extended/billDiffs.ts`, `src/server/insights/extended/campaignFundraisers.ts`, `src/server/insights/extended/contractingAtlas.ts`, `src/server/insights/extended/corporateDistress.ts`, `src/server/insights/extended/execLegFriction.ts`, `src/server/insights/extended/extendedTransforms.test.ts`, `src/server/insights/extended/fecFaraEnforcement.ts`, `src/server/insights/extended/foreignFootprint.ts`, `src/server/insights/extended/gaoOversight.ts`, `src/server/insights/extended/judicialRecusal.ts`, `src/server/insights/extended/judiciaryPrecedent.ts`, `src/server/insights/extended/loperBrightRisk.ts`, `src/server/insights/extended/nonprofitGrantFlow.ts`, `src/server/insights/extended/officeSpending.ts`, `src/server/insights/extended/providerIntegrity.ts`, `src/server/insights/extended/registry.ts` *(type)*, `src/server/insights/extended/secEnforcement.ts` *(type)*, `src/server/insights/extended/telecomIndependent.ts`, `src/server/insights/extended/threeBranchTrading.ts`, `src/server/liveDataReadiness.test.ts`, `src/server/liveInsightsService.ts`, `src/server/providerOwnership.ts` *(type)*
 
 ### `src/server/insights/extended/extendedTransforms.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 267 · **Fan-out:** 13 · **Fan-in:** 0
+- **Layer:** L5 server-domain · **Lines:** 270 · **Fan-out:** 13 · **Fan-in:** 0
 - **Imports (internal):** `src/data/dashboardDirectory.ts`, `src/server/dashboardSources.ts`, `src/server/insights/extended/billDiffs.ts`, `src/server/insights/extended/contractingAtlas.ts`, `src/server/insights/extended/corporateDistress.ts`, `src/server/insights/extended/execLegFriction.ts`, `src/server/insights/extended/extendedHelpers.ts`, `src/server/insights/extended/gaoOversight.ts`, `src/server/insights/extended/nonprofitGrantFlow.ts`, `src/server/insights/extended/registry.ts`, `src/server/insights/insightStats.ts`, `src/server/insights/mergedInsights.ts`, `src/types/entities.ts` *(type)*
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*

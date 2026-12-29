@@ -56,7 +56,10 @@ function ordersByPresident(rows: Record<string, unknown>[]): PresidentOrders[] {
 
 /** A president with two separate terms gets two spans, or the bar would run through the term between them. */
 function describeTerms(p: PresidentOrders, all: readonly PresidentOrders[]): string {
-  const between = all.find((other) => other.firstSigned > p.firstSigned && other.lastSigned < p.lastSigned && other !== p);
+  if (p.name === NO_PRESIDENT) return readableSpan([p.firstSigned, p.lastSigned]);
+  const between = all.find(
+    (other) => other.name !== NO_PRESIDENT && other !== p && other.firstSigned > p.firstSigned && other.lastSigned < p.lastSigned
+  );
   if (!between) return readableSpan([p.firstSigned, p.lastSigned]);
   const before = p.dates.filter((day) => day < between.firstSigned);
   const after = p.dates.filter((day) => day > between.lastSigned);

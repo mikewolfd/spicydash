@@ -210,7 +210,6 @@ const COMMITTEE_COLUMNS = ['bill_id', 'system_code', 'name', 'chamber', 'is_subc
 
 const RECENT_BILLS_KEPT = 30;
 
-/** Stages the bill records use for a bill that has not left committee. */
 function compareNewestAction(a: TopicBill, b: TopicBill): number {
   return b.latestActionDate.localeCompare(a.latestActionDate) || b.congress - a.congress;
 }

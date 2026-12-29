@@ -266,13 +266,20 @@ export function buildMemberDossierTables(
   return tables;
 }
 
+const MAX_CONTINUOUS_TERM_GAP_MS = 31 * 86_400_000;
+
 function describeServiceSpan(memberTerms: RawDossierRow[], listedOn = ''): string {
   // Someone who left and came back gets one span for each time, or the years away would count as service
   const spans: { start: string; end: string }[] = [];
   const terms = memberTerms.map((t) => ({ start: s(t.term_start), end: s(t.term_end) })).filter(({ start }) => start);
   for (const { start, end } of terms.sort((a, b) => a.start.localeCompare(b.start))) {
     const last = spans.at(-1);
-    if (last && (!last.end || Number(start.slice(0, 4)) - Number(last.end.slice(0, 4)) < 1)) {
+    const startMs = Date.parse(start);
+    const endMs = last?.end ? Date.parse(last.end) : NaN;
+    const continuous = Boolean(
+      last && (!last.end || (Number.isFinite(startMs) && Number.isFinite(endMs) && startMs - endMs <= MAX_CONTINUOUS_TERM_GAP_MS))
+    );
+    if (continuous && last) {
       if (!end || (last.end && end > last.end)) last.end = end;
     } else spans.push({ start, end });
   }

@@ -54,13 +54,31 @@ function grantFields(label: string): TableField[] {
 const howMany = (count: unknown, listed: number, noun: string): string =>
   n(count) > listed ? `The ${listed} largest of ${countOf(n(count), noun)}, by all grants in the returns that we have.` : 'All grants in the returns that we have, largest first.';
 
+const MIN_FORM990_YEAR = 1990;
+const MAX_MISSING_GAP_YEARS = 25;
+const MAX_MISSING_YEARS_LISTED = 10;
+
 /** The table alone would read as complete. */
 function describeMissingYears(row: RawDossierRow): string {
-  const years = new Set(returnsOf(row).map(({ end }) => Number(s(end).slice(0, 4))).filter(Boolean));
-  if (years.size === 0) return '';
+  const maxYear = new Date().getUTCFullYear() + 1;
+  const years = new Set(
+    returnsOf(row)
+      .map(({ end }) => Number(s(end).slice(0, 4)))
+      .filter((year) => Number.isInteger(year) && year >= MIN_FORM990_YEAR && year <= maxYear)
+  );
+  if (years.size < 2) return '';
   const first = Math.min(...years);
-  const missing = Array.from({ length: Math.max(...years) - first }, (_, i) => first + i).filter((year) => !years.has(year));
-  return missing.length > 0 ? `We have no return for ${joinNames(missing.map(String))}.` : '';
+  const last = Math.max(...years);
+  const span = last - first;
+  if (span > MAX_MISSING_GAP_YEARS) {
+    return `Only ${years.size} yearly returns are listed between ${first} and ${last}.`;
+  }
+  const missing = Array.from({ length: span }, (_, i) => first + i).filter((year) => !years.has(year));
+  if (missing.length === 0) return '';
+  if (missing.length > MAX_MISSING_YEARS_LISTED) {
+    return `We have no return for ${missing.length} years between ${first} and ${last}.`;
+  }
+  return `We have no return for ${joinNames(missing.map(String))}.`;
 }
 
 const TABLES = [
