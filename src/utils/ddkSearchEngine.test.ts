@@ -623,13 +623,20 @@ describe('search visibility and availability across requests', () => {
       const engine = createDdkSearchEngine({ fallback: makeFallback(), fetchImpl: async () => Response.json({
         rows: [visible], skippedCatalogs: reasons.map((reason) => ({ catalogId: 'spicyregs', reason })),
       }) });
-      return Boolean((await engine.search('coverage', { exact: false })).degraded);
+      const { degraded, unfinishedTables } = await engine.search('coverage', { exact: false });
+      named = unfinishedTables;
+      return Boolean(degraded);
     };
+    let named: string[] | undefined;
     // The live service sent these two notes with every answer on 2026-12-29.
     assert.equal(await answer(['dockets:older_index', 'gao-reports:long_rows']), false);
     for (const reason of ['dockets:not_fully_searched', 'search_unavailable', 'bills:hidden_columns']) {
       assert.equal(await answer(['dockets:older_index', reason]), true, reason);
+      assert.deepEqual(named, reason === 'dockets:not_fully_searched' ? ['dockets'] : undefined, reason);
     }
+    // Naming one table would hide that a whole catalog is missing as well
+    await answer(['dockets:not_fully_searched', 'search_interrupted']);
+    assert.equal(named, undefined);
   });
 
   it('backs off only for service failures and keeps partial or failed live answers distinct from valid empty ones', async () => {

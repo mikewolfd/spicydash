@@ -288,6 +288,14 @@ describe('SearchResultsView', () => {
     assert.doesNotMatch(document.body.textContent ?? '', /may be incomplete/);
   });
 
+  it('names the sources that the search did not finish', async () => {
+    const matches = [makeMatch(9, 'Federal agency')];
+    respondWith(() => searchAnswer({ degraded: true, matches, unfinishedTables: ['oira-meetings', 'unified-agenda'] }));
+    const screen = await renderResults('agenda');
+    await screen.findByText('The search ran out of time in White House OIRA stakeholder meetings and Federal rulemaking agenda. Matches there may be missing.');
+    assert.ok(screen.getByRole('button', { name: 'Try again' }));
+  });
+
   it('says what search leaves out when nothing is found', async () => {
     respondWith(() => searchAnswer({ query: 'zzzz' }));
     const screen = await renderResults('zzzz');

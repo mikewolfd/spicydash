@@ -5,8 +5,10 @@ import { useSearchResults } from '../hooks/useSearchResults';
 import type { EntityArchetypeId } from '../types/navigation';
 import type { InsightDashboard, TopicLens } from '../types/entities';
 import { aiQuestionsOfDashboard } from '../utils/aiQuestions';
+import { joinNamesUpTo } from '../utils/joinNames';
 import { buildSearchNextQuestions } from '../utils/pageNextQuestions';
 import { SEARCH_COVERAGE_NOTE } from '../utils/siteSearch';
+import { findSourceTable } from '../utils/sourceTableNames';
 import { SearchBar } from './SearchBar';
 import { NameAnswerCards } from './search/NameAnswerCard';
 import { SearchDashboardsSection } from './search/SearchDashboardsSection';
@@ -49,9 +51,19 @@ interface SearchResultsViewProps {
   topics?: TopicLens[];
 }
 
+const MOST_NAMED_SOURCES = 3;
+
+/** Names what was not searched in full, so the reader can tell whether it matters to them. */
+function incompleteSearchText(unfinishedTables: string[]): string {
+  const titles = [...new Set(unfinishedTables.map((table) => findSourceTable(table)?.title ?? ''))];
+  if (titles.length === 0 || titles.includes('')) return 'Some sources could not finish the search. These results may be incomplete.';
+  return `The search ran out of time in ${joinNamesUpTo(titles, MOST_NAMED_SOURCES, 'sources')}. Matches there may be missing.`;
+}
+
 function SearchResultsNotices({
   livePending,
   degraded,
+  unfinishedTables,
   correction,
   aliasNote,
   intentNote,
@@ -61,6 +73,7 @@ function SearchResultsNotices({
 }: {
   livePending: boolean;
   degraded: boolean;
+  unfinishedTables: string[];
   correction: { reason: string; originalQuery: string } | null;
   aliasNote: string | null;
   intentNote: { modifier: string; label: string; href: string } | null;
@@ -100,7 +113,7 @@ function SearchResultsNotices({
             </button>
           }
         >
-          Some sources could not finish the search. These results may be incomplete.
+          {incompleteSearchText(unfinishedTables)}
         </Notice>
       )}
       {aliasNote && !livePending && !degraded && !correction && hasResults && (
@@ -282,6 +295,7 @@ export function SearchResultsView({
       <SearchResultsNotices
         livePending={results.livePending}
         degraded={results.degraded}
+        unfinishedTables={results.unfinishedTables}
         correction={results.correction}
         aliasNote={results.aliasNote}
         intentNote={results.intentNote ?? null}

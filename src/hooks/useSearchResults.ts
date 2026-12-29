@@ -53,6 +53,7 @@ function buildSearchHeadingText(args: {
 interface SearchMeta {
   livePending: boolean;
   degraded: boolean;
+  unfinishedTables: string[];
   liveMatches: LiveSearchMatch[];
   nameAnswers: NameAnswer[];
   identifierNote: string | null;
@@ -68,6 +69,7 @@ function mapResponseToMeta(res: MultiCatalogSearchResponse | undefined): SearchM
   return {
     livePending: Boolean(res?.livePending),
     degraded: Boolean(res?.degraded),
+    unfinishedTables: res?.unfinishedTables ?? [],
     liveMatches: res?.matches ?? [],
     nameAnswers: res?.nameAnswers ?? [],
     identifierNote: res?.identifierNote ?? null,
