@@ -48,7 +48,7 @@ function TopicOrigin({ briefing }: { briefing: TopicBriefingPayload }) {
           {i > 0 && ' and '}
           <a
             href={`#/topic/${encodeURIComponent(parent.slug)}`}
-            className="text-link underline-offset-2 hover:underline"
+            className="text-link underline underline-offset-2"
           >
             {parent.name}
           </a>

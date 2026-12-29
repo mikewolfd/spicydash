@@ -287,7 +287,10 @@ describe('TopicLensView states', () => {
     assert.equal(screen.getByRole('link', { name: 'H.R. 9: Medicare Card Act' }).getAttribute('href'), '#/entity/bill-diff/119-hr-9');
     assert.ok(screen.getByText('GAO priority'));
     assert.ok(screen.getByText('Some rules on Medicare are missing here.'));
-    assert.equal(screen.getByRole('link', { name: 'Health' }).getAttribute('href'), '#/topic/health');
+    const parentLink = screen.getByRole('link', { name: 'Health' });
+    assert.equal(parentLink.getAttribute('href'), '#/topic/health');
+    assert.ok(parentLink.classList.contains('underline'), 'inline parent topic link must be underlined by default');
+    assert.ok(!parentLink.classList.contains('hover:underline'), 'inline parent topic link must not rely on hover:underline alone');
     assert.doesNotMatch(document.body.textContent ?? '', /How agencies use this term/);
   });
 
