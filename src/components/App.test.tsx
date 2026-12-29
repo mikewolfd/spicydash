@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { PUBLISHED_DASHBOARDS } from '../data/dashboardDirectory';
-import { SITE_INDEPENDENCE_NOTE, SITE_NAME } from '../data/siteName';
+import { SITE_ADDRESS, SITE_INDEPENDENCE_NOTE, SITE_NAME } from '../data/siteName';
+import { SISTER_SITES } from '../data/sisterSites';
 import type { StaleDataNotice } from '../types/navigation';
 import { installTestDom, mockJsonResponse, uninstallTestDom } from '../test/domSetup';
 
@@ -224,6 +225,12 @@ describe('App', () => {
     assert.equal(document.title, `About · ${SITE_NAME}`);
     const footer = screen.getByRole('contentinfo');
     const about = screen.getByRole('main');
+    const entities = within(footer).getByRole('link', { name: 'Entities' });
+    assert.ok(entities.getAttribute('href') === '#/entities' && !entities.hasAttribute('target'));
+    const related = within(footer).getByRole('navigation', { name: 'Related sites' });
+    const sites = within(related).getAllByRole('link') as HTMLAnchorElement[];
+    assert.deepEqual(sites.map((link) => link.href), Object.values(SISTER_SITES).map((site) => site.url));
+    assert.ok(sites.every((link) => link.origin !== new URL(SITE_ADDRESS).origin && link.target === '_blank'));
     assert.equal(within(footer).getByRole('link', { name: 'About' }).getAttribute('href'), '#/about');
     for (const part of [about, footer]) {
       assert.ok(part.textContent?.includes(SITE_INDEPENDENCE_NOTE));

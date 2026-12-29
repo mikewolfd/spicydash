@@ -38,10 +38,4 @@ export const SISTER_SITES = {
     about: 'Follow proposed rules, notices and final rules as agencies publish them.',
     credit: 'The feed draws on the Federal Register.',
   },
-  entities: {
-    name: 'SpicyGov Entities',
-    url: 'https://spicygov.ai/entities/',
-    about: 'Trace ownership, lobbying and other connections between organizations.',
-    credit: 'Part of SpicyGov. Each connection points back to the records behind it.',
-  },
 } as const satisfies Record<string, SisterSite>;

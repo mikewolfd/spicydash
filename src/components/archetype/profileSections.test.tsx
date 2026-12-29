@@ -186,6 +186,26 @@ describe('header, history and tiles', () => {
     assert.doesNotMatch(container.textContent ?? '', /0 linked/);
   });
 
+  it('opens the exact company in Entities in the same tab and skips unrecognized IDs', async () => {
+    const { DossierLead } = await import('./DossierLead');
+    const lead = (facts: Partial<LiveArchetypeDossier>) => (
+      <DossierLead archetype="corporate-family" dossier={{ ...COMPANY, ...facts }} />
+    );
+    const view = await renderNode(lead({}));
+    const destination = () => {
+      const link = view.getByRole('link', { name: 'Open in Entities' });
+      assert.ok(!link.hasAttribute('target'));
+      return link.getAttribute('href');
+    };
+    assert.equal(destination(), '#/entities/org%3Arecord-one');
+    view.rerender(lead({ entityId: 'org:canonical', graphNodeId: 'org:node' }));
+    assert.equal(destination(), '#/entities/org%3Acanonical');
+    view.rerender(lead({ key: 'local-only', graphNodeId: 'org:node' }));
+    assert.equal(destination(), '#/entities/org%3Anode');
+    view.rerender(lead({ key: 'local-only', entityId: 'org:../path' }));
+    assert.ok(!view.queryByRole('link', { name: 'Open in Entities' }));
+  });
+
   it('offers witness verification only when a dossier identifies a graph record', async () => {
     const { DossierSources } = await import('./DossierSources');
     const dossier = { ...COMPANY, key: 'agency-report', graphNodeId: undefined };

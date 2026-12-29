@@ -1,7 +1,7 @@
-import type { AriaRole, ReactNode } from 'react';
+import type { AriaRole, ButtonHTMLAttributes, ReactNode } from 'react';
 import { GlossaryText } from './TermDef';
 
-export interface FilterChipProps {
+export interface FilterChipProps extends Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'id' | 'aria-controls' | 'tabIndex'> {
   label: string;
   selected?: boolean;
   active?: boolean;
@@ -27,6 +27,7 @@ export function FilterChip({
   role,
   variant = 'solid',
   className = '',
+  ...tabProps
 }: FilterChipProps) {
   const isSelected = Boolean(selected ?? active);
   const toneClass = disabled
@@ -48,6 +49,7 @@ export function FilterChip({
 
   return (
     <button
+      {...tabProps}
       type="button"
       role={role}
       title={title}
@@ -55,7 +57,7 @@ export function FilterChip({
       aria-selected={role === 'tab' ? isSelected : undefined}
       aria-pressed={role === 'tab' ? undefined : isSelected}
       onClick={onClick}
-      className={`inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center gap-1.5 rounded-md border px-3 font-sans text-sm whitespace-nowrap transition-colors ${toneClass} ${className}`.trim()}
+      className={`inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center gap-1.5 rounded-md border px-3 font-sans text-sm transition-colors ${role === 'tab' ? 'max-w-full whitespace-normal' : 'whitespace-nowrap'} ${toneClass} ${className}`.trim()}
     >
       {icon}
       <span>{title ? label : <GlossaryText text={label} inControl />}</span>

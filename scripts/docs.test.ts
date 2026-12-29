@@ -58,9 +58,22 @@ test('commands named in the standards and README exist in package.json', () => {
 });
 
 test('the IA dashboard table lists exactly the dashboards in the catalog', () => {
-  const table = read('docs/IA_STANDARD.md').split('### Complete Merged Dashboard Table')[1].split('**Final count check')[0];
+  const standard = read('docs/IA_STANDARD.md');
+  const table = standard.split('### Complete Merged Dashboard Table')[1].split('**Final count check')[0];
   const slugs = [...table.matchAll(/^\|[^|]*\| \d+ \| `([a-z-]+)` \|/gm)].map(([, slug]) => slug);
   assert.deepEqual(slugs.sort(), DASHBOARD_CATALOG.map((d) => d.slug).sort());
+  const linking = standard.split('**IA-11 (')[1].split('\n')[0];
+  assert.ok(linking.includes(`**${DASHBOARD_CATALOG.length}** dashboards`));
+});
+
+test('the IA standard includes Entities in both five-link header layouts and marks its routes current', () => {
+  const navigation = read('docs/IA_STANDARD.md').split('**IA-06 (')[1].split('**IA-08 (')[0];
+  assert.match(navigation, /5 primary internal destinations/);
+  for (const layout of ['Desktop', 'Phone']) {
+    const example = navigation.split(`- **${layout} (`)[1].split('\n')[0];
+    assert.match(example, /`Dashboards`.*`Entities`.*`Topics`.*`Recent activity`.*`Search`/);
+  }
+  assert.match(navigation, /#\/entities\/\*.*`Entities`.*aria-current/);
 });
 
 test('capped reads are listed with their table and the smaller of their two limits', () => {

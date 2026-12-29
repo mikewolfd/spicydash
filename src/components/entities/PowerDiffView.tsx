@@ -1,6 +1,6 @@
 import { creditsOf } from '../../utils/entities/publicRecords';
 import { RecordCredits } from '../ui/RecordEvidence';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { DEFAULT_SPICYENTITIES_ORIGIN } from '../../config/catalogUrls.ts';
 import { RELATIONSHIP_GROUPS, RELATIONSHIP_LISTS, relationshipGroupOf } from '../../data/connectionGroups.ts';
 import type {
@@ -22,8 +22,8 @@ import { fetchPowerDiff, powerDiffChoices } from '../../utils/entities/powerDiff
 import { countOf } from '../../utils/joinNames.ts';
 import { formatRecordDate } from '../../utils/recordDates.ts';
 import { AsyncState } from '../ui/AsyncState.tsx';
-import { ChipRow } from '../ui/ChipRow.tsx';
 import { SelectField, TextInput } from '../ui/ControlRow.tsx';
+import { CopyButton } from '../ui/CopyButton.tsx';
 import { FilterChip } from '../ui/FilterChip.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { SectionHeader } from '../ui/SectionHeader.tsx';
@@ -40,6 +40,7 @@ import { MetaLine } from './MetaLine.tsx';
 export interface PowerDiffViewProps {
   manifest: PublicationV2Manifest | null;
   latestOnly?: boolean;
+  fetchImpl?: typeof fetch;
 }
 
 type DiffTabId =
@@ -65,7 +66,7 @@ function ChangeBadge({ kind }: { kind: string }) {
     case 'added':
       return null;
     case 'ended':
-      return <StatusBadge tone="warn">Ended</StatusBadge>;
+      return <StatusBadge tone="warn">No longer listed</StatusBadge>;
     case 'reopened':
       return <StatusBadge tone="info">Active again</StatusBadge>;
     case 'newly_conflicted':
@@ -225,7 +226,7 @@ function RecordChanges({
 function ChangeFigures({ summary }: { summary: PowerDiffV1['summary'] }) {
   const figures: ReadonlyArray<readonly [label: string, value: number]> = [
     ['Connections added', summary.edges_added],
-    ['Connections ended', summary.edges_ended],
+    ['Connections no longer listed', summary.edges_ended],
     ['Active again', summary.edges_reopened],
     ['Sources now disagree', summary.edges_newly_conflicted],
     ['Names added', summary.entities_added],
@@ -248,15 +249,90 @@ const releaseLabel = (release: PowerDiffV1['curr_release']): string =>
     ? `${formatReleaseName(release.release_id).toLowerCase()} (${formatRecordDate(release.published_at.slice(0, 10), 'exact_day')})`
     : formatReleaseName(release.release_id).toLowerCase();
 
-export function PowerDiffView({ manifest, latestOnly }: PowerDiffViewProps) {
-  // A release change invalidates the selection, even if the next index fails.
-  return <PowerDiffPanel key={JSON.stringify([manifest?.releaseId, manifest?.powerDiff])} manifest={manifest} latestOnly={latestOnly} />;
+/** A receipt belongs to the full comparison, regardless of the selected tab or filter. */
+function ChangeReceipt({ diff, url, sha256 }: { diff: PowerDiffV1; url: string; sha256: string }) {
+  const text = [
+    'Verified change receipt',
+    `From ${diff.prev_release.release_id} to ${diff.curr_release.release_id}`,
+    url,
+    `SHA-256 ${sha256}`,
+  ].join('\n');
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-secondary">
+      <p className="min-w-0">Verified SHA-256 <code className="civic-id-wrap">{sha256}</code></p>
+      <CopyButton size="compact" label="Copy verified change receipt" text={text} />
+    </div>
+  );
 }
 
-function PowerDiffPanel({ manifest, latestOnly }: PowerDiffViewProps) {
+function ChangeTabs({ kinds, counts, active, select, children }: {
+  kinds: typeof DIFF_TABS;
+  counts: Record<DiffTabId, number>;
+  active: DiffTabId;
+  select: (id: DiffTabId) => void;
+  children: ReactNode;
+}) {
+  const prefix = useId();
+  function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const current = kinds.findIndex(({ id }) => id === active);
+    const size = kinds.length;
+    let next: number;
+    switch (event.key) {
+      case 'ArrowLeft': next = (current + size - 1) % size; break;
+      case 'ArrowRight': next = (current + 1) % size; break;
+      case 'Home': next = 0; break;
+      case 'End': next = size - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    select(kinds[next].id);
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next].focus();
+  }
+  return (
+    <div className="space-y-3">
+      <div role="tablist" aria-label="Kinds of change" onKeyDown={moveFocus} className="flex flex-wrap gap-2">
+        {kinds.map(({ id, label }) => (
+          <FilterChip
+            key={id}
+            role="tab"
+            id={`${prefix}-tab-${id}`}
+            aria-controls={`${prefix}-panel-${id}`}
+            tabIndex={active === id ? 0 : -1}
+            selected={active === id}
+            label={label}
+            count={counts[id] || undefined}
+            onClick={() => select(id)}
+          />
+        ))}
+      </div>
+      {kinds.map(({ id }) => (
+        <div
+          key={id}
+          id={`${prefix}-panel-${id}`}
+          role="tabpanel"
+          aria-labelledby={`${prefix}-tab-${id}`}
+          hidden={id !== active}
+          className="space-y-4"
+        >
+          {id === active && children}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function PowerDiffView(props: PowerDiffViewProps) {
+  // A release change invalidates the selection, even if the next index fails.
+  const { manifest, latestOnly } = props;
+  return <PowerDiffPanel key={JSON.stringify([manifest?.releaseId, manifest?.powerDiff, latestOnly])} {...props} />;
+}
+
+function PowerDiffPanel({ manifest, latestOnly, fetchImpl }: PowerDiffViewProps) {
   const [entries, setEntries] = useState<PowerDiffIndexEntry[]>([]);
   const [selectedUrl, setSelectedUrl] = useState('');
-  const [diff, setDiff] = useState<PowerDiffV1 | null>(null);
+  const [loaded, setLoaded] = useState<{ url: string; diff: PowerDiffV1; sha256?: string } | null>(null);
+  const diff = loaded?.url === selectedUrl ? loaded.diff : null;
   const [chosenTab, setActiveTab] = useState<DiffTabId | null>(null);
   const [filterQuery, setFilterQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -274,7 +350,7 @@ function PowerDiffPanel({ manifest, latestOnly }: PowerDiffViewProps) {
       }
       return;
     }
-    powerDiffChoices(pointer, expectedOrigin, { signal: controller.signal })
+    powerDiffChoices(pointer, expectedOrigin, { signal: controller.signal, fetchImpl })
       .then((choices) => {
         if (controller.signal.aborted) return;
         setEntries(choices.entries);
@@ -286,38 +362,39 @@ function PowerDiffPanel({ manifest, latestOnly }: PowerDiffViewProps) {
         setLoading(false);
       });
     return () => controller.abort();
-  }, [expectedOrigin, pointer, latestOnly]);
+  }, [expectedOrigin, pointer, latestOnly, fetchImpl]);
 
   useEffect(() => {
     if (!selectedUrl) return;
     const controller = new AbortController();
     const selectedEntry = entries.find((e) => e.url === selectedUrl);
     setLoading(true);
-    setDiff(null);
+    setLoaded(null);
     setErrorMsg(null);
 
     const expectedSha256 =
       selectedEntry?.sha256 ??
       (selectedUrl === pointer?.latestUrl ? pointer?.latestSha256 : undefined);
 
-    fetchPowerDiff(selectedUrl, expectedOrigin, { signal: controller.signal, expectedSha256 })
+    fetchPowerDiff(selectedUrl, expectedOrigin, { signal: controller.signal, expectedSha256, fetchImpl })
       .then((payload) => {
         if (!controller.signal.aborted) {
-          setDiff(payload);
+          // Only a successful fetch has checked this digest against the response bytes.
+          setLoaded({ url: selectedUrl, diff: payload, sha256: expectedSha256 });
           setActiveTab(null);
           setLoading(false);
         }
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
-          setDiff(null);
+          setLoaded(null);
           setErrorMsg(formatEntitiesErrorForReader(err, 'this list of changes'));
           setLoading(false);
         }
       });
 
     return () => controller.abort();
-  }, [selectedUrl, entries, expectedOrigin, pointer]);
+  }, [selectedUrl, entries, expectedOrigin, pointer, fetchImpl]);
 
   const tabCounts = useMemo<Record<DiffTabId, number>>(() => {
     if (!diff) {
@@ -390,7 +467,7 @@ function PowerDiffPanel({ manifest, latestOnly }: PowerDiffViewProps) {
           diff
             ? `The data went from ${releaseLabel(diff.prev_release)} to ${releaseLabel(diff.curr_release)}. `
             : ''
-        }“Added” can mean that something just happened, or that we just added its source.`}
+        }“Added” can mean a connection is new or we added a source. “No longer listed” can mean a source stopped reporting the connection even if it continues.`}
         action={
           entries.length > 1 && (
             <SelectField
@@ -426,19 +503,9 @@ function PowerDiffPanel({ manifest, latestOnly }: PowerDiffViewProps) {
           )}
           <RecordCredits credits={creditsOf(diff, manifest?.attrGroups)} />
           <ChangeFigures summary={diff.summary} />
+          {loaded?.sha256 && <ChangeReceipt diff={diff} url={loaded.url} sha256={loaded.sha256} />}
 
-          <div className="space-y-3">
-            <ChipRow label="Kinds of change">
-              {kinds.map((kind) => (
-                <FilterChip
-                  key={kind.id}
-                  label={kind.label}
-                  count={tabCounts[kind.id] || undefined}
-                  selected={activeTab === kind.id}
-                  onClick={() => setActiveTab(kind.id)}
-                />
-              ))}
-            </ChipRow>
+          <ChangeTabs kinds={kinds} counts={tabCounts} active={activeTab} select={setActiveTab}>
             <TextInput
               type="search"
               aria-label="Filter this list by name"
@@ -447,28 +514,28 @@ function PowerDiffPanel({ manifest, latestOnly }: PowerDiffViewProps) {
               onChange={(e) => setFilterQuery(e.target.value)}
               className="w-full sm:max-w-sm"
             />
-          </div>
-
-          {activeTab === 'lobbying' && (
-            <p role="note" className="rounded-md bg-warn-bg px-3 py-2 text-sm text-warn-ink">
-              Senate Lobbying Disclosure Act (LDA) filing links are published. Only affiliated organization
-              links are held pending verification across filings.
-            </p>
-          )}
-          {activeTab === 'redirects_splits' ? (
-            <RecordChanges redirects={filteredRedirects} splits={filteredSplits} />
-          ) : (
-            <EdgeChanges
-              key={`${selectedUrl}-${activeTab}-${normalizedFilter}`}
-              title={activeKind.label}
-              note={describeChanges({
-                total: tabCounts[activeTab],
-                listed,
-                matching: normalizedFilter ? filteredBucketRows.length : null,
-              })}
-              changes={filteredBucketRows}
-            />
-          )}
+            {activeTab === 'lobbying' && (
+              <p role="note" className="rounded-md bg-warn-bg px-3 py-2 text-sm text-warn-ink">
+                We link to Senate filings under the Lobbying Disclosure Act (LDA). An “affiliated organization”
+                under section 4(b)(3) helped fund and direct a client’s lobbying. We hold back only those links
+                while we check them against other filings.
+              </p>
+            )}
+            {activeTab === 'redirects_splits' ? (
+              <RecordChanges redirects={filteredRedirects} splits={filteredSplits} />
+            ) : (
+              <EdgeChanges
+                key={`${selectedUrl}-${activeTab}-${normalizedFilter}`}
+                title={activeKind.label}
+                note={describeChanges({
+                  total: tabCounts[activeTab],
+                  listed,
+                  matching: normalizedFilter ? filteredBucketRows.length : null,
+                })}
+                changes={filteredBucketRows}
+              />
+            )}
+          </ChangeTabs>
         </>
       )}
     </div>

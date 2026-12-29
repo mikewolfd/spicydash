@@ -92,10 +92,6 @@ export function sisterLinkOfRecord({ archetype, key, congressEventId }: RecordFa
     return { site, question: 'How do official sources define this?', action: 'Look up the name and its sources',
       url: site.url + lookup + encodeURIComponent(key) };
   }
-  if (archetype === 'corporate-family') {
-    const site = SISTER_SITES.entities;
-    return { site, question: 'Which organizations are connected?', action: 'Explore the filings', url: site.url };
-  }
   return undefined;
 }
 

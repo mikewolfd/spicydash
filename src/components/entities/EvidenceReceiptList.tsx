@@ -138,7 +138,7 @@ function ReceiptRow({ item }: { item: EvidenceReceipt }) {
             href={safeHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-6 items-center gap-1 font-medium text-link underline underline-offset-2 hover:text-accent-hover civic-id-wrap"
+            className="inline-flex min-h-11 sm:min-h-6 items-center gap-1 font-medium text-link underline underline-offset-2 hover:text-accent-hover civic-id-wrap"
           >
             <span>{item.label}</span>
             <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
