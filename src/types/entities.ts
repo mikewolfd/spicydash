@@ -140,6 +140,8 @@ export interface MultiCatalogSearchResponse {
   livePending?: boolean;
   /** At least one requested source could not answer completely. */
   degraded?: boolean;
+  /** The source tables the search stopped short in, when those are all that is missing. */
+  unfinishedTables?: string[];
   /** Best match first. */
   matches: LiveSearchMatch[];
   /** Best match first. */
