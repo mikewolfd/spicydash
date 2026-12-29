@@ -76,9 +76,9 @@ export function AboutView({
           At Civic Tech DC, people brought questions worth answering and tools worth building. Most of
           the work turned out to be collecting records and getting them to fit together. Then I hit the
           same wall myself. I was building Formspec, which uses AI to make forms and workflows, and I
-          wanted to turn a regulation into the form it calls for. Reading the regulation wasn’t enough.
-          I also had to know what else affects it, blocks it or replaces it, which policy analysts learn
-          from experience.
+          wanted to turn a regulation’s requirements into a form people could fill out. Reading the
+          regulation wasn’t enough. I also had to know which laws and rules affect it, and whether
+          something had blocked or replaced it. Policy analysts often know that from experience.
         </p>
         <p>
           {SITE_NAME} is where I’m connecting those records, for people and for the AI apps they use. Ask
