@@ -181,7 +181,7 @@ export function TopicLensView({
           )}
         </div>
 
-        {briefing && <StatutoryLifecycleRail subject={briefing.name} />}
+        {briefing?.kind === 'subject' && <StatutoryLifecycleRail subject={briefing.name} />}
 
         {loading && !briefing && (
           <div className="min-h-96">

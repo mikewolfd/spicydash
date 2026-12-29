@@ -34,7 +34,7 @@ import {
   toPublicSearchMatch,
   type RankableSearchMatch,
 } from './searchRanking.ts';
-import { billWithCongress } from './civicPrimitives.ts';
+import { billWithCongress, withoutYear } from './civicPrimitives.ts';
 import { findNameAnswers } from './nameLookup.ts';
 import { loadSiteFile } from './siteData.ts';
 import { matchState, parseStateSearch } from './stateSearch.ts';
@@ -331,9 +331,6 @@ const isCorrectable = ({ match }: SearchName): boolean => match.archetype === 'f
 
 /** The files of every long word, since any one of them can be the misspelled one. Short ones, such as "act", are in thousands of names. */
 export const wordFilesOfAll = (query: string): string[] => [...new Set(wordsOfNames([query]).filter((word) => word.length > 3).map(wordFileOf))];
-
-/** "Voting Rights Act of 1965" is searched for as "voting rights act", and few people name the amendments. */
-const withoutYear = (name: string): string => name.replace(/(?: amendments)? of \d{4}$/i, '');
 
 /** The closest name to a query that found nothing. */
 export function correctQuery(query: string, names: readonly SearchName[]): string | undefined {
