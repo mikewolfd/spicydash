@@ -7,8 +7,8 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **959** (725 app/script, 234 tests) |
-| Total lines of code | **177,964** |
-| Total internal edges | **5444** (4308 runtime/side-effect/dynamic, 1136 type-only, 91 dynamic) |
+| Total lines of code | **177,965** |
+| Total internal edges | **5445** (4309 runtime/side-effect/dynamic, 1136 type-only, 91 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **2** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -32,7 +32,7 @@ flowchart TD
   L6_composition_root["L6 composition-root\n3 files · 402 lines"]
   L7_root_config["L7 root-config\n1 files · 38 lines"]
   L7_test_helper["L7 test-helper\n4 files · 243 lines"]
-  L7_tooling_script["L7 tooling/script\n54 files · 11,782 lines"]
+  L7_tooling_script["L7 tooling/script\n54 files · 11,783 lines"]
   L2_data -->|1| L0_config
   L2_data -->|19| L1_types
   L3_utils -->|20| L0_config
@@ -78,7 +78,7 @@ flowchart TD
   L7_tooling_script -->|6| L0_config
   L7_tooling_script -->|23| L1_types
   L7_tooling_script -->|20| L2_data
-  L7_tooling_script -->|31| L3_utils
+  L7_tooling_script -->|32| L3_utils
   L7_tooling_script -->|7| L4_server_core
   L7_tooling_script -->|10| L5_server_domain
 ```
@@ -327,8 +327,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-data.ts`, `scripts/dataTruthCases.ts` *(type)*, `scripts/liveGates.test.ts`, `scripts/truthCase.ts` *(type)*, `scripts/valueSweeps.ts`
 
 ### `scripts/dataTruthCases.ts`
-- **Layer:** L7 tooling/script · **Lines:** 768 · **Fan-out:** 12 · **Fan-in:** 2
-- **Imports (internal):** `scripts/dataTruth.ts` *(type)*, `scripts/dataTruthRepairs.ts`, `scripts/sampleRecords.ts`, `scripts/sourceTables.ts` *(type)*, `scripts/truthCase.ts`, `src/data/connectionGroups.ts`, `src/data/dashboardCatalog.ts`, `src/server/crsTopicData.ts`, `src/server/topicSubjects.ts`, `src/types/navigation.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/organizationNames.ts`
+- **Layer:** L7 tooling/script · **Lines:** 769 · **Fan-out:** 13 · **Fan-in:** 2
+- **Imports (internal):** `scripts/dataTruth.ts` *(type)*, `scripts/dataTruthRepairs.ts`, `scripts/sampleRecords.ts`, `scripts/sourceTables.ts` *(type)*, `scripts/truthCase.ts`, `src/data/connectionGroups.ts`, `src/data/dashboardCatalog.ts`, `src/server/crsTopicData.ts`, `src/server/topicSubjects.ts`, `src/types/navigation.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/congressCalendar.ts`, `src/utils/organizationNames.ts`
 - **Imported by:** `scripts/check-data.ts`, `scripts/liveGates.test.ts`
 
 ### `scripts/dataTruthRepairs.ts`
@@ -4405,9 +4405,9 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/utils/congressCalendar.ts`
-- **Layer:** L3 utils · **Lines:** 68 · **Fan-out:** 2 · **Fan-in:** 20
+- **Layer:** L3 utils · **Lines:** 68 · **Fan-out:** 2 · **Fan-in:** 21
 - **Imports (internal):** `src/utils/civicPrimitives.ts`, `src/utils/homepageFormatting.ts`
-- **Imported by:** `src/components/App.test.tsx`, `src/components/topic/TopicSections.tsx`, `src/components/TopicsIndexView.tsx`, `src/server/crsTopicService.ts`, `src/server/crsTopicSummary.ts`, `src/server/directory.ts`, `src/server/dossiers/archetypes/entityGraphDossierTransforms.ts`, `src/server/dossiers/archetypes/entityGraphResolver.ts`, `src/server/dossiers/archetypes/memberOfCongressDossier.ts`, `src/server/dossiers/archetypes/placeDistrictDossier.ts`, `src/server/dossiers/archetypes/placeMembers.ts`, `src/server/explorers/datasets/scorecardsExplorer.ts`, `src/server/graph/committeeSeats.ts`, `src/server/graph/committeeTitles.ts`, `src/server/graph/congressRoster.ts`, `src/server/graph/graphIndexBuilders.ts`, `src/server/graph/graphStore.ts`, `src/server/topicStages.ts`, `src/utils/congressCalendar.test.ts`, `src/utils/siteSearch.ts`
+- **Imported by:** `scripts/dataTruthCases.ts`, `src/components/App.test.tsx`, `src/components/topic/TopicSections.tsx`, `src/components/TopicsIndexView.tsx`, `src/server/crsTopicService.ts`, `src/server/crsTopicSummary.ts`, `src/server/directory.ts`, `src/server/dossiers/archetypes/entityGraphDossierTransforms.ts`, `src/server/dossiers/archetypes/entityGraphResolver.ts`, `src/server/dossiers/archetypes/memberOfCongressDossier.ts`, `src/server/dossiers/archetypes/placeDistrictDossier.ts`, `src/server/dossiers/archetypes/placeMembers.ts`, `src/server/explorers/datasets/scorecardsExplorer.ts`, `src/server/graph/committeeSeats.ts`, `src/server/graph/committeeTitles.ts`, `src/server/graph/congressRoster.ts`, `src/server/graph/graphIndexBuilders.ts`, `src/server/graph/graphStore.ts`, `src/server/topicStages.ts`, `src/utils/congressCalendar.test.ts`, `src/utils/siteSearch.ts`
 
 ### `src/utils/connectionFile.test.ts`
 - **Layer:** L3 utils · **Lines:** 37 · **Fan-out:** 2 · **Fan-in:** 0
