@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **959** (725 app/script, 234 tests) |
-| Total lines of code | **177,471** |
+| Total lines of code | **177,481** |
 | Total internal edges | **5441** (4305 runtime/side-effect/dynamic, 1136 type-only, 92 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **2** |
@@ -22,7 +22,7 @@ flowchart TD
   L0_config["L0 config\n4 files · 135 lines"]
   L1_types["L1 types\n15 files · 2,656 lines"]
   L2_data["L2 data\n34 files · 5,398 lines"]
-  L3_utils["L3 utils\n205 files · 47,982 lines"]
+  L3_utils["L3 utils\n205 files · 47,992 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n26 files · 4,850 lines"]
   L4_server_core["L4 server-core\n12 files · 2,006 lines"]
@@ -4642,7 +4642,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/blocks/tracer/tracer.test.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/utils/connectionFinder.ts`, `src/utils/entities/csrSlim.test.ts`, `src/utils/entities/graphEvidence.test.ts`, `src/utils/entities/graphSession.ts`
 
 ### `src/utils/entities/dossier.ts`
-- **Layer:** L3 utils · **Lines:** 307 · **Fan-out:** 8 · **Fan-in:** 5
+- **Layer:** L3 utils · **Lines:** 309 · **Fan-out:** 8 · **Fan-in:** 5
 - **Imports (internal):** `src/types/spicyEntities.ts` *(type)*, `src/utils/entities/connectionFiles.ts`, `src/utils/entities/connectionLists.ts`, `src/utils/entities/dossierHelpers.ts`, `src/utils/entities/dossierRelationships.ts`, `src/utils/entities/publicRecords.ts`, `src/utils/entities/tableReads.ts`, `src/utils/entities/transport.ts`
 - **Imported by:** `src/components/entities/EntityDossierView.tsx`, `src/components/entities/EntityProfile.tsx`, `src/components/entities/ReceiptChain.tsx`, `src/utils/entities/shardConfig.test.ts`, `src/utils/spicyEntitiesClient.test.ts`
 
@@ -4773,7 +4773,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/publish/entityConnectionPacker.ts`, `src/utils/entities/dossierRelationships.ts`, `src/utils/entities/format.ts`, `src/utils/entities/graphEgo.ts`, `src/utils/entities/graphPaths.ts`, `src/utils/entities/standing.test.ts`
 
 ### `src/utils/entities/tableReads.ts`
-- **Layer:** L3 utils · **Lines:** 325 · **Fan-out:** 4 · **Fan-in:** 5
+- **Layer:** L3 utils · **Lines:** 330 · **Fan-out:** 4 · **Fan-in:** 5
 - **Imports (internal):** `src/data/spicyEntitiesMeta.ts`, `src/types/spicyEntities.ts` *(type)*, `src/utils/entities/publicRecords.ts`, `src/utils/entities/transport.ts`
 - **Imports (external):** `hyparquet`
 - **Imported by:** `src/utils/entities/dossier.ts`, `src/utils/entities/dossierHelpers.ts`, `src/utils/entities/dossierRelationships.ts`, `src/utils/entities/graphSession.ts`, `src/utils/spicyEntitiesClient.test.ts`
@@ -5270,7 +5270,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/archetype/UnreadSourcesNotice.tsx`, `src/server/dossiers/definedRecords/definedRecords.test.ts`, `src/server/insights/extended/registry.ts`, `src/server/sources/sourceCoverage.test.ts`, `src/utils/citation.ts`, `src/utils/homepageFormatting.test.ts`, `src/utils/homepageFormatting.ts`
 
 ### `src/utils/spicyEntitiesClient.test.ts`
-- **Layer:** L3 utils · **Lines:** 3185 · **Fan-out:** 22 · **Fan-in:** 0
+- **Layer:** L3 utils · **Lines:** 3188 · **Fan-out:** 22 · **Fan-in:** 0
 - **Imports (internal):** `src/components/entities/EgoNetworkPanel.tsx`, `src/components/entities/EntityDossierView.tsx`, `src/components/entities/EntityProfile.tsx`, `src/components/entities/EvidenceReceiptList.tsx`, `src/components/entities/PowerDiffView.tsx`, `src/components/entities/SixDegreesView.tsx`, `src/data/connectionGroups.ts`, `src/data/spicyEntitiesMeta.ts`, `src/server/publish/entityConnections.ts`, `src/types/spicyEntities.ts` *(type)*, `src/utils/entities/connectionFiles.ts`, `src/utils/entities/dossier.ts`, `src/utils/entities/dossierHelpers.ts`, `src/utils/entities/dossierRelationships.ts`, `src/utils/entities/format.ts`, `src/utils/entities/graphSession.ts`, `src/utils/entities/manifest.ts`, `src/utils/entities/powerDiff.ts`, `src/utils/entities/tableReads.ts`, `src/utils/entities/transport.ts`, `src/utils/siteData.ts`, `src/utils/userSafeError.ts`
 - **Imports (external):** `hyparquet`, `node:assert/strict`, `node:crypto`, `node:fs`, `node:os`, `node:path`, `node:test`, `react`, `react-dom/server`
 - **Imported by:** *(none)*

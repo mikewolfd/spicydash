@@ -62,7 +62,7 @@ import {
   parsePowerDiffIndex,
   parsePowerDiffV1,
 } from './entities/powerDiff.ts';
-import { classifyRowGroupForKeys, readBoundedMatchingParquetRows } from './entities/tableReads.ts';
+import { classifyRowGroupForKeys, readBoundedMatchingParquetRows, readRowsOfEntity } from './entities/tableReads.ts';
 import {
   createBoundedRangeAsyncBuffer,
   fetchStrictBytes,
@@ -1504,6 +1504,9 @@ test('a company page reads its rows by byte range, and the search files find nam
   assert.deepEqual(names.map(({ label }) => label), ['Acme Industrial Co.']);
   assert.equal(dossier.ownershipTree.parents[0].canonicalName, 'Acme Holding Shell LLC');
   assert.equal((await loadEdgeReceipts(manifest, 'org:holding_shell', 'org:acme_corp', 'subsidiary_of', options)).length, 1);
+  // A column that is left out is not in the row. Every other one is, so what hides a record still counts.
+  const [status] = await readRowsOfEntity(manifest, 'entity_resolution', 'ref_org:res_redirect_old', ['entity_id'], options, undefined, ['current_entity_id']);
+  assert.deepEqual(Object.keys(status).sort(), ['audience', 'current_successor_entity_ids', 'entity_id', 'resolution_status']);
 
   const idsFor = async (query: string) => (await searchEntityNames(query)).map(({ entityId }) => entityId);
   assert.deepEqual(await idsFor('acme'), ['org:acme_corp', 'org:holding_shell']);
