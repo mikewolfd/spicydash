@@ -165,7 +165,7 @@ export async function loadForeignFootprintExplorer(
   const rows = transformFaraPrincipalExplorerRows(fpRows, regRows);
   return {
     title: 'Agents of foreign governments and companies',
-    subtitle: 'Foreign governments, parties and companies, and the U.S. agents registered to represent them. Entries with no end date reported come first; that does not mean they are still active.',
+    subtitle: 'Foreign governments, parties and companies, and the U.S. agents registered to represent them. Entries with no end date reported come first.',
     searchPlaceholder: 'Search foreign client, country, or U.S. lobbying firm…',
     sourceTable: 'fara_foreign_principals',
     tabs: FOREIGN_TABS,

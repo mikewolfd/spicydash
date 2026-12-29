@@ -6,6 +6,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { SITE_PUBLIC_ORIGIN } from '../../config/catalogUrls.ts';
+import { CONNECTION_COUNT_FILE } from '../../utils/entities/connectionCount.ts';
 import { SITE_USER_AGENT } from '../../utils/ddkFetch.ts';
 import {
   ENTITY_CONNECTION_FILES,
@@ -275,7 +276,7 @@ describe('build-time entity site-shards resolution (auto | remote | local)', () 
         namesPrefix: 'entity-names',
         connectionBuckets: ENTITY_CONNECTION_FILES,
       });
-      assert.deepEqual(Object.keys(folders), [ENTITY_SHARDS_CONFIG_FILE]);
+      assert.deepEqual(Object.keys(folders).sort(), [CONNECTION_COUNT_FILE, ENTITY_SHARDS_CONFIG_FILE]);
     } finally {
       fs.rmSync(outDir, { recursive: true, force: true });
       fs.rmSync(symlinkTarget, { recursive: true, force: true });

@@ -7,7 +7,7 @@ import type {
   TopicRuleItem,
 } from '../../types/entities';
 import { formatOrdinal } from '../../utils/civicPrimitives';
-import { hasCongressEnded, soFar } from '../../utils/congressCalendar';
+import { hasCongressEnded, soFar, washingtonDay } from '../../utils/congressCalendar';
 import { buildDestinationHref } from '../../utils/destinationModel';
 import { formatUsdCompact } from '../../utils/formatters';
 import { formatHumanSourceTableName, formatReadableDate } from '../../utils/homepageFormatting';
@@ -121,27 +121,33 @@ function RuleRow({ rule }: { rule: TopicRuleItem }) {
 
 export function TopicRules({ briefing }: SectionProps) {
   const { rules, name, limits, missingNotes } = briefing;
+  // The page's file is made once a day, so a period can have closed since.
+  const today = washingtonDay();
+  const onThatDay = rules?.asOf ? ` on ${formatReadableDate(rules.asOf)}` : ' when we last checked';
+  const othersOpen = rules ? rules.openCount - rules.openForComment.length : 0;
+  const openNow = rules?.openForComment.filter(({ commentsClose }) => !commentsClose || commentsClose >= today) ?? [];
   return (
     <TopicSection id="topic-rules" title="Rules" sourceTables={['federal_register_documents']} limit={limits.rules}>
       {rules ? (
         <>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <SubCard heading="Open for public comment">
-              {rules.openForComment.length > 0 ? (
+              {openNow.length > 0 ? (
                 <ItemList>
-                  {rules.openForComment.map((rule) => (
+                  {openNow.map((rule) => (
                     <RuleRow key={rule.id} rule={rule} />
                   ))}
                 </ItemList>
               ) : (
                 <p className="mt-2 text-sm text-ink-secondary">
-                  No rule tagged {name} is taking comments now.
+                  {rules.openCount > 0
+                    ? `The rules listed here${onThatDay} have closed for comments.${othersOpen > 0 ? ` ${countOf(othersOpen, 'other rule')} had later closing dates.` : ''}`
+                    : `No rule tagged ${name} was taking comments${onThatDay}.`}
                 </p>
               )}
-              {rules.openCount > rules.openForComment.length && (
+              {openNow.length > 0 && rules.openCount > rules.openForComment.length && (
                 <p className="mt-2 text-xs text-ink-secondary">
-                  The {rules.openForComment.length} that close soonest, of{' '}
-                  {rules.openCount.toLocaleString('en-US')} open now.
+                  The ones that close soonest, of {rules.openCount.toLocaleString('en-US')} open{onThatDay}.
                 </p>
               )}
             </SubCard>
@@ -302,7 +308,7 @@ export function TopicReports({ briefing }: SectionProps) {
               </ItemList>
             ) : (
               <p className="mt-2 text-sm text-ink-secondary">
-                GAO lists no open advice on this topic in our data.
+                SpicyGov has no open GAO advice on this topic.
               </p>
             )}
             {reports.openAdviceCount > reports.openAdvice.length && (

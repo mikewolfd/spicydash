@@ -963,3 +963,7 @@ order,file,layer,lines,fan_in,fan_out,imports,status,axiom_ii_issues,axiom_iii_o
 798,src/components/records/recordMatcher.test.tsx,L5 ui-components,24,0,1,src/components/records/recordMatcher.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
 847,src/server/dossiers/votesNeeded.test.ts,L5 server-domain,13,0,1,src/server/dossiers/rollCallVotes.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
 898,src/server/serviceYears.test.ts,L5 server-domain,20,0,2,src/server/directory.ts; src/utils/serviceSpans.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
+90,src/utils/entities/connectionCount.ts,L3 utils,16,4,1,src/types/spicyEntities.ts[type],compliant,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
+209,src/utils/entities/connectionCount.test.ts,L3 utils,10,0,1,src/utils/entities/connectionCount.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
+211,src/utils/entities/connectionLists.test.ts,L3 utils,24,0,1,src/utils/entities/connectionLists.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
+271,src/hooks/useConnectionCount.ts,L4 hooks,14,2,3,src/hooks/useLazyResource.ts; src/utils/entities/connectionCount.ts; src/utils/siteData.ts,compliant,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,

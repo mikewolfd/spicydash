@@ -172,3 +172,12 @@ test('P3 & P4 moved education/health orgs never claim Medicare-certified and emi
   assert.match(buildProfileAtAGlance(onNewYear('exact_day')), /The newest was appointed on Jan 1, 2027\./);
   assert.match(buildProfileAtAGlance(onNewYear()), /The newest was appointed in 2027\./);
 });
+
+test('a company that reported lobbying costs opens with them', () => {
+  const summary = buildProfileAtAGlance({
+    key: 'org:1', archetype: 'corporate-family', archetypeLabel: 'SEC registrant', title: 'Pfizer Inc.', subtitle: 'SEC registrant',
+    plainSummary: '', identifiers: [], relationships: [], tables: [],
+    stats: [{ label: 'Spent on lobbying', value: '$12.63M', periodLabel: '2025' }],
+  } as unknown as LiveArchetypeDossier);
+  assert.equal(summary, 'Pfizer Inc. reported spending $12.63 million on lobbying in 2025. Pfizer Inc. files reports with the Securities and Exchange Commission (SEC).');
+});

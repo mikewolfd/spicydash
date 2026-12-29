@@ -13,6 +13,7 @@ import {
 } from '../../../utils/civicPrimitives.ts';
 import { formatCleanDateToken } from '../../../utils/civicLabelFormatters.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
+import { formatReadableDate } from '../../../utils/homepageFormatting.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import type { LookupTable } from '../../core/lookupFiles.ts';
 import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
@@ -31,9 +32,10 @@ import {
 import { NOT_REPORTED, reportedAmounts } from '../../reportedText.ts';
 import { readCompanyEnforcement } from './companyEnforcement.ts';
 import { readCompanyInsiderTrades } from './companyInsiderTrades.ts';
-import { LOBBYING_TABLE, readCompanyLobbying } from './companyLobbying.ts';
+import { LOBBYING_TABLE, readCompanyLobbying, YEARS_TABLE_ID } from './companyLobbying.ts';
 import { normalizeLegalName } from './legalNames.ts';
 import { readFiledRows, readKeyedRows } from '../keyedReads.ts';
+import { isUnreadCoverage } from '../reportedValues.ts';
 import { findMeetingLogSpan, OIRA_MEETINGS, type MeetingLogSpan } from './oiraMeetings.ts';
 
 const MAX_ROWS_SHOWN = 30;
@@ -109,7 +111,7 @@ function buildSecFilings(
   if (matches.length === 0) return {};
 
   const span = describeDateSpan(matches, 'filing_date');
-  const scope = `Our copy starts in 2023 and leaves out most other forms${span ? `. These were filed ${span}` : ''}. SEC.gov has the full list.`;
+  const scope = `What SpicyGov has starts in 2023 and leaves out most other forms${span ? `. These were filed ${span}` : ''}. SEC.gov has the full list.`;
   return {
     tables: [
       {
@@ -140,11 +142,11 @@ function buildSecFilings(
     ],
     stats: [
       {
-        label: 'SEC filings loaded',
+        label: 'SEC filings on SpicyGov',
         value: matches.length.toLocaleString('en-US'),
         scopeNote: span ? `Filed ${span}` : undefined,
         targetSectionId: 'corp-sec-filings',
-        plainNote: 'Filings in our copy, not every filing the company has made.',
+        plainNote: 'Not every filing the company has made.',
         stafferNote: 'sec_filings by CIK.',
       },
     ],
@@ -194,7 +196,7 @@ function buildFederalAwards(
   const agencies = countDistinct(awardRows, 'awarding_agency_code');
   const span = describeDateSpan(awardRows, 'action_date');
   // No dollar total: a sum over an extract would read as everything the company received.
-  const extract = `Our copy of USAspending holds ${countOf(awardRows.length, 'transaction', 'transactions')} from ${countOf(agencies, 'agency', 'agencies')}${span ? `, ${span}` : ''}, so other awards to this company may exist.`;
+  const extract = `SpicyGov has ${countOf(awardRows.length, 'USAspending transaction', 'USAspending transactions')} from ${countOf(agencies, 'agency', 'agencies')}${span ? `, ${span}` : ''}, so other awards to this company may exist.`;
   return {
     tables: [
       {
@@ -239,20 +241,35 @@ function buildFederalAwards(
   };
 }
 
+/** Silence would read as "never met", so the page says what was searched and which days the log covers. */
+function buildNoMeetingsStat({ first, last }: MeetingLogSpan): KeyStat {
+  return {
+    label: 'White House meetings',
+    value: 'None found',
+    scopeNote: `The log covers ${spanLabel({ first: formatReadableDate(first), last: formatReadableDate(last) })}`,
+    plainNote: 'Meetings about draft federal rules, requested under this name. Staff or a trade group may have asked under another name.',
+    stafferNote: 'oira_meetings by normalized requestor_organization.',
+  };
+}
+
 function buildReviewMeetings(
   identity: CorporateIdentity,
   meetingRows: RawDossierRow[],
   logSpan: MeetingLogSpan | null,
-  coverage?: CoverageState
+  coverage?: CoverageState,
+  namesNone = false
 ): Partial<CorporateEnrichment> {
   const wanted = normalizeLegalName(identity.name);
   if (!wanted) return {};
+  const span = logSpan && spanLabel(logSpan);
   const matches = meetingRows
     .filter((m) => normalizeLegalName(s(m.requestor_organization)) === wanted)
     .sort((a, b) => s(b.meeting_date).localeCompare(s(a.meeting_date)));
-  if (matches.length === 0) return {};
+  if (matches.length === 0) {
+    const wasRead = !coverage || !isUnreadCoverage(coverage);
+    return namesNone && logSpan && wasRead ? { stats: [buildNoMeetingsStat(logSpan)] } : {};
+  }
 
-  const span = logSpan && spanLabel(logSpan);
   return {
     tables: [
       {
@@ -311,13 +328,14 @@ export function transformCorporateFamilyEnrichment(
   meetingRows: RawDossierRow[],
   coverage?: CorporateCoverage,
   awardTotals?: AwardTotalsRead,
-  meetingLogSpan: MeetingLogSpan | null = findMeetingLogSpan(meetingRows)
+  meetingLogSpan: MeetingLogSpan | null = findMeetingLogSpan(meetingRows),
+  lobbies = false
 ): CorporateEnrichment {
   const parts: Partial<CorporateEnrichment>[] = [
     ...(awardTotals ? [buildFederalAwardTotals(identity.uei ?? '', awardTotals)] : []),
     buildSecFilings(identity, secRows, coverage?.sec),
     buildFederalAwards(identity, awardRows, coverage?.awards),
-    buildReviewMeetings(identity, meetingRows, meetingLogSpan, coverage?.meetings),
+    buildReviewMeetings(identity, meetingRows, meetingLogSpan, coverage?.meetings, lobbies),
   ];
   return {
     tables: parts.flatMap((p) => p.tables ?? []),
@@ -397,7 +415,9 @@ export async function enrichCorporateFamilyDossier(
       meetings: meetingsSlice.coverage,
     },
     awardTotals,
-    meetingsSlice.summary
+    meetingsSlice.summary,
+    // For a company that lobbies, a reader expects to see meetings.
+    lobbying?.tables.some(({ id }) => id === YEARS_TABLE_ID)
   );
   return {
     tables: [...(lobbying?.tables ?? []), ...(insiders?.tables ?? []), ...(enforcement?.tables ?? []), ...enrichment.tables],

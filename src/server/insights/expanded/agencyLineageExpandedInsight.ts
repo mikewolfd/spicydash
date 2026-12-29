@@ -67,7 +67,7 @@ export function hydrateAgencyLineageInsight(
   const headline = newest
     ? `The newest of ${reorganizations.length} recorded reorganizations moves the work of ${listAgencies(newest.from)} to ${listAgencies(newest.to)}. It is dated ${formatShortDate(newest.date)}`
     : `${agencyCount} current and former federal agencies`;
-  const summary = `We hold ${scope}. This is not a full history of agency changes.${newest && isRecentChange(newest.date) ? ` ${RECENT_CHANGE_NOTE}` : ''}`;
+  const summary = `SpicyGov has ${scope}. This is not a full history of agency changes.${newest && isRecentChange(newest.date) ? ` ${RECENT_CHANGE_NOTE}` : ''}`;
 
   return {
     ...base,

@@ -242,6 +242,8 @@ export async function buildEntityGraphDossier(
     (t) => !(hasMemberTerms && t.id === 'congressional-service')
   );
 
+  // A company can have one more figure than the rest: that no meeting was found, which a reader would else not know.
+  const mostStats = resolvedArchetype === 'corporate-family' ? Math.max(MAX_STATS, 1 + enrichment.stats.length) : MAX_STATS;
   const credits = [...creditsOf(resolved), ...(person?.credits ?? []), ...(resolvedOrg?.credits ?? [])];
   return {
     ...opening,
@@ -271,7 +273,7 @@ export async function buildEntityGraphDossier(
     whyItMatters: '',
     externalLinks: [...externalLinks, ...extraLinks],
     // Source figures (awards, filings) follow the record count, ahead of the link counts.
-    stats: [...stats.slice(0, 1), ...enrichment.stats, ...stats.slice(1)].slice(0, MAX_STATS),
+    stats: [...stats.slice(0, 1), ...enrichment.stats, ...stats.slice(1)].slice(0, mostStats),
     relationships,
     videos: enrichment.videos,
     destinations: profileDestinations(data, relationships),

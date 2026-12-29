@@ -26,7 +26,7 @@ export const CONNECTION_TERMS: GlossaryEntry[] = [
   },
   {
     term: 'May have ended',
-    definition: 'A company role or government appointment with no recorded end. Our records do not show whether the person has left.',
+    definition: 'A company role or government appointment with no recorded end. The records do not show whether the person has left.',
     prosePattern: '(?<![\\w-])May have ended(?![\\w-])',
   },
   {

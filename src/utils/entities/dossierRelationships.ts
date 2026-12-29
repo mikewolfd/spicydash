@@ -10,6 +10,7 @@ import {
   countConnections,
   emptyConnectionLists,
   listOfConnection,
+  setAsideOwnershipConflicts,
   type ConnectionLists,
 } from './connectionLists.ts';
 import {
@@ -509,6 +510,7 @@ export async function loadLiveParquetConnections(
     });
   }
 
+  setAsideOwnershipConflicts(lists);
   const derivedUltimateController = await loadDerivedControllerLive(
     manifest,
     resolvedId,

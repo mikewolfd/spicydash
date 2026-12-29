@@ -5,7 +5,7 @@
  */
 import type { DdkTableRef } from '../../../types/navigation.ts';
 import type { DataTableSection, KeyStat } from '../../../types/visualizations.ts';
-import { asOptionalNumber, asString as s } from '../../../utils/civicPrimitives.ts';
+import { asOptionalNumber, asString as s, formatIsoDate } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { groupBy } from '../../../utils/groupBy.ts';
@@ -32,7 +32,7 @@ export const COMPANY_LOBBYING_FILES = 256;
 
 const NAMES_LISTED = 8;
 const YEARS_LISTED = 12;
-const YEARS_TABLE_ID = 'corp-lobbying';
+export const YEARS_TABLE_ID = 'corp-lobbying';
 const NAMES_TABLE_ID = 'corp-lobbying-names';
 
 export interface LobbyingYear {
@@ -304,6 +304,37 @@ function buildStat(lobbying: CompanyLobbying | undefined, asOf: string): KeyStat
   };
 }
 
+/** Older spending is history, not a way to introduce the company. */
+const RECENT_YEARS = 3;
+
+/** The newest year whose last reports, due in January, are in: the amount for a year in progress is too low. */
+function lastFullYear(years: LobbyingYear[], asOf: string): LobbyingYear | undefined {
+  // The catalog writes its day as "Dec 22, 2026".
+  const day = formatIsoDate(asOf);
+  const newest = years.find(({ year }) => day >= `${year + 1}-02-01`);
+  return newest && newest.year >= Number(day.slice(0, 4)) - RECENT_YEARS ? newest : undefined;
+}
+
+/** Only the company's own amount: it can include what it paid outside firms, so the two are never added. */
+function buildSpendingStat(lobbying: CompanyLobbying | undefined, asOf: string): KeyStat | null {
+  const newest = lastFullYear(lobbying?.years ?? [], asOf);
+  if (!newest?.expenses) return null;
+  const { scopeNote, value } = buildStat(lobbying, asOf);
+  const reports = `${value} lobbying ${value === '1' ? 'report' : 'reports'} in all`;
+  return {
+    label: 'Spent on lobbying',
+    value: formatUsdCompact(newest.expenses),
+    numericValue: newest.expenses,
+    unitKind: 'usd',
+    periodLabel: String(newest.year),
+    asOfDate: asOf,
+    scopeNote: `In ${newest.year}. ${reports}. ${scopeNote}`,
+    plainNote: 'What the company reported to the Senate as its own lobbying costs.',
+    stafferNote: `${LOBBYING_TABLE}.expenses by normalized client_name, latest version of each report.`,
+    targetSectionId: YEARS_TABLE_ID,
+  };
+}
+
 export function describeCompanyLobbying(
   lobbying: CompanyLobbying | undefined,
   asOf: string
@@ -313,7 +344,7 @@ export function describeCompanyLobbying(
       ...(lobbying?.years.length ? [buildYearsTable(lobbying.years, asOf)] : []),
       ...(lobbying?.similar.length ? [buildNamesTable(lobbying.similar, asOf)] : []),
     ],
-    stats: [buildStat(lobbying, asOf)],
+    stats: [buildSpendingStat(lobbying, asOf) ?? buildStat(lobbying, asOf)],
     ddkTables: [{ tableName: LOBBYING_TABLE, plainRole: 'Lobbying reports to the Senate' }],
   };
 }

@@ -95,10 +95,10 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
     },
     otherTables: ['fcc_filings'],
     knownLimits: [
-      'We hold filings from August 24, 2026 on, and only a few older ones.',
+      'SpicyGov has filings from August 24, 2026 on, and only a few older ones.',
       'Closing dates of open proceedings can be stand-ins. Check the FCC notice for the real deadline.',
     ],
-    mainLimit: 'We hold few comments from before Aug 24, 2026.',
+    mainLimit: 'SpicyGov has few comments from before Aug 24, 2026.',
     dashboards: ['fcc-filings'],
   },
   {

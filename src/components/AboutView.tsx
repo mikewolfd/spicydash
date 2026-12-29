@@ -10,6 +10,7 @@ import {
 import type { LiveDdkIndex } from '../types/catalog';
 import { ABOUT_AI_QUESTIONS } from '../utils/aiQuestions';
 import { DDK_CATALOG_WEB_URL } from '../utils/ddkBridge';
+import { useConnectionCount } from '../hooks/useConnectionCount';
 import { formatCatalogSize } from '../utils/formatters';
 import { withGeneralQuestions } from '../utils/pageNextQuestions';
 import { AboutFrame, AboutSection, LINK_CLASS, Steps } from './about/AboutParts';
@@ -37,6 +38,7 @@ export function AboutView({
   liveDdkIndex,
   ...search
 }: PageSearchProps & { onGoHome: () => void; liveDdkIndex: LiveDdkIndex | null }) {
+  const connectionCount = useConnectionCount();
   return (
     <AboutFrame
       search={search}
@@ -100,6 +102,12 @@ export function AboutView({
             </li>
           ))}
         </ul>
+        {connectionCount && (
+          <p>
+            It also has <a href="#/entities" className={LINK_CLASS}>{connectionCount} connections</a>{' '}
+            between people, companies and agencies, such as who owns a company or lobbies for it.
+          </p>
+        )}
         <p>
           Some sources add records most working days. Others publish once a year. The{' '}
           <a href="#/sources" className={LINK_CLASS}>Sources page</a> shows how far back the main ones

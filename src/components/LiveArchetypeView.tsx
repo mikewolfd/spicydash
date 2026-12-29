@@ -10,7 +10,7 @@ import type {
   TopicLens,
 } from '../types/entities';
 import type { DataTableSection } from '../types/visualizations';
-import { aiQuestionsOfRecord } from '../utils/aiQuestions';
+import { aiIntroOfRecord, aiQuestionsOfRecord } from '../utils/aiQuestions';
 import { formatActionHeadingLabel } from '../utils/atAGlanceSummary';
 import { formatUtcShortDate } from '../utils/civicPrimitives';
 import { formatDisplayRecordTitle } from '../utils/dataTypeVisuals';
@@ -277,7 +277,7 @@ export function LiveArchetypeView({
     return (
       <NotFoundView
         heading="Record not found"
-        detail={`We could not find this ${singularLabel} in our records. Search by name or official ID below.`}
+        detail={`We could not find this ${singularLabel} on SpicyGov. Search by name or official ID below.`}
         backLabel={backLabel}
         onBack={onBack}
         onGoHome={onGoHome ?? onBack}
@@ -404,6 +404,7 @@ export function LiveArchetypeView({
           <ProfileAppearsInSection dossier={dossier} />
           <NextQuestions
             askAi={dossier.notFound ? [] : aiQuestionsOfRecord(dossier)}
+            askAiIntro={aiIntroOfRecord(dossier)}
             className="mt-8"
             heading={`More about ${shortRecordLabel(dossier)}`}
             questions={buildRecordNextQuestions(dossier)}

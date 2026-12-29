@@ -125,11 +125,10 @@ describe('public record safeguards', () => {
     assert.match(markup, /Unverified Lead — Check Before Citing/);
   });
 
-  it('limits exceptions to the three affected dashboards and renders the links in order', () => {
+  it('limits exceptions to the two affected dashboards and renders the links in order', () => {
     assert.equal(DASHBOARD_CATALOG.length, 28);
     assert.equal(getDashboardsInGroup('companies-and-ownership').length, 5);
-    const expected = new Map([['awards-and-leases', 'Awards Tab: 1 Agency'], ['bankruptcy-filings', '2022 Snapshot'],
-      ['medicare-medicaid-drugs', 'Gross Pre-Rebate']]);
+    const expected = new Map([['awards-and-leases', 'Awards Tab: 1 Agency'], ['bankruptcy-filings', '2022 Snapshot']]);
     for (const { slug, coverageNote } of DASHBOARD_CATALOG) {
       const markup = renderToStaticMarkup(<CoverageNote note={coverageNote} />);
       assert.equal(coverageNote?.label, expected.get(slug));

@@ -231,7 +231,7 @@ describe('LiveArchetypeView states', () => {
     );
 
     assert.ok(await screen.findByRole('heading', { level: 1, name: /Record not found/i }));
-    assert.ok(screen.getByText(/We could not find this federal agency in our records/i));
+    assert.ok(screen.getByText(/We could not find this federal agency on SpicyGov/i));
     assert.ok(screen.getByRole('button', { name: /Go to home/i }));
     assert.ok(screen.queryByText('Retry record fetch') === null);
     assert.equal(document.title, 'Record not found · SpicyGov');

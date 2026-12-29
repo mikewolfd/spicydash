@@ -233,7 +233,7 @@ function pushFallbackQuestions(out: QuestionList, dossier: LiveArchetypeDossier)
   out.push(GENERAL_QUESTIONS[dossier.archetype]);
   if (out.items.length < MIN_QUESTIONS) {
     out.push({
-      question: `What other ${getRecordTypeLabel(dossier.archetype, 2)} are in our data?`,
+      question: `What other ${getRecordTypeLabel(dossier.archetype, 2)} are on SpicyGov?`,
       href: recordTypeHref(dossier.archetype),
       hint: 'Browse the whole list.',
     });

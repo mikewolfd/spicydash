@@ -1,6 +1,8 @@
 /** The connections of a record that its main list leaves out, such as grants, lobbying and subsidiaries. */
 import { DIRECTORY_LINK_TYPES, isStateCommitteeSeat, RELATIONSHIP_LISTS, relationshipGroupOf } from '../../data/connectionGroups.ts';
-import type { RelationshipList } from '../../types/spicyEntities.ts';
+import type { DossierList, RelationshipList } from '../../types/spicyEntities.ts';
+import { electionAmountOf } from './connectionDetail.ts';
+import { listOfConnection } from './connectionLists.ts';
 import {
   ASSUMED_OPEN,
   CONFLICT,
@@ -29,6 +31,20 @@ export interface MoreConnectionList {
   hasRepeats: boolean;
 }
 
+/** Current ties first, then election amounts, then what has ended. */
+const standingRank = ({ roleDetail, isCurrent }: MoreConnection): number =>
+  electionAmountOf(roleDetail) >= 0 ? 1 : isCurrent ? 0 : 2;
+
+/** The same company as both owner and subsidiary: one of the two is wrong, and the records do not say which. */
+function markDisputedOwners(items: MoreConnection[]): void {
+  const period = ({ otherId, isCurrent }: MoreConnection): string => `${otherId}|${isCurrent}`;
+  const tiesIn = (list: DossierList) => items.filter((item) => listOfConnection(item.relationshipType, item.direction) === list);
+  const owners = tiesIn('parents');
+  const owned = tiesIn('subsidiaries');
+  const inBoth = new Set(owned.map(period).filter((key) => owners.some((item) => period(item) === key)));
+  for (const item of [...owners, ...owned]) if (inBoth.has(period(item))) item.conflict = true;
+}
+
 export function listMoreConnections(entity: FiledEntity | undefined): MoreConnectionList[] {
   const lists = new Map<RelationshipList, MoreConnectionList>();
   for (const { type, direction, counts, rows: filed } of entity?.groups ?? []) {
@@ -54,7 +70,12 @@ export function listMoreConnections(entity: FiledEntity | undefined): MoreConnec
   const latest = ({ validThrough, validFrom }: MoreConnection): string => validThrough ?? validFrom ?? '';
   for (const known of lists.values()) {
     const { items } = known;
-    items.sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent) || latest(b).localeCompare(latest(a)));
+    if (known.list === 'ownership') markDisputedOwners(items);
+    // Someone who spent millions on a race matters more than someone who spent $14 on it later.
+    items.sort((a, b) =>
+      standingRank(a) - standingRank(b) ||
+      electionAmountOf(b.roleDetail) - electionAmountOf(a.roleDetail) ||
+      latest(b).localeCompare(latest(a)));
     // A group that lobbies for itself is filed twice, as the client and as the firm, with the same words.
     known.items = [...new Map(items.map((item) => [JSON.stringify(item), item])).values()];
     known.hasRepeats = known.items.length < items.length;

@@ -47,7 +47,7 @@ const SAMPLE_BRIEFING: TopicBriefingPayload = {
     sponsors: 'No sponsor rows.',
     agencies: 'No agency rows.',
     rules: 'No rules in the Federal Register are tagged Health.',
-    reports: 'No GAO reports in our data are listed under Health.',
+    reports: 'No GAO reports on SpicyGov are listed under Health.',
     lobbying: 'No lobbying issue code maps directly to Health in our data.',
   },
   nextQuestions: [
@@ -258,7 +258,7 @@ describe('TopicLensView states', () => {
         openForComment: [
           { id: '2026-00001', hasPage: true, title: 'Hospital payment rates', kind: 'proposed', date: '2026-12-01', commentsClose: '2027-01-30', agency: 'Centers for Medicare & Medicaid Services', url: 'https://www.federalregister.gov/d/r1' },
         ],
-        openCount: 1,
+        openCount: 1, asOf: "2026-12-22",
         latest: [
           { id: 'r2', title: 'Older rule', kind: 'final', date: '2019-12-01', agency: 'Centers for Medicare & Medicaid Services', url: 'https://www.federalregister.gov/d/r2' },
         ],

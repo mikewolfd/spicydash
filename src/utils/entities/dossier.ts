@@ -15,6 +15,7 @@ import {
   countConnections,
   emptyConnectionLists,
   listOfConnection,
+  setAsideOwnershipConflicts,
   type ConnectionLists,
 } from './connectionLists.ts';
 import {
@@ -67,6 +68,7 @@ function listConnections(
       });
     }
   }
+  setAsideOwnershipConflicts(lists);
   return lists;
 }
 

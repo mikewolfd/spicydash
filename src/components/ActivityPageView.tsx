@@ -10,6 +10,7 @@ import { ActivityRow } from './ActivityRow';
 import { PageToolbar, type PageSearchProps } from './PageToolbar';
 import { AsyncState } from './ui/AsyncState';
 import { Breadcrumb } from './ui/Breadcrumb';
+import { PageContents } from './ui/PageContents';
 import { NextQuestions } from './ui/NextQuestions';
 import { GlossaryText } from './ui/TermDef';
 
@@ -97,6 +98,7 @@ export function ActivityPageView({
         {activityFeed && (
           <>
             <ActivityLead feed={activityFeed} items={items} />
+            {activeStream === 'all' && <PageContents />}
             {activeStream === 'all' && <ActivityRadar key={activityFeed.computedAt} snapshot={activityFeed.spikes} />}
 
             <div className="flex flex-wrap gap-2" role="group" aria-label="Filter activity by kind">
@@ -185,9 +187,33 @@ function ActivityList({
       </p>
     );
   }
+  if (activeStream === 'all') {
+    return STREAMS.flatMap(({ key, label }) => {
+      const ofStream = items.filter((item) => item.stream === key);
+      if (ofStream.length === 0) return [];
+      return (
+        <section key={key} aria-label={label}>
+          <h2 className="mb-3 font-editorial text-xl text-ink">{label}</h2>
+          <ActivityRecords label={label} items={ofStream} insightsById={insightsById} />
+        </section>
+      );
+    });
+  }
+  return <ActivityRecords label="Recent records" items={items} insightsById={insightsById} />;
+}
+
+function ActivityRecords({
+  label,
+  items,
+  insightsById,
+}: {
+  label: string;
+  items: LiveActivityItem[];
+  insightsById: Map<string, PageSearchProps['insights'][number]>;
+}) {
   return (
     <ol
-      aria-label="Recent records"
+      aria-label={label}
       className="divide-y divide-line border-t border-b border-line bg-card rounded-lg overflow-hidden"
     >
       {items.map((item) => (

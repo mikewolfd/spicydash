@@ -64,6 +64,13 @@ const periodOf = (fields: Fields): string | null => {
   return year ? `in ${year}` : null;
 };
 
+/** The dollars in a note such as "$9,000 in the 2010 election cycle, 2 payments", or -1 for any other note. */
+export function electionAmountOf(detail: string | null | undefined): number {
+  if (!detail?.startsWith('$')) return -1;
+  const [, amount] = /^\$([\d,]+) in the \d{4} election cycle/.exec(detail) ?? [];
+  return amount ? Number(amount.replaceAll(',', '')) : -1;
+}
+
 const joined = (parts: readonly (string | null | undefined)[], separator = ', '): string | null =>
   parts.filter(Boolean).join(separator) || null;
 

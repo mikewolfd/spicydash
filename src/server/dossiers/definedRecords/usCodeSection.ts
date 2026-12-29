@@ -95,7 +95,7 @@ export const US_CODE_SECTION: PageSpec = {
     const count = lawsuitsOf(row);
     return [
       ENDED[s(row.status)] ?? `This is one section of the U.S. Code, which holds the general and permanent federal laws.`,
-      count > 0 ? `${countOf(count, 'lawsuit')} about a federal agency’s decision ${count === 1 ? 'cites' : 'cite'} it in our data.` : '',
+      count > 0 ? `SpicyGov has ${countOf(count, 'lawsuit')} about a federal agency’s decision that ${count === 1 ? 'cites' : 'cite'} it.` : '',
     ].filter(Boolean).join(' ');
   },
   stats: ({ row }) =>
@@ -106,7 +106,7 @@ export const US_CODE_SECTION: PageSpec = {
             value: lawsuitsOf(row).toLocaleString('en-US'),
             numericValue: lawsuitsOf(row),
             targetSectionId: 'us-code-lawsuits',
-            plainNote: 'Federal court cases about agency decisions in our data.',
+            plainNote: 'Federal court cases about agency decisions on SpicyGov.',
             stafferNote: 'Rows of court_dockets whose cause names this title and section.',
           },
         ]

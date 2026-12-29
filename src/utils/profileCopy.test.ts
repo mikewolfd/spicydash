@@ -192,7 +192,7 @@ test('a judge appointed twice is not said to have taken both seats in one year',
 
 test('court district names expand without mangling the Dakotas', () => {
   const placeOf = (title: string) =>
-    buildProfileAtAGlance(makeDossier({ archetype: 'court', title })).match(/ (?:for|in) the (.*?)\. We/)?.[1];
+    buildProfileAtAGlance(makeDossier({ archetype: 'court', title })).match(/ (?:for|in) the (.*?)\. SpicyGov/)?.[1];
   assert.equal(placeOf('District Court, D. N.D.'), 'District of North Dakota');
   assert.equal(placeOf('District Court, D. S.D.'), 'District of South Dakota');
   assert.equal(placeOf('District Court, D. South Dakota'), 'District of South Dakota');
@@ -205,7 +205,7 @@ test('court district names expand without mangling the Dakotas', () => {
 test('a court with no links says so instead of printing an empty count', () => {
   assert.equal(
     buildProfileAtAGlance(makeDossier({ archetype: 'court', title: 'District Court, D. Idaho' })),
-    'District Court, D. Idaho is a federal district court for the District of Idaho. We hold no records on its judges or cases.'
+    'District Court, D. Idaho is a federal district court for the District of Idaho. SpicyGov has no records on its judges or cases.'
   );
 });
 
@@ -232,7 +232,7 @@ test('people nominated to a court are not counted among its judges', () => {
   });
   assert.equal(
     buildProfileAtAGlance(court),
-    'District Court, N.D. Illinois has 1 judge now serving. We hold records on 2 judges in all, past and present. ' +
+    'District Court, N.D. Illinois has 1 judge now serving. SpicyGov has records on 2 judges in all, past and present. ' +
       'The newest was appointed on Nov 12, 2024. 1 other person was nominated but has no recorded service.'
   );
   const [question] = buildRecordNextQuestions(court);

@@ -119,11 +119,20 @@ export const DASHBOARD_BY_SOURCE_TABLE: Readonly<Record<string, DashboardTarget 
 const MAX_DASHBOARDS = 6;
 const MAX_TOPICS = 3;
 
+/** The meeting log spells some names its own way, such as "Eli Lilly and Company", so a search uses the log's name. */
+function nameToSearch(target: DashboardTarget, dossier: LiveArchetypeDossier): string {
+  if (target.tab === 'meetings') {
+    const asLogged = dossier.tables.find(({ sourceTable }) => sourceTable === 'oira_meetings')?.rows[0]?.cells.org;
+    if (asLogged) return asLogged;
+  }
+  return dossier.title;
+}
+
 /** The link and its short label for one dashboard, opened on this profile's records where possible. */
 function openDashboard(target: DashboardTarget, dossier: LiveArchetypeDossier): { href: string; label: string } {
   const state = target.openWith === 'state' ? parseDistrictCode(dossier.key) : null;
   const byNumber = isDefinedRecordType(dossier.archetype) && RECORD_DEFINITIONS[dossier.archetype].isListedByKey;
-  const query = target.openWith === 'name' ? (byNumber ? dossier.key : dossier.title).trim() : '';
+  const query = target.openWith === 'name' ? (byNumber ? dossier.key : nameToSearch(target, dossier)).trim() : '';
   const hasSearchState = Boolean(state || query || target.tab);
   const href = buildDestinationHref({
     kind: 'dashboard',

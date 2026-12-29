@@ -36,3 +36,27 @@ test('lists seats on committees of state legislatures, which the main list leave
 test('has nothing to list for a name without other connections', () => {
   assert.deepEqual(listMoreConnections(undefined), []);
 });
+
+test('election spending goes by amount, not by name or date', () => {
+  const spent = (otherId: string, detail: string | null, from: string) => ({ ...row(otherId, 0, from), detail });
+  const [{ items }] = listMoreConnections({
+    name: 'A',
+    groups: [{ type: 'opposes_candidate', direction: 'incoming', counts: [4, 0, 0, 0], rows: [
+      spent('org:a', '$14 in the 2024 election cycle', '2024-01-01'),
+      spent('org:b', null, '2025-01-01'),
+      spent('org:c', '$4,830,885 in the 2010 election cycle, 42 payments', '2010-01-01'),
+    ] }],
+  });
+  assert.deepEqual(items.map(({ otherId }) => otherId), ['org:c', 'org:a', 'org:b']);
+});
+
+test('a company listed as both owner and subsidiary is marked as disputed', () => {
+  const [{ items }] = listMoreConnections({
+    name: 'A',
+    groups: [
+      { type: 'subsidiary_of', direction: 'outgoing', counts: [0, 2, 0, 0], rows: [row('org:both', CURRENT), row('org:owner', CURRENT)] },
+      { type: 'subsidiary_of', direction: 'incoming', counts: [0, 1, 0, 0], rows: [row('org:both', CURRENT)] },
+    ],
+  });
+  assert.deepEqual(items.map(({ otherId, conflict }) => [otherId, conflict]), [['org:both', true], ['org:owner', false], ['org:both', true]]);
+});

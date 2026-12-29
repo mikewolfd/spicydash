@@ -126,3 +126,14 @@ test('words in a name or summary never produce a policy topic', () => {
   ];
   for (const record of cases) assert.deepEqual(buildDossierPolicyTopics(record), []);
 });
+
+test('a search of the meeting log uses the name as the log spells it', () => {
+  const [item] = buildDossierAppearsIn(
+    dossier({
+      archetype: 'corporate-family',
+      title: 'Eli Lilly & Co.',
+      tables: [table('oira_meetings', 1, [{ id: 'm', cells: { org: 'Eli Lilly and Company' } }])],
+    })
+  );
+  assert.match(decodeURIComponent(item.href.replaceAll('+', ' ')), /Eli Lilly and Company/);
+});

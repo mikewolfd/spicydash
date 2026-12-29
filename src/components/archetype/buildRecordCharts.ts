@@ -429,10 +429,12 @@ function buildReviewLengthChart(dossier: LiveArchetypeDossier): RecordChart | nu
 function buildOutsideSpendingChart(dossier: LiveArchetypeDossier): RecordChart | null {
   const tbl = findFilledTable(dossier, 'pac-outside-spending');
   if (!tbl) return null;
+  const followed = /the ([\d,]+) federal candidates/.exec(tbl.scopeNote ?? '')?.[1];
+  const among = followed ? `the ${followed} candidates` : 'the candidates';
   const rows = tbl.rows.slice(0, MAX_SPLIT_ROWS).map((r): SplitRow => ({
     id: r.id,
     label: `${r.cells.cycle} election cycle`,
-    sublabel: `${r.cells.total} on the candidates our source follows`,
+    sublabel: `${r.cells.total} on ${among} our source follows`,
     segments: [
       { label: 'Against', value: readCell(r, 'oppose'), valueLabel: r.cells.oppose, color: AGAINST_COLOR },
       { label: 'In support', value: readCell(r, 'support'), valueLabel: r.cells.support, color: FOR_COLOR },

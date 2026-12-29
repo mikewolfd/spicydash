@@ -189,7 +189,7 @@ export async function loadFecFaraEnforcementExplorer(
   const rows = transformFecLegalMatterRows(raw);
   return {
     title: 'Election law cases and lobbyist convictions',
-    subtitle: 'Federal Election Commission cases, fines and advisory opinions in our data, largest fine first. These are a small part of all FEC cases.',
+    subtitle: 'Federal Election Commission cases, fines and advisory opinions on SpicyGov, largest fine first. These are a small part of all FEC cases.',
     searchPlaceholder: 'Search case title, committee, or MUR number…',
     sourceTable: 'fec_legal_matters',
     tabs: ENFORCEMENT_TABS,

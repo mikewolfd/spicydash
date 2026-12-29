@@ -18,6 +18,11 @@ export function congressionalDay(at: Date | number | string = Date.now()): strin
   return new Date(ms - NOON_EST_UTC_MS).toISOString().slice(0, 10);
 }
 
+const EASTERN_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** The calendar day in Washington (YYYY-MM-DD). Comment periods close at the end of that day. */
+export const washingtonDay = (at: Date = new Date()): string => EASTERN_DAY.format(at);
+
 const toCongressDay = (day?: string): string =>
   day === undefined ? congressionalDay() : day.includes('T') ? congressionalDay(day) : day;
 

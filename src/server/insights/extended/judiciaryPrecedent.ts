@@ -1,4 +1,4 @@
-import type { ComparisonPoint, DataTableRow } from '../../../types/visualizations.ts';
+import type { ComparisonPoint, CourtCoalitions, DataTableRow } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import {
   asNumber as num,
@@ -82,7 +82,10 @@ export function transformJudiciaryPrecedent(
   const top = byAlterations[0];
   const decisions = scdbCases.totalRows.toLocaleString('en-US');
   const share = shareOf(alterations, scdbCases.totalRows);
-  const headline = `The Supreme Court changed its own precedent in ${alterations.toLocaleString('en-US')} of ${decisions} decisions in the ${terms} terms${share == null ? '' : `, about ${share.toFixed(1)}%`}`;
+  const precedentLine = `The Supreme Court changed its own precedent in ${alterations.toLocaleString('en-US')} of ${decisions} decisions in the ${terms} terms${share == null ? '' : `, about ${share.toFixed(1)}%`}`;
+
+  const splitLine = describeSixThree(coalitions);
+  const headline = splitLine ?? precedentLine;
 
   const rows: DataTableRow[] = recentCases.slice(0, 12).map((r, idx) => ({
     id: `scdb-${idx}`,
@@ -110,8 +113,19 @@ export function transformJudiciaryPrecedent(
     dataSource: 'live',
     cardHeadline: headline,
     courtCoalitions: coalitions,
-    cardSummary: `${headline}.${top ? ` The ${top.chief} Court did so most often, ${top.altered.toLocaleString('en-US')} times.` : ''}`,
+    cardSummary: `${headline}.${splitLine ? ` ${precedentLine}.` : ''}${top ? ` The ${top.chief} Court did so most often, ${top.altered.toLocaleString('en-US')} times.` : ''}`,
     stats: [
+      ...(splitLine
+        ? [
+            countStat({
+              key: 'six-three',
+              label: '6–3 decisions since the 2020 term',
+              value: coalitions.recent.sixThree,
+              plainNote: `Of ${coalitions.recent.decisions.toLocaleString('en-US')} decisions in those terms`,
+              stafferNote: 'scdb_cases · maj_votes = 6, min_votes = 3',
+            }),
+          ]
+        : []),
       countStat({
         key: 'decisions',
         label: 'Supreme Court decisions',
@@ -163,6 +177,16 @@ export function transformJudiciaryPrecedent(
       },
     ],
   };
+}
+
+/** How much more often the Court now splits 6–3 than in Chief Justice Roberts's earlier terms. Null when either part is missing. */
+function describeSixThree({ earlier, recent }: CourtCoalitions): string | null {
+  const now = shareOf(recent.sixThree, recent.decisions);
+  const before = shareOf(earlier.sixThree, earlier.decisions);
+  if (!now || !before) return null;
+  const [share, shareBefore] = [now.toFixed(1), before.toFixed(1)];
+  const change = share === shareBefore ? 'the same as the' : now > before ? 'up from' : 'down from';
+  return `Since the 2020 term, ${share}% of Supreme Court decisions split 6–3, ${change} ${shareBefore}% in Chief Justice Roberts’s earlier terms`;
 }
 
 export async function buildJudiciaryPrecedentInsight(

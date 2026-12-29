@@ -228,7 +228,7 @@ export function transformHearingVideoDossier(
     inConnectionGraph: false,
     precomputedTrails: [],
     conflictCount: 0,
-    plainSummary: `${held ? `On ${formatReadableDate(held)}, ` : ''}${held ? host : capitalize(host)} ${heard}.${witnesses.length > 0 ? '' : ' We hold no list of its witnesses.'}${undated ? ' The source gives no reliable date for it.' : ''}`,
+    plainSummary: `${held ? `On ${formatReadableDate(held)}, ` : ''}${held ? host : capitalize(host)} ${heard}.${witnesses.length > 0 ? '' : ' SpicyGov has no list of its witnesses.'}${undated ? ' The source gives no reliable date for it.' : ''}`,
     whyItMatters: 'The published record holds what witnesses said and what members asked.',
     videos: buildHearingVideos(meeting.videos),
     ...(meeting.eventId ? { congressEventId: meeting.eventId } : {}),

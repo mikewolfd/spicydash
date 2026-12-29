@@ -108,7 +108,7 @@ function buildWhiteHouseTable(
       id: 'bill-white-house',
       title: 'What the White House said',
       subtitle:
-        'Statements of Administration Policy tell Congress whether the president backs or opposes a bill. We hold the documents but not the position, so open one to read it.',
+        'Statements of Administration Policy tell Congress whether the president backs or opposes a bill. SpicyGov has the documents but not the position, so open one to read it.',
       sourceTable: 'administration_policy_statements',
       columns: [
         { key: 'date', label: 'Issued', mono: true },

@@ -195,7 +195,7 @@ function buildCourtAtAGlance(d: LiveArchetypeDossier): string {
     const nominees = countNoun(otherNominees, 'other person was', 'other people were');
     return [
       sitting ? `${capitalize(name)} has ${sitting} now serving.` : `${capitalize(name)} has no judge listed as now serving.`,
-      ` We hold records on ${countNoun(judges, isHighest ? 'justice' : 'judge')}${sitting ? ' in all, past and present' : ' from its past'}.${newest}`,
+      ` SpicyGov has records on ${countNoun(judges, isHighest ? 'justice' : 'judge')}${sitting ? ' in all, past and present' : ' from its past'}.${newest}`,
       nominees ? ` ${nominees} nominated but ${otherNominees === 1 ? 'has' : 'have'} no recorded service.` : '',
     ].join('');
   }
@@ -203,7 +203,7 @@ function buildCourtAtAGlance(d: LiveArchetypeDossier): string {
   const nominees = countNoun(otherNominees, 'person', 'people');
   if (nominees) return `${head} ${nominees} ${otherNominees === 1 ? 'was' : 'were'} nominated to it.`;
   if (edgesForRole(d, 'testified_representing', 'object').length > 0) return `${head} ${testimonySentence(d)}`;
-  return complete ? `${head} We hold no records on its judges or cases.` : head;
+  return complete ? `${head} SpicyGov has no records on its judges or cases.` : head;
 }
 
 /** Every count comes from the server total, or from a list known to hold every link. */
@@ -239,7 +239,7 @@ function organizationSentence(d: LiveArchetypeDossier): string {
   const state = stateName(findIdentifier(d, /^state$/i));
   const known = ORGANIZATION_KINDS.find(([pattern]) => label && pattern.test(label));
   const noun = label?.replace(/^(?!FEC|IRS|SEC|FDIC)./, (c) => c.toLowerCase());
-  const says = known?.[1] ?? (noun ? `is ${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}` : 'is an organization in our records');
+  const says = known?.[1] ?? (noun ? `is ${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}` : 'is an organization named in public records');
   const place = !state ? '' : known ? `. Its address is in ${withDistrictArticle(state)}` : ` in ${withDistrictArticle(state)}`;
   return endSentence(`${d.title.trim()} ${says}${place}`);
 }
@@ -253,6 +253,12 @@ function awardsSentence(d: LiveArchetypeDossier): string | null {
   return awards ? `It was awarded ${awards} in federal contracts, grants and other aid over the past 12 months.` : null;
 }
 
+/** What the company says it spent to influence the government, which its registrations do not tell. */
+function ownLobbyingSentence(d: LiveArchetypeDossier): string | null {
+  const spent = d.stats.find(({ label }) => label === 'Spent on lobbying');
+  return spent?.periodLabel ? `${d.title.trim()} reported spending ${spent.value} on lobbying in ${spent.periodLabel}.` : null;
+}
+
 function buildOrganizationAtAGlance(d: LiveArchetypeDossier): string {
   const testified = edgesForRole(d, 'testified_representing', 'object').length > 0;
   const facts = [
@@ -260,8 +266,9 @@ function buildOrganizationAtAGlance(d: LiveArchetypeDossier): string {
     testified ? testimonySentence(d) : null,
     ...(testified ? [] : relationshipSentences(d, true)),
   ].filter(Boolean);
+  const lobbying = ownLobbyingSentence(d);
   // What the organization is matters most when nothing else is known about it.
-  return [organizationSentence(d), ...facts.slice(0, 2)].join(' ');
+  return [lobbying, organizationSentence(d), ...facts.slice(0, 2)].filter(Boolean).join(' ');
 }
 
 function buildHospitalResearchAtAGlance(d: LiveArchetypeDossier): string {
@@ -349,7 +356,7 @@ function buildJudgeAtAGlance(d: LiveArchetypeDossier): string {
   const reports = countNoun(completeStat(d.stats, /financial disclosure/i), 'financial report');
   const disclosures = listed
     ? ` The financial reports on SpicyGov list ${listed}.`
-    : reports ? ` We hold ${reports}, with no gifts or paid trips listed.` : '';
+    : reports ? ` SpicyGov has ${reports}, with no gifts or paid trips listed.` : '';
   return `${d.title.trim()} ${role}${by}.${disclosures}`;
 }
 

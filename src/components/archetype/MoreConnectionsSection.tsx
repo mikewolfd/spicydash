@@ -5,7 +5,7 @@ import { loadMoreConnections, type MoreConnectionList } from '../../utils/entiti
 import { countOf } from '../../utils/joinNames';
 import { LIST_ROW_CLASS } from '../entities/ConnectionRow';
 import { ListCard } from '../entities/ListCard';
-import { connectionKey, ListedConnectionRow } from '../entities/ListedConnectionRow';
+import { connectionKey, describeCutList, ListedConnectionRow } from '../entities/ListedConnectionRow';
 import { AsyncState } from '../ui/AsyncState';
 
 const OTHER = { title: 'Other connections', source: 'other official records' };
@@ -54,7 +54,7 @@ function MoreConnectionsCard({ list, total, items, hasRepeats }: MoreConnectionL
       source={source}
       note={
         items.length < total
-          ? `This page holds ${items.length.toLocaleString('en-US')} of ${howMany}, the first of each kind by name.${hasRepeats ? ' Repeats are listed once.' : ''}`
+          ? `${howMany}. ${describeCutList(items)}${hasRepeats ? ' Repeats are listed once.' : ''}`
           : howMany
       }
       items={items}

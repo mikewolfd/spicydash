@@ -430,7 +430,7 @@ test('the feed names sources that contributed nothing or could not be read', () 
   const note = describeActivityScope(feed.sources, feed.windowDays);
   assert.match(note, /not a full list/);
   assert.doesNotMatch(note, /White House rule reviews/);
-  assert.match(note, /Our data has nothing from the latest 365 days for court cases\./);
+  assert.match(note, /SpicyGov has nothing from the latest 365 days for court cases\./);
   // Only part of this table was read, so nothing is claimed about the rest.
   assert.match(note, /The newest rows we read have nothing from the latest 365 days for FCC filings\./);
   assert.match(note, /Could not be loaded just now: foreign agent registrations\./);
