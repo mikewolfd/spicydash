@@ -469,7 +469,7 @@ function hydratePaths(
 export function findShortestPaths(
   graph: CsrGraphIndex,
   options: SixDegreesOptions
-): SixDegreesSearchResult {
+): SixDegreesSearchResult & { hubNodesSkipped: number; conduitNodesSkipped: number } {
   const t0 = performance.now();
   const maxHops = Math.max(0, Math.min(6, Math.trunc(options.maxHops ?? DEFAULT_MAX_HOPS)));
   const maxPaths = Math.max(1, Math.min(10, Math.trunc(options.maxPaths ?? DEFAULT_MAX_PATHS)));

@@ -14,6 +14,8 @@ import {
   parseCsrSlim,
   shardLocationForCsrSlimNode,
 } from './csrSlim.ts';
+import type { PublicationV2Manifest } from '../../types/spicyEntities.ts';
+import { hasBrowserLoadableGraphShard, hasCsrSlimBundle, openCsrSlimSession } from './graphSession.ts';
 import { isAllowedGraphApiUrl, queryDdkGraphPaths } from './ddkGraphClient.ts';
 
 function encodeMeta(familyCode: number, dir: 'out' | 'in', isCurrent: boolean, isCcByNc: boolean, attrGroupId: number): number {
@@ -137,6 +139,31 @@ describe('csr-slim-v1 (CSSM0001)', () => {
       }
     );
     assert.equal(hydrated, 'org:three');
+  });
+
+  it('keeps slim indexes release-specific and refuses to silently drop family restrictions', async () => {
+    const bytes = gzipSync(Buffer.from(buildSlimBuffer(2, [
+      [{ to: 1, meta: encodeMeta(2, 'out', true, false, 0) }],
+      [{ to: 0, meta: encodeMeta(2, 'in', true, false, 0) }],
+    ], [0, 0])));
+    const origin = 'https://data.spicygov.ai';
+    const artifact = { url: origin + '/slim.gz', path: 'slim.gz', rows: 2, bytes: bytes.length,
+      sha256: createHash('sha256').update(bytes).digest('hex') };
+    const release = {
+      releaseId: 'test-release', origin, baseUrl: origin,
+      graphArtifacts: { nodes: artifact, topology: { ...artifact, bytes: 40_000_000 }, familyShards: {},
+        slim: { artifact, familyCodes: { 2: 'ownership_control', 3: 'lobbying_fara' } } },
+    } as unknown as PublicationV2Manifest;
+    const fetchImpl = async () => new Response(new Uint8Array(bytes));
+    assert.equal(hasCsrSlimBundle(release), true);
+    assert.equal(hasBrowserLoadableGraphShard(release), false, 'a slim index alone cannot verify entity ID searches');
+    const session = await openCsrSlimSession(release, { fetchImpl });
+    assert.deepEqual(session.findPathsByFamilies(0, 1, ['ownership_control'])?.nodes, [0, 1]);
+    assert.equal(session.findPathsByFamilies(0, 1, ['lobbying_fara']), null);
+    assert.throws(() => session.findPathsByFamilies(0, 1, ['ownership_control', 'boards_leadership']), /every requested family/);
+    await assert.rejects(openCsrSlimSession({ ...release, releaseId: 'different' }, { fetchImpl }), { code: 'integrity' });
+    await assert.rejects(openCsrSlimSession(release, { maxGraphRamBytes: 1,
+      fetchImpl: async () => assert.fail('oversize pin should be refused before download') }), { code: 'range_unavailable' });
   });
 
   it('rejects bad magic, truncated buffers, and RAM cap overflows fail-closed', () => {

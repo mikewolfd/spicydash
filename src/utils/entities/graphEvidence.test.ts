@@ -421,3 +421,95 @@ test('withheld and withdrawn flags reject any nonzero value, including nested so
     for (const value of [true, 1, 2, BigInt(1), 'yes', 'false']) assert.equal(safeRecordTree({ nested: { [flag]: value } }), false);
   }
 });
+
+test('live counts distinguish unreported, invalid and zero, and hub classes identify endpoints only', async () => {
+  const path = {
+    start: { ...ref('org:first'), hub_class: 'registered_agent' },
+    hops: [{ ...hop('org:last'), target: { ...ref('org:last'), hubClass: 'fund_custodian', conduit: true } }],
+  };
+  const search = (metadata: object) => queryDdkGraphPaths(GRAPH_PATHS_URL, options, {
+    fetchImpl: serve({ ...metadata, paths: [path] }),
+  });
+  const result = await search({ fsgxPolicy: { ...confirmed, conduitNodesSkipped: 7 }, hub_nodes_skipped: 3 });
+  assert.equal(result.conduitNodesSkipped, 7);
+  assert.equal(result.hubNodesSkipped, 3);
+  assert.match(result.hubCapExplanation, /7 pass-through intermediaries/);
+  const [step] = result.paths[0].hopsDetail;
+  assert.equal(step.fromHubClass, 'registered_agent');
+  assert.equal(step.toHubClass, 'fund_custodian');
+  assert.equal(step.hubClass, undefined);
+  assert.equal((await search({ conduitNodesSkipped: 0 })).conduitNodesSkipped, 0);
+  for (const metadata of [{}, { conduitNodesSkipped: -1 }, { conduitNodesSkipped: 0.5 },
+    { conduitNodesSkipped: '0' }, { conduitNodesSkipped: 0, stats: { conduit_nodes_skipped: 2 } }]) {
+    const unknown = await search(metadata);
+    assert.equal(unknown.conduitNodesSkipped, undefined);
+    assert.equal(unknown.hubNodesSkipped, undefined);
+    assert.match(unknown.hubCapExplanation, /did not report/);
+  }
+  const same = await queryDdkGraphPaths(GRAPH_PATHS_URL, { ...options, dstEntityId: options.srcEntityId });
+  assert.equal(same.conduitNodesSkipped, undefined);
+  for (const classification of [{ hubClass: 'gov_chamber' }, { hub_class: 1 }, { hub_class: 'new_class' }]) {
+    const middle = { ...hop('org:mid'), target: { ...ref('org:mid'), conduit: false, ...classification } };
+    await assert.rejects(queryDdkGraphPaths(GRAPH_PATHS_URL, options, {
+      fetchImpl: serve({ fsgxPolicy: confirmed, paths: [{ hops: [middle, hop('org:last')] }] }),
+    }), serviceUnavailable);
+  }
+});
+
+test('live filters use catalog edge IDs or legacy families, and cannot override policy or broaden the selection', async () => {
+  const parent = 'urn:spicyentities:relationship:organizations-parent';
+  const child = 'urn:spicyentities:relationship:organizations-child-organizations';
+  const edge = { ...hop('org:last'), edgeId: child };
+  const selected = { ...options, relationshipFamilies: ['ownership_control'] as const };
+  const result = await queryDdkGraphPaths(GRAPH_PATHS_URL, selected, {
+    fetchImpl: async (_, init) => {
+      const body = JSON.parse(String(init?.body));
+      assert.deepEqual(body.edgeIds, [parent, child]);
+      assert.equal(body.relationshipFamilies, undefined);
+      assert.equal(body.fsgxPolicy.blockConduitTransit, true);
+      return Response.json({ paths: [{ hops: [edge] }] });
+    },
+  });
+  assert.equal(result.paths[0].hopsDetail[0].family, 'ownership_control');
+  const middle = { ...hop('org:middle'), edgeId: parent };
+  for (const hops of [[middle, edge], [hop('org:last')]]) {
+    await assert.rejects(queryDdkGraphPaths(GRAPH_PATHS_URL, selected, {
+      fetchImpl: serve({ paths: [{ hops }] }),
+    }), serviceUnavailable);
+  }
+  await assert.rejects(queryDdkGraphPaths(GRAPH_PATHS_URL, { ...options, relationshipGroups: ['boards', 'ownership'] }, {
+    fetchImpl: async () => assert.fail('An incomplete mapping must not search a subset'),
+  }), serviceUnavailable);
+  const legacy = 'https://ddk-row-search.mdeeb.workers.dev/v1/graph/paths';
+  await queryDdkGraphPaths(legacy, { ...options, relationshipGroups: ['boards'] }, {
+    fetchImpl: async (_, init) => {
+      const body = JSON.parse(String(init?.body));
+      assert.deepEqual(body.relationshipFamilies, ['boards_leadership']);
+      assert.equal(body.fsgxPolicy.excludeSentinels, true);
+      return Response.json({ paths: [{ hops: [{ ...edge, edgeId: 'roles:director_of' }] }] });
+    },
+  });
+  const node = ref(options.srcEntityId);
+  const neighbors = await queryDdkGraphNeighbors(GRAPH_PATHS_URL, node, {
+    edgeIds: [child, child],
+    fetchImpl: async (_, init) => {
+      assert.deepEqual(JSON.parse(String(init?.body)).edgeIds, [child]);
+      return Response.json({ node, neighbors: [edge, middle] });
+    },
+  });
+  assert.deepEqual(neighbors.neighbors, [edge]);
+});
+
+test('an unmarked role makes even a mixed live reply inconclusive without retrying a privacy refusal', async () => {
+  const requested = { ...options, includeAssumedOpen: true };
+  const dated = { hops: [{ ...hop('org:last'), edgeState: { assumedOpen: false } }] };
+  const unmarked = { hops: [hop('org:last')] };
+  for (const paths of [[unmarked], [dated, unmarked]]) {
+    await assert.rejects(queryDdkGraphPaths(GRAPH_PATHS_URL, requested, { fetchImpl: serve({ paths }) }),
+      (error: unknown) => serviceUnavailable(error) && error instanceof Error && error.message === 'End date unverified');
+  }
+  const withheld = await queryDdkGraphPaths(GRAPH_PATHS_URL, requested, {
+    fetchImpl: serve({ paths: [unmarked], filteredWithheld: 1 }),
+  });
+  assert.equal(withheld.found, false);
+});

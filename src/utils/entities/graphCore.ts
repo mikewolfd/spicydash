@@ -548,26 +548,3 @@ export function searchEntityCsrNodes(
     };
   });
 }
-
-export function buildEntitiesGraphWorkerUrl(
-  workerBaseUrl: string,
-  relativeArtifactPath: string
-): string {
-  const base = new URL(workerBaseUrl);
-  if (
-    base.protocol !== 'https:' &&
-    !(base.protocol === 'http:' && (base.hostname === '127.0.0.1' || base.hostname === 'localhost'))
-  ) {
-    throw new GraphValidationError('Entities graph worker URL must use HTTPS.');
-  }
-  const cleanRel = relativeArtifactPath.replace(/^\/+/, '');
-  if (!cleanRel || cleanRel.includes('..') || cleanRel.includes('\\') || cleanRel.includes('\0')) {
-    throw new GraphValidationError(`Unsafe relative artifact path: ${relativeArtifactPath}`);
-  }
-  const normalizedBase = base.href.endsWith('/') ? base.href : `${base.href}/`;
-  const resolved = new URL(cleanRel, normalizedBase);
-  if (resolved.origin !== base.origin) {
-    throw new GraphValidationError('Resolved worker artifact URL escaped worker origin.');
-  }
-  return resolved.href;
-}

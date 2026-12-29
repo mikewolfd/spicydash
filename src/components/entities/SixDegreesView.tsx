@@ -6,14 +6,15 @@ import type {
   RelationshipFamily,
   RelationshipGroup,
   RelationshipGroupMeta,
+  SixDegreesOptions,
   SixDegreesSearchResult,
 } from '../../types/spicyEntities.ts';
-import { isAllowedGraphApiUrl, queryDdkGraphPaths } from '../../utils/entities/ddkGraphClient.ts';
+import { isAllowedGraphApiUrl, queryDdkGraphPaths, UnverifiedEndDateError } from '../../utils/entities/ddkGraphClient.ts';
 import {
   formatEntitiesErrorForReader,
   formatEntityName,
 } from '../../utils/entities/format.ts';
-import { buildEntitiesGraphWorkerUrl, DEFAULT_MAX_HOPS as MOST_STEPS } from '../../utils/entities/graphCore.ts';
+import { DEFAULT_MAX_HOPS as MOST_STEPS } from '../../utils/entities/graphCore.ts';
 import {
   fitsInBrowser,
   hasBrowserLoadableGraphShard,
@@ -35,7 +36,7 @@ import { Notice } from '../ui/Notice.tsx';
 import { SectionHeader } from '../ui/SectionHeader.tsx';
 import { GRAPH_PATHS_URL } from '../../config/catalogUrls';
 import { serviceUnavailable } from '../../utils/entities/graphRequest';
-import { ReceiptChain } from './ReceiptChain';
+import { SixDegreesResultsPanel } from './ReceiptChain';
 import { PathControls, type PathLimits } from './PathControls';
 import { useFiledName } from './EntityLink.tsx';
 import { EntityNameBox } from './EntityNameBox.tsx';
@@ -206,13 +207,13 @@ function SixDegreesSearchForm({
                 checked={includeAssumedOpen}
                 onChange={(e) => onToggleAssumedOpen(e.target.checked)}
               />
-              <span>Include company roles that may have ended</span>
+              <span>Include past roles and filings with no end date</span>
             </label>
           </ControlRow>
           {includeAssumedOpen && (
             <p className="max-w-prose text-xs leading-relaxed text-ink-secondary">
-              This adds officers and directors from SEC insider filings that report no end date. Each one is marked
-              “May have ended”.
+              The live search can include past roles. We mark roles with no reported end date
+              “May have ended”. The downloaded records cover current and undated connections only.
             </p>
           )}
         </div>
@@ -229,7 +230,7 @@ function SixDegreesSearchForm({
 function resolveCandidateGraphApiUrl(
   manifest: PublicationV2Manifest,
   remoteWorkerUrl?: string
-): string | null {
+): string {
   const advertised = manifest.graphArtifacts?.graphApiUrl;
   if (advertised && isAllowedGraphApiUrl(advertised)) return advertised;
   if (remoteWorkerUrl && isAllowedGraphApiUrl(remoteWorkerUrl) && /\/(?:api\/graph|[a-z0-9-]+\/graph\/paths)\/?$/i.test(new URL(remoteWorkerUrl).pathname)) {
@@ -257,38 +258,11 @@ function buildShardQueue(
   return queue;
 }
 
-async function tryLiveGraphPaths(
-  graphApiUrl: string | null,
-  searchOptions: Parameters<typeof queryDdkGraphPaths>[1],
-  signal: AbortSignal
-): Promise<SixDegreesSearchResult | null> {
-  if (!graphApiUrl) return null;
-  try {
-    return await queryDdkGraphPaths(graphApiUrl, searchOptions, { signal });
-  } catch (liveErr) {
-    if (signal.aborted) return null;
-    if (!serviceUnavailable(liveErr) || searchOptions.asOfYear !== undefined) throw liveErr;
-    console.warn('[SixDegreesView] live graph API unavailable, falling back to browser shards', {
-      source: 'ddk-search-graph-v2',
-      op: 'paths',
-      errorClass: liveErr instanceof Error ? liveErr.name : 'UnknownError',
-    });
-    return null;
-  }
-}
-
 async function querySixDegreesPaths(
   manifest: PublicationV2Manifest,
   shardFamily: RelationshipFamily | 'all',
   shardKey: string,
-  searchOptions: {
-    srcEntityId: string;
-    dstEntityId: string;
-    maxHops: number;
-    includeAssumedOpen: boolean;
-    relationshipFamilies?: RelationshipFamily[];
-    relationshipGroups?: RelationshipGroup[];
-  },
+  searchOptions: SixDegreesOptions,
   workerClientRef: { current: EntitiesWorkerClient | null },
   fallbackSessionRef: { current: { key: string; session: GraphSession } | null },
   nextReqId: (prefix: string) => string,
@@ -349,8 +323,9 @@ export function SixDegreesView({
   const [loading, setLoading] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [proxyEndpoint, setProxyEndpoint] = useState<string | null>(null);
   const [result, setResult] = useState<{
+    manifest: PublicationV2Manifest;
+    asOfYear?: number;
     found: SixDegreesSearchResult;
     searched: readonly SearchedKind[];
   } | null>(null);
@@ -392,28 +367,25 @@ export function SixDegreesView({
   const runSearch = useCallback(
     async (srcId: string, dstId: string) => {
       const searchSeq = ++searchSeqRef.current;
+      setResult(null);
+      setStatusNote(null);
       const cleanSrc = srcId.trim();
       const cleanDst = dstId.trim();
       if (!isValidEntityId(cleanSrc) || !isValidEntityId(cleanDst)) {
-        setProxyEndpoint(null);
+        setLoading(false);
         setErrorMsg('Choose both names from the suggestions that appear as you type.');
         return;
       }
       if (!manifest) {
-        setProxyEndpoint(null);
+        setLoading(false);
         setErrorMsg('The data is still loading. Try again in a moment.');
         return;
       }
 
       setLoading(true);
       setErrorMsg(null);
-      setResult(null);
-      setProxyEndpoint(null);
-      setStatusNote(null);
 
       const candidateGraphApiUrl = resolveCandidateGraphApiUrl(manifest, remoteWorkerUrl);
-
-
       const searchOptions = {
         ...limits,
         strictTransit: true,
@@ -424,22 +396,26 @@ export function SixDegreesView({
         relationshipGroups: selectedGroups.length > 0 ? selectedGroups : undefined,
       };
 
+      let endDateUnverified = false;
       try {
         liveAbortRef.current?.abort();
         const liveController = new AbortController();
         liveAbortRef.current = liveController;
-        const liveFound =
-          selectedGroups.length === 0
-            ? await tryLiveGraphPaths(candidateGraphApiUrl, searchOptions, liveController.signal)
-            : null;
-        if (searchSeq !== searchSeqRef.current) return;
+        const liveFound = await queryDdkGraphPaths(candidateGraphApiUrl, searchOptions, { signal: liveController.signal })
+          .catch((err: unknown) => {
+            // A dated search cannot use the current release. Never retry a privacy refusal.
+            if (!serviceUnavailable(err) || limits.asOfYear !== undefined || !manifest.graphArtifacts) throw err;
+            endDateUnverified = err instanceof UnverifiedEndDateError;
+            console.warn('[SixDegreesView] Using the published graph', {
+              errorClass: err instanceof Error ? err.name : 'UnknownError',
+            });
+            return null;
+          });
+        if (liveController.signal.aborted || searchSeq !== searchSeqRef.current) return;
         if (liveFound) {
-          setStatusNote(null);
-          setResult({ found: liveFound, searched: [] });
+          setResult({ manifest, asOfYear: limits.asOfYear, found: liveFound, searched: [] });
           return;
         }
-        if (limits.asOfYear !== undefined) throw new Error('A dated search needs the live service and all kinds of connections.');
-        if (!manifest.graphArtifacts) throw new Error('This release does not include a local graph.');
         const queue = buildShardQueue(manifest, selectedGroups, canSearchAll);
         const searched: SearchedKind[] = [];
         for (const kind of queue) {
@@ -447,7 +423,7 @@ export function SixDegreesView({
           const found = await querySixDegreesPaths(
             manifest,
             shardFamily,
-            `${manifest.releaseId}:${shardFamily}`,
+            `${manifest.releaseId}:${manifest.lockSha256}:${shardFamily}`,
             kind ? { ...searchOptions, relationshipFamilies: [kind.family] } : searchOptions,
             workerClientRef,
             fallbackSessionRef,
@@ -456,26 +432,22 @@ export function SixDegreesView({
           );
           if (searchSeq !== searchSeqRef.current) return;
           if (kind) searched.push(kind);
-          setResult({ found, searched: [...searched] });
+          setResult({ manifest, found, searched: [...searched] });
           if (found.paths.length > 0) break;
         }
         setStatusNote(null);
       } catch (err) {
         if (searchSeq !== searchSeqRef.current) return;
         workerClientRef.current?.setLoadedShardKey(null);
-        let nextProxyEndpoint: string | null = null;
-        if (remoteWorkerUrl && manifest.graphArtifacts && serviceUnavailable(err)) {
-          try {
-            nextProxyEndpoint = buildEntitiesGraphWorkerUrl(
-              remoteWorkerUrl,
-              manifest.graphArtifacts.topology.path
-            );
-          } catch {
-            // Expected: invalid optional remoteWorkerUrl is ignored.
-          }
+        setResult(null);
+        setStatusNote(null);
+        if (endDateUnverified || err instanceof UnverifiedEndDateError) {
+          setErrorMsg('End date unverified. Try again without past roles and filings with no end date.');
+        } else if (limits.asOfYear !== undefined && serviceUnavailable(err)) {
+          setErrorMsg('A search by year needs the live service. Try again later or choose Current to search the downloaded records.');
+        } else {
+          setErrorMsg(formatEntitiesErrorForReader(err, 'this search'));
         }
-        setProxyEndpoint(nextProxyEndpoint);
-        setErrorMsg(formatEntitiesErrorForReader(err, 'this search'));
       } finally {
         if (searchSeq === searchSeqRef.current) setLoading(false);
       }
@@ -550,26 +522,21 @@ export function SixDegreesView({
           title={errorMsg.startsWith('Choose both') ? 'Two names are needed' : 'The search did not finish'}
           detail={errorMsg}
           retryable={false}
-        >
-          {proxyEndpoint && (
-            <p className="mt-2 text-xs text-ink-secondary">
-              A search across several kinds of connection can also use this address:{' '}
-              <code className="font-mono break-all">{proxyEndpoint}</code>
-            </p>
-          )}
-        </AsyncState>
+        />
       )}
 
       {statusNote && (
         <AsyncState kind="loading" title={statusNote} subject="connections" variant="rows" rows={2} />
       )}
 
-      {result && !loading && (
-        <ReceiptChain
+      {result && result.manifest === manifest && !loading &&
+        result.found.srcEntityId === src.entityId && result.found.dstEntityId === dst.entityId && (
+        <SixDegreesResultsPanel
+          asOfYear={result.asOfYear}
           result={result.found}
           searched={result.searched}
           maxHops={maxHops}
-          manifest={manifest}
+          manifest={result.manifest}
         />
       )}
     </div>
