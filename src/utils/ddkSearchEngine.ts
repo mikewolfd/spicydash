@@ -408,8 +408,10 @@ function isPinnedFallbackMatch(match: LiveSearchMatch, normQ: string): boolean {
 }
 
 /**
- * Merges static fallback matches with live DDK hits without letting one high-volume
- * catalog drown out smaller catalogs or displacing official-ID, alias, or exact-name hits.
+ * Merges the site's own name matches with live hits. Official IDs, other names and exact names
+ * come first. After that the site's matches and each catalog take turns, so no catalog drowns out
+ * the others. The site's match goes first in each turn: it was found by name and ranked, so
+ * "Schumer" leads with the senator and not with a record that only mentions one.
  */
 export function mergeSearchMatchesSafely(
   fallbackMatches: readonly LiveSearchMatch[],
@@ -489,6 +491,11 @@ export function mergeSearchMatchesSafely(
   let progressed = true;
   for (let round = 0; progressed && merged.length < limit; round++) {
     progressed = false;
+    const known = restFallback[round];
+    if (known) {
+      progressed = true;
+      pushIfNew(known, false);
+    }
     for (const queue of queues) {
       if (merged.length >= limit) break;
       const item = queue[round];
@@ -498,10 +505,6 @@ export function mergeSearchMatchesSafely(
     }
   }
 
-  for (const m of restFallback) {
-    if (merged.length >= limit) break;
-    pushIfNew(m, false);
-  }
   for (const item of sortedLive) {
     if (merged.length >= limit) break;
     pushIfNew(toPublicSearchMatch(item.match), false);
