@@ -967,3 +967,4 @@ order,file,layer,lines,fan_in,fan_out,imports,status,axiom_ii_issues,axiom_iii_o
 209,src/utils/entities/connectionCount.test.ts,L3 utils,10,0,1,src/utils/entities/connectionCount.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
 211,src/utils/entities/connectionLists.test.ts,L3 utils,24,0,1,src/utils/entities/connectionLists.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
 271,src/hooks/useConnectionCount.ts,L4 hooks,14,2,3,src/hooks/useLazyResource.ts; src/utils/entities/connectionCount.ts; src/utils/siteData.ts,compliant,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
+960,scripts/dataTruthLobbying.ts,L7 tooling/script,28,1,3,scripts/sourceTables.ts[type]; scripts/truthCase.ts; src/types/visualizations.ts[type],compliant,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,

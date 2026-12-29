@@ -16,6 +16,7 @@ import { TOPIC_SUBJECTS } from '../src/server/topicSubjects.ts';
 import { congressOn } from '../src/utils/congressCalendar.ts';
 import { isChamberOfCongress } from '../src/utils/organizationNames.ts';
 import type { Shown } from './dataTruth.ts';
+import { findLillyLobbying, readLillyReports } from './dataTruthLobbying.ts';
 import { REPAIRED_CASES } from './dataTruthRepairs.ts';
 import { sampleRecord } from './sampleRecords.ts';
 import type { SourceCatalogName, SourceRow } from './sourceTables.ts';
@@ -270,12 +271,25 @@ const RECORD_CASES: TruthCase[] = [
   {
     covers: 'corporate-family',
     what: 'Eli Lilly’s lobbying reports, with each corrected one counted once',
-    shown: async (site) => figure((await site.record('corporate-family', 'org:24d2f6d5d536fbb2'))?.stats, 'Lobbying reports'),
+    // The count stands in the note under the amount spent.
+    shown: async (site) => {
+      const count = (await findLillyLobbying(site))?.scopeNote?.match(/([\d,]+) lobbying reports? in all/)?.[1];
+      return count ? { kind: 'figure', text: count } : null;
+    },
+    truth: async (source) => (await readLillyReports(source)).reports.length,
+  },
+  {
+    covers: 'corporate-family',
+    what: 'Eli Lilly’s own lobbying costs in the last full year',
+    shown: async (site) => {
+      const stat = await findLillyLobbying(site);
+      return stat ? figure([stat], stat.label) : null;
+    },
     truth: async (source) => {
-      const columns = ['client_name', 'client_id', 'registrant_id', 'filing_type', 'filing_year', 'filing_period'];
-      const isLilly = (r: SourceRow) => /^eli\s+lilly(?:\s*(?:and|&)\s*co(?:mpany)?)?\W*$/i.test(asText(r.client_name));
-      const rows = await source.select('lobbying_filings', columns, (r) => isLilly(r) && !/^R/i.test(asText(r.filing_type)));
-      return distinct(rows.map((r) => [r.registrant_id, r.client_id, r.filing_year, r.filing_period].map(asText).join('|')));
+      const { reports, newestDay } = await readLillyReports(source);
+      // The last reports of a year are due in January.
+      const year = Number(newestDay.slice(0, 4)) - (newestDay.slice(5) >= '02-01' ? 1 : 2);
+      return reports.filter((r) => Number(r.filing_year) === year).reduce((sum, r) => sum + Number(r.expenses ?? 0), 0);
     },
   },
   {
