@@ -8,7 +8,8 @@
  *   profile    Direct profile load has no "Back to search"; landmarks, single <h1>, skip link
  *   drawer     The source-table drawers of several dashboards show no internal columns
  *   matrix     Ten pages at 390px (4x CPU) and 1280px: CLS <= 0.05, no sideways scroll, no
- *              third-party hosts, no published file asked for twice, no axe-core WCAG 2.2 AA violation
+ *              third-party hosts (search may ask our own search service), no published file asked
+ *              for twice, no axe-core WCAG 2.2 AA violation
  * A page that does not finish loading is a failure.
  *
  * It starts this checkout's production build (`dist/`) on a free port.
@@ -21,7 +22,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import { finishGate, launchGateBrowser, waitUntilSettled, type GateFailure } from './browserGate.ts';
-import { DDK_DATA_ORIGIN } from '../src/config/catalogUrls.ts';
+import { DDK_DATA_ORIGIN, DDK_SEARCH_API_URL } from '../src/config/catalogUrls.ts';
 import { startSiteTarget } from './checkSite.ts';
 import {
   findComboboxProblems,
@@ -48,9 +49,18 @@ const DRAWER_DASHBOARDS = [
   'awards-and-leases',
 ];
 
-const CORE_MATRIX_PAGES: ReadonlyArray<{ id: string; label: string; hash: string }> = [
+interface MatrixPage {
+  id: string;
+  label: string;
+  hash: string;
+  /** The one address outside the site that this page is meant to ask as it opens. */
+  asks?: string;
+}
+
+const CORE_MATRIX_PAGES: readonly MatrixPage[] = [
   { id: 'home', label: 'Home', hash: '#/' },
-  { id: 'search', label: 'Search (EPA)', hash: '#/search?q=EPA' },
+  // The reader's search is the request here, and SpicyGov's own search service answers it.
+  { id: 'search', label: 'Search (EPA)', hash: '#/search?q=EPA', asks: DDK_SEARCH_API_URL },
   {
     id: 'epa',
     label: 'EPA agency profile',
@@ -140,13 +150,13 @@ async function createMeasuredContext(
 /** Pages read the public Parquet files from here. */
 const DATA_HOST = new URL(DDK_DATA_ORIGIN).host;
 
-export function attachNetworkTracker(page: Pick<Page, 'on' | 'off'>, baseOrigin: string): NetworkTracker {
+export function attachNetworkTracker(page: Pick<Page, 'on' | 'off'>, baseOrigin: string, asks?: string): NetworkTracker {
   const thirdPartyHosts = new Set<string>();
   const apiCallCounts = new Map<string, number>();
   const onRequest = (req: { url: () => string; method: () => string }) => {
     const parsed = new URL(req.url());
     if (parsed.protocol === 'data:' || parsed.protocol === 'blob:') return;
-    if (parsed.host === DATA_HOST) return;
+    if (parsed.host === DATA_HOST || `${parsed.origin}${parsed.pathname}` === asks) return;
     if (parsed.origin !== baseOrigin) {
       thirdPartyHosts.add(parsed.host);
     } else if (req.method() === 'GET' && parsed.pathname.startsWith('/data/')) {
@@ -452,7 +462,7 @@ async function runPageMatrix(
         const cdp = await ctx.newCDPSession(page);
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
       }
-      const net = attachNetworkTracker(page, baseOrigin);
+      const net = attachNetworkTracker(page, baseOrigin, target.asks);
 
       try {
         await page.goto(`${baseUrl}/${target.hash}`, { waitUntil: 'domcontentloaded' });

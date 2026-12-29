@@ -134,6 +134,12 @@ function isElementVisible(el: Element): boolean {
   return !(rect.width <= 2 && rect.height <= 2 && cs.overflow === 'hidden');
 }
 
+/** A closed <details> keeps its contents' size in the layout, though nothing of it is on screen. */
+function isFoldedAway(el: Element): boolean {
+  const fold = el.closest('details:not([open])');
+  return Boolean(fold && el.closest('summary')?.parentElement !== fold);
+}
+
 function isNearAny(value: number, allowed: number[], tolerance: number): boolean {
   return allowed.some((a) => Math.abs(value - a) <= tolerance);
 }
@@ -241,7 +247,7 @@ function auditDoubleTables(report: Report): void {
   for (const box of Array.from(document.querySelectorAll('section, article, main'))) {
     const tables = Array.from(box.querySelectorAll(':scope > div table, :scope > table'));
     const cards = Array.from(box.querySelectorAll('[data-phone-record]'));
-    if (tables.some(isElementVisible) && cards.some(isElementVisible)) report('table-shown-twice', describeElement(box));
+    if (tables.some((table) => isElementVisible(table) && !isFoldedAway(table)) && cards.some(isElementVisible)) report('table-shown-twice', describeElement(box));
   }
 }
 
@@ -338,7 +344,7 @@ export function auditPageVisuals(cfg: VisualAuditConfig): PageVisualAudit {
 /** Everything `auditPageVisuals` calls. A missing name fails the test that runs the text. */
 const PAGE_FUNCTIONS = [
   parseRgba, rgbToHex, compositeOver, luminanceOf, contrastBetween, describeElement, backgroundBehind,
-  isElementVisible, isNearAny, hasDirectText, auditRadii, auditText, auditWordBreaks, auditTruncatedNumber,
+  isElementVisible, isFoldedAway, isNearAny, hasDirectText, auditRadii, auditText, auditWordBreaks, auditTruncatedNumber,
   auditControl, auditRowHeights, auditDoubleTables, auditControlRows, auditChartText, auditPageVisuals,
 ];
 
