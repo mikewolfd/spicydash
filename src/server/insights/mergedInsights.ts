@@ -223,8 +223,10 @@ function buildCompanyOwnershipMerged(base: InsightDashboard, parts: PartsMap): I
   return mergeDashboardParts({
     slug: 'company-ownership-and-boards',
     base,
-    parts: [shadow, interlock],
+    // Reported stakes lead. The subsidiary ranking mostly shows which companies registered every branch.
+    parts: [interlock, shadow],
     kicker: 'Companies & ownership · Corporate trees + SEC governance',
+    alsoChart: [shadow],
     stats: [
       ...figuresFrom(shadow, ['subsidiaries', 'sponsored-pacs']),
       ...figuresFrom(interlock, ['owners', 'shared-director-companies']),
