@@ -305,7 +305,9 @@ test('all 9 graph dashboards are built from the catalog data', () => {
 test('company figures count companies, not repeated source rows', () => {
   assert.equal(figure('insight-corporate-shadow-footprint', 'subsidiaries'), '2');
   assert.equal(figure('insight-corporate-shadow-footprint', 'sponsored-pacs'), '1');
-  assert.match(dashboard('insight-corporate-shadow-footprint').cardHeadline, /^RTX Corporation has more subsidiaries .*: 2, counting past ones/);
+  const { cardHeadline, plainSummary } = dashboard('insight-corporate-shadow-footprint');
+  assert.match(cardHeadline, /^Federal records link 2 subsidiaries to \d+ parent compan/);
+  assert.doesNotMatch(plainSummary, /more subsidiaries/);
 });
 
 test('the joint fundraising finding says only that the source names a candidate', () => {
