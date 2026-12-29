@@ -92,7 +92,7 @@ test('foreign clients are grouped by the current country name, and one organizat
   assert.equal(lg.cells.ownership, 'Not reported');
 });
 
-test('FEC fines are a dollar total of distinct matters and say so', () => {
+test('FEC fines omit a total and disclose sample scope on the stat and table', () => {
   const fine = { matter_type: 'administrative_fine', title: 'KEVIN DURAL FOR CONGRESS', report_year: 2024 };
   const out = transformFecFaraEnforcement(
     base('insight-fec-fara-enforcement'),
@@ -108,6 +108,8 @@ test('FEC fines are a dollar total of distinct matters and say so', () => {
   const [matters, filings] = pickStats(out, ['fec-matters', 'conviction-filings']);
   assert.equal(matters.value, '2');
   assert.match(matters.plainNote ?? '', /small part of all FEC cases/);
+  assert.match(out.tables[0].title, /in this data/);
+  assert.match(out.tables[0].subtitle, /small part of all FEC cases/);
   // A few recent fines must not be added up as if they were all.
   assert.doesNotMatch(JSON.stringify([out.stats, out.cardHeadline, out.cardSummary]), /\$8,165/);
   assert.equal(filings.value, '1');

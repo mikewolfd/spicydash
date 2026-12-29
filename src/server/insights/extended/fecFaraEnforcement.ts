@@ -108,9 +108,9 @@ export function transformFecFaraEnforcement(
     tables: [
       {
         id: 'fec-legal-matters-table',
-        title: 'Fines set by the FEC, largest first',
+        title: 'FEC fines in this data, largest first',
         subtitle:
-          'Final amounts determined by the FEC. Open a matter number for details, including payment status when available.',
+          `Final amounts determined by the FEC. ${SAMPLE_NOTE} Open a matter number for details, including payment status when available.`,
         scopeNote: summary.missingOrConflicting
           ? `${summary.missingOrConflicting} fines excluded because amounts are missing or disagree.`
           : undefined,
