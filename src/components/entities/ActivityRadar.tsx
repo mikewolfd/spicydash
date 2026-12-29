@@ -1,60 +1,31 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { LiveActivityFeedPayload } from '../../types/entities';
 import type { Finding } from '../../types/recordEvidence';
-import type { PublicationV2Manifest } from '../../types/spicyEntities';
-import { fetchMacro } from '../../utils/entities/graphFindings';
+import { entitiesRouteHref } from '../../utils/entities/format';
 import { containsLead, safeRecordTree } from '../../utils/entities/publicRecords';
-import { serviceUnavailable } from '../../utils/entities/graphRequest';
-import { fetchPublicationV2 } from '../../utils/entities/manifest';
 import { VerifyAndCiteDrawer } from '../VerifyAndCiteDrawer';
-import { Button } from '../ui/Button';
 import { ProvenanceBadge, RecordCredits } from '../ui/RecordEvidence';
 import { StressTestDrawer } from './StressTestDrawer';
 
-const PowerDiffView = lazy(() => import('./PowerDiffView').then((module) => ({ default: module.PowerDiffView })));
-
-async function readActivity(signal: AbortSignal, snapshot: LiveActivityFeedPayload['spikes']) {
-  if (Array.isArray(snapshot)) return snapshot;
-  if (snapshot === 'refused') return null;
-  try {
-    if (snapshot === undefined) return await fetchMacro({ signal });
-  } catch (err) {
-    if (signal.aborted || !serviceUnavailable(err)) throw err;
-  }
-  const manifest = await fetchPublicationV2(undefined, { signal });
-  return manifest.powerDiff?.latestUrl && manifest.powerDiff.latestSha256 ? manifest : null;
-}
-
+/**
+ * Unusual connections that the build found. The service that finds them is not always there, so without
+ * its answer the page points to the full list of changes and does not report the outage to the reader.
+ */
 export function ActivityRadar({ snapshot }: { snapshot?: LiveActivityFeedPayload['spikes'] }) {
-  const [retry, setRetry] = useState(0);
-  const [expanded, setExpanded] = useState(false);
-  const [data, setData] = useState<Finding[] | PublicationV2Manifest | null>();
-  useEffect(() => {
-    const controller = new AbortController();
-    readActivity(controller.signal, retry ? undefined : snapshot).then(
-      (result) => { if (!controller.signal.aborted) setData(result); },
-      (error: unknown) => {
-        if (controller.signal.aborted) return;
-        console.warn('[graph] Could not verify records', { operation: 'ActivityRadar', errorClass: error instanceof Error ? error.name : 'unavailable' });
-        setData(null);
-      }
+  if (!Array.isArray(snapshot) || !snapshot.some(safeRecordTree)) {
+    return (
+      <p className="text-sm text-ink-secondary">
+        Looking for new owners, board members or lobbyists?{' '}
+        <a href={entitiesRouteHref({ tab: 'power-diff' })} className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2 sm:min-h-6">
+          See what changed in the connections
+        </a>
+      </p>
     );
-    return () => controller.abort();
-  }, [retry, snapshot]);
+  }
   return (
-    <section aria-label="What Just Spiked" className="space-y-3">
-      <h2 className="font-editorial text-xl text-ink">What Just Spiked</h2>
-      {data === undefined ? <p role="status">Checking for changes…</p> : !data ? (
-        <p role="status">We could not verify changes between releases.</p>
-      ) : Array.isArray(data) ? <Spikes findings={data} /> : (
-        <details onToggle={(event) => setExpanded(event.currentTarget.open)}>
-          <summary className="min-h-11 cursor-pointer text-link">Live spikes unavailable. Compare the latest releases</summary>
-          {expanded && <Suspense fallback={<p>Loading changes…</p>}><PowerDiffView manifest={data} latestOnly /></Suspense>}
-        </details>
-      )}
-      {data !== undefined && !Array.isArray(data) && snapshot !== 'refused' && (
-        <Button onClick={() => { setData(undefined); setExpanded(false); setRetry((n) => n + 1); }}>Check for live spikes</Button>
-      )}
+    <section aria-labelledby="unusual-connections" className="space-y-3">
+      <h2 id="unusual-connections" className="font-editorial text-xl text-ink">Unusual new connections</h2>
+      <Spikes findings={snapshot} />
     </section>
   );
 }
@@ -67,7 +38,7 @@ export function Spikes({ findings }: { findings: Finding[] }) {
   const mixed = new Set(records.map((r) => r.provenance)).size > 1 || showLeads;
   return (
     <>
-      {records.length ? <Findings rows={records} mixed={mixed} /> : <p>No spikes in confirmed records.</p>}
+      {records.length ? <Findings rows={records} mixed={mixed} /> : <p>None found in confirmed records.</p>}
       {leads.length > 0 && (
         <label className="flex min-h-11 items-center gap-2 text-sm">
           <input type="checkbox" checked={showLeads} onChange={(event) => setShowLeads(event.target.checked)} />
