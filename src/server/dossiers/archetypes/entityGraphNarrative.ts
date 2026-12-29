@@ -2,7 +2,7 @@ import { endSentence } from '../../../utils/readerText.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import type { GraphEdgeRecord } from '../../../types/graph.ts';
 import { formatReadableDate } from '../../../utils/homepageFormatting.ts';
-import { capitalize } from '../../../utils/civicPrimitives.ts';
+import { capitalize, formatOrdinal } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatOrgKindLabel } from '../../graph/graphIndexBuilders.ts';
 import { countOf, joinNames } from '../../../utils/joinNames.ts';
@@ -68,7 +68,8 @@ type Sentence = (subject: string) => string;
 
 /** Facts in reading order, without the final stop. Each takes a name for the record itself. */
 function collectSentences(resolved: ResolvedEntityGraphRecord): Sentence[] {
-  const { relationCounts, parentOrg, person, currentCommitteeSeats } = resolved;
+  const { relationCounts, parentOrg, person, currentCommitteeSeats, seatsFromCongress } = resolved;
+  const oldCongress = seatsFromCongress && `in the ${formatOrdinal(seatsFromCongress)} Congress`;
   const total = (type: string, side: 'asSubject' | 'asObject') =>
     relationCounts.get(type)?.[side] ?? 0;
   const names = (type: string, side: 'subject' | 'object') =>
@@ -96,11 +97,15 @@ function collectSentences(resolved: ResolvedEntityGraphRecord): Sentence[] {
   const seats = total('committee_member', person ? 'asSubject' : 'asObject');
   if (person && currentCommitteeSeats > 0) {
     sentences.push(
-      (it) => `${it} serves on ${countOf(currentCommitteeSeats, 'committee', 'committees')}`
+      (it) => oldCongress
+        ? `${it} served on ${countOf(currentCommitteeSeats, 'committee', 'committees')} ${oldCongress}`
+        : `${it} serves on ${countOf(currentCommitteeSeats, 'committee', 'committees')}`
     );
   } else if (!person && seats > 0) {
     sentences.push(
-      (it) => `${it} has ${countOf(currentCommitteeSeats, 'current member', 'current members')} on record`
+      (it) => oldCongress
+        ? `${it} had ${countOf(currentCommitteeSeats, 'member', 'members')} ${oldCongress}`
+        : `${it} has ${countOf(currentCommitteeSeats, 'current member', 'current members')} on record`
     );
   }
   const judges = names('judge_of', 'object');

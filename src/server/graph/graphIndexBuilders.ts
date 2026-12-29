@@ -318,7 +318,7 @@ export function buildProjectedGraphEdges(
   let maxProjectedAsOfIso = '';
   const today = new Date().toISOString().slice(0, 10);
   const edges: DatedGraphEdge[] = [];
-  const seatStatus = createSeatStatus(relRows, people);
+  const seatStatus = createSeatStatus(relRows, people, today);
 
   for (const r of relRows) {
     const relType = str(r.relationship_type);

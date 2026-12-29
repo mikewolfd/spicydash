@@ -35,6 +35,7 @@ import {
   type RankableSearchMatch,
 } from './searchRanking.ts';
 import { billWithCongress } from './civicPrimitives.ts';
+import { congressOn, isCongressSettling } from './congressCalendar.ts';
 import { findNameAnswers } from './nameLookup.ts';
 import { loadSiteFile } from './siteData.ts';
 import { matchState, parseStateSearch } from './stateSearch.ts';
@@ -213,12 +214,11 @@ const ID_PAGES: Partial<Record<ReturnType<typeof parseStructuredQuery>['kind'], 
   npi: 'healthcare-provider',
 };
 
-/** Congresses to look in for a bill number without one, newest first. */
+/** Congresses to look in for a bill number without one, likeliest first. A new Congress has few bills in its first weeks. */
 export function recentCongresses(today: Date): number[] {
-  // A new Congress starts on January 3 of each odd year.
-  const year = new Date(today.getTime() - 2 * 24 * 60 * 60 * 1000).getUTCFullYear();
-  const current = Math.floor((year - 1789) / 2) + 1;
-  return [current, current - 1, current - 2];
+  const day = today.toISOString().slice(0, 10);
+  const current = congressOn(day);
+  return isCongressSettling(day) ? [current - 1, current, current - 2] : [current, current - 1, current - 2];
 }
 
 /**

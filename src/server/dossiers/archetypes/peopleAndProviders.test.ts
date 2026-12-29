@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { buildProfileAtAGlance } from '../../../utils/profileAtAGlance.ts';
 import { ALL_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
 import { buildHealthcareProviderDossier, transformHealthcareProviderDossier } from './healthcareProviderDossier.ts';
 import { transformHouseTradeExplorerRows } from '../../explorers/datasets/threeBranchTradingExplorer.ts';
@@ -233,6 +234,24 @@ describe('member identity and seats', () => {
     assert.equal(none?.coverage, undefined);
     const later = build([{ sponsor_bioguide_id: 'D000355', congress: 108, introduced_date: '2003-02-01' }]);
     assert.match(later?.scopeNote ?? '', /^Introduced 2003\. .*earlier bills may be missing/);
+  });
+
+  it('does not say who serves in a new Congress before its list of members arrives', (t) => {
+    const member = { bioguide_id: 'A000001', name_official_full: 'Al Smith' };
+    const terms = [{ bioguide_id: 'A000001', term_type: 'rep', term_state: 'OK', term_party: 'Democrat', term_start: '2025-01-03', term_end: '2027-01-03' }];
+    const glanceOn = (day: string, listedOn: string) => {
+      t.mock.timers.reset();
+      t.mock.timers.enable({ apis: ['Date'], now: Date.parse(`${day}T12:00:00Z`) });
+      return buildProfileAtAGlance(
+        transformMemberOfCongressDossier(spec('member-of-congress'), 'legal', member, terms, [], undefined, undefined, [], undefined, listedOn)
+      );
+    };
+    assert.match(glanceOn('2027-01-02', '2027-01-02'), /represents Oklahoma in the House/);
+    assert.equal(
+      glanceOn('2027-01-06', '2027-01-02'),
+      'Al Smith, a Democrat, last represented Oklahoma in the House. That was in the 119th Congress, which ended on Jan 3, 2027. SpicyGov does not have the new Congress’s list of members yet.'
+    );
+    assert.match(glanceOn('2027-01-20', '2027-01-20'), /served in Congress from 2025 to 2027/);
   });
 
   it('does not print or link district -1', () => {

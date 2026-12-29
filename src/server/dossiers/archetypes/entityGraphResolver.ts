@@ -9,6 +9,7 @@ import {
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
 import { edgesOfRecord } from '../../../utils/edgeLookup.ts';
+import { congressOn, congressStart } from '../../../utils/congressCalendar.ts';
 import { normalizeEntityMatchText } from '../../../utils/entityGraphMatching.ts';
 import { formatNominationRecordLabel } from '../../../utils/federalAgencyProfile.ts';
 import {
@@ -49,6 +50,13 @@ export interface DirectionalCount {
   asObject: number;
 }
 
+function findSeatsCongress(edges: readonly GraphEdgeRecord[]): number | undefined {
+  const congress = congressOn();
+  const seats = edges.filter((edge) => edge.relationshipType === 'committee_member' && edge.isCurrent);
+  const isOld = seats.length > 0 && seats.every(({ lastConfirmed }) => lastConfirmed && lastConfirmed < congressStart(congress));
+  return isOld ? congress - 1 : undefined;
+}
+
 export interface ResolvedEntityGraphRecord {
   key: string;
   resolvedOrg: OrgEntityMeta | undefined;
@@ -63,6 +71,8 @@ export interface ResolvedEntityGraphRecord {
   matchedEdges: GraphEdgeRecord[];
   relationCounts: Map<string, DirectionalCount>;
   currentCommitteeSeats: number;
+  /** Set when those seats are from the last Congress, and the new one has not set its committees. */
+  seatsFromCongress?: number;
   parentOrg: ParentOrgSummary | undefined;
   conflictCount: number;
   nominationTitle: string | null;
@@ -249,6 +259,7 @@ export function resolveEntityGraphRecord(
     currentCommitteeSeats: allEdges.filter(
       (e) => e.relationshipType === 'committee_member' && e.isCurrent
     ).length,
+    seatsFromCongress: findSeatsCongress(allEdges),
     parentOrg:
       spec.supportsParentRollup && canonicalEntityId && allEdges.length > 0
         ? findParentOrg(data, canonicalEntityId)

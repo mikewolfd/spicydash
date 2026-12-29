@@ -75,8 +75,11 @@ export interface BillsSnapshotCache {
   releaseShortId: string;
   updatedDate: string;
   totalBillsScanned: number;
+  /** The newest Congress with enough bills to compare topics by. Pages lead with it. */
   currentCongress: number;
   priorCongress: number;
+  /** Ahead of `currentCongress` in the first weeks of a new Congress. */
+  newestCongress: number;
   /** First Congress whose bills are routinely labeled with a policy area. */
   firstLabeledCongress: number;
   byPolicyArea: Map<string, BillAggregate>;
@@ -84,7 +87,7 @@ export interface BillsSnapshotCache {
   bySubject: Map<string, BillAggregate>;
   /** How many bills of each Congress have any detailed subject. Newer bills often have none yet. */
   subjectCoverage: Map<number, { total: number; labeled: number }>;
-  /** Bills of the two newest Congresses that have no detailed subject yet. */
+  /** Bills since `priorCongress` that have no detailed subject yet. */
   unlabeledRecentBills: TopicBill[];
   excludedNonScheme: Map<string, number>;
 }
@@ -299,6 +302,7 @@ export type BillsAggregate = Pick<
   | 'totalBillsScanned'
   | 'currentCongress'
   | 'priorCongress'
+  | 'newestCongress'
   | 'firstLabeledCongress'
   | 'byPolicyArea'
   | 'bySubject'
@@ -306,9 +310,25 @@ export type BillsAggregate = Pick<
   | 'unlabeledRecentBills'
   | 'excludedNonScheme'
 > & {
-  /** Bills of the two newest Congresses, for counting their committees. */
+  /** Bills since `priorCongress`, for counting their committees. */
   aggregatesByBill: Map<string, BillAggregate[]>;
 };
+
+/** A new Congress leads once this share of the last one's bills has a policy area. Before that, a handful of bills would rank the topics. */
+const ENOUGH_TO_LEAD = 0.05;
+
+/** The newest Congress, or the one before it while the newest has few bills. */
+export function findLeadingCongress(billRows: readonly Record<string, unknown>[]): { newest: number; leading: number } {
+  const labeled = new Map<number, number>();
+  let newest = 0;
+  for (const row of billRows) {
+    const congress = asNumber(row.congress);
+    newest = Math.max(newest, congress);
+    if (asString(row.policy_area).trim()) increment(labeled, congress);
+  }
+  const isEnough = (labeled.get(newest) ?? 0) >= (labeled.get(newest - 1) ?? 0) * ENOUGH_TO_LEAD;
+  return { newest, leading: isEnough ? newest : newest - 1 };
+}
 
 export function aggregateBills(
   billRows: readonly Record<string, unknown>[],
@@ -324,12 +344,12 @@ export function aggregateBills(
   const subjectCoverage = new Map<number, { total: number; labeled: number }>();
   const unlabeled: TopicBill[] = [];
   let totalBillsScanned = 0;
-  const newestCongress = billRows.reduce((newest, row) => Math.max(newest, asNumber(row.congress)), 0);
+  const { newest: newestCongress, leading: currentCongress } = findLeadingCongress(billRows);
 
   for (const row of billRows) {
     totalBillsScanned += 1;
     const congress = asNumber(row.congress);
-    const isRecent = congress >= newestCongress - 1;
+    const isRecent = congress >= currentCongress - 1;
     const policyArea = asString(row.policy_area).trim();
     const subjects = new Set(extractSubjectLabels(row.subjects));
     countLabeled(coverage, congress, policyArea !== '');
@@ -366,8 +386,9 @@ export function aggregateBills(
 
   return {
     totalBillsScanned,
-    currentCongress: newestCongress,
-    priorCongress: newestCongress - 1,
+    currentCongress,
+    priorCongress: currentCongress - 1,
+    newestCongress,
     firstLabeledCongress: findFirstLabeledCongress(coverage),
     byPolicyArea,
     bySubject,

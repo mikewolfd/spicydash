@@ -1,5 +1,6 @@
 import { isServingInCongress, type Person } from '../../directory.ts';
 import { readFecProfiles } from './fecProfiles.ts';
+import { awaitsNewMemberList, congressOn, describeEndedCongress, NO_NEW_MEMBER_LIST } from '../../../utils/congressCalendar.ts';
 import { formatRecordDate } from '../../../utils/recordDates.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
@@ -280,7 +281,7 @@ function introducedYears(bills: RawDossierRow[]): string {
 const SPONSOR_GAP_NOTE = 'Most older bill records do not name a sponsor';
 
 /** What heads a member's page: the name and the latest term, known before bills, ratings and money. */
-function describeMember(spec: ArchetypeSpec, matched: RawDossierRow, termRows: RawDossierRow[]) {
+function describeMember(spec: ArchetypeSpec, matched: RawDossierRow, termRows: RawDossierRow[], listedOn = '') {
   const bioguideId = s(matched.bioguide_id);
   const lowerId = bioguideId.toLowerCase();
   const memberTerms = termRows
@@ -308,6 +309,9 @@ function describeMember(spec: ArchetypeSpec, matched: RawDossierRow, termRows: R
     archetype: 'member-of-congress',
     archetypeLabel: spec.label,
     title: normalizeDisplayName(memberFullName(matched)) || bioguideId,
+    ...(awaitsNewMemberList(s(latestTerm?.term_end), listedOn)
+      ? { congressNote: `That was in ${describeEndedCongress(congressOn() - 1)}. ${NO_NEW_MEMBER_LIST}` }
+      : {}),
     subtitle: [latestChamber, latestParty, seat.label, serviceSpan].filter(Boolean).join(' · '),
     identifiersHeading: 'Member record',
     identifiers: [
@@ -410,11 +414,13 @@ export function transformMemberOfCongressDossier(
   scorecards: MemberScorecards = { ratings: [] },
   billsCoverage?: CoverageState,
   trades: MemberTradeDisclosures[] = [],
-  campaignMoney: MemberCampaignMoney = { tables: [], stats: [] }
+  campaignMoney: MemberCampaignMoney = { tables: [], stats: [] },
+  /** The day that the list of terms describes. */
+  listedOn = ''
 ): LiveArchetypeDossier {
   const bioguideId = s(matched.bioguide_id);
   const lowerId = bioguideId.toLowerCase();
-  const { opening, memberTerms, latestParty, seat, serviceSpan, congressUrl } = describeMember(spec, matched, termRows);
+  const { opening, memberTerms, latestParty, seat, serviceSpan, congressUrl } = describeMember(spec, matched, termRows, listedOn);
 
   const sponsoredBills = billRows
     .filter((b) => s(b.sponsor_bioguide_id).toLowerCase() === lowerId)
@@ -592,7 +598,7 @@ export async function buildMemberOfCongressDossier(
   // The directory adds middle names to most past members, so only a serving member is named from it.
   if (person && isServingInCongress(person)) {
     const row = { bioguide_id: person.bioguide, name_official_full: person.name };
-    showOpening?.(describeMember(spec, row, directoryTerms).opening);
+    showOpening?.(describeMember(spec, row, directoryTerms, person.asOf).opening);
   }
   const { matches, exact } = findMemberCandidates(await readMembersForKey(key), key);
   if (matches.length === 0) return null;
@@ -618,7 +624,7 @@ export async function buildMemberOfCongressDossier(
 
   const matched = matches[0];
   const bioguideId = s(matched.bioguide_id);
-  showOpening?.(describeMember(spec, matched, directoryTerms).opening);
+  showOpening?.(describeMember(spec, matched, directoryTerms, person?.asOf).opening);
   const [terms, bills, scores] = await Promise.all([
     readRowsForKeys(
       'member_terms',
@@ -652,7 +658,8 @@ export async function buildMemberOfCongressDossier(
     scores,
     bills.coverage,
     trades,
-    campaignMoney
+    campaignMoney,
+    person?.asOf
   );
   return addOfficeSpending(dossier, officeSpending);
 }

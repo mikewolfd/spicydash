@@ -316,6 +316,7 @@ function buildMemberAtAGlance(d: LiveArchetypeDossier): string {
   const noun = party ? party.replace(/^Independent$/, 'independent').replace(/^Democratic$/, 'Democrat') : null;
   const who = noun ? `, ${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun},` : '';
   const chamber = inSenate ? 'Senate' : 'House';
+  if (d.congressNote) return `${d.title.trim()}${who} last represented ${state} in the ${chamber}. ${d.congressNote}`;
   // The span covers both chambers, so it is a time in Congress and not in the present chamber.
   if (serving) return `${d.title.trim()}${who} represents ${state} in the ${chamber} and first joined Congress in ${years?.[1] ?? since}.`;
   return years
@@ -398,7 +399,7 @@ function buildBillAtAGlance(d: LiveArchetypeDossier): string {
   const latest = action?.action
     ? `The latest step we have${actionDate ? `, on ${actionDate},` : ''} is: ${endSentence(truncateClause(action.action, 140))}`
     : '';
-  return [introduction || 'This bill was introduced in Congress.', latest].filter(Boolean).join(' ');
+  return [introduction || 'This bill was introduced in Congress.', latest, d.congressNote].filter(Boolean).join(' ');
 }
 
 function buildCourtCaseAtAGlance(d: LiveArchetypeDossier): string {

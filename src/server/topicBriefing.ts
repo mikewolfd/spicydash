@@ -145,7 +145,7 @@ export function describeAreaTopic(area: CrsConceptRecord, { bills, directory }: 
       priorCongress,
       priorCongressBills: byCongress.get(priorCongress) ?? 0,
       newLawCount: agg?.lawsByCongress.get(currentCongress) ?? 0,
-      coverage: describeBillCoverage(byCongress, bills.firstLabeledCongress, currentCongress),
+      coverage: describeBillCoverage(byCongress, bills.firstLabeledCongress, bills.newestCongress),
       committees: rankCommittees(agg),
       sponsors: rankSponsors(agg),
     },
@@ -201,7 +201,7 @@ export function describeTermTopic(term: TopicTerm, { bills, directory, areas }: 
       priorCongressBills: byCongress.get(priorCongress) ?? 0,
       newLawCount:
         (agg?.lawsByCongress.get(currentCongress) ?? 0) + currentTitles.filter((b) => b.stage === 'law').length,
-      coverage: describeBillCoverage(byCongress, firstLabeledCongress, currentCongress),
+      coverage: describeBillCoverage(byCongress, firstLabeledCongress, bills.newestCongress),
       committees: rankCommittees(agg),
       sponsors: rankSponsors(agg),
       isRetired,

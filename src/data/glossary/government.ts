@@ -4,7 +4,7 @@ import type { GlossaryEntry } from '../../types/glossary.ts';
 export const GOVERNMENT_TERMS: GlossaryEntry[] = [
   {
     term: 'Congress number',
-    definition: 'Each Congress lasts two years and has a number. The 119th began in January 2025 and ends in January 2027.',
+    definition: 'Each Congress lasts two years and has a number. The 120th runs from January 2027 to January 2029.',
     prosePattern: '\\b\\d{1,3}(?:st|nd|rd|th) Congress\\b(?! \\(\\d{4})',
   },
   {

@@ -264,6 +264,8 @@ export interface LiveArchetypeDossier {
   asOfDate?: string;
   conflictCount: number;
   plainSummary: string;
+  /** What the end of a Congress means for this member or bill, as a full sentence. */
+  congressNote?: string;
   whyItMatters: string;
   identifiersHeading?: string;
   /** `destination` is our own page for the value. It wins over `href`, a page on an official site. */
@@ -307,7 +309,7 @@ export interface LiveArchetypeDossier {
  */
 export type RecordOpening = Pick<
   LiveArchetypeDossier,
-  'archetype' | 'archetypeLabel' | 'title' | 'subtitle' | 'identifiersHeading' | 'identifiers'
+  'archetype' | 'archetypeLabel' | 'title' | 'subtitle' | 'congressNote' | 'identifiersHeading' | 'identifiers'
 >;
 
 /** Takes the opening of a page as soon as it is known. A later, fuller one replaces it. */

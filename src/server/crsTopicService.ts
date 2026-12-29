@@ -59,7 +59,7 @@ function summarizeTopic(concept: CrsConceptRecord, bills: BillsSnapshotCache): C
     currentCongressBills: byCongress.get(bills.currentCongress) ?? 0,
     priorCongress: bills.priorCongress,
     priorCongressBills: byCongress.get(bills.priorCongress) ?? 0,
-    congressSpan: describeBillCoverage(byCongress, bills.firstLabeledCongress, bills.currentCongress)
+    congressSpan: describeBillCoverage(byCongress, bills.firstLabeledCongress, bills.newestCongress)
       .fullSpan,
     keywords: buildTopicKeywords(concept.name),
   };

@@ -28,8 +28,8 @@ import {
 import { scanReleaseTable } from '../core/parquetSlice.ts';
 import { logDegradedRead, warnNull } from '../logger.ts';
 import { getTopicDirectory } from '../topicDirectory.ts';
-import { loadCommitteeTitles } from './committeeTitles.ts';
-import { loadCongressRoster, mergeRoster } from './congressRoster.ts';
+import { loadCommitteeRoster, readCommitteeTitles } from './committeeTitles.ts';
+import { loadCongressRoster, mergeRoster, rosterDay } from './congressRoster.ts';
 import { getCatalogManifest, type CatalogManifestCache } from '../manifestService.ts';
 import {
   buildAgencyAndCommitteeNameMaps,
@@ -430,6 +430,7 @@ async function loadMultiCatalogFresh(
   previous: MultiCatalogDataCache | null,
   forceRefresh: boolean
 ): Promise<MultiCatalogDataCache> {
+  const today = new Date().toISOString().slice(0, 10);
   const [refspecMan, entitiesMan, spicygovMan, ctCatalogRaw, liveFederationGraph] = await Promise.all([
     getCatalogManifest(REFSPEC_POINTER_URL, forceRefresh),
     getCatalogManifest(SPICYENTITIES_POINTER_URL, forceRefresh),
@@ -466,7 +467,7 @@ async function loadMultiCatalogFresh(
     redirectRows,
     congressional,
     roster,
-    committeeTitles,
+    committeeRoster,
   ] = await Promise.all([
     readManifestParquet(refspecMan, 'identifier-definitions', ['name', 'concept', 'description', 'pattern', 'multiplicity', 'definition_json']),
     readManifestParquet(refspecMan, 'agency-registry-organizations', ['resource_iri', 'fr_id', 'slug', 'name', 'short_name', 'parent', 'regulations_gov_codes', 'current_successors']),
@@ -485,7 +486,7 @@ async function loadMultiCatalogFresh(
     readManifestParquet(entitiesMan, 'entity_redirects', ['superseded_id', 'entity_kind', 'current_id', 'reason', 'since']),
     readCongressionalTables(federationGraph),
     loadCongressRoster(),
-    loadCommitteeTitles(),
+    loadCommitteeRoster(today),
   ]);
   const {
     members: memberRows,
@@ -552,8 +553,7 @@ async function loadMultiCatalogFresh(
   }
 
   const names = new DirectoryNames();
-  const today = new Date().toISOString().slice(0, 10);
-  const people = indexPeople(peopleRows, mergeRoster(memberRows, roster), names, memberNames, today);
+  const people = indexPeople(peopleRows, mergeRoster(memberRows, roster), names, memberNames, rosterDay(roster, today));
   const asOf = isoDate(peopleRows[0].as_of);
 
   const {
@@ -578,7 +578,7 @@ async function loadMultiCatalogFresh(
     !withheld.has(str(row.subject_entity_id)) && !withheld.has(str(row.object_entity_id))) : relRows;
 
   const { edges: loadedEdges, unlinkedWitnessIds, relationshipCounts, conflictEdgeCount, maxProjectedAsOfIso } =
-    buildProjectedGraphEdges(visibleRows, people, orgMetaById, agencyNameByIri, committeeNameByCode, inactiveNames, committeeTitles);
+    buildProjectedGraphEdges(visibleRows, people, orgMetaById, agencyNameByIri, committeeNameByCode, inactiveNames, readCommitteeTitles(committeeRoster, roster, today));
 
   const boardEdges = loadedEdges.filter((edge) => BOARD_LINK_TYPES.has(edge.relationshipType));
   const edges = loadedEdges.filter((edge) => !BOARD_LINK_TYPES.has(edge.relationshipType));

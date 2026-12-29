@@ -26,6 +26,7 @@ import { loadSiteFile } from '../../../utils/siteData.ts';
 import type { PublicLawFile } from '../../../utils/siteSearch.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import { formatCongressFilter, formatCongressSession } from '../../../utils/civicPrimitives.ts';
+import { describeDeadBill } from '../../topicStages.ts';
 import { billVersionLabel } from '../../billVersions.ts';
 import {
   linkTo,
@@ -428,9 +429,12 @@ function describeBill(
   const introduced = s(matchedBill?.introduced_date);
   const sessionLabel = hasCongress ? formatCongressSession(billCongressNum) : '';
 
+  const congressNote = describeDeadBill({ congress: billCongressNum, type: billType, stage: s(matchedBill?.stage) });
+
   const opening: RecordOpening = {
     archetype: 'bill-diff',
     archetypeLabel: spec.label,
+    ...(congressNote ? { congressNote } : {}),
     title: s(matchedBill?.title) ? `${billCode}: ${clip(s(matchedBill?.title), 140)}` : billCode,
     subtitle: [
       policyArea || leadSubject,
@@ -623,6 +627,7 @@ export const BILL_COLUMNS = [
   'latest_action_text',
   'introduced_date',
   'signed_date',
+  'stage',
   'policy_area',
   'sponsor_bioguide_id',
   'sponsor_full_name',

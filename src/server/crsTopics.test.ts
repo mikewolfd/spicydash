@@ -118,6 +118,17 @@ test('the chart, its span and the total agree, and stray early bills are named',
   assert.equal(charted + coverage.earlierBills, agg.totalBills);
 });
 
+test('a new Congress leads the topics only once it has enough bills', () => {
+  const old = [118, 119].flatMap((congress) => Array.from({ length: 100 }, (_, i) => bill(congress, i + 1, 'Energy', '2026-02-01')));
+  const withNew = (count: number) =>
+    aggregateBills([...old, ...Array.from({ length: count }, (_, i) => bill(120, i + 1, 'Energy', '2027-01-09'))], AREAS);
+  const first = withNew(4);
+  assert.deepEqual([first.currentCongress, first.priorCongress, first.newestCongress], [119, 118, 120]);
+  assert.equal(first.byPolicyArea.get('energy')!.totalBills, 204, 'the new bills still count');
+  const later = withNew(5);
+  assert.deepEqual([later.currentCongress, later.priorCongress, later.newestCongress], [120, 119, 120]);
+});
+
 test('Congress numbers read 101st, 102nd and 103rd', () => {
   const { trend } = describeBillCoverage(new Map([[101, 1]]), 101, 103);
   assert.deepEqual(trend.map((p) => p.label), ['101st', '102nd', '103rd']);

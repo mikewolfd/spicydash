@@ -1,3 +1,5 @@
+import { awaitsNewMemberList } from '../utils/congressCalendar.ts';
+import { formatReadableDate } from '../utils/homepageFormatting.ts';
 import { creditsOf, isPublicRecord } from '../utils/entities/publicRecords.ts';
 import givenNames from '../../third_party/congressional-tech/person-nicknames.json' with { type: 'json' };
 import extraGivenNames from '../data/extraGivenNames.json' with { type: 'json' };
@@ -155,6 +157,8 @@ export function isServingInCongress(person: Person, chamber?: string): boolean {
 export function describeServiceYears(firstStart: string, lastEnd: string, asOf: string): string {
   if (!firstStart) return '';
   const start = firstStart.slice(0, 4);
+  // A list from before the new Congress can't say who came back.
+  if (awaitsNewMemberList(lastEnd, asOf)) return `Term ended ${formatReadableDate(lastEnd)}`;
   if (lastEnd > asOf) return `Serving since ${start}`;
   return lastEnd ? `Served ${start}–${lastEnd.slice(0, 4)}` : `Served from ${start}`;
 }
