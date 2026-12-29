@@ -52,13 +52,14 @@ describe('next questions', () => {
   it('uses a dashboard figure on the home page only when it is live', () => {
     const court = PUBLISHED_DASHBOARDS.find((d) => d.id === 'supreme-court-cases');
     assert.ok(court);
-    const headline = 'The Supreme Court changed its own precedent in 278 of 29,270 decisions';
-    const hintFor = (dataSource: 'live' | 'directory') =>
+    const headline = 'Since the 2020 term, 24.9% of Supreme Court decisions split 6–3, up from 9.6% in Chief Justice Roberts’s earlier terms';
+    const courtLink = (dataSource: 'live' | 'directory') =>
       buildHomeNextQuestions([{ ...court, cardHeadline: headline, dataSource }]).find(
         (q) => q.href === '#/dashboard/supreme-court-cases'
-      )?.hint;
-    assert.equal(hintFor('live'), headline);
-    assert.notEqual(hintFor('directory'), headline);
+      );
+    assert.equal(courtLink('live')?.hint, headline);
+    assert.match(courtLink('live')?.question ?? '', /split 6–3/);
+    assert.notEqual(courtLink('directory')?.hint, headline);
   });
 });
 
