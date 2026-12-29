@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **956** (724 app/script, 232 tests) |
-| Total lines of code | **176,989** |
+| Total lines of code | **177,014** |
 | Total internal edges | **5411** (4275 runtime/side-effect/dynamic, 1136 type-only, 92 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **2** |
@@ -22,7 +22,7 @@ flowchart TD
   L0_config["L0 config\n4 files · 135 lines"]
   L1_types["L1 types\n15 files · 2,654 lines"]
   L2_data["L2 data\n34 files · 5,394 lines"]
-  L3_utils["L3 utils\n203 files · 47,868 lines"]
+  L3_utils["L3 utils\n203 files · 47,893 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n26 files · 4,850 lines"]
   L4_server_core["L4 server-core\n12 files · 2,006 lines"]
@@ -4278,13 +4278,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/about/AiGuideView.tsx`, `src/components/ai/AiAppGuide.tsx`, `src/components/ai/AskAiButton.test.tsx`, `src/components/ai/AskAiPrompt.tsx`, `src/utils/aiPromptBuilder.test.ts`, `src/utils/aiQuestions.test.ts`, `src/utils/aiQuestions.ts`, `src/utils/commentQuestions.test.ts`
 
 ### `src/utils/aiQuestions.test.ts`
-- **Layer:** L3 utils · **Lines:** 52 · **Fan-out:** 4 · **Fan-in:** 0
+- **Layer:** L3 utils · **Lines:** 81 · **Fan-out:** 4 · **Fan-in:** 0
 - **Imports (internal):** `src/data/dashboardCatalog.ts`, `src/types/entities.ts` *(type)*, `src/utils/aiPromptBuilder.ts`, `src/utils/aiQuestions.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/utils/aiQuestions.ts`
-- **Layer:** L3 utils · **Lines:** 391 · **Fan-out:** 9 · **Fan-in:** 17
+- **Layer:** L3 utils · **Lines:** 387 · **Fan-out:** 9 · **Fan-in:** 17
 - **Imports (internal):** `src/data/dashboardCatalog.ts`, `src/data/recordTypeLabels.ts`, `src/types/askAi.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/aiPromptBuilder.ts`, `src/utils/civicPrimitives.ts`, `src/utils/commentQuestions.ts`, `src/utils/recordNextQuestions.ts`
 - **Imported by:** `src/components/about/MoreHelpView.tsx`, `src/components/AboutView.tsx`, `src/components/ActivityPageView.tsx`, `src/components/ai/AskAiButton.test.tsx`, `src/components/AppMainRouter.tsx`, `src/components/DashboardsIndexView.tsx`, `src/components/entities/EntitiesExplorerView.tsx`, `src/components/GlossaryView.tsx`, `src/components/home/HomeCatalogAccessStrip.tsx`, `src/components/LiveArchetypeView.tsx`, `src/components/records/RecordTypeView.tsx`, `src/components/SearchResultsView.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/sources/SourcesIndexView.tsx`, `src/components/TopicLensView.tsx`, `src/components/TopicsIndexView.tsx`, `src/utils/aiQuestions.test.ts`
 

@@ -129,7 +129,7 @@ export function AppMainRouter(props: AppMainRouterProps) {
       return (
         <Suspense
           fallback={
-            <PageLoadingShell title={ENTITIES_PAGE_NAME} subject="entities" onGoHome={router.handleGoHome} />
+            <PageLoadingShell title={ENTITIES_PAGE_NAME} subject="connections" onGoHome={router.handleGoHome} />
           }
         >
           <EntitiesExplorerView

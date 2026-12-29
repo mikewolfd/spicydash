@@ -39,16 +39,16 @@ export function Header({
   onGoToSection,
 }: HeaderProps) {
   const navLinkClass = (isActive: boolean) =>
-    `inline-flex min-h-11 sm:min-h-9 items-center whitespace-nowrap text-xs sm:text-sm transition-colors rounded-sm px-0.5 min-[400px]:px-1 sm:px-1.5 ${
+    `inline-flex min-h-11 sm:min-h-9 items-center whitespace-nowrap text-xs sm:text-sm transition-colors rounded-sm px-0.5 min-[400px]:px-1 sm:px-1.5 md:px-1 lg:px-1.5 ${
       isActive
         ? 'font-semibold text-link underline underline-offset-4'
         : 'font-medium text-ink-secondary hover:text-link hover:underline underline-offset-4'
     }`;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-paper">
+    <header className="sm:sticky top-0 z-30 border-b border-line bg-paper">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="hidden md:flex h-14 items-center justify-between gap-4 lg:gap-6">
+        <div className="hidden md:flex h-14 items-center justify-between md:gap-2 lg:gap-6">
           <a
             href="#/"
             onClick={(e) => {
@@ -71,7 +71,7 @@ export function Header({
 
           <nav
             aria-label="Primary navigation"
-            className="flex shrink-0 items-center gap-3 lg:gap-5"
+            className="flex shrink-0 items-center md:gap-1.5 lg:gap-5"
           >
             {PRIMARY_NAV_ITEMS.map((item) => (
               <a

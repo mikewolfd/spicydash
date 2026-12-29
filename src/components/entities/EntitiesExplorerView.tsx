@@ -215,7 +215,7 @@ export function EntitiesExplorerView({
         {manifest && (
           <EntitiesSources
             manifest={manifest}
-            title={isProfile ? (pageTitle ?? 'Entity') : `Entities: ${tabLabel}`}
+            title={isProfile ? (pageTitle ?? 'Entity') : `${ENTITIES_PAGE_NAME}: ${tabLabel}`}
             entityId={pageTitle ? entityId : undefined}
           />
         )}
@@ -277,7 +277,7 @@ function EntitiesSources({
       )}
       <ControlRow className="mt-3">
         <CopyCitation
-          source={{ publisher: 'SpicyGov', title: 'Entities, from public filings' }}
+          source={{ publisher: 'SpicyGov', title: `${ENTITIES_PAGE_NAME}, from public filings` }}
           coverage={`${version.toLowerCase()}, published ${published}`}
           title={title}
         />
