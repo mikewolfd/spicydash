@@ -94,7 +94,7 @@ describe('public record safeguards', () => {
     assert.match(markup, /Unverified Lead — Check Before Citing/);
   });
 
-  it('limits exceptions to the three affected dashboards and renders the five links in order', () => {
+  it('limits exceptions to the three affected dashboards and renders the links in order', () => {
     assert.equal(DASHBOARD_CATALOG.length, 28);
     assert.equal(getDashboardsInGroup('companies-and-ownership').length, 5);
     const expected = new Map([['awards-and-leases', '1 Agency Only'], ['bankruptcy-filings', '2022 Snapshot'],
@@ -104,8 +104,14 @@ describe('public record safeguards', () => {
       assert.equal(coverageNote?.label, expected.get(slug));
       if (!expected.has(slug)) assert.equal(markup, '', slug);
     }
-    const rail = renderToStaticMarkup(<StatutoryLifecycleRail subject="Health & Labor" />);
-    assert.equal(rail.match(/<a /g)?.length, 5);
-    assert.match(rail, /01.*Statute.*02.*Bills.*03.*Federal Rules.*04.*Public Comments.*05.*Court Challenges/);
+    const law = renderToStaticMarkup(<StatutoryLifecycleRail subject="Endangered Species Act of 1973" textUrl="https://example.gov/law" />);
+    assert.equal(law.match(/<a /g)?.length, 5);
+    assert.match(law, /01.*Text of the law.*02.*Bills.*03.*rule reviews.*04.*Public comments.*05.*Court challenges/);
+    assert.match(law, /href="https:\/\/example\.gov\/law"/);
+    // Rule and case titles leave the year out: 54 reviews name this act, and 2 of them add "of 1973".
+    assert.match(law, /federal-rulemaking\?q=Endangered%20Species%20Act"/);
+    const subject = renderToStaticMarkup(<StatutoryLifecycleRail subject="Medicare" />);
+    assert.equal(subject.match(/<a /g)?.length, 4);
+    assert.match(subject, /01.*Bills.*04.*Court challenges/);
   });
 });
