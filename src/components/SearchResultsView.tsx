@@ -87,15 +87,20 @@ function SearchResultsNotices({
       )}
       {livePending && <p role="status" className="mb-6 text-sm text-ink-secondary">Searching more public records…</p>}
       {degraded && hasResults && (
-        <Notice tone="info" className="mb-6 flex flex-wrap items-center justify-between gap-2">
-          <span>Some sources could not finish the search. These results may be incomplete.</span>
-          <button
-            type="button"
-            onClick={onRetry}
-            className="inline-flex min-h-11 sm:min-h-6 items-center text-sm font-semibold text-link underline underline-offset-2 cursor-pointer"
-          >
-            Try again
-          </button>
+        <Notice
+          tone="info"
+          className="mb-6"
+          action={
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex min-h-11 sm:min-h-6 items-center whitespace-nowrap text-sm font-semibold text-link underline underline-offset-2 cursor-pointer"
+            >
+              Try again
+            </button>
+          }
+        >
+          Some sources could not finish the search. These results may be incomplete.
         </Notice>
       )}
       {aliasNote && !livePending && !degraded && !correction && hasResults && (

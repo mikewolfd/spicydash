@@ -32,13 +32,14 @@ interface PendingSearch {
 
 const pending = new TtlCache<PendingSearch>({ ttlMs: 30_000, maxEntries: 40 });
 
-function startSearch(key: string, query: string, exact: boolean): PendingSearch {
+function startSearch(key: string, query: string, exact: boolean, forceRetry = false): PendingSearch {
   const controller = new AbortController();
   const request: PendingSearch = {
     controller,
     listeners: new Set(),
     result: fetchMultiCatalogSearch(query, {
       exact,
+      ...(forceRetry ? { forceRetry: true } : {}),
       signal: controller.signal,
       onLocal(answer) {
         request.preview = answer;
@@ -58,12 +59,18 @@ function startSearch(key: string, query: string, exact: boolean): PendingSearch 
 
 // The search box and results page can join or leave in either order. Only the
 // last reader cancels the live fetch. Never let its cleanup evict a newer retry.
-export async function loadSearch(query: string, exact = false, onLocal?: ShowAnswer, signal?: AbortSignal) {
+export async function loadSearch(
+  query: string,
+  exact = false,
+  onLocal?: ShowAnswer,
+  signal?: AbortSignal,
+  forceRetry = false
+) {
   signal?.throwIfAborted();
-  const loaded = readLoadedSearch(query, exact);
+  const loaded = forceRetry ? undefined : readLoadedSearch(query, exact);
   if (loaded) return loaded;
   const key = searchKey(query, exact);
-  const request = pending.get(key) ?? startSearch(key, query, exact);
+  const request = pending.get(key) ?? startSearch(key, query, exact, forceRetry);
   const show = (answer: MultiCatalogSearchResponse) => onLocal?.(answer);
   request.listeners.add(show);
   return new Promise<MultiCatalogSearchResponse>((resolve, reject) => {
@@ -92,12 +99,18 @@ interface SearchOutcome {
  * to its request, so a new query is "loading" from its very first render.
  */
 export function useSearchRequest(query: string | null, exact: boolean, mode: 'results' | 'suggestions', enabled = true) {
-  const [retryNonce, setRetryNonce] = useState(0);
+  const [retryState, setRetryState] = useState<{ query: string | null; exact: boolean; nonce: number }>({
+    query: null,
+    exact: false,
+    nonce: 0,
+  });
   const [settled, setSettled] = useState<SearchOutcome | null>(null);
+  const retryNonce = retryState.query === query && retryState.exact === exact ? retryState.nonce : 0;
+  const forceRetry = retryNonce > 0;
   const requestKey = query === null ? '' : `${exact ? 1 : 0}:${retryNonce}:${query}`;
   const loaded = useMemo(
-    () => (query === null ? undefined : readLoadedSearch(query, exact)),
-    [query, exact, enabled]
+    () => (query === null || forceRetry ? undefined : readLoadedSearch(query, exact)),
+    [query, exact, enabled, forceRetry]
   );
 
   useEffect(() => {
@@ -108,7 +121,7 @@ export function useSearchRequest(query: string | null, exact: boolean, mode: 're
       const show = (response: MultiCatalogSearchResponse) => {
         if (!signal.aborted) setSettled({ key: requestKey, response });
       };
-      loadSearch(query, exact, show, signal).then(show).catch((err: unknown) => {
+      loadSearch(query, exact, show, signal, forceRetry).then(show).catch((err: unknown) => {
         if (signal.aborted) return;
         const subject = mode === 'results' ? 'search results' : 'instant suggestions';
         console.warn('[searchRequests] search failed:', err);
@@ -119,7 +132,7 @@ export function useSearchRequest(query: string | null, exact: boolean, mode: 're
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, exact, loaded, requestKey, mode, enabled]);
+  }, [query, exact, loaded, requestKey, mode, enabled, forceRetry]);
 
   const outcome: SearchOutcome | null = loaded
     ? { key: requestKey, response: loaded }
@@ -130,6 +143,14 @@ export function useSearchRequest(query: string | null, exact: boolean, mode: 're
     response: outcome?.response && recheckSearchResponse(outcome.response),
     error: outcome?.error ?? null,
     loading: enabled && query !== null && outcome === null,
-    retry: useCallback(() => setRetryNonce((n) => n + 1), []),
+    retry: useCallback(
+      () =>
+        setRetryState((prev) => ({
+          query,
+          exact,
+          nonce: prev.query === query && prev.exact === exact ? prev.nonce + 1 : 1,
+        })),
+      [query, exact]
+    ),
   };
 }

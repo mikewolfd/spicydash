@@ -274,11 +274,16 @@ describe('SearchResultsView', () => {
     respondWith(() => searchAnswer({ degraded: true, matches: [makeMatch(7, 'Federal agency')] }));
     const { fireEvent } = await import('@testing-library/react');
     // Both notices offer another try, and a complete answer takes the notice away
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    const retryBtn = screen.getByRole('button', { name: 'Try again' });
+    fireEvent.click(retryBtn);
     await screen.findByText('Federal agency number 7');
-    assert.match(document.body.textContent ?? '', /These results may be incomplete/);
+    const partialMsg = screen.getByText(/These results may be incomplete/);
+    const partialRetry = screen.getByRole('button', { name: 'Try again' });
+    assert.equal(partialMsg.contains(partialRetry), false, 'Try again must be rendered via Notice action slot');
+    assert.notEqual(partialMsg.parentElement, partialRetry.parentElement);
+    assert.match(partialMsg.textContent ?? '', /These results may be incomplete\.$/);
     respondWith(() => searchAnswer({ matches: [makeMatch(8, 'Federal agency')] }));
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(partialRetry);
     await screen.findByText('Federal agency number 8');
     assert.doesNotMatch(document.body.textContent ?? '', /may be incomplete/);
   });

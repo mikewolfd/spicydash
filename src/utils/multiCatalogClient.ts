@@ -107,6 +107,7 @@ export async function fetchMultiCatalogSearch(
   const result = await engine.search(query, {
     exact: options?.exact ?? false,
     signal: options?.signal,
+    ...(options?.forceRetry ? { forceRetry: true } : {}),
     onLocal: onLocal && ((local) => onLocal(publicSearchResponse(local))),
   });
   return publicSearchResponse(result);
