@@ -273,9 +273,14 @@ describe('SearchResultsView', () => {
     assert.doesNotMatch(document.body.textContent ?? '', /No matches|doesn’t cover bill titles/);
     respondWith(() => searchAnswer({ degraded: true, matches: [makeMatch(7, 'Federal agency')] }));
     const { fireEvent } = await import('@testing-library/react');
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'partial result' } });
+    // Both notices offer another try, and a complete answer takes the notice away
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await screen.findByText('Federal agency number 7');
     assert.match(document.body.textContent ?? '', /These results may be incomplete/);
+    respondWith(() => searchAnswer({ matches: [makeMatch(8, 'Federal agency')] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByText('Federal agency number 8');
+    assert.doesNotMatch(document.body.textContent ?? '', /may be incomplete/);
   });
 
   it('says what search leaves out when nothing is found', async () => {

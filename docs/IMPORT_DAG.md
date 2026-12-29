@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **959** (725 app/script, 234 tests) |
-| Total lines of code | **178,059** |
+| Total lines of code | **178,091** |
 | Total internal edges | **5446** (4310 runtime/side-effect/dynamic, 1136 type-only, 91 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **2** |
@@ -24,10 +24,10 @@ flowchart TD
   L2_data["L2 data\n34 files · 5,398 lines"]
   L3_utils["L3 utils\n205 files · 48,263 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
-  L4_hooks["L4 hooks\n26 files · 4,850 lines"]
+  L4_hooks["L4 hooks\n26 files · 4,856 lines"]
   L4_server_core["L4 server-core\n12 files · 2,006 lines"]
   L5_server_domain["L5 server-domain\n373 files · 68,079 lines"]
-  L5_ui_components["L5 ui-components\n226 files · 33,882 lines"]
+  L5_ui_components["L5 ui-components\n226 files · 33,908 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 249 lines"]
   L6_composition_root["L6 composition-root\n3 files · 402 lines"]
   L7_root_config["L7 root-config\n1 files · 38 lines"]
@@ -1413,13 +1413,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/AppMainRouter.tsx`
 
 ### `src/components/SearchResultsView.test.tsx`
-- **Layer:** L5 ui-components · **Lines:** 321 · **Fan-out:** 7 · **Fan-in:** 0
+- **Layer:** L5 ui-components · **Lines:** 326 · **Fan-out:** 7 · **Fan-in:** 0
 - **Imports (internal):** `src/components/SearchResultsView.tsx` *(dyn)*, `src/data/dashboardDirectory.ts`, `src/test/domSetup.ts`, `src/test/searchAnswer.ts`, `src/types/entities.ts` *(type)*, `src/utils/ddkSearchEngine.ts`, `src/utils/multiCatalogClient.ts`
 - **Imports (external):** `@testing-library/react`, `node:assert/strict`, `node:test`, `react`
 - **Imported by:** *(none)*
 
 ### `src/components/SearchResultsView.tsx`
-- **Layer:** L5 ui-components · **Lines:** 410 · **Fan-out:** 20 · **Fan-in:** 2
+- **Layer:** L5 ui-components · **Lines:** 431 · **Fan-out:** 20 · **Fan-in:** 2
 - **Imports (internal):** `src/components/blocks/ConnectionTracerBlock.tsx` *(dyn)*, `src/components/search/NameAnswerCard.tsx`, `src/components/search/SearchDashboardsSection.tsx`, `src/components/search/SearchDirectoryMatchesSection.tsx`, `src/components/search/SearchStart.tsx`, `src/components/SearchBar.tsx`, `src/components/ui/AsyncState.tsx`, `src/components/ui/Breadcrumb.tsx`, `src/components/ui/Button.tsx`, `src/components/ui/Card.tsx`, `src/components/ui/NextQuestions.tsx`, `src/components/ui/Notice.tsx`, `src/components/ui/TermDef.tsx`, `src/hooks/useConnectionTracer.ts`, `src/hooks/useSearchResults.ts`, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/aiQuestions.ts`, `src/utils/pageNextQuestions.ts`, `src/utils/siteSearch.ts`
 - **Imports (external):** `lucide-react`, `react`
 - **Imported by:** `src/components/AppMainRouter.tsx`, `src/components/SearchResultsView.test.tsx` *(dyn)*
@@ -2020,13 +2020,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/App.tsx`, `src/components/AppMainRouter.tsx` *(type)*, `src/hooks/useCivicRouter.test.tsx` *(type)*
 
 ### `src/hooks/useCivicRouter.test.tsx`
-- **Layer:** L4 hooks · **Lines:** 715 · **Fan-out:** 7 · **Fan-in:** 0
+- **Layer:** L4 hooks · **Lines:** 719 · **Fan-out:** 7 · **Fan-in:** 0
 - **Imports (internal):** `src/components/AppMainRouter.tsx`, `src/data/dashboardDirectory.ts`, `src/hooks/routeHistory.ts` *(type)*, `src/hooks/useCivicAppBootstrap.ts` *(type)*, `src/hooks/useCivicRouter.ts`, `src/test/domSetup.ts`, `src/types/entities.ts` *(type)*
 - **Imports (external):** `@testing-library/react`, `node:assert/strict`, `node:test`, `react`
 - **Imported by:** *(none)*
 
 ### `src/hooks/useCivicRouter.ts`
-- **Layer:** L4 hooks · **Lines:** 655 · **Fan-out:** 9 · **Fan-in:** 4
+- **Layer:** L4 hooks · **Lines:** 657 · **Fan-out:** 9 · **Fan-in:** 4
 - **Imports (internal):** `src/context/CivicNavigationContext.tsx` *(type)*, `src/hooks/routeHistory.ts`, `src/hooks/routeLabels.ts`, `src/hooks/useScrollRestoration.ts`, `src/hooks/useUrlWidgetParams.ts`, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/types/spicyEntities.ts` *(type)*, `src/utils/destinationModel.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/App.tsx`, `src/components/AppMainRouter.tsx` *(type)*, `src/components/DashboardsIndexView.tsx`, `src/hooks/useCivicRouter.test.tsx`
