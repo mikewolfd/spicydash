@@ -372,7 +372,9 @@ export function LiveArchetypeView({
       {opening && dossier && (
         <>
           {/* Under the header, which can be on screen already and must not move. */}
-          {archetype === 'popular-act' && <StatutoryLifecycleRail subject={dossier.title} />}
+          {archetype === 'popular-act' && (
+            <StatutoryLifecycleRail subject={dossier.title} textUrl={dossier.externalLinks?.[0]?.url} />
+          )}
           <UnreadSourcesNotice tables={dossier.unreadTables} onRetry={state.retry} />
           <DossierEvidenceBlocks
             dossier={dossier}
