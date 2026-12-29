@@ -89,13 +89,18 @@ test('seats of the last Congress stay until the new one sets the committee', () 
   assert.deepEqual(before(open), { isCurrent: true, lastConfirmed: LAST_DAY });
 
   const after = createSeatStatus([...oldList, newSeat], people, day);
+  const staleOpen = seat({ is_current: true, as_of: '2027-01-15', valid_through: null });
   assert.deepEqual(after(seat()), { isCurrent: false, endedOn: '2027-01-03' });
   assert.deepEqual(after(open), { isCurrent: false, endedOn: '2027-01-03' });
+  // Release publication date (as_of) must not disguise a stale prior-Congress open seat as refreshed.
+  assert.deepEqual(after(staleOpen), { isCurrent: false, endedOn: '2027-01-03' });
   assert.deepEqual(after(newSeat), { isCurrent: true });
-  assert.deepEqual(after(seat({ is_current: true, as_of: '2027-01-15', valid_through: null })), { isCurrent: true });
   assert.deepEqual(after(seat({ object_identifier: 'hsas00' })), { isCurrent: true, lastConfirmed: '2026-12-20' });
   assert.deepEqual(createSeatStatus(oldList, people, '2027-06-01')(seat()), { isCurrent: false, endedOn: '2027-01-03' });
   assert.deepEqual(createSeatStatus(oldList, people, '2027-06-01')(open), { isCurrent: false, endedOn: '2027-01-03' });
+  assert.deepEqual(createSeatStatus(oldList, people, '2027-06-01')(staleOpen), { isCurrent: false, endedOn: '2027-01-03' });
+  const newRoster = Array.from({ length: 100 }, () => seat({ valid_through: '2027-01-15' }));
+  assert.deepEqual(createSeatStatus(newRoster, people, day)(staleOpen), { isCurrent: true });
 });
 
 test('mixed prior- and new-Congress seats keep the caveat, and directory search labels avoid contradicting ended terms', (t) => {

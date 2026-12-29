@@ -5,7 +5,7 @@
  */
 import { CONGRESS_ROSTER_URLS } from '../../config/catalogUrls.ts';
 import { asString, formatOrdinal } from '../../utils/civicPrimitives.ts';
-import { congressOn, congressStart, isCongressSettling } from '../../utils/congressCalendar.ts';
+import { congressionalDay, congressOn, congressStart, isCongressSettling } from '../../utils/congressCalendar.ts';
 import { ddkFetchJson } from '../../utils/ddkFetch.ts';
 import { chamberOf } from './committeeSeats.ts';
 
@@ -55,7 +55,7 @@ function chambersWithOldList(roster: CommitteeRoster, members: readonly Row[], t
 }
 
 /** `members` are the rows of the members' list, which tell whether the committee list is out of date. */
-export function readCommitteeTitles(roster: CommitteeRoster, members: readonly Row[] = [], today = new Date().toISOString().slice(0, 10)): CommitteeTitles {
+export function readCommitteeTitles(roster: CommitteeRoster, members: readonly Row[] = [], today = congressionalDay()): CommitteeTitles {
   const oldLists = chambersWithOldList(roster, members, today);
   const oldCongress = ` in the ${formatOrdinal(congressOn(today) - 1)} Congress`;
   const titles = new Map<string, string>();

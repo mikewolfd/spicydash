@@ -3,7 +3,13 @@
  * last roster that it read, so a seat on that newest roster looks as if it ended then.
  */
 import { asString, formatIsoDate } from '../../utils/civicPrimitives.ts';
-import { congressOn, congressStart, isCongressSettling, lastDayBeforeCongress } from '../../utils/congressCalendar.ts';
+import {
+  congressionalDay,
+  congressOn,
+  congressStart,
+  isCongressSettling,
+  lastDayBeforeCongress,
+} from '../../utils/congressCalendar.ts';
 import { isServingInCongress, type indexPeople } from '../directory.ts';
 import { parseGraphBool } from './parquetLoaders.ts';
 
@@ -52,7 +58,7 @@ function createIsSet(rows: readonly Row[], start: string): (committeeCode: strin
 export function createSeatStatus(
   rows: readonly Row[],
   people: ReturnType<typeof indexPeople>,
-  today = new Date().toISOString().slice(0, 10)
+  today = congressionalDay()
 ): (row: Row) => SeatStatus {
   const start = congressStart(congressOn(today));
   const isSet = createIsSet(rows, start);
@@ -81,8 +87,8 @@ export function createSeatStatus(
     if (isOpen) {
       const from = formatIsoDate(row.valid_from);
       const asOf = formatIsoDate(row.as_of);
-      const refreshed = from >= start || asOf >= start;
-      const datedPrior = (from !== '' && from < start) || (asOf !== '' && asOf < start);
+      const refreshed = from >= start || (newestRoster !== '' && newestRoster >= start);
+      const datedPrior = from !== '' ? from < start : (asOf !== '' && asOf < start);
       if (refreshed || !datedPrior) return { isCurrent: true };
       return isSet(committeeCode) || !isCongressSettling(today)
         ? { isCurrent: false, endedOn: start }

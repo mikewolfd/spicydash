@@ -93,7 +93,10 @@ export const DIRECTORY_RECORDS: Record<Exclude<EntityArchetypeId, StandaloneReco
         rollupMode,
         showOpening,
         ctx.data.people.byExternal.get(key.toLowerCase()),
-        (bioguideId) => ctx.data.people.byExternal.get(bioguideId.toLowerCase())
+        async (bioguideId) => {
+          const id = bioguideId.toLowerCase();
+          return ctx.data.people.byExternal.get(id) ?? (await loadDirectory({ about: [bioguideId] })).people.byExternal.get(id);
+        }
       )
     )(ctx),
   'federal-judge': (ctx) => {

@@ -8,7 +8,7 @@ import {
   asString as s,
   formatIsoDate,
 } from '../../../utils/civicPrimitives.ts';
-import { congressOn, describeEndedCongress, NO_NEW_MEMBER_LIST } from '../../../utils/congressCalendar.ts';
+import { congressionalDay, congressOn, describeEndedCongress, NO_NEW_MEMBER_LIST } from '../../../utils/congressCalendar.ts';
 import { formatCoverageStatDisplay } from '../../../utils/coverageDisplay.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import {
@@ -441,7 +441,7 @@ export function transformPlaceDistrictDossier(
   leaseRows: RawDossierRow[],
   fecCoverage?: CoverageState,
   leasesCoverage?: CoverageState,
-  today: string = new Date().toISOString().slice(0, 10),
+  today: string = congressionalDay(),
   memberRows: RawDossierRow[] = [],
   electionYearsHeld: ElectionYears = findElectionYears(fecRows)
 ): LiveArchetypeDossier | null {

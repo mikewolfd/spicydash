@@ -134,6 +134,24 @@ test('early unlabeled bills of a new Congress do not collapse the trend chart', 
   assert.equal(coverage.trend.length, 27);
 });
 
+test('a leading new Congress still below 50% labeled does not collapse the trend chart', () => {
+  const rows = [];
+  for (let c = 93; c <= 119; c += 1) {
+    for (let i = 1; i <= 20; i += 1) rows.push(bill(c, i, 'Energy', `${1789 + (c - 1) * 2}-02-01`));
+  }
+  // 2 labeled out of 5 = 40% labeled, while meeting the >=5% lead threshold vs 119th's 20 labeled bills.
+  for (let i = 1; i <= 2; i += 1) rows.push(bill(120, i, 'Energy', '2027-02-01'));
+  for (let i = 3; i <= 5; i += 1) rows.push(bill(120, i, null, '2027-02-01'));
+  const bills = aggregateBills(rows, AREAS);
+  assert.equal(bills.newestCongress, 120);
+  assert.equal(bills.currentCongress, 120);
+  assert.equal(bills.firstLabeledCongress, 93);
+  const agg = bills.byPolicyArea.get('energy')!;
+  const coverage = describeBillCoverage(agg.byCongress, bills.firstLabeledCongress, bills.currentCongress);
+  assert.equal(coverage.span, '93rd–120th Congress');
+  assert.equal(coverage.trend.length, 28);
+});
+
 test('ended Congress summaries use past tense for laws enacted', () => {
   assert.match(buildTopicSummary({ ...FACTS, newLawCount: 1 }, NOTHING_MAPPED, '2027-01-05'), /1 bill became law\./);
   assert.match(buildTopicSummary({ ...FACTS, newLawCount: 12 }, NOTHING_MAPPED, '2027-01-05'), /12 bills became law\./);

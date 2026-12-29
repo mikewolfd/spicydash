@@ -603,7 +603,7 @@ export async function buildMemberOfCongressDossier(
   /** From the people directory. The build refreshes its terms, so they replace the catalog's own. */
   person?: Person,
   /** Fallback lookup by Bioguide ID when the requested key is a member name rather than an ID. */
-  lookupPerson?: (bioguideId: string) => Person | undefined
+  lookupPerson?: (bioguideId: string) => Promise<Person | undefined> | Person | undefined
 ): Promise<LiveArchetypeDossier | null> {
   const directoryTerms = person ? toTermRows(person) : [];
   // The directory adds middle names to most past members, so only a serving member is named from it.
@@ -635,7 +635,7 @@ export async function buildMemberOfCongressDossier(
 
   const matched = matches[0];
   const bioguideId = s(matched.bioguide_id);
-  const resolvedPerson = person ?? lookupPerson?.(bioguideId);
+  const resolvedPerson = person ?? (await lookupPerson?.(bioguideId));
   const resolvedTerms = resolvedPerson ? toTermRows(resolvedPerson) : [];
   showOpening?.(describeMember(spec, matched, resolvedTerms, resolvedPerson?.asOf).opening);
   const [terms, bills, scores] = await Promise.all([

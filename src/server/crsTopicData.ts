@@ -290,8 +290,18 @@ export function findFirstLabeledCongress(
   coverage: ReadonlyMap<number, { total: number; labeled: number }>,
   startCongress: number = Math.max(0, ...coverage.keys())
 ): number {
-  let first = startCongress;
-  for (let c = startCongress; ; c -= 1) {
+  const startCounts = coverage.get(startCongress);
+  const prevCounts = coverage.get(startCongress - 1);
+  // A newly leading Congress can cross 5% of prior labeled bills while still below 50% labeled itself.
+  const begin =
+    startCounts &&
+    startCounts.labeled * 2 < startCounts.total &&
+    prevCounts &&
+    prevCounts.labeled * 2 >= prevCounts.total
+      ? startCongress - 1
+      : startCongress;
+  let first = begin;
+  for (let c = begin; ; c -= 1) {
     const counts = coverage.get(c);
     if (!counts || counts.labeled * 2 < counts.total) return first;
     first = c;
