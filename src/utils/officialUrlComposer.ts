@@ -11,14 +11,8 @@ export interface ComposedOfficialLink {
   label: string;
 }
 
-const REGULATION_ID = /^(?:RIN\s+)?(\d{4}-[A-Z]{2}\d{2})$/i;
-const REGINFO_BASE = 'https://www.reginfo.gov/public/do/';
-export const REGINFO_PENDING_REVIEWS = `${REGINFO_BASE}eoReviewSearch`;
-
-export function reginfoReviewUrl(rin: string): string | null {
-  const id = rin.trim().match(REGULATION_ID)?.[1];
-  return id ? `${REGINFO_BASE}eoDetails?rin=${encodeURIComponent(id.toUpperCase())}` : null;
-}
+// A RIN identifies a rule. Reginfo's detail page requires a separate review ID.
+export const REGINFO_PENDING_REVIEWS = 'https://www.reginfo.gov/public/do/eoReviewSearch';
 
 export function courtListenerSearchUrl(query: string): string {
   return `https://www.courtlistener.com/?q=${encodeURIComponent(query)}`;
@@ -150,7 +144,7 @@ function matchRegulatoryAndDocketLink(
   }
 
   // 2. Regulation Identifier Number (RIN) (e.g. 2040-AG12, 2120-AL82, RIN 3084-AB77)
-  const rinMatch = val.match(REGULATION_ID);
+  const rinMatch = val.match(/^(?:RIN\s+)?(\d{4}-[A-Z]{2}\d{2})$/i);
   if (rinMatch) {
     const rin = rinMatch[1].toUpperCase();
     return {

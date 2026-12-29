@@ -1,6 +1,5 @@
 import type { RuleCurve, RuleCohort, RuleTiming, TimeQuantiles } from '../../../types/visualizations.ts';
 import { asOptionalNumber, asString, formatIsoDate } from '../../../utils/civicPrimitives.ts';
-import { reginfoReviewUrl } from '../../../utils/officialUrlComposer.ts';
 import type { OiraReviewRow } from './coreTypes.ts';
 
 const HORIZON = 1095;
@@ -144,7 +143,7 @@ export function overdueReviews(reviews: OiraReviewRow[], asOf: string): RuleTimi
       const significant = asString(review.economically_significant).toLowerCase();
       return {
         days, title: asString(review.title) || rin || 'Title not reported',
-        rin: rin || null, reginfoUrl: reginfoReviewUrl(rin),
+        rin: rin || null,
         agencyCode: asString(review.agency_code) || null,
         agencyName: asString(review.agency_name) || null,
         stage: asString(review.stage) || null, receivedDate,

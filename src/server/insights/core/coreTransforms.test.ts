@@ -356,7 +356,7 @@ test('OIRA age counts use strict nested thresholds and only pending reviews', ()
   assert.deepEqual([strip.over90, strip.over120, strip.overYear], [5, 3, 1]);
 });
 
-test('OIRA separates both withdrawal encodings and links only valid pending regulation IDs', () => {
+test('OIRA separates both withdrawal encodings and preserves IDs without guessing a review URL', () => {
   const review = { agency_code: 'AAA', agency_name: 'Example office', received_date: '2025-01-01',
     rin: '1234-AB01', stage: 'Proposal', title: 'Example rule', economically_significant: 'Yes' };
   const pending = { ...review, rin: 'RIN 1234-ab01', review_status: 'Under Review' };
@@ -372,9 +372,9 @@ test('OIRA separates both withdrawal encodings and links only valid pending regu
   assert.deepEqual(log.overdue[0], {
     days: 200, title: review.title, agencyCode: 'AAA', agencyName: 'Example office', rin: '1234-AB01',
     stage: 'Proposal', receivedDate: '2025-01-01', economicallySignificant: true,
-    reginfoUrl: 'https://www.reginfo.gov/public/do/eoDetails?rin=1234-AB01',
   });
-  assert.equal(log.overdue[1].reginfoUrl, null);
+  assert.equal(log.overdue[1].rin, '1234-AB01&X=1');
+  assert.ok(log.overdue.every(row => !('reginfoUrl' in row)));
   assert.equal(log.overdue[1].economicallySignificant, null);
   assert.deepEqual(out.comparisonChart.points.map(p => [p.label, p.primaryValue]),
     [['Concluded', 1], ['Withdrawn', 2], ['Pending', 2]]);

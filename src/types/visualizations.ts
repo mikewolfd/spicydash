@@ -317,7 +317,6 @@ export interface RuleTiming {
       stage: string | null;
       receivedDate: string;
       economicallySignificant: boolean | null;
-      reginfoUrl: string | null;
     }[];
   };
 }

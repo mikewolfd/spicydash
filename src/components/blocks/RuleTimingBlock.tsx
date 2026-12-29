@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import type { RuleCurve, RuleTiming } from '../../types/visualizations';
 import { formatUtcShortDate } from '../../utils/civicPrimitives';
+import { findRecordPage } from '../../utils/officialRecordLinks';
 import { REGINFO_PENDING_REVIEWS } from '../../utils/officialUrlComposer';
 import { CivicLink } from '../CivicLink';
 import { Card } from '../ui/Card';
@@ -123,6 +124,13 @@ function FinalizationCurve({ timing }: { timing: RuleTiming }) {
   );
 }
 
+function ReviewTitle({ title, rin }: { title: string; rin: string | null }) {
+  const page = findRecordPage(rin ?? '');
+  return page?.archetype === 'federal-rule' ? (
+    <CivicLink text={title} destination={page} className="min-h-11 font-semibold sm:min-h-11" />
+  ) : <span className="block font-semibold">{title}</span>;
+}
+
 function ReviewCards({ overdue }: Pick<RuleTiming['reviews'], 'overdue'>) {
   const id = useId();
   const cards = useRef<HTMLOListElement>(null);
@@ -148,24 +156,19 @@ function ReviewCards({ overdue }: Pick<RuleTiming['reviews'], 'overdue'>) {
         ))}
       </div>
       <ol ref={cards} aria-label="Longest pending reviews" className="relative flex snap-x gap-3 overflow-x-auto p-1">
-        {overdue.map(({ days, title, rin, reginfoUrl, agencyCode, agencyName, stage, receivedDate, economicallySignificant }, i) => (
+        {overdue.map(({ days, title, rin, agencyCode, agencyName, stage, receivedDate, economicallySignificant }, i) => (
           <li key={i} id={`${id}-${i}`} aria-current={selected === i} onFocus={() => setSelected(i)}
             className="w-64 max-w-full shrink-0 snap-start space-y-1 rounded-md bg-subtle p-3 text-sm break-words aria-[current=true]:ring-2 aria-[current=true]:ring-ink">
             <strong className="block tabular-nums">{days} days</strong>
-            {rin && reginfoUrl ? (
-              <CivicLink text={title} explicitArchetype="federal-rule" explicitKey={rin}
-                className="min-h-11 font-semibold sm:min-h-11">{title}</CivicLink>
-            ) : <span className="block font-semibold">{title}</span>}
+            <ReviewTitle title={title} rin={rin} />
             <p>{agencyName || agencyCode || 'Office not reported'}{stage && ` · ${stage}`}</p>
             <p>Received {formatUtcShortDate(receivedDate)}{rin && ` · ${rin}`}</p>
             {economicallySignificant != null && <p>{economicallySignificant ? 'Marked economically significant' : 'Not marked economically significant'}</p>}
-            {reginfoUrl && <ExternalLink href={reginfoUrl} className="min-h-11 sm:min-h-11"
-              ariaLabel={`Reginfo.gov record for ${title}`}>Reginfo.gov record</ExternalLink>}
           </li>
         ))}
       </ol>
       <p className="text-sm text-ink-secondary">
-        If a record does not open, look for its regulation identifier number (RIN) in the{' '}
+        Find a review by its regulation identifier number (RIN) in the{' '}
         <ExternalLink href={REGINFO_PENDING_REVIEWS}>Reginfo.gov pending reviews list</ExternalLink>.
       </p>
     </>

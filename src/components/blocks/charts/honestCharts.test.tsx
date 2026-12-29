@@ -80,11 +80,13 @@ it('shows exact milestones and synchronizes overdue dots with the right review e
     agencies: [], withdrawn: 1, excluded: 0,
   };
   const review = { title: 'First review', rin: '1234-AA00', days: 121, stage: 'Proposal',
-    receivedDate: '2026-08-24', agencyName: 'Example office', agencyCode: 'AAA', economicallySignificant: true,
-    reginfoUrl: 'https://www.reginfo.gov/public/do/eoDetails?rin=1234-AA00' };
-  const reviews = { asOf: '2026-12-23', concluded: 42, withdrawn: 3, pending: 3, dated: 3, over90: 3, over120: 1, overYear: 0,
+    receivedDate: '2026-08-24', agencyName: 'Example office', agencyCode: 'AAA', economicallySignificant: true };
+  // A stale address must not make a different kind of official ID linkable as a rule.
+  const stale = { ...review, title: 'Other record', days: 105, rin: 'EO 12345', reginfoUrl: 'https://example.org/stale' };
+  const reviews = { asOf: '2026-12-23', concluded: 42, withdrawn: 3, pending: 5, dated: 5, over90: 5, over120: 1, overYear: 0,
     overdue: [review, { ...review, title: 'Second review', days: 120, receivedDate: '2026-08-25' },
-      { ...review, title: 'Unlinked', days: 110, rin: null, reginfoUrl: null }] };
+      { ...review, title: 'Malformed ID', days: 110, rin: '1234-AA00&x=1' }, stale,
+      { ...review, title: 'Missing ID', days: 100, rin: null }] };
   const { container, getByRole, getByText, fireEvent } = await renderNode(
     <RuleTimingBlock timing={{ proposed: cohort, advance_proposed: cohort, reviews }} />
   );
@@ -101,12 +103,13 @@ it('shows exact milestones and synchronizes overdue dots with the right review e
   assert.equal(dot.getAttribute('aria-pressed'), 'true');
   assert.match(card.textContent!, /Second review.*Example office.*Proposal/);
   assert.equal(card.querySelector('a')?.getAttribute('href'), '#/entity/federal-rule/1234-AA00');
-  assert.equal(card.querySelector('a[target="_blank"]')?.getAttribute('href'), review.reginfoUrl);
+  const cards = getByRole('list', { name: 'Longest pending reviews' });
+  assert.deepEqual([...cards.children].map(item => [...item.querySelectorAll('a')].map(a => a.getAttribute('href'))), [
+    ['#/entity/federal-rule/1234-AA00'], ['#/entity/federal-rule/1234-AA00'], [], [], [],
+  ]);
   const pendingList = getByRole('link', { name: /Reginfo.gov pending reviews/ });
   assert.equal(pendingList.getAttribute('href'), 'https://www.reginfo.gov/public/do/eoReviewSearch');
-  assert.equal(container.querySelectorAll('ol a').length, 4);
-  // Keep the absolutely positioned new-tab hints inside the scrolling list.
-  assert.ok(container.querySelector('ol.relative.overflow-x-auto .sr-only'));
+  assert.equal(container.querySelectorAll('a[target="_blank"]').length, 1);
   fireEvent.focus(container.querySelector('ol a')!);
   assert.equal(getByRole('button', { name: /First review/ }).getAttribute('aria-pressed'), 'true');
 });
