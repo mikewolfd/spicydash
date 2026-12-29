@@ -283,12 +283,24 @@ const RECORD_CASES: TruthCase[] = [
     what: 'Eli Lilly’s own lobbying costs in the last full year',
     shown: async (site) => {
       const stat = await findLillyLobbying(site);
-      return stat ? figure([stat], stat.label) : null;
+      if (!stat) return null;
+      if (stat.asOfDate && stat.periodLabel) {
+        const asOfIso = printedDay(stat.asOfDate);
+        const periodYear = Number(stat.periodLabel);
+        if (!Number.isInteger(periodYear) || asOfIso < `${periodYear + 1}-02-01` || periodYear < Number(asOfIso.slice(0, 4)) - 3) {
+          return { kind: 'text', text: `periodLabel ${stat.periodLabel} does not match asOfDate ${stat.asOfDate}` };
+        }
+      }
+      return figure([stat], stat.label);
     },
     truth: async (source) => {
-      const { reports, newestDay } = await readLillyReports(source);
-      // The last reports of a year are due in January.
-      const year = Number(newestDay.slice(0, 4)) - (newestDay.slice(5) >= '02-01' ? 1 : 2);
+      const { reports } = await readLillyReports(source);
+      const asOf = (await source.asOf?.()) ?? '';
+      if (!asOf) throw new Error('The catalog release gives no asOf date for lobbying spending');
+      // Match companyLobbying.ts: last reports of a year are due in January, and only the last 3 years count.
+      const years = [...new Set(reports.map((r) => Number(r.filing_year)).filter((y) => y > 0))].sort((a, b) => b - a);
+      const year = years.find((y) => asOf >= `${y + 1}-02-01`);
+      if (!year || year < Number(asOf.slice(0, 4)) - 3) return 0;
       return reports.filter((r) => Number(r.filing_year) === year).reduce((sum, r) => sum + Number(r.expenses ?? 0), 0);
     },
   },

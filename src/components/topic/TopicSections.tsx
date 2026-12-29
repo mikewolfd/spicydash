@@ -141,7 +141,7 @@ export function TopicRules({ briefing }: SectionProps) {
               ) : (
                 <p className="mt-2 text-sm text-ink-secondary">
                   {rules.openCount > 0
-                    ? `The rules listed here${onThatDay} have closed for comments.${othersOpen > 0 ? ` ${countOf(othersOpen, 'other rule')} had later closing dates.` : ''}`
+                    ? `The rules listed here${onThatDay} have closed for comments.${othersOpen > 0 ? ` ${countOf(othersOpen, 'other rule')} closed on the same day or later.` : ''}`
                     : `No rule tagged ${name} was taking comments${onThatDay}.`}
                 </p>
               )}

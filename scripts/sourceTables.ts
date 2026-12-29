@@ -16,7 +16,7 @@ import {
   SPICYENTITIES_POINTER_URL,
   SPICYGOV_POINTER_URL,
 } from '../src/config/catalogUrls.ts';
-import { ddkFetchJson } from '../src/utils/ddkFetch.ts';
+import { ddkFetchJsonWithMeta } from '../src/utils/ddkFetch.ts';
 import { resilientParquetFetch } from '../src/utils/parquetRangeReader.ts';
 import { heldReleaseOf } from './heldReleases.ts';
 
@@ -41,6 +41,7 @@ const BATCH_ROWS = 100_000;
 
 export interface SourceTables {
   releaseId: string;
+  asOf?: string;
   rowCount(table: string): number;
   /**
    * Calls `visit` for every row of the table. Returns the number of rows read, which
@@ -52,16 +53,43 @@ export interface SourceTables {
 }
 
 export async function openSourceTables(catalog: SourceCatalogName = 'spicygov'): Promise<SourceTables> {
-  const pointer = await ddkFetchJson<{ release_id?: string; release_manifest?: { remote_key?: string } }>(
-    POINTERS[catalog],
-    FETCH_OPTIONS
-  );
   const held = heldReleaseOf(POINTERS[catalog]);
-  const key = held ? releaseManifestKey(POINTERS[catalog], held) : pointer.release_manifest?.remote_key;
+  const { data: pointer, lastModified: ptrLastMod } = held
+    ? {
+        data: {
+          release_id: held,
+          release_manifest: { remote_key: releaseManifestKey(POINTERS[catalog], held) },
+        } as {
+          release_id?: string;
+          published_at?: string;
+          created_at?: string;
+          release_manifest?: { remote_key?: string };
+        },
+        lastModified: null,
+      }
+    : await ddkFetchJsonWithMeta<{
+        release_id?: string;
+        published_at?: string;
+        created_at?: string;
+        release_manifest?: { remote_key?: string };
+      }>(POINTERS[catalog], FETCH_OPTIONS);
+  const key = pointer.release_manifest?.remote_key;
   if (!key) throw new Error(`The ${catalog} pointer names no release manifest`);
-  const manifest = await ddkFetchJson<{
+  const { data: manifest, lastModified: manLastMod } = await ddkFetchJsonWithMeta<{
+    published_at?: string;
+    created_at?: string;
     logical_tables?: Array<{ table_name: string; members?: Array<{ url: string; rows?: number; size?: number }> }>;
   }>(`https://${DDK_ALLOWED_CATALOG_HOST}/${key.replace(/^\/+/, '')}`, FETCH_OPTIONS);
+  const rawAsOf =
+    manifest.published_at ||
+    manifest.created_at ||
+    pointer.published_at ||
+    pointer.created_at ||
+    manLastMod ||
+    ptrLastMod ||
+    '';
+  const asOfTime = rawAsOf ? Date.parse(rawAsOf) : Number.NaN;
+  const asOf = Number.isNaN(asOfTime) ? '' : new Date(asOfTime).toISOString().slice(0, 10);
 
   const tables = new Map<string, SourceFile[]>();
   for (const t of manifest.logical_tables ?? []) {
@@ -99,6 +127,7 @@ export async function openSourceTables(catalog: SourceCatalogName = 'spicygov'):
 
   return {
     releaseId: held ?? pointer.release_id ?? '',
+    ...(asOf ? { asOf } : {}),
     rowCount,
     scan,
     select: async (table, columns, keep) => {

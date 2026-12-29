@@ -321,6 +321,7 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
   },
   {
     slug: 'medicare-medicaid-drugs',
+    coverageNote: { kind: 'scope', label: 'Gross Pre-Rebate', scopeText: 'Drug spending figures exclude the effect of rebates.' },
     groupId: 'agencies-rules-and-health',
     title: 'Medicare and Medicaid drug spending and hospitals',
     cardSummary: 'Which drugs account for the most Medicare and Medicaid spending?',

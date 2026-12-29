@@ -5,7 +5,7 @@ import type { DossierList, DossierOwnershipEdge, DossierRelationship, EntityDoss
 import { classifyRelationshipFamily } from './graphCore.ts';
 import { entityKindFromId } from './transport.ts';
 
-export type ConnectionLists = Pick<EntityDossier, 'ownershipTree' | 'relationships' | 'totals' | 'hidden'>;
+export type ConnectionLists = Pick<EntityDossier, 'ownershipTree' | 'relationships' | 'totals' | 'hidden' | 'hasDisputedOwnership'>;
 
 type ListedConnection = Omit<DossierRelationship, 'family' | 'counterpartyKind'> &
   Partial<Pick<DossierRelationship, 'counterpartyKind'>>;
@@ -39,6 +39,7 @@ export function setAsideOwnershipConflicts(lists: ConnectionLists): void {
   const owners = new Set(ownershipTree.parents.map(period));
   const inBoth = new Set(ownershipTree.subsidiaries.map(period).filter((key) => owners.has(key)));
   if (inBoth.size === 0) return;
+  lists.hasDisputedOwnership = true;
   // A list with nothing current shows its past ties, which are counted as hidden.
   const wasPast = { parents: !totals.parents, subsidiaries: !totals.subsidiaries };
   const disputed = (['parents', 'subsidiaries'] as const).flatMap((list) => {
@@ -55,7 +56,13 @@ export function setAsideOwnershipConflicts(lists: ConnectionLists): void {
   countConnections(hidden, 'ownership', disputed.length - isShown.length);
   for (const { edge } of totals.ownership ? isShown : disputed) {
     const { entityId, canonicalName, ...shared } = edge;
-    addConnection(lists, 'ownership', { ...shared, conflict: true, counterpartyId: entityId, counterpartyName: canonicalName, assertedBy: null });
+    addConnection(lists, 'ownership', {
+      ...shared,
+      conflict: true,
+      counterpartyId: entityId,
+      counterpartyName: canonicalName,
+      assertedBy: edge.assertedBy ?? null,
+    });
   }
 }
 
@@ -65,7 +72,12 @@ export function addConnection(
   { counterpartyId, counterpartyName, counterpartyKind, assertedBy, ...shared }: ListedConnection
 ): void {
   if (list === 'parents' || list === 'subsidiaries') {
-    const edge: DossierOwnershipEdge = { ...shared, entityId: counterpartyId, canonicalName: counterpartyName };
+    const edge: DossierOwnershipEdge = {
+      ...shared,
+      entityId: counterpartyId,
+      canonicalName: counterpartyName,
+      ...(assertedBy !== undefined ? { assertedBy } : {}),
+    };
     ownershipTree[list].push(edge);
     return;
   }

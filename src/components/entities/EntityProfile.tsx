@@ -16,6 +16,7 @@ import type {
 import { isPlainLeftClick, jumpToSectionById } from '../../utils/destinationModel.ts';
 import { loadEdgeReceipts, loadOtherNames, loadReceiptsByKeys } from '../../utils/entities/dossier.ts';
 import { electionAmountOf } from '../../utils/entities/connectionDetail.ts';
+import { standingRank } from '../../utils/entities/moreConnections.ts';
 import { loadEntityJudgements } from '../../utils/entities/dossierHelpers.ts';
 import {
   formatEntityName,
@@ -71,9 +72,9 @@ interface ConnectionListSpec {
 const fromOwnership = (items: EntityDossier['ownershipTree']['parents']): ListedConnection[] =>
   items.map((item) => ({ ...item, otherId: item.entityId, otherName: item.canonicalName }));
 
-/** The other kinds of connection have no amount, and keep their order. */
+/** Current non-election ties first, then election amounts largest first, then ended ties. */
 const largestElectionAmountsFirst = (items: ListedConnection[]): ListedConnection[] =>
-  items.sort((a, b) => electionAmountOf(b.roleDetail) - electionAmountOf(a.roleDetail));
+  items.sort((a, b) => standingRank(a) - standingRank(b) || electionAmountOf(b.roleDetail) - electionAmountOf(a.roleDetail));
 
 const listFromGroup = (
   list: RelationshipList,
@@ -177,8 +178,10 @@ function PublicEntityProfile({
     return { ...spec, items, total, hidden, isPast, shownTotal: isPast ? hidden : total };
   });
   const listed = counted.filter(({ total, hidden }) => total + hidden > 0);
-  // Owners whose records disagree are listed with the other ownership ties, so the page can't say there are none.
-  const ownersAreDisputed = (dossier.relationships.ownership ?? []).some(({ conflict }) => conflict);
+  // Owners whose records disagree are listed with the other ownership ties (or counted as hidden), so the page can't say there are none.
+  const ownersAreDisputed =
+    Boolean(dossier.hasDisputedOwnership) ||
+    (dossier.relationships.ownership ?? []).some(({ conflict }) => conflict);
   const absent = counted.filter(({ list, total, hidden }) =>
     total + hidden === 0 && NAMED_WHEN_EMPTY.has(list) && !(ownersAreDisputed && (list === 'parents' || list === 'subsidiaries')));
   const tiles = listed.filter(({ shownTotal }) => shownTotal > 0);

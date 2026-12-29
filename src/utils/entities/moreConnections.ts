@@ -32,7 +32,7 @@ export interface MoreConnectionList {
 }
 
 /** Current ties first, then election amounts, then what has ended. */
-const standingRank = ({ roleDetail, isCurrent }: MoreConnection): number =>
+export const standingRank = ({ roleDetail, isCurrent }: { roleDetail?: string | null; isCurrent: boolean }): number =>
   electionAmountOf(roleDetail) >= 0 ? 1 : isCurrent ? 0 : 2;
 
 /** The same company as both owner and subsidiary: one of the two is wrong, and the records do not say which. */

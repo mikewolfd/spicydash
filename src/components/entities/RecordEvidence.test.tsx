@@ -125,10 +125,11 @@ describe('public record safeguards', () => {
     assert.match(markup, /Unverified Lead — Check Before Citing/);
   });
 
-  it('limits exceptions to the two affected dashboards and renders the links in order', () => {
+  it('limits exceptions to the three affected dashboards and renders the links in order', () => {
     assert.equal(DASHBOARD_CATALOG.length, 28);
     assert.equal(getDashboardsInGroup('companies-and-ownership').length, 5);
-    const expected = new Map([['awards-and-leases', 'Awards Tab: 1 Agency'], ['bankruptcy-filings', '2022 Snapshot']]);
+    const expected = new Map([['awards-and-leases', 'Awards Tab: 1 Agency'], ['bankruptcy-filings', '2022 Snapshot'],
+      ['medicare-medicaid-drugs', 'Gross Pre-Rebate']]);
     for (const { slug, coverageNote } of DASHBOARD_CATALOG) {
       const markup = renderToStaticMarkup(<CoverageNote note={coverageNote} />);
       assert.equal(coverageNote?.label, expected.get(slug));
@@ -162,5 +163,119 @@ describe('public record safeguards', () => {
       assert.doesNotMatch(sanitized, /lg:grid-cols-5|Text of the law|javascript:|data:/);
       assert.equal(sanitized.match(/<a /g)?.length, 4);
     }
+  });
+
+  it('keeps current non-election ties ahead of election amounts and omits false empty owner copy on hidden disputed ownership', () => {
+    const baseDossier = {
+      found: true,
+      requestedEntityId: 'org:test',
+      resolvedEntityId: 'org:test',
+      entityKind: 'organization',
+      isTier2Ref: false,
+      canonicalName: 'Example Corp',
+      resolution: { status: 'canonical', redirectedFrom: [], redirectReason: null, splitSuccessors: [] },
+      crosswalk: [],
+      lifecycleEvents: [],
+      derivedUltimateController: null,
+      ownershipTree: { parents: [], subsidiaries: [] },
+      relationships: {
+        ownership: [{
+          family: 'ownership',
+          relationshipType: 'affiliated_with',
+          direction: 'outgoing',
+          counterpartyId: 'org:fund',
+          counterpartyName: 'Example Fund',
+          counterpartyKind: 'organization',
+          roleDetail: null,
+          validFrom: null,
+          validThrough: null,
+          isCurrent: true,
+          assumedOpen: false,
+          conflict: false,
+          assertedBy: null,
+          episodeCount: null,
+          datePrecision: null,
+        }],
+        campaigns: [
+          {
+            family: 'campaign_finance',
+            relationshipType: 'spent_on',
+            direction: 'outgoing',
+            counterpartyId: 'person:old',
+            counterpartyName: 'Past Candidate',
+            counterpartyKind: 'person',
+            roleDetail: '$14 in the 2010 election cycle',
+            validFrom: '2010-01-01',
+            validThrough: '2010-12-31',
+            isCurrent: false,
+            assumedOpen: false,
+            conflict: false,
+            assertedBy: 'fec',
+            episodeCount: null,
+            datePrecision: null,
+          },
+          {
+            family: 'campaign_finance',
+            relationshipType: 'principal_campaign_committee',
+            direction: 'outgoing',
+            counterpartyId: 'person:now',
+            counterpartyName: 'Current Candidate',
+            counterpartyKind: 'person',
+            roleDetail: null,
+            validFrom: '2025-01-03',
+            validThrough: null,
+            isCurrent: true,
+            assumedOpen: false,
+            conflict: false,
+            assertedBy: 'fec',
+            episodeCount: null,
+            datePrecision: null,
+          },
+          {
+            family: 'campaign_finance',
+            relationshipType: 'spent_on',
+            direction: 'outgoing',
+            counterpartyId: 'person:ended',
+            counterpartyName: 'Ended Tie',
+            counterpartyKind: 'person',
+            roleDetail: null,
+            validFrom: '2008-01-01',
+            validThrough: '2008-12-31',
+            isCurrent: false,
+            assumedOpen: false,
+            conflict: false,
+            assertedBy: 'fec',
+            episodeCount: null,
+            datePrecision: null,
+          },
+        ],
+      },
+      totals: { ownership: 1, campaigns: 3 },
+      hidden: { ownership: 2 },
+      hasDisputedOwnership: true,
+      connectionsReleaseId: null,
+      warnings: [],
+      provenance: { releaseId: 'r1', lockSha256: 'a'.repeat(64), publishedAt: '2026-12-29T00:00:00Z', statutoryNotice: '' },
+    };
+    const html = renderToStaticMarkup(
+      <EntityProfile
+        manifest={null}
+        dossier={baseDossier as unknown as EntityProfileProps['dossier']}
+        includeAssumedOpen={false}
+        includeHistorical={false}
+        isUpdating={false}
+        initialEgoNetwork={null}
+        initialMatches={null}
+        initialNames={null}
+        onToggleAssumedOpen={() => {}}
+        onToggleHistorical={() => {}}
+        onOpenSixDegrees={() => {}}
+      />
+    );
+    const currentIdx = html.indexOf('Current Candidate');
+    const amountIdx = html.indexOf('Past Candidate');
+    const endedIdx = html.indexOf('Ended Tie');
+    assert.ok(currentIdx > -1 && amountIdx > currentIdx && endedIdx > amountIdx, 'expected Current -> $14 -> Ended');
+    assert.doesNotMatch(html, /Not linked to this name:.*(?:owners|companies owned)/i);
   });
 });

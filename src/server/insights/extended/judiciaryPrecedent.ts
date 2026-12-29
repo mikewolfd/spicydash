@@ -183,7 +183,7 @@ export function transformJudiciaryPrecedent(
 function describeSixThree({ earlier, recent }: CourtCoalitions): string | null {
   const now = shareOf(recent.sixThree, recent.decisions);
   const before = shareOf(earlier.sixThree, earlier.decisions);
-  if (!now || !before) return null;
+  if (now == null || before == null) return null;
   const [share, shareBefore] = [now.toFixed(1), before.toFixed(1)];
   const change = share === shareBefore ? 'the same as the' : now > before ? 'up from' : 'down from';
   return `Since the 2020 term, ${share}% of Supreme Court decisions split 6–3, ${change} ${shareBefore}% in Chief Justice Roberts’s earlier terms`;
