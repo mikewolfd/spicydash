@@ -57,3 +57,40 @@ test('a withdrawal on another query also suppresses an older shared UI answer', 
   assert.equal((await loadSearch('old query')).matches.length, 0);
   assert.equal(calls, 2);
 });
+
+test('an explicit manual retry bypasses the 10s cooldown and restores live search once it succeeds', async () => {
+  let clock = 10_000;
+  let calls = 0;
+  const origWarn = console.warn;
+  console.warn = () => undefined;
+  try {
+    const engine = createDdkSearchEngine({
+      fallback,
+      cooldownMs: 10_000,
+      retryDelayMs: 0,
+      now: () => clock,
+      fetchImpl: async () => {
+        calls += 1;
+        return calls <= 2 ? new Response(null, { status: 503 }) : Response.json({ rows: [row] });
+      },
+    });
+    provideSearchEngine(async () => engine);
+
+    assert.equal((await loadSearch('cooldown retry')).degraded, true);
+    assert.equal(calls, 2);
+    // Automatic call within 10s respects cooldown and skips the network.
+    clock += 1_000;
+    assert.equal((await loadSearch('cooldown retry')).degraded, true);
+    assert.equal(calls, 2);
+    // Explicit manual retry bypasses cooldown, succeeds, and clears cooldown.
+    const retried = await loadSearch('cooldown retry', false, undefined, undefined, true);
+    assert.equal(calls, 3);
+    assert.equal(Boolean(retried.degraded), false);
+    assert.equal(retried.matches.length, 1);
+    const next = await loadSearch('after cooldown retry');
+    assert.equal(calls, 4);
+    assert.equal(Boolean(next.degraded), false);
+  } finally {
+    console.warn = origWarn;
+  }
+});

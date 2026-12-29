@@ -198,6 +198,7 @@ function RouterTestHarness() {
         Jump To Directors
       </button>
       <div data-testid="back-label">{router.backLabel}</div>
+      <div data-testid="search-words">{router.queryInput}</div>
       <div data-testid="active-type">{router.view.kind === 'results' ? router.view.typeFilter ?? 'all' : ''}</div>
       <AppMainRouter
         router={router}
@@ -273,6 +274,8 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open Pfizer Org' }));
     assert.ok(window.location.hash.startsWith('#/entity/corporate-family/'));
     assert.equal(screen.getByTestId('back-label').textContent, 'Back to “pfizer”');
+    // The words stay with the search: gone from the box here, and there again on the way back
+    assert.equal(screen.getByTestId('search-words').textContent, '');
 
     await act(async () => {
       window.history.back();
@@ -282,6 +285,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     await waitFor(() => {
       assert.equal(screen.getByTestId('active-type').textContent, 'Company');
     });
+    assert.equal(screen.getByTestId('search-words').textContent, 'pfizer');
   });
 
   it('keeps a finished search on the way back, and not every letter of the next one', async () => {

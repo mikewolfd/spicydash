@@ -57,6 +57,7 @@ function SearchResultsNotices({
   intentNote,
   hasResults,
   onSearchOriginal,
+  onRetry,
 }: {
   livePending: boolean;
   degraded: boolean;
@@ -66,6 +67,7 @@ function SearchResultsNotices({
   /** Without results, the page explains what search covers in its own words. */
   hasResults: boolean;
   onSearchOriginal: () => void;
+  onRetry: () => void;
 }) {
   return (
     <>
@@ -85,7 +87,21 @@ function SearchResultsNotices({
       )}
       {livePending && <p role="status" className="mb-6 text-sm text-ink-secondary">Searching more public records…</p>}
       {degraded && hasResults && (
-        <Notice tone="info" className="mb-6">Some sources could not finish the search. These results may be incomplete.</Notice>
+        <Notice
+          tone="info"
+          className="mb-6"
+          action={
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex min-h-11 sm:min-h-6 items-center whitespace-nowrap text-sm font-semibold text-link underline underline-offset-2 cursor-pointer"
+            >
+              Try again
+            </button>
+          }
+        >
+          Some sources could not finish the search. These results may be incomplete.
+        </Notice>
       )}
       {aliasNote && !livePending && !degraded && !correction && hasResults && (
         <Notice tone="info" className="mb-6">
@@ -271,6 +287,7 @@ export function SearchResultsView({
         intentNote={results.intentNote ?? null}
         hasResults={results.hasResults}
         onSearchOriginal={results.searchOriginalQuery}
+        onRetry={results.retrySearch}
       />
 
       {searchError && (
@@ -335,6 +352,7 @@ export function SearchResultsView({
           guidanceMessage={guidanceMessage}
           suggestedExamples={results.suggestedExamples}
           onSubmitSearch={onSubmitSearch}
+          onRetry={results.retrySearch}
           correctedSearch={
             exactOnly
               ? {
@@ -367,12 +385,14 @@ function SearchEmptyOrGuidanceCard({
   guidanceMessage,
   suggestedExamples,
   onSubmitSearch,
+  onRetry,
   correctedSearch,
 }: {
   degraded: boolean;
   guidanceMessage?: string | null;
   suggestedExamples: string[];
   onSubmitSearch: (q: string) => void;
+  onRetry: () => void;
   /** The way back when the reader asked for their own spelling and it found nothing. */
   correctedSearch: { label: string; onSelect: () => void } | null;
 }) {
@@ -386,14 +406,20 @@ function SearchEmptyOrGuidanceCard({
           text={
             guidanceMessage ??
             (degraded
-              ? 'Some sources could not finish the search. Try again later or try another spelling.'
+              ? 'Some sources could not finish the search. Try again, or try another spelling.'
               : `${SEARCH_COVERAGE_NOTE} If yours should be here, check the spelling, or try one of the examples below.`)
           }
         />
       </p>
       <div className="mt-5 flex flex-wrap justify-center gap-2">
+        {degraded && !guidanceMessage && (
+          <Button variant="primary" onClick={onRetry}>
+            <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Try again</span>
+          </Button>
+        )}
         {correctedSearch && (
-          <Button variant="primary" onClick={correctedSearch.onSelect}>
+          <Button variant={degraded ? 'secondary' : 'primary'} onClick={correctedSearch.onSelect}>
             {correctedSearch.label}
           </Button>
         )}
