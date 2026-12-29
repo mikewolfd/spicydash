@@ -236,7 +236,6 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
     legacyIds: ['insight-pre-flagged-conflicts', 'insight-revolving-door'],
     relatedSlugs: ['official-financial-disclosures', 'hearings-and-witnesses', 'identifier-verification'],
     searchKeywords: ['revolving door', 'former officials', 'conflicts', 'disagreements', 'ethics'],
-    featured: true,
   },
   // 5. Congress & laws (5)
   {
@@ -258,7 +257,6 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
     legacyIds: ['insight-scorecards'],
     relatedSlugs: ['bill-version-changes', 'hearings-and-witnesses', 'lobbying-and-outside-spending'],
     searchKeywords: ['scorecards', 'ratings', 'votes', 'lawmakers', 'congress'],
-    featured: true,
   },
   {
     slug: 'bill-version-changes',
@@ -300,7 +298,6 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
     legacyIds: ['insight-rulemaking'],
     relatedSlugs: ['agency-court-challenges', 'executive-orders-and-statements', 'fcc-filings'],
     searchKeywords: ['rulemaking', 'regulations', 'reviews', 'meetings', 'federal register', 'epa'],
-    featured: true,
   },
   {
     slug: 'fcc-filings',

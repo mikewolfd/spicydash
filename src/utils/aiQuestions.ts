@@ -22,7 +22,7 @@ const ONE_COMPANY = ask(
   'Check lobbying reports, federal awards, foreign agent registrations and hearings. Group what you find by source.'
 );
 const AWARDS_AND_LOBBYING = ask(
-  'Which companies receive the most federal award money, and how much do they report spending on lobbying?',
+  'Which companies receive the most federal money, and how much do they report spending on lobbying?',
   'Take the 10 largest in "usaspending-recipients". Don’t add a parent company to its parts. Match names with care, and say which ones you could not match.'
 );
 const GAO_PATTERNS = ask(
@@ -61,6 +61,9 @@ const DRUG_COSTS = ask(
   'Which drugs does Medicare Part D spend the most on, and how much is that per patient?',
   'Use the newest year. The amounts are before rebates.'
 );
+/** Home's three. The first two need records from more than one source, which is what the site is for. */
+export const HOME_AI_QUESTIONS: readonly AskAiStarter[] = [AWARDS_AND_LOBBYING, RULES_WITH_MOST_COMMENTS, DRUG_COSTS];
+
 const PAYMENTS_TO_DOCTORS = ask(
   'What do drug and device makers pay doctors for, and which companies pay the most?',
   'Use "cms-open-payments-summaries". It holds totals, so don’t add a total to its parts. Don’t name single doctors.'

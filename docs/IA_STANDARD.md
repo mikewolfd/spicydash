@@ -85,9 +85,9 @@ This table is history: it records the site as it was before this standard, so it
 
 | Page type | Route pattern | Purpose | Parent | Required outgoing links |
 |---|---|---|---|---|
-| **Home** | `#/` | Search-first entry, then example dashboards, `Ask your own questions` (AI prompt, data tables, custom analysis), and the **6 policy areas with the most bills in the current Congress** plus **`All 32 topics`** (Decision E). Recent activity is on its own page, not on Home. | *(root)* | Topics index (`#/topics`) + top 6 current-Congress policy-area links, all 7 dashboard group links, featured dashboards (≤ 6), Recent activity (`#/activity`), Search (`#/search`), Footer sitemap links. |
+| **Home** | `#/` | Search-first entry, then example dashboards, `Ask your own questions` (three starter questions, AI prompt, data tables, custom analysis), and the **6 policy areas with the most bills in the current Congress** plus **`All 32 topics`** (Decision E). Recent activity is on its own page, not on Home. | *(root)* | Topics index (`#/topics`) + top 6 current-Congress policy-area links, all 7 dashboard group links, featured dashboards (3), Recent activity (`#/activity`), Search (`#/search`), Footer sitemap links. |
 | **Dashboards index** | `#/dashboards` | Complete directory of all **28 dashboards** organized into the **7 Option B groups** (max 6 per group) with group jump links. | Home | All 28 dashboards (each in exactly 1 primary group), Topics index (`#/topics`). |
-| **Entities** | `#/entities`, `#/entities/<id>` | Look up an organization or person and follow the filings behind its connections. | Home | Entity search, connection paths and changes between releases. |
+| **Connections** | `#/entities`, `#/entities/<id>` | Look up an organization or person and follow the filings behind its connections. | Home | Entity search, connection paths and changes between releases. |
 | **Topics index** | `#/topics` | Generated directory of **only the 32 official CRS policy areas** (replacing hand-kept `TOPIC_LENSES`), sorted by bill count or A–Z. `Commemorations` and `Private Legislation` remain searchable with **no topic page** (Decision A). | Home | Every generated policy-area topic page (`#/topic/<slug>`), Policy topic vocabularies dashboard (`#/dashboard/policy-topic-vocabularies`). |
 | **Topic page** | `#/topic/<slug>` | One page for each policy area and each narrower subject: rules, bills, GAO reports, and the people and groups involved, as set out under Section 0. | Home → Topics (`#/topics`), search, or a subject link on a bill | Link back to All topics (`#/topics`); **2–3 next-question links** (`0.3`); links to narrower or related topics, committees, sponsors, agencies, and bills. |
 | **Recent activity** | `#/activity` | Stream of recent filings, rules, orders, court dockets, and reports. | Home | Direct links to the underlying record profile (`entity/*`) or official source, plus the related dashboard. |
@@ -160,13 +160,13 @@ The slugs and titles come from `src/data/dashboardCatalog.ts`; the tabs, in the 
 ## (D) Global Navigation, Footer & Breadcrumbs
 
 **IA-06 (`SCRIPT`):** Top header (`src/components/Header.tsx`) MUST contain at most **5 primary internal destinations** plus external catalog utility links, fitting on **1 row at `1280px`** and **2 compact rows (no horizontal overflow, 44px touch targets) at `390px`**:
-- **Desktop (`1280px`)** shows `SpicyGov` (home link) | `Dashboards` (`#/dashboards`), `Entities` (`#/entities`), `Topics` (`#/topics`), `Recent activity` (`#/activity`), `Search` (`#/search`) | `About` (`#/about`), `Ask your AI` (opens the prompt window), `Data catalog` (external).
-- **Phone (`390px`)** shows `SpicyGov` and `Catalog` on the first row and `Dashboards`, `Entities`, `Topics`, `Recent activity`, `Search` on the second. The links wrap on narrower screens.
+- **Desktop (`1280px`)** shows `SpicyGov` (home link) | `Dashboards` (`#/dashboards`), `Connections` (`#/entities`), `Topics` (`#/topics`), `Recent activity` (`#/activity`), `Search` (`#/search`) | `About` (`#/about`), `Ask your AI` (opens the prompt window), `Data catalog` (external).
+- **Phone (`390px`)** shows `SpicyGov` and `Catalog` on the first row and `Dashboards`, `Connections`, `Topics`, `Recent activity`, `Search` on the second. The links wrap on narrower screens.
 
 **IA-07 (`SCRIPT`):** `aria-current="page"` MUST be set on the exact active top-nav link for **every** page type:
 - `#/` → brand link (`SpicyGov home`) carries `aria-current="page"`.
 - `#/dashboards`, `#/dashboard/*` → `Dashboards` carries `aria-current="page"`.
-- `#/entities`, `#/entities/*` → `Entities` carries `aria-current="page"`.
+- `#/entities`, `#/entities/*` → `Connections` carries `aria-current="page"`.
 - `#/topics`, `#/topic/*` → `Topics` carries `aria-current="page"`.
 - `#/activity` → `Recent activity` carries `aria-current="page"`.
 - `#/search*` → `Search` carries `aria-current="page"`.
@@ -177,7 +177,7 @@ Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts
 - Home: *(no breadcrumb)*.
 - Dashboards index: `Home / Dashboards`
 - Dashboard: `Home / Dashboards / <Group name> / <Dashboard title>`
-- Entities pages use `Home / Entities` and append the entity name on profiles.
+- Connections pages use `Home / Connections` and append the entity name on profiles.
 - Topics index: `Home / Topics`
 - Topic: `Home / Topics / <CRS Policy Area name>`
 - Activity: `Home / Recent activity`
@@ -190,7 +190,7 @@ Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts
 - Source page: `Home / Sources / <Source name>`
 - At **`390px`**, breadcrumbs wrap cleanly with `min-w-0` — **zero horizontal overflow**, **no clipping of ancestors**. The final crumb ALWAYS has `aria-current="page"` and is plain text.
 
-**IA-09 (`SCRIPT`):** The site footer (`src/App.tsx`) MUST include internal links to **Home**, **Dashboards** (all 28 at `#/dashboards`), **Entities** (`#/entities`), **Topics** (all 32 at `#/topics`), **Recent activity**, **Search**, **Sources**, **Glossary** and **About**. The data catalog and related sites open externally. Entities stays on this site.
+**IA-09 (`SCRIPT`):** The site footer (`src/App.tsx`) MUST include internal links to **Home**, **Dashboards** (all 28 at `#/dashboards`), **Connections** (`#/entities`), **Topics** (all 32 at `#/topics`), **Recent activity**, **Search**, **Sources**, **Glossary** and **About**. The data catalog and related sites open externally. Connections stays on this site.
 
 **IA-10 (`REVIEW`):** The contextual Back button may stay beside or below the breadcrumb (for scroll restoration), but it MUST NEVER replace the persistent breadcrumb. Implemented in `src/components/AppMainRouter.tsx`.
 

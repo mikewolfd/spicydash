@@ -5,7 +5,6 @@ import type {
   InsightDashboard,
   TopicLens,
 } from '../types/entities';
-import { GENERAL_AI_QUESTIONS } from '../utils/aiQuestions';
 import { buildHomeNextQuestions } from '../utils/pageNextQuestions';
 import { HomeCatalogAccessStrip } from './home/HomeCatalogAccessStrip';
 import { HomeDashboardsSection } from './home/HomeDashboardsSection';
@@ -106,8 +105,6 @@ export function SearchHomeView({
       />
 
       <NextQuestions
-        askAi={GENERAL_AI_QUESTIONS}
-        askAiHeading="Questions to try with your AI app"
         questions={buildHomeNextQuestions(insights, topicsIndex)}
         className="mt-12"
       />

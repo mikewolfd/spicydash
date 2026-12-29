@@ -1,4 +1,4 @@
-import { SITE_NAME } from '../data/siteName';
+import { ENTITIES_PAGE_NAME, SITE_NAME } from '../data/siteName';
 import { DDK_CATALOG_WEB_URL } from '../utils/ddkBridge';
 import { isPlainLeftClick } from '../utils/destinationModel';
 import { AskAiButton } from './ai/AskAiButton';
@@ -27,7 +27,7 @@ const PRIMARY_NAV_ITEMS: {
   href: string;
 }[] = [
   { section: 'dashboards', label: 'Dashboards', href: '#/dashboards' },
-  { section: 'entities', label: 'Entities', href: '#/entities' },
+  { section: 'entities', label: ENTITIES_PAGE_NAME, href: '#/entities' },
   { section: 'topics', label: 'Topics', href: '#/topics' },
   { section: 'activity', label: 'Recent activity', href: '#/activity' },
   { section: 'search', label: 'Search', href: '#/search' },
@@ -39,7 +39,7 @@ export function Header({
   onGoToSection,
 }: HeaderProps) {
   const navLinkClass = (isActive: boolean) =>
-    `inline-flex min-h-11 sm:min-h-9 items-center whitespace-nowrap text-xs sm:text-sm transition-colors rounded-sm px-0.5 min-[380px]:px-1 sm:px-1.5 ${
+    `inline-flex min-h-11 sm:min-h-9 items-center whitespace-nowrap text-xs sm:text-sm transition-colors rounded-sm px-0.5 min-[400px]:px-1 sm:px-1.5 ${
       isActive
         ? 'font-semibold text-link underline underline-offset-4'
         : 'font-medium text-ink-secondary hover:text-link hover:underline underline-offset-4'

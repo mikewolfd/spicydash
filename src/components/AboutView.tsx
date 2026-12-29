@@ -60,8 +60,9 @@ export function AboutView({
             {SITE_PURPOSE}
           </p>
           <p className="mt-2 max-w-3xl text-sm sm:text-base text-ink-secondary leading-relaxed">
-            {SITE_NAME} shows where the information comes from, so you can check a claim, learn more
-            about an issue, or read the original records for yourself.
+            {SITE_NAME} connects records that sit on separate government websites and shows where each
+            one comes from, so you can check a claim, learn more about an issue, or read the original
+            records for yourself.
           </p>
           <p className="mt-2 max-w-3xl text-sm text-ink-muted leading-relaxed">{SITE_INDEPENDENCE_NOTE}</p>
         </>

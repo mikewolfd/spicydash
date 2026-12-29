@@ -225,7 +225,7 @@ describe('App', () => {
     assert.equal(document.title, `About · ${SITE_NAME}`);
     const footer = screen.getByRole('contentinfo');
     const about = screen.getByRole('main');
-    const entities = within(footer).getByRole('link', { name: 'Entities' });
+    const entities = within(footer).getByRole('link', { name: 'Connections' });
     assert.ok(entities.getAttribute('href') === '#/entities' && !entities.hasAttribute('target'));
     const related = within(footer).getByRole('navigation', { name: 'Related sites' });
     const sites = within(related).getAllByRole('link') as HTMLAnchorElement[];

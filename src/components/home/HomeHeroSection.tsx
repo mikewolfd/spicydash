@@ -54,13 +54,7 @@ const STARTER_CHIPS: LiveStarterChip[] = [
     entityKey: 'cik:0000059478',
   },
   {
-    label: 'EO 14108',
-    query: 'Executive Order 14108',
-    archetype: 'executive-order',
-    entityKey: '14108',
-  },
-  {
-    label: 'Senate Commerce',
+    label: 'Senate Commerce Committee',
     query: 'Senate Committee on Commerce, Science, and Transportation',
     archetype: 'congressional-committee',
     entityKey: 'SSCM00',
@@ -187,10 +181,8 @@ export function HomeHeroSection({
         </div>
 
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-secondary">
-          Have a bigger question, or want to spot a pattern? Public records from across government,
-          from Medicare drug spending to foreign aid, are connected here, in one place. Explore them
-          yourself, or use your AI app to draw out insights. We’ve written a few questions to get you
-          started.
+          Have a bigger question, or want to spot a pattern? The records run from Medicare drug
+          spending to foreign aid, and your AI app can search them for you.
         </p>
         <AskAiButton
           label="Ask with your AI app"

@@ -43,9 +43,12 @@ export function HomeOnePlaceExample() {
             </div>
           ))}
         </dl>
+        <p className="mt-4 text-base leading-relaxed text-ink">
+          That’s one company reaching Congress, the White House and political campaigns.
+        </p>
         <a
           href={COMPANY_HREF}
-          className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-link underline-offset-2 hover:underline sm:min-h-8"
+          className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-link underline-offset-2 hover:underline sm:min-h-8"
         >
           See all of it on {COMPANY}’s page
         </a>

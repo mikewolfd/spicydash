@@ -1,5 +1,5 @@
 import { SISTER_SITES } from './data/sisterSites';
-import { SITE_INDEPENDENCE_NOTE } from './data/siteName';
+import { ENTITIES_PAGE_NAME, SITE_INDEPENDENCE_NOTE } from './data/siteName';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { Header, type HeaderSection, type NavigableHeaderSection } from './components/Header';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -254,7 +254,7 @@ const FOOTER_NAV_ITEMS: Array<{
 }> = [
   { label: 'Home', href: HOME_HREF },
   { label: 'Dashboards', href: '#/dashboards', section: 'dashboards' },
-  { label: 'Entities', href: '#/entities', section: 'entities' },
+  { label: ENTITIES_PAGE_NAME, href: '#/entities', section: 'entities' },
   { label: 'Topics', href: '#/topics', section: 'topics' },
   { label: 'Recent activity', href: '#/activity', section: 'activity' },
   { label: 'Search', href: '#/search', section: 'search' },

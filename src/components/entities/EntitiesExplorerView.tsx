@@ -1,3 +1,4 @@
+import { ENTITIES_PAGE_NAME } from '../../data/siteName';
 import { useCallback, useEffect, useState } from 'react';
 import { FileSearch, GitCompareArrows, Network } from 'lucide-react';
 import { SPICYENTITIES_PUBLICATION_URL } from '../../config/catalogUrls.ts';
@@ -130,7 +131,7 @@ export function EntitiesExplorerView({
     },
     [entityId, onTitleResolved]
   );
-  const tabLabel = EXPLORER_TABS.find(({ id }) => id === tab)?.label ?? 'Entities';
+  const tabLabel = EXPLORER_TABS.find(({ id }) => id === tab)?.label ?? ENTITIES_PAGE_NAME;
   const counts = manifest ? formatEntitiesReleaseCounts(manifest) : [];
 
   return (
@@ -150,8 +151,8 @@ export function EntitiesExplorerView({
             items={[
               { label: 'Home', href: '#/', onClick: onGoHome },
               ...(isProfile
-                ? [{ label: 'Entities', href: '#/entities' }, { label: pageTitle ?? 'Entity' }]
-                : [{ label: 'Entities' }]),
+                ? [{ label: ENTITIES_PAGE_NAME, href: '#/entities' }, { label: pageTitle ?? 'Entity' }]
+                : [{ label: ENTITIES_PAGE_NAME }]),
             ]}
             className={isProfile ? '' : 'mb-3'}
           />
@@ -227,7 +228,7 @@ export function EntitiesExplorerView({
 
 function ExplorerTabs({ current }: { current: EntitiesTab }) {
   return (
-    <nav aria-label="Entities views" className="mt-5 grid grid-cols-3 gap-2 sm:flex">
+    <nav aria-label={`${ENTITIES_PAGE_NAME} views`} className="mt-5 grid grid-cols-3 gap-2 sm:flex">
       {EXPLORER_TABS.map(({ id, label, Icon }) => (
         <a
           key={id}
