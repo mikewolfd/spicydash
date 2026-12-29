@@ -1,5 +1,5 @@
 import type { ProviderLink } from '../types/providerOwnership.ts';
-import { asString } from '../utils/civicPrimitives.ts';
+import { asString, formatUtcShortDate } from '../utils/civicPrimitives.ts';
 import { fetchPublicationV2 } from '../utils/entities/manifest.ts';
 import { containsLead, creditLine, creditsOf, isPublicRecord, PROVENANCE_LABEL, safeRecordTree, VISIBILITY_COLUMNS } from '../utils/entities/publicRecords.ts';
 import { fetchStrictJson, isNonNegSafeInt, isPlainRecord, readVerifiedParquet } from '../utils/entities/transport.ts';
@@ -13,10 +13,22 @@ import { readEntityBlocks } from './core/entityBlocks.ts';
 
 const SOURCE = 'spicyentities.projected_relationships';
 const lanes = [
-  ['strict', 'Confirmed IDs only'], ['filings', 'Original CMS filings'],
-  ['open', 'Confirmed IDs that may have ended'], ['leads', 'Show possible matches (E4–E5)'],
-  ['leads-open', 'Possible matches that may have ended'], ['filings-open', 'Filings that may have ended'],
-];
+  ['strict', 'Confirmed matches'], ['filings', 'As filed with Medicare'],
+  ['open', 'Confirmed, may have ended'], ['leads', 'Possible matches'],
+  ['leads-open', 'Possible, may have ended'], ['filings-open', 'As filed, may have ended'],
+] as const;
+
+/**
+ * The lists that hold records, and the one to show. A release can lack a whole kind, so an empty
+ * list is not offered. Only a reader's own choice opens possible matches or roles that may have ended.
+ */
+export function providerTabs(links: readonly ProviderLink[], requestedTab?: string) {
+  const available = new Set(links.map(providerLane));
+  const tabs = lanes.filter(([id]) => available.has(id)).map(([id, label]) => ({ id, label, sourceTable: SOURCE }));
+  const activeTab = tabs.find(({ id }) => id === requestedTab)?.id ??
+    tabs.find(({ id }) => id === 'strict' || id === 'filings')?.id ?? 'strict';
+  return { tabs, activeTab };
+}
 
 async function readProviderRelease() {
   const manifest = await fetchPublicationV2();
@@ -116,8 +128,8 @@ export const buildProviderOwnership: ExtendedInsightBuilder = async ({ base, sou
   const count = (type: string) => counts.get(type)!.toLocaleString('en-US');
   sources.add(SOURCE, 'Medicare and Medicaid enrollment, ownership, management and transfers');
   return {
-    ...base, dataSource: 'live', releaseId: release, updatedDate: published,
-    cardHeadline: `Medicare lists ${count('cms_indirect_owner_of')} indirect ownership records and ${count('cms_chow_successor_of')} transfers between providers.`,
+    ...base, dataSource: 'live', releaseId: release, updatedDate: formatUtcShortDate(published),
+    cardHeadline: `Medicare lists ${count('cms_indirect_owner_of')} indirect ownership records and ${count('cms_chow_successor_of')} transfers between providers`,
     reviewNote: `Across all sources, ${pending.toLocaleString('en-US')} records are held for review.`,
     ...measuredCounts('What facilities reported', 'A facility can report several owners or managers. Counts cover filings before identity matching.', SOURCE, [
       ['Indirect ownership', counts.get('cms_indirect_owner_of')!, 'An owner holds a stake through another organization.'],
@@ -130,11 +142,7 @@ export const buildProviderOwnership: ExtendedInsightBuilder = async ({ base, sou
 
 export const loadProviderOwnership: ExplorerDatasetLoader = async ({ requestedTab }) => {
   const { links, names, published } = await providers();
-  const available = new Set(links.map(providerLane));
-  // Raw agency filings have no cross-source grade. Do not promote them or default to an uncertain link.
-  const tabs = lanes.filter(([id]) => available.has(id) || ['strict', 'leads', 'open'].includes(id))
-    .map(([id, label]) => ({ id, label, sourceTable: SOURCE }));
-  const activeTab = tabs.find(({ id }) => id === requestedTab)?.id ?? 'strict';
+  const { tabs, activeTab } = providerTabs(links, requestedTab);
   const rows = links.filter((link) => providerLane(link) === activeTab)
     .sort((a, b) => a.from.localeCompare(b.from) || b.date.localeCompare(a.date))
     .map((link, i): ExplorerRow => {
@@ -157,7 +165,7 @@ export const loadProviderOwnership: ExplorerDatasetLoader = async ({ requestedTa
     });
   return {
     title: 'Healthcare facility sales and ownership changes', sourceTable: SOURCE, tabs, activeTab, rows,
-    subtitle: `CMS enrollment records · ${published}. Disputed links are omitted.`,
+    subtitle: `From Medicare enrollment records, published ${formatUtcShortDate(published)}. Disputed links are left out.`,
     searchPlaceholder: 'Search an owner, buyer or facility…',
     filterLabel: 'Role', filterOptions: Object.values(PROVIDER_ROLES).map((value) => ({ value, label: value })),
     columns: [{ key: 'owner', label: 'Owner, manager or buyer' }, { key: 'role', label: 'Role' },
