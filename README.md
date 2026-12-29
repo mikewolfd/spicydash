@@ -49,7 +49,7 @@ GitHub runs `npm run check` on every pull request and on `main`. The checks that
 | Command | What it does |
 | --- | --- |
 | `npm run check` | `check:docs`, the standards scan, type check, unit tests, production build and script size limit. Must pass before a merge. |
-| `npm run check:docs` | Do the generated import list and data-coverage table still match the code? If not, run `npx tsx scripts/generate-dag.ts` and `npx tsx scripts/generate-data-coverage.ts` and commit the result. |
+| `npm run check:docs` | Does the generated data-coverage table still match the code? If not, run `npx tsx scripts/generate-data-coverage.ts` and commit the result. To see what each file imports, run `npx tsx scripts/generate-dag.ts`; git ignores the list it writes. |
 | `npm run lint` | The type check alone. |
 | `npm test` | The unit tests alone. |
 
