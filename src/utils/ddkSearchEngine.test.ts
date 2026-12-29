@@ -307,6 +307,53 @@ describe('ddk-search-graph-v2 search adapter', () => {
   });
 });
 
+describe('the order of local and live matches', () => {
+  const local = (key: string, title: string, matchReason = 'Name') => ({
+    key, title, matchReason, archetype: 'member-of-congress' as const, archetypeLabel: 'Member of Congress',
+    engineGroup: 'people' as const, subtitle: 'U.S. Senate', catalog: 'spicygov' as const,
+  });
+  // Reduced from the 2026-12-29 answers for "Schumer" and "Chuck Schumer".
+  const live = (rows: [catalogId: string, dataset: string, primaryKey: object, title: string][]) =>
+    normalizeDdkSearchResponse({
+      results: rows.map(([catalogId, dataset, primaryKey, title]) =>
+        ({ title, snippet: { text: title }, locator: { catalogId, dataset, primaryKey } })),
+    }).candidates;
+
+  it('leads with the senator for a last name, not with a record that has the name in it', () => {
+    const candidates = live([
+      ['spicyentities', 'organizations', { org_id: 'org:e2b65c0af59a83ac' }, "SCHUMER '98"],
+      ['spicygov', 'crs-reports', { report_id: 'R41264' }, 'The DISCLOSE Act: Overview and Analysis'],
+      ['spicygov', 'members', { bioguide_id: 'S000148' }, 'Charles E. Schumer'],
+    ]);
+    assert.equal(candidates.length, 3);
+    const merged = mergeSearchMatchesSafely([local('S000148', 'Charles E. Schumer')], candidates, { query: 'Schumer' });
+    assert.equal(merged[0]?.key, 'S000148');
+    assert.equal(merged[0]?.matchReason, 'Name');
+    assert.equal(merged.length, 3, 'the live copy of the same record is not a second result');
+  });
+
+  it('leads with a record known by the name that was typed', () => {
+    const merged = mergeSearchMatchesSafely(
+      [local('S000148', 'Charles E. Schumer', 'Also known as “Chuck Schumer”')],
+      live([['spicygov', 'congress-bills', { bill_id: '116-hres-886' }, 'Condemning Charles "Chuck" Schumer, Senator of New York.']]),
+      { query: 'Chuck Schumer' }
+    );
+    assert.deepEqual(merged.map(({ key }) => key), ['S000148', '116-hres-886']);
+  });
+
+  it('takes turns after the first, so neither list hides the other', () => {
+    const merged = mergeSearchMatchesSafely(
+      [local('A000001', 'Ann Example'), local('B000002', 'Bo Example')],
+      live([
+        ['spicygov', 'congress-bills', { bill_id: '118-hr-1' }, 'First bill'],
+        ['spicygov', 'congress-bills', { bill_id: '118-hr-2' }, 'Second bill'],
+      ]),
+      { query: 'Example', limit: 3 }
+    );
+    assert.deepEqual(merged.map(({ key }) => key), ['A000001', '118-hr-1', 'B000002']);
+  });
+});
+
 describe('live catalog routing', () => {
   // Reduced from the 2026-12-28 all-catalog climate and election responses.
   const results = [
