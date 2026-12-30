@@ -192,10 +192,11 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
     },
     otherTables: ['senate_disclosure_transactions'],
     knownLimits: [
-      'Only stock trade reports submitted in 2025 are here, not yearly reports.',
-      'Amounts are given as ranges, never as exact values.',
+      'Covers stock trade reports submitted in 2025 and 2026 only, not earlier years or yearly financial reports.',
+      'Paper trade reports are listed, but their trades can’t be read. Amounts are given as ranges, never as exact values.',
+      'Under federal law (5 U.S.C. 13107(c)), Senate disclosure data may not be used for commercial purposes (except news media informing the public), fundraising, credit ratings, or anything unlawful.',
     ],
-    mainLimit: 'Reports from other years are missing.',
+    mainLimit: 'Reports from before 2025 and paper trade details are missing.',
     dashboards: ['official-financial-disclosures'],
   },
   {

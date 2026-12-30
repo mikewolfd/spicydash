@@ -156,7 +156,7 @@ describe('award recipients', () => {
     for (const row of [rows[2], rows[4]]) assert.equal(linkAwardRecipientRow(row, data).cellDestinations, undefined);
   });
 
-  it('opens first, ahead of the payments from one agency', () => {
+  it('opens first, ahead of the payments from 7 of 112 agencies', () => {
     assert.deepEqual(CONTRACTING_TABS.slice(0, 2).map((t) => t.id), ['recipients', 'awards']);
   });
 });
