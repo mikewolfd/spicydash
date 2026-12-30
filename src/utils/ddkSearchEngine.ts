@@ -29,7 +29,12 @@ import {
   parseStructuredQuery,
   VERIFIED_SEARCH_EXAMPLES,
 } from './searchQuery.ts';
-import { searchRecordKey, toPublicSearchMatch, type RankableSearchMatch } from './searchRanking.ts';
+import {
+  normalizeLiveScore,
+  searchRecordKey,
+  toPublicSearchMatch,
+  type RankableSearchMatch,
+} from './searchRanking.ts';
 import { SEARCH_COVERAGE_NOTE, siteSearch } from './siteSearch.ts';
 import { TtlCache } from './ttlCache.ts';
 
@@ -49,6 +54,8 @@ const STANDING_NOTE_RE = /(?:^|:)(?:older_index|long_rows)$/;
 /** The service ran out of time in one table. It searched the others in full. */
 const CUT_SHORT_RE = /^(.+):not_fully_searched$/;
 const DEFAULT_MAX_PER_CATALOG = 18;
+const REPEAT_TITLE_DAMPING = [1, 0.58, 0.38, 0.25] as const;
+const OVERLAPPING_CATALOG_PAIR: ReadonlySet<string> = new Set(['spicygov', 'spicyregs']);
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 const LIVE_CACHE_TTL_MS = 60 * 1000;
 const LIVE_CACHE_MAX_ENTRIES = 64;
@@ -355,8 +362,10 @@ export function normalizeDdkSearchResponse(
     if (useTable && catalog !== route.catalog && catalog !== route.otherCatalog) continue;
     const label = route.tableLabel ?? spec.label;
     const score = typeof row.score === 'string' && row.score.trim() ? Number(row.score) : row.score;
-    const rawScore = typeof score === 'number' && Number.isFinite(score)
-      ? score : Math.max(0, 1 - i / Math.max(rawList.length, 1));
+    const hasExplicitScore = typeof score === 'number' && Number.isFinite(score);
+    const rawScore = hasExplicitScore
+      ? score
+      : Math.max(0, 1 - i / Math.max(rawList.length, 1));
     const storedText = extractSnippetText(row);
     const isFccNumber = /^fcc[-_]filings$/i.test(dataset) && /^\d+$/.test(storedTitle);
     const { title, text } = isFccNumber ? fccFilingText(storedText, storedTitle) : { title: storedTitle, text: storedText };
@@ -385,7 +394,10 @@ export function normalizeDdkSearchResponse(
         dataset: dataset.trim().toLowerCase().replaceAll('_', '-'),
         matchReason,
         ...(credits.length && { credits }),
-        rank: { listPlace: i },
+        rank: {
+          listPlace: i,
+          ...(hasExplicitScore && { liveScore: normalizeLiveScore(score) }),
+        },
       },
     });
   }
@@ -405,11 +417,50 @@ function isPinnedFallbackMatch(match: LiveSearchMatch, normQ: string): boolean {
   return base === normQ;
 }
 
+function normalizeDatasetKey(dataset: string | undefined): string {
+  return dataset ? dataset.trim().toLowerCase().replaceAll('_', '-') : '';
+}
+
+function crossCatalogOverlapKeys(match: LiveSearchMatch): string[] {
+  if (!OVERLAPPING_CATALOG_PAIR.has(match.catalog)) return [];
+  const keys: string[] = [];
+  const dataset = normalizeDatasetKey(match.dataset);
+  const key = match.key.trim().toLowerCase();
+  if (dataset && key) keys.push(`ds:${dataset}:${key}`);
+  const normTitle = normalizeAliasKey(match.title);
+  const normSub = normalizeAliasKey(match.subtitle);
+  const normLabel = normalizeAliasKey(match.archetypeLabel);
+  if (normTitle && normSub && normSub !== normLabel) {
+    keys.push(`card:${match.archetype}:${normTitle}:${normSub}`);
+  }
+  return keys;
+}
+
+function titleDampKey(match: LiveSearchMatch): string {
+  const normTitle = normalizeAliasKey(match.title);
+  if (!normTitle) return '';
+  return `${match.archetype}:${match.archetypeLabel.trim().toLowerCase()}:${normTitle}`;
+}
+
+function mergeCreditsList(
+  target: LiveSearchMatch['credits'],
+  incoming: LiveSearchMatch['credits']
+): NonNullable<LiveSearchMatch['credits']> {
+  const merged = target ? [...target] : [];
+  for (const credit of incoming ?? []) {
+    if (!merged.some((item) => item.license === credit.license && item.group === credit.group)) {
+      merged.push(credit);
+    }
+  }
+  return merged;
+}
+
 /**
  * Merges the site's own name matches with live hits. Official IDs, other names and exact names
- * come first. After that the site's matches and each catalog take turns, so no catalog drowns out
- * the others. The site's match goes first in each turn: it was found by name and ranked, so
- * "Schumer" leads with the senator and not with a record that only mentions one.
+ * come first. Live hits are deduplicated across overlapping spicygov/spicyregs tables, damped
+ * for repeated identical titles so quarterly filings cannot flood the top 10, and sorted by
+ * normalized backend relevance score with a soft per-catalog cap. Remaining local matches take
+ * turns ahead of live slots so name-ranked local profiles (such as "Schumer") stay visible.
  */
 export function mergeSearchMatchesSafely(
   fallbackMatches: readonly LiveSearchMatch[],
@@ -434,15 +485,11 @@ export function mergeSearchMatchesSafely(
     return m.externalUrl ? `${m.externalUrl}#${m.key}` : searchRecordKey(m);
   };
   const activeCredits = new Map<string, NonNullable<LiveSearchMatch['credits']>>();
-  for (const { match } of liveCandidates) {
-    if (!match.credits?.length || !safeRecordTree(match)) continue;
-    const id = resultKey(match);
-    const credits = activeCredits.get(id) ?? [];
-    for (const credit of match.credits) {
-      if (!credits.some((item) => item.license === credit.license && item.group === credit.group)) credits.push(credit);
-    }
-    activeCredits.set(id, credits);
-  }
+  const recordCredits = (id: string, credits: LiveSearchMatch['credits']) => {
+    if (!credits?.length) return;
+    activeCredits.set(id, mergeCreditsList(activeCredits.get(id), credits));
+  };
+
   const pushIfNew = (candidate: LiveSearchMatch, enforceCap: boolean): boolean => {
     if (!safeRecordTree(candidate)) return false;
     const recKey = resultKey(candidate);
@@ -468,44 +515,82 @@ export function mergeSearchMatchesSafely(
 
   const pinnedFallback = fallbackMatches.filter((m) => isPinnedFallbackMatch(m, normQ));
   const restFallback = fallbackMatches.filter((m) => !isPinnedFallbackMatch(m, normQ));
+
+  // Pre-sort public live candidates by normalized backend score, deduplicating exact records
+  // and spicygov <-> spicyregs overlaps while preserving attribution credits on the survivor.
+  const baseSortedLive = liveCandidates
+    .filter(({ match }) => safeRecordTree(match))
+    .map((item) => ({
+      item,
+      baseScore: normalizeLiveScore(item.match.rank?.liveScore ?? item.score),
+      listPlace: item.match.rank?.listPlace ?? 0,
+    }))
+    .sort((a, b) => b.baseScore - a.baseScore || a.listPlace - b.listPlace);
+
+  const dedupedLive: typeof baseSortedLive = [];
+  const seenLiveById = new Map<string, (typeof baseSortedLive)[number]>();
+  const seenCrossCatalog = new Map<string, (typeof baseSortedLive)[number]>();
+
+  for (const entry of baseSortedLive) {
+    const recKey = resultKey(entry.item.match);
+    const existingById = seenLiveById.get(recKey);
+    if (existingById) {
+      recordCredits(recKey, entry.item.match.credits);
+      continue;
+    }
+    const overlapKeys = crossCatalogOverlapKeys(entry.item.match);
+    const existingOverlap = overlapKeys
+      .map((key) => seenCrossCatalog.get(key))
+      .find((hit) => hit && hit.item.match.catalog !== entry.item.match.catalog);
+    if (existingOverlap) {
+      recordCredits(resultKey(existingOverlap.item.match), entry.item.match.credits);
+      continue;
+    }
+    recordCredits(recKey, entry.item.match.credits);
+    seenLiveById.set(recKey, entry);
+    for (const key of overlapKeys) {
+      if (!seenCrossCatalog.has(key)) seenCrossCatalog.set(key, entry);
+    }
+    dedupedLive.push(entry);
+  }
+
   for (const m of pinnedFallback) {
     if (merged.length >= limit) break;
     pushIfNew(m, false);
   }
 
-  const byCatalog = new Map<string, DdkSearchRowCandidate[]>();
-  const sortedLive = [...liveCandidates].sort(
-    (a, b) => b.score - a.score || (a.match.rank?.listPlace ?? 0) - (b.match.rank?.listPlace ?? 0)
-  );
-  for (const item of sortedLive) {
-    const bucket = byCatalog.get(item.match.catalog) ?? [];
-    bucket.push(item);
-    byCatalog.set(item.match.catalog, bucket);
-  }
-  const queues = [...byCatalog.entries()]
-    .sort((a, b) => (b[1][0]?.score ?? 0) - (a[1][0]?.score ?? 0))
-    .map(([, items]) => items);
+  const titleCounts = new Map<string, number>();
+  const rankedLive = dedupedLive
+    .map((entry) => {
+      const dampKey = titleDampKey(entry.item.match);
+      const occ = dampKey ? (titleCounts.get(dampKey) ?? 0) : 0;
+      if (dampKey) titleCounts.set(dampKey, occ + 1);
+      const factor = REPEAT_TITLE_DAMPING[Math.min(occ, REPEAT_TITLE_DAMPING.length - 1)];
+      return { ...entry, dampedScore: entry.baseScore * factor };
+    })
+    .sort((a, b) => b.dampedScore - a.dampedScore || b.baseScore - a.baseScore || a.listPlace - b.listPlace);
 
-  let progressed = true;
-  for (let round = 0; progressed && merged.length < limit; round++) {
-    progressed = false;
+  let liveIdx = 0;
+  for (let round = 0; merged.length < limit; round++) {
+    let progressed = false;
     const known = restFallback[round];
     if (known) {
       progressed = true;
       pushIfNew(known, false);
     }
-    for (const queue of queues) {
-      if (merged.length >= limit) break;
-      const item = queue[round];
-      if (!item) continue;
-      progressed = true;
-      pushIfNew(toPublicSearchMatch(item.match), true);
+    while (merged.length < limit && liveIdx < rankedLive.length) {
+      const entry = rankedLive[liveIdx++];
+      if (pushIfNew(toPublicSearchMatch(entry.item.match), true)) {
+        progressed = true;
+        break;
+      }
     }
+    if (!progressed && liveIdx >= rankedLive.length) break;
   }
 
-  for (const item of sortedLive) {
+  for (const entry of rankedLive) {
     if (merged.length >= limit) break;
-    pushIfNew(toPublicSearchMatch(item.match), false);
+    pushIfNew(toPublicSearchMatch(entry.item.match), false);
   }
   return merged;
 }

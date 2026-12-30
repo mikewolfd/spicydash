@@ -712,3 +712,253 @@ describe('search visibility and availability across requests', () => {
     }
   });
 });
+
+describe('unified ranking, repeat-title damping, and cross-catalog dedupe', () => {
+  it('normalizes calibrated and legacy raw BM25 scores into rank.liveScore without leaking rank publicly', () => {
+    const normalized = normalizeDdkSearchResponse({
+      results: [
+        {
+          title: 'Dual-Eligible Care Overview',
+          score: 2.1,
+          locator: { catalogId: 'spicygov', dataset: 'gao-reports', primaryKey: { report_id: 'gao-25-1001' } },
+        },
+        {
+          title: 'Dual-Eligible Policy Brief',
+          score: '24',
+          locator: { catalogId: 'spicygov', dataset: 'crs-reports', primaryKey: { report_id: 'R48001' } },
+        },
+        {
+          title: 'Unscored Hearing',
+          locator: { catalogId: 'spicygov', dataset: 'hearing-transcripts', primaryKey: { package_id: 'CHRG-119h1' } },
+        },
+      ],
+    });
+    assert.equal(normalized.candidates[0].match.rank?.liveScore, 2.1);
+    assert.equal(normalized.candidates[1].score, 24);
+    assert.equal(normalized.candidates[1].match.rank?.liveScore, 24 / (24 + 12));
+    assert.equal(normalized.candidates[2].match.rank?.liveScore, undefined);
+
+    const merged = mergeSearchMatchesSafely([], normalized.candidates, { query: 'dual eligible' });
+    assert.deepEqual(merged.map((m) => m.key), ['gao-25-1001', 'R48001', 'CHRG-119h1']);
+    for (const item of merged) {
+      assert.equal('rank' in item, false);
+    }
+  });
+
+  it('damps repeated lobbying filings so distinct high-scoring bills, GAO, and CRS reports lead Top 10', () => {
+    const coalitionRows = ['Q1', 'Q2', 'Q3', 'Q4', '2024-Q4'].map((quarter, i) => ({
+      title: 'THE DUAL ELIGIBLE COALITION',
+      publication_date: `2025-0${i + 1}-15`,
+      score: 1.98 - i * 0.02,
+      locator: {
+        catalogId: 'spicyregs',
+        dataset: 'lobbying-filings',
+        primaryKey: { filing_uuid: `ld2-${quarter}` },
+      },
+    }));
+    const distinctSpicygovRows = [
+      { title: 'Dual Eligibles Coordination Act', score: 2.35, dataset: 'congress-bills', pk: { bill_id: '119-hr-401' } },
+      { title: 'Medicare and Medicaid Integration Oversight', score: 2.2, dataset: 'gao-reports', pk: { report_id: 'gao-25-2002' } },
+      { title: 'Beneficiaries Enrolled in Both Programs', score: 2.05, dataset: 'crs-reports', pk: { report_id: 'R48100' } },
+      { title: 'Dual Eligible Special Needs Plan Reform', score: 1.99, dataset: 'congress-bills', pk: { bill_id: '119-s-210' } },
+      { title: 'Medicaid Managed Care Alignment', score: 1.72, dataset: 'gao-reports', pk: { report_id: 'gao-25-2003' } },
+      { title: 'Part D Low-Income Subsidy Interaction', score: 1.5, dataset: 'crs-reports', pk: { report_id: 'R48101' } },
+      { title: 'Integrated Care Demonstration Review', score: 1.35, dataset: 'gao-reports', pk: { report_id: 'gao-25-2004' } },
+      { title: 'State Plan Amendments for Integrated Care', score: 1.2, dataset: 'congress-bills', pk: { bill_id: '119-hr-402' } },
+    ].map(({ title, score, dataset, pk }) => ({
+      title,
+      score,
+      locator: { catalogId: 'spicygov', dataset, primaryKey: pk },
+    }));
+
+    const { candidates } = normalizeDdkSearchResponse({
+      results: [...coalitionRows, ...distinctSpicygovRows],
+    });
+    const merged = mergeSearchMatchesSafely([], candidates, {
+      query: 'dual eligible',
+      limit: 10,
+      maxPerCatalog: 18,
+    });
+
+    assert.equal(merged.length, 10);
+    // Top 4 are strictly the highest-scoring distinct spicygov records (not stolen by round-robin).
+    assert.deepEqual(
+      merged.slice(0, 4).map((m) => m.key),
+      ['119-hr-401', 'gao-25-2002', 'R48100', '119-s-210']
+    );
+    const coalitionCount = merged.filter((m) => m.title === 'THE DUAL ELIGIBLE COALITION').length;
+    assert.ok(coalitionCount <= 2, `expected <= 2 repeated-title filings in Top 10, got ${coalitionCount}`);
+    // Verify damping placed copy 0 at 1.0x (1.98 -> #5) and copy 1 at 0.58x (1.96 * 0.58 = 1.1368 < 1.2 -> #10).
+    assert.equal(coalitionCount, 2);
+    assert.equal(merged[4].title, 'THE DUAL ELIGIBLE COALITION');
+    assert.equal(merged[9].title, 'THE DUAL ELIGIBLE COALITION');
+  });
+
+  it('caps even top-scoring repeated titles with 1.0 / 0.58 / 0.38 / 0.25 damping factors', () => {
+    const repeated = Array.from({ length: 5 }, (_, i) => ({
+      score: 2.0,
+      coverageLabel: 'lobbying',
+      match: {
+        key: `ld2-${i}`,
+        archetype: 'lobbyist-witness' as const,
+        archetypeLabel: 'Lobbying filing',
+        engineGroup: 'people' as const,
+        title: 'THE DUAL ELIGIBLE COALITION',
+        subtitle: `2025-0${i + 1}-01 · Quarterly filing`,
+        catalog: 'spicyregs' as const,
+        dataset: 'lobbying-filings',
+        rank: { listPlace: i, liveScore: 2.0 },
+      },
+    }));
+    const distinct = [
+      { key: 'd-1', score: 1.5, title: 'Distinct Bill 1' },
+      { key: 'd-2', score: 1.0, title: 'Distinct GAO Report' },
+      { key: 'd-3', score: 0.6, title: 'Distinct CRS Report' },
+      { key: 'd-4', score: 0.4, title: 'Distinct Hearing' },
+    ].map((item, i) => ({
+      score: item.score,
+      coverageLabel: 'bill titles',
+      match: {
+        key: item.key,
+        archetype: 'bill-diff' as const,
+        archetypeLabel: 'Bill and text changes',
+        engineGroup: 'legal-policy' as const,
+        title: item.title,
+        subtitle: '2025-01-01',
+        catalog: 'spicygov' as const,
+        dataset: 'congress-bills',
+        rank: { listPlace: 10 + i, liveScore: item.score },
+      },
+    }));
+
+    const merged = mergeSearchMatchesSafely([], [...repeated, ...distinct], {
+      query: 'dual eligible',
+      limit: 10,
+      maxPerCatalog: 18,
+    });
+    // Expected damped scores: ld2-0 (2.0), d-1 (1.5), ld2-1 (1.16), d-2 (1.0), ld2-2 (0.76), d-3 (0.6), ld2-3 (0.5), ld2-4 (0.5), d-4 (0.4).
+    assert.deepEqual(
+      merged.map((m) => m.key),
+      ['ld2-0', 'd-1', 'ld2-1', 'd-2', 'ld2-2', 'd-3', 'ld2-3', 'ld2-4', 'd-4']
+    );
+  });
+
+  it('deduplicates overlapping spicygov and spicyregs records by dataset/key or card identity while preserving credits', () => {
+    const { candidates } = normalizeDdkSearchResponse({
+      attr_groups: { 9: ['LDA Registry'] },
+      results: [
+        {
+          title: 'THE DUAL ELIGIBLE COALITION',
+          publication_date: '2025-04-20',
+          score: 1.9,
+          locator: { catalogId: 'spicygov', dataset: 'lobbying_filings', primaryKey: { filing_uuid: 'LD2-2025-Q1' } },
+        },
+        {
+          title: 'The Dual Eligible Coalition',
+          publication_date: '2025-04-20',
+          score: 1.7,
+          visibility_rank: 1,
+          attr_group_id: 9,
+          locator: { catalogId: 'spicyregs', dataset: 'lobbying-filings', primaryKey: { filing_uuid: 'ld2-2025-q1' } },
+        },
+        {
+          title: 'Dual-Eligible Oversight Rule',
+          publication_date: '2025-06-01',
+          snippet: { text: 'Medicare and Medicaid integrated notice' },
+          score: 1.5,
+          locator: { catalogId: 'spicygov', dataset: 'federal-register-documents', primaryKey: { document_number: '2025-11111' } },
+        },
+        {
+          title: 'Dual-Eligible Oversight Rule',
+          publication_date: '2025-06-01',
+          snippet: { text: 'Medicare and Medicaid integrated notice' },
+          score: 1.4,
+          locator: { catalogId: 'spicyregs', dataset: 'unified-agenda', primaryKey: { rin: '0938-AX99' } },
+        },
+      ],
+    });
+    const merged = mergeSearchMatchesSafely([], candidates, { query: 'dual eligible' });
+    assert.equal(merged.length, 2);
+    assert.equal(merged[0].catalog, 'spicygov');
+    assert.deepEqual(merged[0].credits, [{ license: 'CC-BY-NC-4.0', group: '9', sources: ['LDA Registry'] }]);
+    assert.equal(merged[1].catalog, 'spicygov');
+    assert.equal(merged[1].key, '2025-11111');
+  });
+
+  it('pins exact official-ID and exact agency-name local matches at #1 and excludes withheld/poisoned rows before damping', async () => {
+    const agency = {
+      key: 'urn:ref:federal-register-agency:145',
+      archetype: 'federal-agency' as const,
+      archetypeLabel: 'Federal agency',
+      engineGroup: 'organizations' as const,
+      title: 'Environmental Protection Agency',
+      subtitle: 'Federal agency',
+      catalog: 'refspec' as const,
+      identifierMatched: 'EPA',
+    };
+    const poisoned = {
+      score: 3.0,
+      coverageLabel: 'lobbying',
+      match: {
+        key: 'ld2-withheld',
+        archetype: 'lobbyist-witness' as const,
+        archetypeLabel: 'Lobbying filing',
+        engineGroup: 'people' as const,
+        title: 'THE DUAL ELIGIBLE COALITION',
+        subtitle: '2025-01-01',
+        catalog: 'spicyregs' as const,
+        dataset: 'lobbying-filings',
+        withdrawn: true,
+        rank: { listPlace: 0, liveScore: 3.0 },
+      },
+    };
+    const publicFiling = {
+      score: 1.6,
+      coverageLabel: 'lobbying',
+      match: {
+        key: 'ld2-public',
+        archetype: 'lobbyist-witness' as const,
+        archetypeLabel: 'Lobbying filing',
+        engineGroup: 'people' as const,
+        title: 'THE DUAL ELIGIBLE COALITION',
+        subtitle: '2025-04-01',
+        catalog: 'spicyregs' as const,
+        dataset: 'lobbying-filings',
+        rank: { listPlace: 1, liveScore: 1.6 },
+      },
+    };
+    const otherBill = {
+      score: 1.2,
+      coverageLabel: 'bill titles',
+      match: {
+        key: '119-hr-500',
+        archetype: 'bill-diff' as const,
+        archetypeLabel: 'Bill and text changes',
+        engineGroup: 'legal-policy' as const,
+        title: 'EPA Oversight Act',
+        subtitle: '2025-02-01',
+        catalog: 'spicygov' as const,
+        dataset: 'congress-bills',
+        rank: { listPlace: 2, liveScore: 1.2 },
+      },
+    };
+    const merged = mergeSearchMatchesSafely([agency], [poisoned, publicFiling, otherBill], { query: 'epa' });
+    // Poisoned copy must be dropped AND must not consume occurrence 0 (1.0x) of publicFiling (1.6 > 1.2).
+    assert.deepEqual(merged.map((m) => m.key), [agency.key, 'ld2-public', '119-hr-500']);
+
+    const engine = createDdkSearchEngine({
+      useCache: false,
+      retryDelayMs: 0,
+      fallback: makeFallback([agency]),
+      fetchImpl: async () =>
+        Response.json({
+          results: [
+            { title: 'EPA Body Mention', score: 2.8, locator: { catalogId: 'spicygov', dataset: 'gao-reports', primaryKey: { report_id: 'gao-25-999' } } },
+            { title: 'Withheld Agency Record', withdrawn: true, score: 2.9, locator: { catalogId: 'spicygov', dataset: 'congress-bills', primaryKey: { bill_id: '119-hr-777' } } },
+          ],
+        }),
+    });
+    const res = await engine.search('Environmental Protection Agency', { exact: false });
+    assert.deepEqual(res.matches.map((m) => m.key), [agency.key, 'gao-25-999']);
+  });
+});

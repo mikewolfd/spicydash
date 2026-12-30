@@ -68,6 +68,8 @@ export interface SearchRankSignals {
   publicLaw?: string;
   /** Place in a list that arrived already ordered, from 0. It decides only between equal scores. */
   listPlace?: number;
+  /** Normalized backend relevance score (calibrated [0, ~3], or legacy BM25 mapped via raw / (raw + 12)). */
+  liveScore?: number;
 }
 
 export interface RankableSearchMatch extends LiveSearchMatch {
@@ -182,6 +184,21 @@ function scoreCorporateMatch(normQ: string, match: RankableSearchMatch): number 
 const MAX_LINK_SCORE = 250;
 /** Less than the smallest step between two record types, so a place never moves one type past another. */
 const MAX_PLACE_SCORE = 0.2;
+/**
+ * Scales normalized backend relevance so strong body hits outweigh weak title tokens,
+ * while remaining strictly below exact official-ID, agency-name, and law-acronym pins.
+ */
+const LIVE_SCORE_WEIGHT = 110;
+const MAX_LIVE_SCORE_INPUT = 3;
+
+/**
+ * Maps a backend relevance score onto a unified non-negative scale.
+ * Calibrated scores (<= 4) pass through; legacy raw BM25 scores (> 4) saturate via raw / (raw + 12).
+ */
+export function normalizeLiveScore(raw: number | undefined): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) return 0;
+  return raw > 4 ? raw / (raw + 12) : raw;
+}
 
 /**
  * Well-linked organizations come first, but links never lift a partial match above
@@ -222,10 +239,10 @@ function scoreLawAcronym(normQ: string, match: RankableSearchMatch): number {
   return computeLawAcronym(match.title) === normQ ? 55 : 0;
 }
 
-function scoreMatchRelevance(
+export function scoreMatchRelevance(
   query: string,
   match: RankableSearchMatch,
-  parsed: ParsedStructuredQuery
+  parsed: ParsedStructuredQuery = parseStructuredQuery(query)
 ): number {
   const normQ = normalizeAliasKey(query);
   let score =
@@ -236,6 +253,9 @@ function scoreMatchRelevance(
 
   if (match.engineGroup === 'organizations') score += scoreOrganizationMatch(normQ, match);
   if (match.rank?.exactAlternateName) score += 200;
+  if (match.rank?.liveScore !== undefined) {
+    score += Math.min(normalizeLiveScore(match.rank.liveScore), MAX_LIVE_SCORE_INPUT) * LIVE_SCORE_WEIGHT;
+  }
   if (match.rank?.listPlace !== undefined) score += MAX_PLACE_SCORE / (1 + match.rank.listPlace);
 
   // Person full name (including common first-name nicknames) beats PACs/programs (A4)
@@ -262,6 +282,21 @@ function scoreMatchRelevance(
   return score;
 }
 
+function mergeRankSignals(
+  fallbackRank: SearchRankSignals | undefined,
+  preferredRank: SearchRankSignals | undefined
+): SearchRankSignals | undefined {
+  if (!fallbackRank && !preferredRank) return undefined;
+  const merged: SearchRankSignals = { ...fallbackRank, ...preferredRank };
+  if (fallbackRank?.liveScore !== undefined || preferredRank?.liveScore !== undefined) {
+    merged.liveScore = Math.max(
+      normalizeLiveScore(fallbackRank?.liveScore),
+      normalizeLiveScore(preferredRank?.liveScore)
+    );
+  }
+  return merged;
+}
+
 function mergeMemberMatch(
   prev: RankableSearchMatch,
   next: RankableSearchMatch
@@ -274,7 +309,7 @@ function mergeMemberMatch(
   return {
     ...canonical,
     subtitle: years ? [known, years].filter(Boolean).join(' · ') : canonical.subtitle,
-    rank: { ...other.rank, ...canonical.rank },
+    rank: mergeRankSignals(other.rank, canonical.rank),
   };
 }
 
@@ -298,7 +333,7 @@ function dedupeByRecord(matches: RankableSearchMatch[]): RankableSearchMatch[] {
     else {
       const [shorter, longer] =
         match.subtitle.length > prev.subtitle.length ? [prev, match] : [match, prev];
-      byRecord.set(recordKey, { ...longer, rank: { ...shorter.rank, ...longer.rank } });
+      byRecord.set(recordKey, { ...longer, rank: mergeRankSignals(shorter.rank, longer.rank) });
     }
   }
   return Array.from(byRecord.values());
