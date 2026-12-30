@@ -16,6 +16,9 @@ const INITIAL_VALUES_PER_FIELD = 8;
 export interface SearchFacetFiltersProps {
   target: FacetTarget | null;
   facets: readonly DdkFacetField[];
+  countsTruncated?: boolean;
+  unavailableShards?: number;
+  facetsStale?: boolean;
   selectedFilters: DdkFacetFilters;
   loadingFiltered: boolean;
   filteredDegraded?: boolean;
@@ -42,6 +45,9 @@ function visibleFacetFields(
 export function SearchFacetFilters({
   target,
   facets,
+  countsTruncated = false,
+  unavailableShards,
+  facetsStale = false,
   selectedFilters,
   loadingFiltered,
   filteredDegraded = false,
@@ -49,20 +55,32 @@ export function SearchFacetFilters({
   onToggleFilter,
   onClearFilters,
 }: SearchFacetFiltersProps) {
-  const [expandedFields, setExpandedFields] = useState<ReadonlySet<string>>(() => new Set());
+  const targetKey = target ? `${target.catalogId}:${target.dataset}` : '';
+  const [expandedState, setExpandedState] = useState<{ key: string; fields: ReadonlySet<string> }>(() => ({
+    key: targetKey,
+    fields: new Set(),
+  }));
+  const expandedFields = expandedState.key === targetKey ? expandedState.fields : new Set<string>();
   const fields = visibleFacetFields(facets, selectedFilters);
   const selectedCount = Object.values(selectedFilters).reduce((sum, list) => sum + list.length, 0);
 
   if (!target || (fields.length === 0 && selectedCount === 0)) return null;
 
   const toggleExpand = (fieldName: string) => {
-    setExpandedFields((prev) => {
-      const next = new Set(prev);
+    setExpandedState((prev) => {
+      const next = new Set(prev.key === targetKey ? prev.fields : []);
       if (next.has(fieldName)) next.delete(fieldName);
       else next.add(fieldName);
-      return next;
+      return { key: targetKey, fields: next };
     });
   };
+
+  const countNotice =
+    unavailableShards !== undefined && unavailableShards > 0
+      ? 'Some parts of this source could not be counted, so these filter counts are incomplete.'
+      : countsTruncated
+        ? 'Counts reflect the top matching records, not every record in this source.'
+        : null;
 
   return (
     <div className="mb-4 rounded-lg border border-line bg-subtle p-3.5 space-y-3">
@@ -83,6 +101,13 @@ export function SearchFacetFilters({
         )}
       </div>
 
+      {countNotice && <p className="text-xs text-ink-muted">{countNotice}</p>}
+      {facetsStale && (
+        <p role="status" className="text-xs text-ink-muted">
+          Could not update filter counts right now.
+        </p>
+      )}
+
       {fields.map((field) => {
         const selected = new Set(selectedFilters[field.field] ?? []);
         const isExpanded = expandedFields.has(field.field);
@@ -101,7 +126,7 @@ export function SearchFacetFilters({
                   <FilterChip
                     key={`${field.field}:${entry.value}`}
                     label={entry.label}
-                    count={entry.count}
+                    count={facetsStale ? undefined : entry.count}
                     selected={isSelected}
                     variant="tint"
                     onClick={() => onToggleFilter(field.field, entry.value)}

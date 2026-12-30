@@ -55,12 +55,13 @@ describe('ddkFacetsClient', () => {
       dataset: 'irs-990-election-grants-2021-2025',
       query: 'health',
       filters: { recipient_state: ['CA'] },
-      limit: 100,
+      limit: 50,
     });
     assert.equal(result.status, 'ok');
     assert.equal(result.catalogId, 'eavs-clc');
     assert.equal(result.dataset, 'irs-990-election-grants-2021-2025');
     assert.equal(result.totalMatching, 1);
+    assert.equal(result.countsTruncated, false);
     assert.deepEqual(
       result.facets.map((f) => f.label),
       ['Government recipient', 'State', 'Tax year']
@@ -224,6 +225,47 @@ describe('ddkFacetsClient', () => {
     );
     assert.equal(calls, 2);
 
+    // Recovery via skipCache clears the negative-cache entry so ordinary calls succeed again.
+    let recoverCalls = 0;
+    const recovering = createDdkFacetsClient({
+      fetchImpl: (async () => {
+        recoverCalls += 1;
+        if (recoverCalls === 1) return Response.json({ error: { code: 'catalog_mismatch' } }, { status: 409 });
+        return Response.json({
+          catalog: 'spicygov',
+          dataset: 'congress-bills',
+          totalMatching: 12,
+          matchedComplete: true,
+          facets: { policy_area: [{ value: 'Health', count: 12 }] },
+        });
+      }) as typeof fetch,
+    });
+    assert.equal((await recovering.fetchFacets({ catalogId: 'spicygov', dataset: 'congress-bills', query: 'health' })).status, 'unavailable');
+    assert.equal((await recovering.fetchFacets({ catalogId: 'spicygov', dataset: 'congress-bills', query: 'health' }, { skipCache: true })).status, 'ok');
+    const cachedAfterRecovery = await recovering.fetchFacets({ catalogId: 'spicygov', dataset: 'congress-bills', query: 'health' });
+    assert.equal(cachedAfterRecovery.status, 'ok');
+    assert.equal(cachedAfterRecovery.countsTruncated, false);
+    assert.equal(recoverCalls, 2);
+
+    // Delimiter collision resistance: pipe/comma characters must produce distinct cache entries.
+    const seenKeys: string[] = [];
+    const collisionClient = createDdkFacetsClient({
+      fetchImpl: (async (_url, init) => {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        seenKeys.push(JSON.stringify(body));
+        return Response.json({
+          catalog: 'eavs-clc',
+          dataset: 'irs-990-election-grants-2021-2025',
+          facets: { recipient_state: [{ value: 'CA', count: 1 }] },
+        });
+      }) as typeof fetch,
+    });
+    await collisionClient.fetchFacets({ catalogId: 'eavs-clc', dataset: 'irs-990-election-grants-2021-2025', query: 'a|b' });
+    await collisionClient.fetchFacets({ catalogId: 'eavs-clc', dataset: 'irs-990-election-grants-2021-2025', query: 'a', field: 'b|' });
+    await collisionClient.fetchFacets({ catalogId: 'eavs-clc', dataset: 'irs-990-election-grants-2021-2025', query: 'x', filters: { name: ['Smith, John'] } });
+    await collisionClient.fetchFacets({ catalogId: 'eavs-clc', dataset: 'irs-990-election-grants-2021-2025', query: 'x', filters: { name: ['Smith', 'John'] } });
+    assert.equal(seenKeys.length, 4);
+
     const preAborted = new AbortController();
     preAborted.abort(new DOMException('Cancelled', 'AbortError'));
     await assert.rejects(
@@ -254,7 +296,38 @@ describe('ddkFacetsClient', () => {
     );
   });
 
-  it('posts dataset-scoped filtered searches and drops withheld rows', async () => {
+  it('flags truncated, partial-shard, and invalid coverage metadata fail-closed', async () => {
+    const cases: Array<{ body: Record<string, unknown>; query?: string; truncated: boolean; shards?: number }> = [
+      { body: { totalMatching: 12, matchedComplete: true }, query: 'health', truncated: false },
+      { body: { totalMatching: 100, matchedComplete: false }, query: 'health', truncated: true },
+      { body: { totalMatching: 100 }, query: 'health', truncated: true },
+      { body: { totalMatching: 100 }, query: '', truncated: false },
+      { body: { matchedDocIds: 100 }, query: '', truncated: true },
+      { body: { totalMatching: 5, unavailableShards: 1 }, query: 'health', truncated: true, shards: 1 },
+      { body: { totalMatching: 5, matchedComplete: 'yes' }, query: 'health', truncated: true },
+      { body: { totalMatching: 5, unavailableShards: -1 }, query: 'health', truncated: true },
+    ];
+    for (const c of cases) {
+      const res = await fetchDdkFacets(
+        { catalogId: 'eavs-clc', dataset: 'irs-990-election-grants-2021-2025', query: c.query },
+        {
+          useCache: false,
+          fetchImpl: (async () =>
+            Response.json({
+              catalog: 'eavs-clc',
+              dataset: 'irs-990-election-grants-2021-2025',
+              facets: { recipient_state: [{ value: 'CA', count: 1 }] },
+              ...c.body,
+            })) as typeof fetch,
+        }
+      );
+      assert.equal(res.status, 'ok');
+      assert.equal(res.countsTruncated, c.truncated, JSON.stringify(c.body));
+      assert.equal(res.unavailableShards, c.shards, JSON.stringify(c.body));
+    }
+  });
+
+  it('posts dataset-scoped filtered searches, forwards searchMode literal, isolates catalog/dataset, ignores non-string filter entries, and drops withheld rows', async () => {
     const client = createDdkFacetsClient({
       useCache: false,
       fetchImpl: (async (input, init) => {
@@ -263,8 +336,9 @@ describe('ddkFacetsClient', () => {
           catalogId: 'eavs-clc',
           dataset: 'irs-990-election-grants-2021-2025',
           query: 'health',
+          searchMode: 'literal',
           filters: { recipient_state: ['CA'] },
-          limit: 48,
+          limit: 50,
           page: 1,
         });
         return Response.json({
@@ -275,6 +349,22 @@ describe('ddkFacetsClient', () => {
                 catalogId: 'eavs-clc',
                 dataset: 'irs-990-election-grants-2021-2025',
                 primaryKey: { grant_uid: 'grant-1' },
+              },
+            },
+            {
+              title: 'Wrong Dataset Leak',
+              locator: {
+                catalogId: 'eavs-clc',
+                dataset: 'purcell-litigation-cases',
+                primaryKey: { case_uid: 'c-1' },
+              },
+            },
+            {
+              title: 'Wrong Catalog Leak',
+              locator: {
+                catalogId: 'spicygov',
+                dataset: 'irs-990-election-grants-2021-2025',
+                primaryKey: { grant_uid: 'grant-wrong-cat' },
               },
             },
             {
@@ -295,7 +385,8 @@ describe('ddkFacetsClient', () => {
       catalogId: 'eavs-clc',
       dataset: 'irs-990-election-grants-2021-2025',
       query: 'health',
-      filters: { recipient_state: ['CA'] },
+      exact: true,
+      filters: { recipient_state: ['CA', 42 as unknown as string, null as unknown as string] },
     });
     assert.equal(filtered.status, 'ok');
     assert.deepEqual(

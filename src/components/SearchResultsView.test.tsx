@@ -559,4 +559,225 @@ describe('SearchResultsView', () => {
     await screen.findByText('Could not apply this filter right now. Showing all matches instead.');
     assert.ok(screen.getByText('Sample Election Grant'));
   });
+
+  it('discloses truncated or partial-shard facet counts and hides stale counts on refresh failure', async () => {
+    const { fireEvent, waitFor } = await import('@testing-library/react');
+    const engine = createDdkSearchEngine({
+      useCache: false,
+      fallback: { search: async (query) => searchAnswer({ query }) },
+      fetchImpl: async (input) => {
+        const q = new URL(String(input)).searchParams.get('q') ?? '';
+        return Response.json({
+          results: [
+            {
+              title: `Grant for ${q}`,
+              locator: {
+                catalogId: 'eavs-clc',
+                dataset: 'irs-990-election-grants-2021-2025',
+                primaryKey: { grant_uid: `g-${q}` },
+              },
+            },
+          ],
+        });
+      },
+    });
+    provideSearchEngine(async () => engine);
+
+    let failFilteredFacets = false;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost');
+      if (url.pathname === '/api/facets') {
+        const body = JSON.parse(String(init?.body)) as { query?: string; filters?: unknown };
+        if (body.filters && failFilteredFacets) {
+          return new Response('temporary failure', { status: 500 });
+        }
+        if (body.query === 'exact count') {
+          return Response.json({
+            catalog: 'eavs-clc',
+            dataset: 'irs-990-election-grants-2021-2025',
+            totalMatching: 12,
+            matchedComplete: true,
+            facets: { recipient_state: [{ value: 'VT', count: 12 }] },
+          });
+        }
+        if (body.query === 'partial shards') {
+          return Response.json({
+            catalog: 'eavs-clc',
+            dataset: 'irs-990-election-grants-2021-2025',
+            totalMatching: 5,
+            unavailableShards: 1,
+            facets: { recipient_state: [{ value: 'TX', count: 5 }] },
+          });
+        }
+        return Response.json({
+          catalog: 'eavs-clc',
+          dataset: 'irs-990-election-grants-2021-2025',
+          totalMatching: 100,
+          matchedComplete: false,
+          facets: { recipient_state: [{ value: 'NY', count: 40 }] },
+        });
+      }
+      if (url.pathname === '/api/search' && init?.method === 'POST') {
+        return Response.json({
+          results: [
+            {
+              title: 'Filtered NY Grant',
+              locator: {
+                catalogId: 'eavs-clc',
+                dataset: 'irs-990-election-grants-2021-2025',
+                primaryKey: { grant_uid: 'g-ny' },
+              },
+            },
+          ],
+        });
+      }
+      return mockJsonResponse({ error: 'unexpected' }, 500);
+    }) as typeof fetch;
+
+    const screen = await renderResults('exact count');
+    await screen.findByRole('button', { name: /^VT/ });
+    assert.ok(screen.queryByText(/Counts reflect the top/) === null);
+    assert.ok(screen.queryByText(/Some parts of this source/) === null);
+
+    fireEvent.change(screen.getByLabelText(/Search public federal records/), { target: { value: 'partial shards' } });
+    await screen.findByText('Some parts of this source could not be counted, so these filter counts are incomplete.');
+
+    fireEvent.change(screen.getByLabelText(/Search public federal records/), { target: { value: 'capped query' } });
+    await screen.findByText('Counts reflect the top matching records, not every record in this source.');
+    const nyChip = await screen.findByRole('button', { name: /^NY/ });
+    assert.match(nyChip.textContent ?? '', /40/);
+
+    failFilteredFacets = true;
+    fireEvent.click(nyChip);
+    await screen.findByText('Could not update filter counts right now.');
+    await waitFor(() => assert.doesNotMatch(nyChip.textContent ?? '', /40/));
+  });
+
+  it('screens previously withdrawn records from filtered search responses and skips facets while livePending', async () => {
+    const { fireEvent, waitFor } = await import('@testing-library/react');
+    let finishLive!: (res: Response) => void;
+    let facetCallsDuringPending = 0;
+    let liveCalls = 0;
+    const engine = createDdkSearchEngine({
+      useCache: false,
+      fallback: {
+        search: async (query) =>
+          searchAnswer({
+            query,
+            matches: [
+              {
+                key: 'local-1',
+                archetype: 'grant-opportunity',
+                archetypeLabel: 'Grant notice',
+                engineGroup: 'legal-policy',
+                title: 'Local Preview Grant',
+                subtitle: 'Local',
+                catalog: 'eavs-clc',
+                dataset: 'irs-990-election-grants-2021-2025',
+              },
+            ],
+          }),
+      },
+      fetchImpl: async () => {
+        liveCalls += 1;
+        if (liveCalls === 1) {
+          return new Promise<Response>((resolve) => {
+            finishLive = resolve;
+          });
+        }
+        return Response.json({
+          results: [
+            {
+              title: 'Public Grant',
+              locator: {
+                catalogId: 'eavs-clc',
+                dataset: 'irs-990-election-grants-2021-2025',
+                primaryKey: { grant_uid: 'g-public' },
+              },
+            },
+          ],
+        });
+      },
+    });
+    provideSearchEngine(async () => engine);
+
+    let liveResolved = false;
+    let sawLiteral = false;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost');
+      if (url.pathname === '/api/facets') {
+        if (!liveResolved) facetCallsDuringPending += 1;
+        return Response.json({
+          catalog: 'eavs-clc',
+          dataset: 'irs-990-election-grants-2021-2025',
+          totalMatching: 1,
+          matchedComplete: true,
+          facets: { recipient_state: [{ value: 'FL', count: 1 }] },
+        });
+      }
+      if (url.pathname === '/api/search' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { searchMode?: string };
+        sawLiteral = body.searchMode === 'literal';
+        // Filtered response omits withdrawn flag for g-withdrawn learned earlier.
+        return Response.json({
+          results: [
+            {
+              title: 'Public Grant',
+              locator: {
+                catalogId: 'eavs-clc',
+                dataset: 'irs-990-election-grants-2021-2025',
+                primaryKey: { grant_uid: 'g-public' },
+              },
+            },
+            {
+              title: 'Suppressed Earlier Grant',
+              locator: {
+                catalogId: 'eavs-clc',
+                dataset: 'irs-990-election-grants-2021-2025',
+                primaryKey: { grant_uid: 'g-withdrawn' },
+              },
+            },
+          ],
+        });
+      }
+      return mockJsonResponse({ error: 'unexpected' }, 500);
+    }) as typeof fetch;
+
+    const screen = await renderResults('pending withdrawal');
+    await screen.findByText('Local Preview Grant');
+    await waitFor(() => assert.ok(typeof finishLive === 'function'));
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(facetCallsDuringPending, 0, 'facets must wait until livePending clears');
+
+    liveResolved = true;
+    finishLive(
+      Response.json({
+        results: [
+          {
+            title: 'Public Grant',
+            locator: {
+              catalogId: 'eavs-clc',
+              dataset: 'irs-990-election-grants-2021-2025',
+              primaryKey: { grant_uid: 'g-public' },
+            },
+          },
+          {
+            title: 'Suppressed Earlier Grant',
+            withdrawn: true,
+            locator: {
+              catalogId: 'eavs-clc',
+              dataset: 'irs-990-election-grants-2021-2025',
+              primaryKey: { grant_uid: 'g-withdrawn' },
+            },
+          },
+        ],
+      })
+    );
+    const flChip = await screen.findByRole('button', { name: /^FL/ });
+    assert.equal(facetCallsDuringPending, 0);
+    fireEvent.click(flChip);
+    await screen.findByText('Public Grant');
+    assert.ok(screen.queryByText('Suppressed Earlier Grant') === null);
+    assert.equal(sawLiteral, false);
+  });
 });

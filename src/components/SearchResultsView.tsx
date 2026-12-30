@@ -181,7 +181,7 @@ function SearchMatchesWithFacets({
     activeTypeFilter,
     liveMatches,
     filteredLiveMatches: results.filteredLiveMatches,
-    enabled: !results.searchLoading && !results.searchError && liveMatches.length > 0,
+    enabled: !results.searchLoading && !results.livePending && !results.searchError && liveMatches.length > 0,
   });
   const effectiveFilteredMatches = facets.filteredMatches ?? results.filteredLiveMatches;
   const effectivePaginatedMatches = effectiveFilteredMatches.slice(0, limit);
@@ -189,6 +189,9 @@ function SearchMatchesWithFacets({
     <SearchFacetFilters
       target={facets.target}
       facets={facets.facets}
+      countsTruncated={facets.countsTruncated}
+      unavailableShards={facets.unavailableShards}
+      facetsStale={facets.facetsStale}
       selectedFilters={facets.selectedFilters}
       loadingFiltered={facets.loadingFiltered}
       filteredDegraded={facets.filteredDegraded}
@@ -208,7 +211,10 @@ function SearchMatchesWithFacets({
       matchTypeBuckets={results.matchTypeBuckets}
       activeTypeFilter={activeTypeFilter}
       exactOnly={exactOnly}
-      onSelectTypeFilter={results.setActiveTypeFilter}
+      onSelectTypeFilter={(nextFilter) => {
+        if (nextFilter === 'all' || nextFilter !== activeTypeFilter) facets.clearFilters();
+        results.setActiveTypeFilter(nextFilter);
+      }}
       onClearFilters={() => {
         results.setActiveTypeFilter('all');
         onChangeExactOnly(false);

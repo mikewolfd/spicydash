@@ -75,7 +75,8 @@ function graphEndpoint(url: string, action: 'paths' | 'neighbors') {
     endpoint.pathname = endpoint.pathname.replace(/\/graph\/(paths|neighbors)\/?$/, `/graph/${action}`);
   }
   const legacy = endpoint.pathname.startsWith('/v1/graph/');
-  return { href: endpoint.href, legacy, fsgxPolicy: GRAPH_POLICY };
+  const isViewer = endpoint.origin === viewer.origin && endpoint.pathname === viewer.pathname;
+  return { href: endpoint.href, legacy, isViewer, fsgxPolicy: GRAPH_POLICY };
 }
 
 function entityDataset(id: string): string {
@@ -214,9 +215,12 @@ function withheldIds(rawPaths: unknown[], neighbors = false): Set<string> {
 
 // Echoing the request is not evidence that the service enforced it. Older
 // viewers can omit all the flags that identify a prohibited intermediate.
+// Conduit-only sidecars omit excludeSentinels when no sentinel metadata exists;
+// still fail closed on explicit false or any non-boolean value.
 function confirmedPolicy(policy: unknown): boolean {
   return isRecord(policy) && policy.enforced === true &&
-    policy.blockConduitTransit === true && policy.excludeSentinels === true;
+    policy.blockConduitTransit === true &&
+    (policy.excludeSentinels === undefined || policy.excludeSentinels === true);
 }
 
 function liveEvidence(metadata: Record<string, unknown>) {
@@ -425,9 +429,8 @@ export async function queryDdkGraphPaths(
   const cap = parentLookup ? 1 : DEFAULT_MAX_HOPS;
   const maxHops = Math.max(0, Math.min(cap, Math.trunc(options.maxHops ?? cap)));
   const body = {
-    catalogId,
+    ...(endpoint.isViewer ? { catalogId, action: 'paths' } : {}),
     ...filters,
-    action: 'paths',
     start,
     target,
     direction: 'both',
@@ -459,7 +462,8 @@ export async function queryDdkGraphNeighbors(
   const catalogId = options.catalogId ?? 'spicyentities';
   const filters = graphFilters(options, endpoint.legacy);
   const payload = await postGraph(endpoint.href, {
-    catalogId, ...filters, action: 'neighbors',
+    ...(endpoint.isViewer ? { catalogId, action: 'neighbors' } : {}),
+    ...filters,
     node: { dataset: node.dataset, key: node.key }, direction: 'both', currentOnly: true,
     fsgxPolicy: endpoint.fsgxPolicy, limit: options.limit ?? 25, cursor: options.cursor,
   }, options);

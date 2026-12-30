@@ -21,7 +21,8 @@ import { isNonNegSafeInt, isPlainRecord } from './entities/transport.ts';
 import { TtlCache } from './ttlCache.ts';
 
 export const DEFAULT_FACETS_LIMIT = 50;
-export const MAX_FACETS_LIMIT = 100;
+export const MAX_FACETS_LIMIT = 50;
+const FACET_POOL_CAP = 100;
 export const DEFAULT_FACETS_TIMEOUT_MS = 10_000;
 const MAX_FACETS_RESPONSE_BYTES = 1 * 1024 * 1024;
 const MAX_FILTERED_SEARCH_BYTES = 4 * 1024 * 1024;
@@ -66,6 +67,10 @@ export type DdkFacetsResult =
       catalogId: string;
       dataset: string;
       totalMatching?: number;
+      matchedComplete?: boolean;
+      matchedDocIds?: number;
+      unavailableShards?: number;
+      countsTruncated: boolean;
       facets: DdkFacetField[];
     }
   | {
@@ -79,6 +84,7 @@ export interface DdkFilteredSearchRequest {
   catalogId: string;
   dataset: string;
   query: string;
+  exact?: boolean;
   filters: DdkFacetFilters;
   limit?: number;
 }
@@ -154,18 +160,26 @@ function sanitizeFilters(filters?: DdkFacetFilters): Record<string, string[]> | 
   for (const [key, values] of Object.entries(filters)) {
     const field = key.trim();
     if (!field || UNSAFE_OBJECT_KEYS.has(field) || !Array.isArray(values)) continue;
-    const unique = [...new Set(values.map((v) => v.trim()).filter(Boolean))].sort();
+    const unique = [...new Set(values.map((v) => (typeof v === 'string' ? v.trim() : '')).filter(Boolean))].sort();
     if (unique.length > 0) cleaned[field] = unique;
   }
   return Object.keys(cleaned).length > 0 ? cleaned : undefined;
 }
 
-function stableFiltersKey(filters?: Record<string, string[]>): string {
-  if (!filters) return '';
-  return Object.keys(filters)
-    .sort()
-    .map((key) => `${encodeURIComponent(key)}=${filters[key].map(encodeURIComponent).join(',')}`)
-    .join('&');
+function buildFacetsCacheKey(
+  catalogId: string,
+  dataset: string,
+  query: string,
+  field: string | undefined,
+  limit: number,
+  filters: Record<string, string[]> | undefined
+): string {
+  const orderedFilters = filters
+    ? Object.keys(filters)
+        .sort()
+        .map((key) => [key, filters[key]] as const)
+    : null;
+  return JSON.stringify([catalogId, dataset, query.toLowerCase(), field ?? null, limit, orderedFilters]);
 }
 
 function reasonForStatus(status: number): DdkFacetsUnavailableReason {
@@ -222,10 +236,51 @@ function parseFacetValues(field: string, rawValues: unknown): DdkFacetValue[] | 
     .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
 }
 
+function parseFacetCoverageMeta(
+  payload: Record<string, unknown>,
+  hasQuery: boolean,
+  totalMatching: number | undefined
+): {
+  matchedComplete?: boolean;
+  matchedDocIds?: number;
+  unavailableShards?: number;
+  countsTruncated: boolean;
+} {
+  let invalidCoverageMeta = false;
+  let matchedComplete: boolean | undefined;
+  if (Object.hasOwn(payload, 'matchedComplete') && payload.matchedComplete !== undefined) {
+    if (typeof payload.matchedComplete === 'boolean') matchedComplete = payload.matchedComplete;
+    else invalidCoverageMeta = true;
+  }
+  let matchedDocIds: number | undefined;
+  if (Object.hasOwn(payload, 'matchedDocIds') && payload.matchedDocIds !== undefined) {
+    if (isNonNegSafeInt(payload.matchedDocIds)) matchedDocIds = payload.matchedDocIds;
+    else invalidCoverageMeta = true;
+  }
+  let unavailableShards: number | undefined;
+  if (Object.hasOwn(payload, 'unavailableShards') && payload.unavailableShards !== undefined) {
+    if (isNonNegSafeInt(payload.unavailableShards)) unavailableShards = payload.unavailableShards;
+    else invalidCoverageMeta = true;
+  }
+  const countsTruncated =
+    invalidCoverageMeta ||
+    matchedComplete === false ||
+    (unavailableShards !== undefined && unavailableShards > 0) ||
+    (matchedDocIds !== undefined && matchedDocIds >= FACET_POOL_CAP && matchedComplete !== true) ||
+    (hasQuery && totalMatching !== undefined && totalMatching >= FACET_POOL_CAP && matchedComplete !== true);
+  return {
+    ...(matchedComplete !== undefined ? { matchedComplete } : {}),
+    ...(matchedDocIds !== undefined ? { matchedDocIds } : {}),
+    ...(unavailableShards !== undefined ? { unavailableShards } : {}),
+    countsTruncated,
+  };
+}
+
 function normalizeFacetsPayload(
   payload: unknown,
   catalogId: string,
-  dataset: string
+  dataset: string,
+  hasQuery: boolean
 ): DdkFacetsResult {
   if (!isPlainRecord(payload) || !safeRecordTree(payload)) {
     return { status: 'unavailable', reason: 'refused', catalogId, dataset };
@@ -244,11 +299,13 @@ function normalizeFacetsPayload(
   }
   facets.sort((a, b) => a.label.localeCompare(b.label) || a.field.localeCompare(b.field));
   const totalMatching = isNonNegSafeInt(payload.totalMatching) ? payload.totalMatching : undefined;
+  const coverage = parseFacetCoverageMeta(payload, hasQuery, totalMatching);
   return {
     status: 'ok',
     catalogId,
     dataset,
     ...(totalMatching !== undefined ? { totalMatching } : {}),
+    ...coverage,
     facets,
   };
 }
@@ -335,7 +392,7 @@ export function createDdkFacetsClient(options: DdkFacetsClientOptions = {}): Ddk
         return { status: 'unavailable', reason: 'error', catalogId, dataset };
       }
 
-      const datasetKey = `${catalogId}|${dataset}`;
+      const datasetKey = JSON.stringify([catalogId, dataset]);
       if (!skipCache && unavailableDatasets) {
         const cachedReason = unavailableDatasets.get(datasetKey);
         if (cachedReason) {
@@ -347,7 +404,7 @@ export function createDdkFacetsClient(options: DdkFacetsClientOptions = {}): Ddk
       const filters = sanitizeFilters(request.filters);
       const field = request.field?.trim() || undefined;
       const limit = clampFacetLimit(request.limit);
-      const cacheKey = `${datasetKey}|${query.toLowerCase()}|${field ?? ''}|${limit}|${stableFiltersKey(filters)}`;
+      const cacheKey = buildFacetsCacheKey(catalogId, dataset, query, field, limit, filters);
       if (!skipCache && positiveCache) {
         const cached = positiveCache.get(cacheKey);
         if (cached) return cached;
@@ -377,8 +434,9 @@ export function createDdkFacetsClient(options: DdkFacetsClientOptions = {}): Ddk
           }
           return { status: 'unavailable', reason: response.reason, catalogId, dataset };
         }
-        const normalized = normalizeFacetsPayload(response.payload, catalogId, dataset);
+        const normalized = normalizeFacetsPayload(response.payload, catalogId, dataset, Boolean(query));
         if (normalized.status === 'ok') {
+          unavailableDatasets?.delete(datasetKey);
           positiveCache?.set(cacheKey, normalized);
         } else if (isNegativeCacheable(normalized.reason)) {
           unavailableDatasets?.set(datasetKey, normalized.reason);
@@ -407,12 +465,13 @@ export function createDdkFacetsClient(options: DdkFacetsClientOptions = {}): Ddk
       if (!isAllowedDdkEndpointUrl(searchEndpointUrl, allowLocalHttp)) {
         return { status: 'unavailable', reason: 'error', catalogId, dataset };
       }
-      const limit = Math.max(1, Math.min(MAX_FACETS_LIMIT, Math.trunc(request.limit ?? 48)));
+      const limit = Math.max(1, Math.min(MAX_FACETS_LIMIT, Math.trunc(request.limit ?? MAX_FACETS_LIMIT)));
       const query = request.query.trim();
       const body: Record<string, unknown> = {
         catalogId,
         dataset,
         ...(query ? { query } : {}),
+        ...(request.exact ? { searchMode: 'literal' } : {}),
         filters,
         limit,
         page: 1,
@@ -431,7 +490,10 @@ export function createDdkFacetsClient(options: DdkFacetsClientOptions = {}): Ddk
           return { status: 'unavailable', reason: response.reason, catalogId, dataset };
         }
         const normalized = normalizeDdkSearchResponse(response.payload, catalogId);
-        const matches = mergeSearchMatchesSafely([], normalized.candidates, {
+        const scopedCandidates = normalized.candidates.filter(
+          (item) => item.match.catalog === catalogId && item.match.dataset === dataset
+        );
+        const matches = mergeSearchMatchesSafely([], scopedCandidates, {
           limit,
           maxPerCatalog: Math.max(limit, 4),
           query,

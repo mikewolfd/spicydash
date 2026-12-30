@@ -290,6 +290,8 @@ test('explicit worker graph paths stay on the worker, keep dataset format, and s
         assert.equal(String(url), endpoint);
         const body = JSON.parse(String(init?.body));
         assert.equal(body.start.dataset, prefix === 'v1' ? 'entities' : 'organizations');
+        assert.equal('action' in body, false);
+        assert.equal('catalogId' in body, false);
         assert.deepEqual(body.fsgxPolicy, { blockConduitTransit: true, allowConduitEndpoints: true });
         assert.equal('excludeSentinels' in body.fsgxPolicy, false);
         return Response.json({ paths: [
@@ -305,6 +307,8 @@ test('explicit worker graph paths stay on the worker, keep dataset format, and s
     fetchImpl: async (url, init) => {
       assert.equal(String(url), neighborsEndpoint);
       const body = JSON.parse(String(init?.body));
+      assert.equal('action' in body, false);
+      assert.equal('catalogId' in body, false);
       assert.deepEqual(body.fsgxPolicy, { blockConduitTransit: true, allowConduitEndpoints: true });
       assert.equal('excludeSentinels' in body.fsgxPolicy, false);
       return Response.json({ node: { dataset: 'organizations', key: ['org:first'] }, neighbors: [] });
@@ -394,9 +398,17 @@ test('multi-hop catalog paths require an enforcement receipt, even when the view
     start: node(ids[0]), target: node(ids[2]), paths: [{ hops, score: 1 }], more: false, unread: false,
   };
   for (const url of [GRAPH_PATHS_URL, 'https://ddk-row-search.mdeeb.workers.dev/spicyentities/graph/paths']) {
-    for (const fsgxPolicy of [undefined, { ...confirmed, enforced: undefined }, { ...confirmed, excludeSentinels: false }]) {
+    for (const fsgxPolicy of [
+      undefined,
+      { ...confirmed, enforced: undefined },
+      { ...confirmed, excludeSentinels: false },
+      { ...confirmed, excludeSentinels: null },
+    ]) {
       await assert.rejects(queryDdkGraphPaths(url, pair, { fetchImpl: serve({ ...answer, fsgxPolicy }) }), serviceUnavailable);
     }
+    const conduitOnlyReceipt = { enforced: true, blockConduitTransit: true, allowConduitEndpoints: true };
+    const conduitResult = await queryDdkGraphPaths(url, pair, { fetchImpl: serve({ ...answer, fsgxPolicy: conduitOnlyReceipt }) });
+    assert.deepEqual(conduitResult.paths[0].entityIds, ids);
     const verified = { ...answer, fsgxPolicy: confirmed };
     const result = await queryDdkGraphPaths(url, pair, { fetchImpl: serve(verified) });
     assert.deepEqual(result.paths[0].entityIds, ids);

@@ -25,14 +25,18 @@ export interface FacetTarget {
 }
 
 interface FilterState {
-  scopeKey: string;
+  baseKey: string;
   filters: Record<string, string[]>;
 }
 
 interface FacetOutcome {
+  baseKey: string;
   requestKey: string;
   target: FacetTarget;
   facets: DdkFacetField[];
+  totalMatching?: number;
+  countsTruncated: boolean;
+  unavailableShards?: number;
 }
 
 interface FilteredOutcome {
@@ -52,7 +56,7 @@ function resolveCandidateTargets(
   for (let i = 0; i < matches.length; i++) {
     const match = matches[i];
     if (!match.dataset || match.catalog === 'curated') continue;
-    const key = `${match.catalog}|${match.dataset}`;
+    const key = JSON.stringify([match.catalog, match.dataset]);
     const existing = counts.get(key);
     if (existing) {
       existing.count += 1;
@@ -72,10 +76,10 @@ function resolveCandidateTargets(
 }
 
 function serializeFilters(filters: Readonly<Record<string, readonly string[]>>): string {
-  return Object.keys(filters)
+  const ordered = Object.keys(filters)
     .sort()
-    .map((key) => `${key}:${[...filters[key]].sort().join(',')}`)
-    .join('|');
+    .map((key) => [key, [...filters[key]].sort()] as const);
+  return ordered.length > 0 ? JSON.stringify(ordered) : '';
 }
 
 function recheckMatches(query: string, matches: LiveSearchMatch[]): LiveSearchMatch[] {
@@ -102,15 +106,7 @@ export function useSearchFacets({
   facetsClient,
 }: UseSearchFacetsOptions) {
   const trimmedQuery = query.trim();
-  const scopeKey = `${trimmedQuery.toLowerCase()}|${exactOnly ? 1 : 0}|${activeTypeFilter}`;
-
-  const [filterState, setFilterState] = useState<FilterState>({ scopeKey, filters: {} });
-  const selectedFilters = useMemo(
-    () => (filterState.scopeKey === scopeKey ? filterState.filters : {}),
-    [filterState, scopeKey]
-  );
-  const filtersSignature = useMemo(() => serializeFilters(selectedFilters), [selectedFilters]);
-  const hasActiveFilters = filtersSignature.length > 0;
+  const scopeKey = JSON.stringify([trimmedQuery.toLowerCase(), exactOnly, activeTypeFilter]);
 
   const candidates = useMemo(() => {
     if (!enabled || trimmedQuery.length < 2) return [];
@@ -119,27 +115,38 @@ export function useSearchFacets({
       : resolveCandidateTargets(filteredLiveMatches, 1);
   }, [enabled, trimmedQuery, activeTypeFilter, liveMatches, filteredLiveMatches]);
 
-  const candidatesKey = candidates.map((c) => `${c.catalogId}\t${c.dataset}\t${c.sourceLabel}`).join('\n');
-  const stableCandidates = useMemo<FacetTarget[]>(
-    () =>
-      candidatesKey
-        ? candidatesKey.split('\n').map((line) => {
-            const [catalogId, dataset, sourceLabel] = line.split('\t');
-            return { catalogId, dataset, sourceLabel };
-          })
-        : [],
-    [candidatesKey]
+  const candidatesKey = JSON.stringify(
+    candidates.map((c) => [c.catalogId, c.dataset, c.sourceLabel] as const)
   );
-  const baseKey = `${scopeKey}|${candidatesKey}`;
-  const requestKey = `${baseKey}|${filtersSignature}`;
+  const stableCandidates = useMemo<FacetTarget[]>(() => {
+    const parsed = JSON.parse(candidatesKey) as Array<[string, string, string]>;
+    return parsed.map(([catalogId, dataset, sourceLabel]) => ({ catalogId, dataset, sourceLabel }));
+  }, [candidatesKey]);
+  const baseKey = JSON.stringify([scopeKey, candidatesKey]);
+
+  const [filterState, setFilterState] = useState<FilterState>({ baseKey, filters: {} });
+  const selectedFilters = useMemo(
+    () => (filterState.baseKey === baseKey ? filterState.filters : {}),
+    [filterState, baseKey]
+  );
+  const filtersSignature = useMemo(() => serializeFilters(selectedFilters), [selectedFilters]);
+  const hasActiveFilters = filtersSignature.length > 0;
+  const requestKey = JSON.stringify([baseKey, filtersSignature]);
 
   const [facetOutcome, setFacetOutcome] = useState<FacetOutcome | null>(null);
   const [filteredOutcome, setFilteredOutcome] = useState<FilteredOutcome | null>(null);
+  const [facetsRefreshErrorKey, setFacetsRefreshErrorKey] = useState<string | null>(null);
   const [loadingFacetsKey, setLoadingFacetsKey] = useState<string | null>(null);
   const [loadingFilteredKey, setLoadingFilteredKey] = useState<string | null>(null);
 
+  const candidateTargetIds = useMemo(
+    () => new Set(stableCandidates.map((c) => JSON.stringify([c.catalogId, c.dataset]))),
+    [stableCandidates]
+  );
   const lockedTarget =
-    hasActiveFilters && facetOutcome && facetOutcome.requestKey.startsWith(`${baseKey}|`)
+    hasActiveFilters &&
+    facetOutcome?.baseKey === baseKey &&
+    candidateTargetIds.has(JSON.stringify([facetOutcome.target.catalogId, facetOutcome.target.dataset]))
       ? facetOutcome.target
       : null;
 
@@ -168,12 +175,22 @@ export function useSearchFacets({
         if (signal.aborted) return;
         if (result.status !== 'ok') continue;
         if (hasActiveFilters || hasVisibleFacetValue(result.facets) || targets.length === 1) {
-          setFacetOutcome({ requestKey, target, facets: result.facets });
+          setFacetOutcome({
+            baseKey,
+            requestKey,
+            target,
+            facets: result.facets,
+            totalMatching: result.totalMatching,
+            countsTruncated: result.countsTruncated,
+            unavailableShards: result.unavailableShards,
+          });
+          setFacetsRefreshErrorKey((prev) => (prev === requestKey ? null : prev));
           setLoadingFacetsKey(null);
           return;
         }
       }
       if (!signal.aborted) {
+        if (hasActiveFilters) setFacetsRefreshErrorKey(requestKey);
         setLoadingFacetsKey(null);
       }
     };
@@ -181,6 +198,7 @@ export function useSearchFacets({
     loadFacets().catch((err: unknown) => {
       if (signal.aborted) return;
       console.warn('[useSearchFacets] facet load aborted unexpectedly:', err);
+      if (hasActiveFilters) setFacetsRefreshErrorKey(requestKey);
       setLoadingFacetsKey(null);
     });
 
@@ -196,6 +214,7 @@ export function useSearchFacets({
               catalogId: lockedTarget.catalogId,
               dataset: lockedTarget.dataset,
               query: trimmedQuery,
+              exact: exactOnly,
               filters: selectedFilters,
               limit: FILTERED_SEARCH_LIMIT,
             },
@@ -220,12 +239,15 @@ export function useSearchFacets({
 
     return () => {
       controller.abort();
+      setLoadingFacetsKey((prev) => (prev === requestKey ? null : prev));
       if (activeFiltered) setLoadingFilteredKey((prev) => (prev === requestKey ? null : prev));
     };
   }, [
     enabled,
+    baseKey,
     requestKey,
     trimmedQuery,
+    exactOnly,
     stableCandidates,
     lockedTarget,
     hasActiveFilters,
@@ -236,25 +258,24 @@ export function useSearchFacets({
   const toggleFilter = useCallback(
     (field: string, value: string) => {
       setFilterState((prev) => {
-        const base = prev.scopeKey === scopeKey ? prev.filters : {};
+        const base = prev.baseKey === baseKey ? prev.filters : {};
         const current = base[field] ?? [];
         const exists = current.includes(value);
         const nextValues = exists ? current.filter((item) => item !== value) : [...current, value];
         const nextFilters = { ...base };
         if (nextValues.length > 0) nextFilters[field] = nextValues;
         else delete nextFilters[field];
-        return { scopeKey, filters: nextFilters };
+        return { baseKey, filters: nextFilters };
       });
     },
-    [scopeKey]
+    [baseKey]
   );
 
   const clearFilters = useCallback(() => {
-    setFilterState({ scopeKey, filters: {} });
-  }, [scopeKey]);
+    setFilterState({ baseKey, filters: {} });
+  }, [baseKey]);
 
-  const currentOutcome =
-    facetOutcome && facetOutcome.requestKey.startsWith(`${baseKey}|`) ? facetOutcome : null;
+  const currentOutcome = facetOutcome?.baseKey === baseKey ? facetOutcome : null;
   const activeFilteredResult =
     hasActiveFilters && filteredOutcome?.requestKey === requestKey ? filteredOutcome.result : null;
   const filterError =
@@ -265,6 +286,10 @@ export function useSearchFacets({
   return {
     target: currentOutcome?.target ?? null,
     facets: currentOutcome?.facets ?? [],
+    totalMatching: currentOutcome?.totalMatching,
+    countsTruncated: currentOutcome?.countsTruncated ?? false,
+    unavailableShards: currentOutcome?.unavailableShards,
+    facetsStale: hasActiveFilters && facetsRefreshErrorKey === requestKey,
     selectedFilters,
     hasActiveFilters,
     loadingFacets: loadingFacetsKey === requestKey,
