@@ -132,31 +132,32 @@ function scoreIdentifierMatch(match: RankableSearchMatch, parsed: ParsedStructur
   const key = match.key.toLowerCase();
   switch (parsed.kind) {
     case 'bill_key':
-      return key === parsed.canonical.toLowerCase() ? 500 : 0;
+      return key === parsed.canonical.toLowerCase() ? 700 : 0;
     case 'bill_number':
       return match.archetype === 'bill-diff' && key.endsWith(`-${parsed.billChamber}-${parsed.billNumber}`)
-        ? 480 + (match.rank?.congress ?? 0) * 2
+        ? 680 + (match.rank?.congress ?? 0) * 2
         : 0;
     case 'executive_order':
-      return match.archetype === 'executive-order' && match.key === parsed.eoNumber ? 500 : 0;
+      return match.archetype === 'executive-order' && match.key === parsed.eoNumber ? 700 : 0;
     case 'rin':
-      return match.archetype === 'federal-rule' && match.key.toUpperCase() === parsed.canonical ? 500 : 0;
+      return match.archetype === 'federal-rule' && match.key.toUpperCase() === parsed.canonical ? 700 : 0;
     case 'public_law':
-      return match.rank?.publicLaw === parsed.canonical ? 400 + (match.rank.isWholeLaw ? 60 : 0) : 0;
+      return match.rank?.publicLaw === parsed.canonical ? 640 + (match.rank.isWholeLaw ? 60 : 0) : 0;
     default:
-      return match.rank?.officialCode ? 560 : 0;
+      return match.rank?.officialCode ? 700 : 0;
   }
 }
 
-function scoreTitleMatch(normQ: string, match: RankableSearchMatch): number {
+function scoreTitleMatch(normQ: string, match: RankableSearchMatch, hasBackendScore: boolean): number {
   const titleNorm = normalizeAliasKey(match.title);
   if (titleNorm === normQ) return 240;
   if (baseName(titleNorm) === normQ) return 225;
   if (match.engineGroup === 'people' && !normQ.includes(' ')) {
     // A single word is far more often a last name than a first name.
     if (surnameOf(match.title) === normQ) return 170 + (match.rank?.currentlyServing ? 60 : 0);
-    return containsTokenAtBoundary(match.title, normQ) ? 60 : 0;
+    return !hasBackendScore && containsTokenAtBoundary(match.title, normQ) ? 60 : 0;
   }
+  if (hasBackendScore) return match.aliasNote ? 180 : 0;
   if (titleNorm.startsWith(`${normQ} `)) return 140;
   if (containsTokenAtBoundary(match.title, normQ)) return 95;
   if (normQ.length >= 4 && (titleNorm.split(' ')[0] ?? '').startsWith(normQ)) return 120;
@@ -186,18 +187,19 @@ const MAX_LINK_SCORE = 250;
 const MAX_PLACE_SCORE = 0.2;
 /**
  * Scales normalized backend relevance so strong body hits outweigh weak title tokens,
- * while remaining strictly below exact official-ID, agency-name, and law-acronym pins.
+ * while staying strictly below exact official-ID, agency-name, law-acronym, and A4 person pins.
  */
-const LIVE_SCORE_WEIGHT = 110;
+const LIVE_SCORE_WEIGHT = 80;
 const MAX_LIVE_SCORE_INPUT = 3;
 
 /**
- * Maps a backend relevance score onto a unified non-negative scale.
- * Calibrated scores (<= 4) pass through; legacy raw BM25 scores (> 4) saturate via raw / (raw + 12).
+ * Maps a backend relevance score onto a continuous, strictly non-decreasing scale in [0, 4).
+ * Calibrated scores in [0, 3] pass through linearly; scores > 3 compress smoothly via
+ * 3 + (raw - 3) / (raw + 9) in (3, 4) with zero cliff.
  */
 export function normalizeLiveScore(raw: number | undefined): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) return 0;
-  return raw > 4 ? raw / (raw + 12) : raw;
+  return raw <= 3 ? raw : 3 + (raw - 3) / (raw + 9);
 }
 
 /**
@@ -215,7 +217,7 @@ function scoreOrganizationMatch(normQ: string, match: RankableSearchMatch): numb
   const rank = match.rank ?? {};
   const linked = rank.linkedRecords ?? 0;
   let score = 0;
-  if (rank.exactAgencyName) score += 560;
+  if (rank.exactAgencyName) score += 700;
   if (rank.containsNamedPart) score += 230;
   if (rank.historical) score -= 30;
   if (ORG_LINKED_WEIGHT_ARCHETYPES.has(match.archetype)) score += scoreLinkedRecords(normQ, match, linked);
@@ -234,7 +236,7 @@ function scoreOrganizationMatch(normQ: string, match: RankableSearchMatch): numb
 
 function scoreLawAcronym(normQ: string, match: RankableSearchMatch): number {
   if (match.archetype !== 'popular-act' || !/^[a-z]{3,8}$/.test(normQ)) return 0;
-  if (isCommonlyCalled(match.title, normQ)) return 380;
+  if (isCommonlyCalled(match.title, normQ)) return 640;
   if (match.rank?.statedAcronym) return 120;
   return computeLawAcronym(match.title) === normQ ? 55 : 0;
 }
@@ -245,25 +247,26 @@ export function scoreMatchRelevance(
   parsed: ParsedStructuredQuery = parseStructuredQuery(query)
 ): number {
   const normQ = normalizeAliasKey(query);
+  const hasBackendScore = match.rank?.liveScore !== undefined;
   let score =
     ARCHETYPE_AUTHORITY[match.archetype] * 0.25 +
     scoreIdentifierMatch(match, parsed) +
-    scoreTitleMatch(normQ, match) +
+    scoreTitleMatch(normQ, match, hasBackendScore) +
     scoreLawAcronym(normQ, match);
 
   if (match.engineGroup === 'organizations') score += scoreOrganizationMatch(normQ, match);
   if (match.rank?.exactAlternateName) score += 200;
-  if (match.rank?.liveScore !== undefined) {
-    score += Math.min(normalizeLiveScore(match.rank.liveScore), MAX_LIVE_SCORE_INPUT) * LIVE_SCORE_WEIGHT;
+  if (hasBackendScore) {
+    score += Math.min(normalizeLiveScore(match.rank?.liveScore), MAX_LIVE_SCORE_INPUT) * LIVE_SCORE_WEIGHT;
   }
   if (match.rank?.listPlace !== undefined) score += MAX_PLACE_SCORE / (1 + match.rank.listPlace);
 
-  // Person full name (including common first-name nicknames) beats PACs/programs (A4)
+  // Person full name (including common first-name nicknames) beats PACs/programs and full-text rivals (A4).
   if (
     (match.archetype === 'member-of-congress' || match.archetype === 'federal-judge') &&
     (normalizeAliasKey(match.title) === normQ || matchesPersonNameWithNicknames(match.title, query))
   ) {
-    score += 290;
+    score += 600;
   }
 
   // Demote court cases on plain company/word queries lacking legal-citation cues (A6);
@@ -271,7 +274,7 @@ export function scoreMatchRelevance(
   const looksLegalQuery = /\b(?:v|vs|court|case|scotus|amendment|u\.s\.)\b/i.test(query);
   const looksCaseVsQuery = /\b(?:v|vs)\.?\s+[a-z]/i.test(query);
   if (match.archetype === 'court-case') {
-    if (!looksLegalQuery) score -= 90;
+    if (!looksLegalQuery) score -= 240;
     else if (looksCaseVsQuery) score += 180;
   }
 

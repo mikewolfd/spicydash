@@ -25,18 +25,15 @@ import { isPlainRecord } from './entities/transport.ts';
 import { fccFilingText, liveCardSubtitle } from './liveCardText.ts';
 import {
   buildUnsupportedQueryMessage,
-  normalizeAliasKey,
   parseStructuredQuery,
   VERIFIED_SEARCH_EXAMPLES,
 } from './searchQuery.ts';
-import {
-  normalizeLiveScore,
-  searchRecordKey,
-  toPublicSearchMatch,
-  type RankableSearchMatch,
-} from './searchRanking.ts';
+import { mergeSearchMatchesSafely, type DdkSearchRowCandidate } from './ddkSearchMerge.ts';
+import { normalizeLiveScore } from './searchRanking.ts';
 import { SEARCH_COVERAGE_NOTE, siteSearch } from './siteSearch.ts';
 import { TtlCache } from './ttlCache.ts';
+
+export { mergeSearchMatchesSafely, type DdkSearchRowCandidate };
 
 const MIN_QUERY_CHARS = 2;
 const DEFAULT_LIVE_LIMIT = 48;
@@ -54,13 +51,12 @@ const STANDING_NOTE_RE = /(?:^|:)(?:older_index|long_rows)$/;
 /** The service ran out of time in one table. It searched the others in full. */
 const CUT_SHORT_RE = /^(.+):not_fully_searched$/;
 const DEFAULT_MAX_PER_CATALOG = 18;
-const REPEAT_TITLE_DAMPING = [1, 0.58, 0.38, 0.25] as const;
-const OVERLAPPING_CATALOG_PAIR: ReadonlySet<string> = new Set(['spicygov', 'spicyregs']);
+const MAX_UNSCORED_FALLBACK_SCORE = 0.05;
+const LEGACY_BM25_THRESHOLD = 4;
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 const LIVE_CACHE_TTL_MS = 60 * 1000;
 const LIVE_CACHE_MAX_ENTRIES = 64;
 const MAX_KNOWN_WITHHELD = 4096;
-const CORPORATE_SUFFIX_RE = /\s+(?:inc|incorporated|corp|corporation|llc|llp|co|company|ltd)$/;
 
 type SearchCatalog = LiveSearchMatch['catalog'];
 
@@ -183,12 +179,6 @@ const VALID_CATALOGS: ReadonlySet<string> = new Set([
   'curated',
 ]);
 
-export interface DdkSearchRowCandidate {
-  match: RankableSearchMatch;
-  score: number;
-  coverageLabel: string;
-}
-
 export interface DdkSearchEngineOptions {
   endpointUrl?: string;
   catalogIds?: string;
@@ -285,6 +275,62 @@ function extractSnippetText(row: Record<string, unknown>): string {
   return '';
 }
 
+function extractDatasetName(row: Record<string, unknown>, locator: Record<string, unknown> | null): string {
+  if (typeof locator?.dataset === 'string') return locator.dataset;
+  if (typeof row.dataset === 'string') return row.dataset;
+  if (typeof row.collection === 'string') return row.collection;
+  return '';
+}
+
+function parseFiniteScore(raw: unknown): number | undefined {
+  const num = typeof raw === 'string' && raw.trim() ? Number(raw) : raw;
+  return typeof num === 'number' && Number.isFinite(num) ? num : undefined;
+}
+
+function findMaxExplicitScoreByCatalog(
+  rawList: readonly unknown[],
+  publicResponse: boolean,
+  topCatalog: SearchCatalog | undefined,
+  fallbackCatalog: SearchCatalog | undefined
+): Map<SearchCatalog, number> {
+  const maxByCatalog = new Map<SearchCatalog, number>();
+  if (!publicResponse) return maxByCatalog;
+  for (const row of rawList) {
+    if (!isPlainRecord(row) || !safeRecordTree(row)) continue;
+    const locator = isPlainRecord(row.locator) ? row.locator : null;
+    const dataset = extractDatasetName(row, locator);
+    const rawKey = extractKeyText(row, locator);
+    if (!dataset || !rawKey || isPlaceholderEntityKey(rawKey)) continue;
+    const route = resolveEntityArchetype(dataset, rawKey);
+    if (!route) continue;
+    const source = locator?.catalogId ?? row.catalog ?? row.catalogId;
+    const catalog = source === undefined ? topCatalog ?? fallbackCatalog ?? route.catalog : normalizeDdkCatalogName(source);
+    const score = parseFiniteScore(row.score);
+    if (catalog && score !== undefined) {
+      maxByCatalog.set(catalog, Math.max(maxByCatalog.get(catalog) ?? 0, score));
+    }
+  }
+  return maxByCatalog;
+}
+
+function normalizeCandidateScore(
+  explicitScore: number | undefined,
+  index: number,
+  total: number,
+  isLegacyBm25: boolean
+): { rawScore: number; liveScore?: number } {
+  if (explicitScore === undefined) {
+    // Unscored rows sit strictly below scored BM25 hits in [0, 0.05].
+    return { rawScore: MAX_UNSCORED_FALLBACK_SCORE * Math.max(0, 1 - index / Math.max(total, 1)) };
+  }
+  const liveScore = isLegacyBm25
+    ? explicitScore <= 0
+      ? 0
+      : (3 * explicitScore) / (explicitScore + 12)
+    : normalizeLiveScore(explicitScore);
+  return { rawScore: explicitScore, liveScore };
+}
+
 /**
  * Turns a DDK `/api/search` response (Viewer `results[]` with `locator.primaryKey` and
  * `publication_date`, or raw worker `rows[]`) into deduplicated, route-verified match candidates.
@@ -313,19 +359,13 @@ export function normalizeDdkSearchResponse(
     ? [...new Set(cutShort)] : undefined;
   const candidates: DdkSearchRowCandidate[] = [];
   const withheld = new Set<string>();
+  const maxExplicitScoreByCatalog = findMaxExplicitScoreByCatalog(rawList, publicResponse, topCatalog, fallbackCatalog);
 
   for (let i = 0; i < rawList.length; i++) {
     const row = rawList[i];
     if (!isPlainRecord(row)) continue;
     const locator = isPlainRecord(row.locator) ? row.locator : null;
-    const dataset =
-      typeof locator?.dataset === 'string'
-        ? locator.dataset
-        : typeof row.dataset === 'string'
-          ? row.dataset
-          : typeof row.collection === 'string'
-            ? row.collection
-            : '';
+    const dataset = extractDatasetName(row, locator);
     const rawKey = extractKeyText(row, locator);
     if (!dataset || !rawKey || isPlaceholderEntityKey(rawKey)) continue;
     const route = resolveEntityArchetype(dataset, rawKey);
@@ -361,11 +401,8 @@ export function normalizeDdkSearchResponse(
     const useTable = needsTable(route, key);
     if (useTable && catalog !== route.catalog && catalog !== route.otherCatalog) continue;
     const label = route.tableLabel ?? spec.label;
-    const score = typeof row.score === 'string' && row.score.trim() ? Number(row.score) : row.score;
-    const hasExplicitScore = typeof score === 'number' && Number.isFinite(score);
-    const rawScore = hasExplicitScore
-      ? score
-      : Math.max(0, 1 - i / Math.max(rawList.length, 1));
+    const isLegacyBm25 = (maxExplicitScoreByCatalog.get(catalog) ?? 0) > LEGACY_BM25_THRESHOLD;
+    const { rawScore, liveScore } = normalizeCandidateScore(parseFiniteScore(row.score), i, rawList.length, isLegacyBm25);
     const storedText = extractSnippetText(row);
     const isFccNumber = /^fcc[-_]filings$/i.test(dataset) && /^\d+$/.test(storedTitle);
     const { title, text } = isFccNumber ? fccFilingText(storedText, storedTitle) : { title: storedTitle, text: storedText };
@@ -396,7 +433,7 @@ export function normalizeDdkSearchResponse(
         ...(credits.length && { credits }),
         rank: {
           listPlace: i,
-          ...(hasExplicitScore && { liveScore: normalizeLiveScore(score) }),
+          ...(liveScore !== undefined && { liveScore }),
         },
       },
     });
@@ -406,193 +443,6 @@ export function normalizeDdkSearchResponse(
   return { candidates: visible, coverageLabels: [...new Set(visible.map((item) => item.coverageLabel))], degraded,
     ...(unfinishedTables && { unfinishedTables }),
     ...(withheld.size && { withheld }) };
-}
-
-function isPinnedFallbackMatch(match: LiveSearchMatch, normQ: string): boolean {
-  if (match.identifierMatched || match.aliasNote) return true;
-  if (!normQ) return false;
-  const titleNorm = normalizeAliasKey(match.title);
-  if (titleNorm === normQ) return true;
-  const base = titleNorm.replace(/^the\s+/, '').replace(CORPORATE_SUFFIX_RE, '').trim();
-  return base === normQ;
-}
-
-function normalizeDatasetKey(dataset: string | undefined): string {
-  return dataset ? dataset.trim().toLowerCase().replaceAll('_', '-') : '';
-}
-
-function crossCatalogOverlapKeys(match: LiveSearchMatch): string[] {
-  if (!OVERLAPPING_CATALOG_PAIR.has(match.catalog)) return [];
-  const keys: string[] = [];
-  const dataset = normalizeDatasetKey(match.dataset);
-  const key = match.key.trim().toLowerCase();
-  if (dataset && key) keys.push(`ds:${dataset}:${key}`);
-  const normTitle = normalizeAliasKey(match.title);
-  const normSub = normalizeAliasKey(match.subtitle);
-  const normLabel = normalizeAliasKey(match.archetypeLabel);
-  if (normTitle && normSub && normSub !== normLabel) {
-    keys.push(`card:${match.archetype}:${normTitle}:${normSub}`);
-  }
-  return keys;
-}
-
-function titleDampKey(match: LiveSearchMatch): string {
-  const normTitle = normalizeAliasKey(match.title);
-  if (!normTitle) return '';
-  return `${match.archetype}:${match.archetypeLabel.trim().toLowerCase()}:${normTitle}`;
-}
-
-function mergeCreditsList(
-  target: LiveSearchMatch['credits'],
-  incoming: LiveSearchMatch['credits']
-): NonNullable<LiveSearchMatch['credits']> {
-  const merged = target ? [...target] : [];
-  for (const credit of incoming ?? []) {
-    if (!merged.some((item) => item.license === credit.license && item.group === credit.group)) {
-      merged.push(credit);
-    }
-  }
-  return merged;
-}
-
-/**
- * Merges the site's own name matches with live hits. Official IDs, other names and exact names
- * come first. Live hits are deduplicated across overlapping spicygov/spicyregs tables, damped
- * for repeated identical titles so quarterly filings cannot flood the top 10, and sorted by
- * normalized backend relevance score with a soft per-catalog cap. Remaining local matches take
- * turns ahead of live slots so name-ranked local profiles (such as "Schumer") stay visible.
- */
-export function mergeSearchMatchesSafely(
-  fallbackMatches: readonly LiveSearchMatch[],
-  liveCandidates: readonly DdkSearchRowCandidate[],
-  options: { limit?: number; maxPerCatalog?: number; query?: string } = {}
-): LiveSearchMatch[] {
-  const limit = Math.max(1, options.limit ?? DEFAULT_LIVE_LIMIT);
-  const maxPerCatalog = Math.max(4, options.maxPerCatalog ?? DEFAULT_MAX_PER_CATALOG);
-  const normQ = options.query ? normalizeAliasKey(options.query) : '';
-  const seen = new Set<string>();
-  const merged: LiveSearchMatch[] = [];
-  const catalogCounts = new Map<string, number>();
-
-  // Only SpicyEntities people and organizations share their identity with
-  // local profiles. Other tables can reuse the same key for different records.
-  const profiles = new Map(fallbackMatches.filter((m) =>
-    !m.externalUrl && /^(org|person):/i.test(m.key) && safeRecordTree(m)
-  ).map((m) => [m.key.toLowerCase(), m]));
-  const resultKey = (m: LiveSearchMatch) => {
-    const id = m.key.toLowerCase();
-    if ((!m.externalUrl || m.catalog === 'spicyentities') && profiles.has(id)) return id;
-    return m.externalUrl ? `${m.externalUrl}#${m.key}` : searchRecordKey(m);
-  };
-  const activeCredits = new Map<string, NonNullable<LiveSearchMatch['credits']>>();
-  const recordCredits = (id: string, credits: LiveSearchMatch['credits']) => {
-    if (!credits?.length) return;
-    activeCredits.set(id, mergeCreditsList(activeCredits.get(id), credits));
-  };
-
-  const pushIfNew = (candidate: LiveSearchMatch, enforceCap: boolean): boolean => {
-    if (!safeRecordTree(candidate)) return false;
-    const recKey = resultKey(candidate);
-    const match = profiles.get(recKey) ?? candidate;
-    if (seen.has(recKey)) return false;
-    if (enforceCap) {
-      const count = catalogCounts.get(match.catalog) ?? 0;
-      if (count >= maxPerCatalog) return false;
-      catalogCounts.set(match.catalog, count + 1);
-    } else {
-      catalogCounts.set(match.catalog, (catalogCounts.get(match.catalog) ?? 0) + 1);
-    }
-    seen.add(recKey);
-    const credits = activeCredits.get(recKey);
-    if (credits) {
-      const existing = match.credits?.filter((item) => !credits.some((c) => c.license === item.license && c.group === item.group));
-      merged.push({ ...match, credits: [...(existing ?? []), ...credits] });
-    } else {
-      merged.push(match);
-    }
-    return true;
-  };
-
-  const pinnedFallback = fallbackMatches.filter((m) => isPinnedFallbackMatch(m, normQ));
-  const restFallback = fallbackMatches.filter((m) => !isPinnedFallbackMatch(m, normQ));
-
-  // Pre-sort public live candidates by normalized backend score, deduplicating exact records
-  // and spicygov <-> spicyregs overlaps while preserving attribution credits on the survivor.
-  const baseSortedLive = liveCandidates
-    .filter(({ match }) => safeRecordTree(match))
-    .map((item) => ({
-      item,
-      baseScore: normalizeLiveScore(item.match.rank?.liveScore ?? item.score),
-      listPlace: item.match.rank?.listPlace ?? 0,
-    }))
-    .sort((a, b) => b.baseScore - a.baseScore || a.listPlace - b.listPlace);
-
-  const dedupedLive: typeof baseSortedLive = [];
-  const seenLiveById = new Map<string, (typeof baseSortedLive)[number]>();
-  const seenCrossCatalog = new Map<string, (typeof baseSortedLive)[number]>();
-
-  for (const entry of baseSortedLive) {
-    const recKey = resultKey(entry.item.match);
-    const existingById = seenLiveById.get(recKey);
-    if (existingById) {
-      recordCredits(recKey, entry.item.match.credits);
-      continue;
-    }
-    const overlapKeys = crossCatalogOverlapKeys(entry.item.match);
-    const existingOverlap = overlapKeys
-      .map((key) => seenCrossCatalog.get(key))
-      .find((hit) => hit && hit.item.match.catalog !== entry.item.match.catalog);
-    if (existingOverlap) {
-      recordCredits(resultKey(existingOverlap.item.match), entry.item.match.credits);
-      continue;
-    }
-    recordCredits(recKey, entry.item.match.credits);
-    seenLiveById.set(recKey, entry);
-    for (const key of overlapKeys) {
-      if (!seenCrossCatalog.has(key)) seenCrossCatalog.set(key, entry);
-    }
-    dedupedLive.push(entry);
-  }
-
-  for (const m of pinnedFallback) {
-    if (merged.length >= limit) break;
-    pushIfNew(m, false);
-  }
-
-  const titleCounts = new Map<string, number>();
-  const rankedLive = dedupedLive
-    .map((entry) => {
-      const dampKey = titleDampKey(entry.item.match);
-      const occ = dampKey ? (titleCounts.get(dampKey) ?? 0) : 0;
-      if (dampKey) titleCounts.set(dampKey, occ + 1);
-      const factor = REPEAT_TITLE_DAMPING[Math.min(occ, REPEAT_TITLE_DAMPING.length - 1)];
-      return { ...entry, dampedScore: entry.baseScore * factor };
-    })
-    .sort((a, b) => b.dampedScore - a.dampedScore || b.baseScore - a.baseScore || a.listPlace - b.listPlace);
-
-  let liveIdx = 0;
-  for (let round = 0; merged.length < limit; round++) {
-    let progressed = false;
-    const known = restFallback[round];
-    if (known) {
-      progressed = true;
-      pushIfNew(known, false);
-    }
-    while (merged.length < limit && liveIdx < rankedLive.length) {
-      const entry = rankedLive[liveIdx++];
-      if (pushIfNew(toPublicSearchMatch(entry.item.match), true)) {
-        progressed = true;
-        break;
-      }
-    }
-    if (!progressed && liveIdx >= rankedLive.length) break;
-  }
-
-  for (const entry of rankedLive) {
-    if (merged.length >= limit) break;
-    pushIfNew(toPublicSearchMatch(entry.item.match), false);
-  }
-  return merged;
 }
 
 /** Builds a plain-English coverage line describing which live record kinds answered. */

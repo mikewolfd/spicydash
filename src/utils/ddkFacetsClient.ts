@@ -497,6 +497,7 @@ export function createDdkFacetsClient(options: DdkFacetsClientOptions = {}): Ddk
           limit,
           maxPerCatalog: Math.max(limit, 4),
           query,
+          dampRepeatedTitles: false,
         });
         return {
           status: 'ok',

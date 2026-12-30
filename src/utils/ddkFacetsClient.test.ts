@@ -410,4 +410,38 @@ describe('ddkFacetsClient', () => {
       dataset: 'irs-990-election-grants-2021-2025',
     });
   });
+
+  it('preserves backend order on same-title rows in single-dataset filtered views', async () => {
+    const client = createDdkFacetsClient({
+      useCache: false,
+      fetchImpl: (async () =>
+        Response.json({
+          results: [
+            {
+              title: 'Repeated Grantee',
+              score: 2.0,
+              locator: { catalogId: 'eavs-clc', dataset: 'irs-990-election-grants-2021-2025', primaryKey: { grant_uid: 'g-1' } },
+            },
+            {
+              title: 'Repeated Grantee',
+              score: 1.9,
+              locator: { catalogId: 'eavs-clc', dataset: 'irs-990-election-grants-2021-2025', primaryKey: { grant_uid: 'g-2' } },
+            },
+            {
+              title: 'Distinct Grantee',
+              score: 1.5,
+              locator: { catalogId: 'eavs-clc', dataset: 'irs-990-election-grants-2021-2025', primaryKey: { grant_uid: 'g-3' } },
+            },
+          ],
+        })) as typeof fetch,
+    });
+    const res = await client.fetchFilteredMatches({
+      catalogId: 'eavs-clc',
+      dataset: 'irs-990-election-grants-2021-2025',
+      query: 'grantee',
+      filters: { recipient_state: ['CA'] },
+    });
+    assert.equal(res.status, 'ok');
+    assert.deepEqual(res.matches.map((m) => m.key), ['g-1', 'g-2', 'g-3']);
+  });
 });
