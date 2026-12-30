@@ -18,7 +18,9 @@ const DOCKET_RE = /^(?:[A-Z]+-)?\d+(?:-\d+)*[A-Z]?$/;
 
 /** A line of codes for matching, such as "116s151 116105" or "VA 195040". */
 const isCodeLine = (line: string): boolean =>
-  /\d/.test(line) && line.split(/\s+/).every((word) => /\d/.test(word) || /^[A-Z]{2}$/.test(word) || word.startsWith('urn'));
+  // The answer can end inside a code, before its first digit: "fjc_idb_".
+  /^[a-z]+(?:_[a-z]*)+$/.test(line) ||
+  (/\d/.test(line) && line.split(/\s+/).every((word) => /\d/.test(word) || /^[A-Z]{2}$/.test(word) || word.startsWith('urn')));
 
 /** The names in a field stored as a JSON list, or null for any other text. */
 function readList(piece: string): string[] | null {
