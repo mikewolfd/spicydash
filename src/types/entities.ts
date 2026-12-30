@@ -101,6 +101,8 @@ export interface LiveSearchMatch {
     | 'spicyregs'
     | 'eavs-clc'
     | 'curated';
+  /** Normalized kebab-case source dataset slug from live search (used for query-conditioned facets). */
+  dataset?: string;
   identifierMatched?: string;
   conflictFlag?: boolean;
   curatedRecordId?: string;

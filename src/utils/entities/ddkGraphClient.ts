@@ -14,7 +14,7 @@ import type {
   SixDegreesSearchResult,
 } from '../../types/spicyEntities.ts';
 import { RELATIONSHIP_GROUPS, relationshipGroupOf } from '../../data/connectionGroups.ts';
-import { DDK_GRAPH_API_URL, DDK_ROW_SEARCH_ORIGIN } from '../../config/catalogUrls.ts';
+import { DDK_GRAPH_API_URL } from '../../config/catalogUrls.ts';
 import { checkGraphAccess, isAllowedGraphApiUrl, postGraph, type GraphRequestOptions } from './graphRequest.ts';
 import { containsLead, creditsOf, provenanceOf, safeRecordTree } from './publicRecords.ts';
 import { countOf } from '../joinNames.ts';
@@ -61,7 +61,9 @@ export class UnverifiedEndDateError extends SpicyEntitiesClientError {
   constructor() { super('End date unverified', 'unavailable'); }
 }
 
-const GRAPH_POLICY = { blockConduitTransit: true, allowConduitEndpoints: true, excludeSentinels: true };
+// Omit excludeSentinels: the engine still excludes sentinels when present,
+// while explicit excludeSentinels: true rejects conduit-only sidecars with HTTP 501.
+const GRAPH_POLICY = Object.freeze({ blockConduitTransit: true, allowConduitEndpoints: true });
 
 function graphEndpoint(url: string, action: 'paths' | 'neighbors') {
   const endpoint = new URL(url);
@@ -73,10 +75,7 @@ function graphEndpoint(url: string, action: 'paths' | 'neighbors') {
     endpoint.pathname = endpoint.pathname.replace(/\/graph\/(paths|neighbors)\/?$/, `/graph/${action}`);
   }
   const legacy = endpoint.pathname.startsWith('/v1/graph/');
-  // The catalog-scoped worker rejects FSGX options with 501. We can use
-  // direct links, but longer routes still need proof of enforcement.
-  const rowWorker = endpoint.origin === DDK_ROW_SEARCH_ORIGIN && !legacy;
-  return { href: endpoint.href, legacy, fsgxPolicy: rowWorker ? undefined : GRAPH_POLICY };
+  return { href: endpoint.href, legacy, fsgxPolicy: GRAPH_POLICY };
 }
 
 function entityDataset(id: string): string {

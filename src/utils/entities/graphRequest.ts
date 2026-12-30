@@ -75,7 +75,7 @@ export async function postGraph(url: string, body: object, options: GraphRequest
   if (response.redirected || !response.ok || Number(response.headers.get('content-length')) > MAX_GRAPH_RESPONSE) {
     await discardBody(response);
     if (response.status === 403) throw new PrivateGraphError();
-    const unavailable = !response.redirected && ([404, 408, 429].includes(response.status) || response.status >= 500);
+    const unavailable = !response.redirected && ([404, 408, 409, 429].includes(response.status) || response.status >= 500);
     throw new SpicyEntitiesClientError(`Graph request refused (HTTP ${response.status})`, unavailable ? 'unavailable' : 'integrity');
   }
   const payload = await readBoundedJson(response, MAX_GRAPH_RESPONSE, 'Graph response', mcp);

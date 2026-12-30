@@ -28,7 +28,7 @@ test('a historical path request nests policy and skips direct links even if the 
       assert.deepEqual(JSON.parse(String(init.body)), {
         action: 'paths', catalogId: 'spicyentities', start: { dataset: 'organizations', key: ['org:first'] }, target: { dataset: 'organizations', key: ['org:last'] },
         direction: 'both', minHops: 1, maxHops: 6, currentOnly: false, asOfYear: 2024, limit: 5,
-        fsgxPolicy: { blockConduitTransit: true, allowConduitEndpoints: true, excludeSentinels: true },
+        fsgxPolicy: { blockConduitTransit: true, allowConduitEndpoints: true },
       });
       return Response.json({ fsgxPolicy: confirmed, truncated: true, paths: [
         { hops: [hop('org:last')] },
@@ -279,7 +279,7 @@ test('viewer paths use catalog node tables and honor the returned endpoints, pag
   }
 });
 
-test('explicit worker graph paths stay on the worker and keep the v1 entity format', async () => {
+test('explicit worker graph paths stay on the worker, keep dataset format, and send nested fsgxPolicy without excludeSentinels', async () => {
   const worker = 'https://ddk-row-search.mdeeb.workers.dev';
   assert.equal(isAllowedGraphApiUrl(worker + '/spicyentities/search'), false);
   assert.equal(isAllowedGraphApiUrl('https://other.workers.dev/v1/graph/paths'), false);
@@ -290,8 +290,8 @@ test('explicit worker graph paths stay on the worker and keep the v1 entity form
         assert.equal(String(url), endpoint);
         const body = JSON.parse(String(init?.body));
         assert.equal(body.start.dataset, prefix === 'v1' ? 'entities' : 'organizations');
-        if (prefix === 'v1') assert.equal(body.fsgxPolicy.blockConduitTransit, true);
-        else assert.equal(body.fsgxPolicy, undefined);
+        assert.deepEqual(body.fsgxPolicy, { blockConduitTransit: true, allowConduitEndpoints: true });
+        assert.equal('excludeSentinels' in body.fsgxPolicy, false);
         return Response.json({ paths: [
           { hops: [hop('org:last')] },
           { hops: [{ ...hop('org:mid'), target: { ...ref('org:mid'), conduit: true } }, hop('org:last')] },
@@ -299,6 +299,32 @@ test('explicit worker graph paths stay on the worker and keep the v1 entity form
       },
     });
     assert.equal(result.paths.length, 1);
+  }
+  const neighborsEndpoint = worker + '/spicyentities/graph/neighbors';
+  await queryDdkGraphNeighbors(neighborsEndpoint, { dataset: 'organizations', key: ['org:first'] }, {
+    fetchImpl: async (url, init) => {
+      assert.equal(String(url), neighborsEndpoint);
+      const body = JSON.parse(String(init?.body));
+      assert.deepEqual(body.fsgxPolicy, { blockConduitTransit: true, allowConduitEndpoints: true });
+      assert.equal('excludeSentinels' in body.fsgxPolicy, false);
+      return Response.json({ node: { dataset: 'organizations', key: ['org:first'] }, neighbors: [] });
+    },
+  });
+  for (const status of [501, 409]) {
+    await assert.rejects(
+      queryDdkGraphPaths(worker + '/spicyentities/graph/paths', options, {
+        fetchImpl: async () => Response.json({ error: { code: status === 409 ? 'catalog_mismatch' : 'unsupported' } }, { status }),
+      }),
+      serviceUnavailable
+    );
+  }
+  for (const status of [400, 403]) {
+    await assert.rejects(
+      queryDdkGraphPaths(worker + '/spicyentities/graph/paths', options, {
+        fetchImpl: async () => new Response(null, { status }),
+      }),
+      (err: unknown) => !serviceUnavailable(err)
+    );
   }
 });
 
@@ -334,7 +360,8 @@ test('the viewer returns neighbors as direct hops, with a cursor and no hidden d
       assert.equal(request.catalogId, 'congressional-tech');
       assert.equal(request.action, 'neighbors');
       assert.deepEqual(request.node, node);
-      assert.equal(request.fsgxPolicy.excludeSentinels, true);
+      assert.deepEqual(request.fsgxPolicy, { blockConduitTransit: true, allowConduitEndpoints: true });
+      assert.equal('excludeSentinels' in request.fsgxPolicy, false);
       return Response.json({
         schema_version: 'ddk-search-graph-v2', catalog: 'urn:congressional-tech:catalog:archive', node,
         neighbors: [allowed, hidden, { ...hidden, target: { ...hidden.target, withdrawn: true } },
@@ -487,7 +514,8 @@ test('live filters use catalog edge IDs or legacy families, and cannot override 
     fetchImpl: async (_, init) => {
       const body = JSON.parse(String(init?.body));
       assert.deepEqual(body.relationshipFamilies, ['boards_leadership']);
-      assert.equal(body.fsgxPolicy.excludeSentinels, true);
+      assert.deepEqual(body.fsgxPolicy, { blockConduitTransit: true, allowConduitEndpoints: true });
+      assert.equal('excludeSentinels' in body.fsgxPolicy, false);
       return Response.json({ paths: [{ hops: [{ ...edge, edgeId: 'roles:director_of' }] }] });
     },
   });

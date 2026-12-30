@@ -221,8 +221,10 @@ describe('ddk-search-graph-v2 search adapter', () => {
     assert.equal(normalized.candidates.length, 2);
     assert.equal(normalized.candidates[0]?.match.key, '119-hr-99');
     assert.equal(normalized.candidates[0]?.match.catalog, 'spicygov');
+    assert.equal(normalized.candidates[0]?.match.dataset, 'congress-bills');
     assert.match(normalized.candidates[0]?.match.subtitle ?? '', /2025-02-14/);
     assert.equal(normalized.candidates[1]?.match.catalog, 'spicyregs');
+    assert.equal(normalized.candidates[1]?.match.dataset, 'federal-register');
     assert.equal(normalized.candidates[1]?.match.key, '2025-01234');
   });
 

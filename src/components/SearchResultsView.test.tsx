@@ -335,4 +335,228 @@ describe('SearchResultsView', () => {
     await screen.findByText('Top match for grumman');
     assert.equal(from.value, 'Raytheon');
   });
+
+  it('loads query-conditioned facet pills, applies server-side filters, and clears back to full results', async () => {
+    const { fireEvent, waitFor } = await import('@testing-library/react');
+    const engine = createDdkSearchEngine({
+      useCache: false,
+      fallback: { search: async (query) => searchAnswer({ query }) },
+      fetchImpl: async (input, init) => {
+        const url = new URL(String(input));
+        if (url.pathname === '/api/search' && init?.method === 'POST') {
+          const body = JSON.parse(String(init.body)) as { filters?: Record<string, string[]> };
+          assert.deepEqual(body.filters, { recipient_state: ['CA'] });
+          return Response.json({
+            results: [
+              {
+                title: 'Tides Center',
+                locator: {
+                  catalogId: 'eavs-clc',
+                  dataset: 'irs-990-election-grants-2021-2025',
+                  primaryKey: { grant_uid: 'grant-ca' },
+                },
+              },
+            ],
+          });
+        }
+        return Response.json({
+          results: [
+            {
+              title: 'Tides Center',
+              locator: {
+                catalogId: 'eavs-clc',
+                dataset: 'irs-990-election-grants-2021-2025',
+                primaryKey: { grant_uid: 'grant-ca' },
+              },
+            },
+            {
+              title: 'Midwest Voter Fund',
+              locator: {
+                catalogId: 'eavs-clc',
+                dataset: 'irs-990-election-grants-2021-2025',
+                primaryKey: { grant_uid: 'grant-mi' },
+              },
+            },
+          ],
+        });
+      },
+    });
+    provideSearchEngine(async () => engine);
+
+    const facetRequests: Record<string, unknown>[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost');
+      if (url.pathname === '/api/facets') {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        facetRequests.push(body);
+        const filtered = Boolean(body.filters);
+        return Response.json({
+          catalog: 'urn:eavs-clc:catalog',
+          dataset: 'irs-990-election-grants-2021-2025',
+          totalMatching: filtered ? 1 : 2,
+          facets: {
+            recipient_state: filtered
+              ? [{ value: 'CA', count: 1 }]
+              : [
+                  { value: 'CA', count: 1 },
+                  { value: 'MI', count: 1 },
+                  { value: 'AK', count: 0 },
+                ],
+            is_government_grantee: [{ value: 'false', count: filtered ? 1 : 2 }],
+          },
+        });
+      }
+      if (url.pathname === '/api/search' && init?.method === 'POST') {
+        return Response.json({
+          results: [
+            {
+              title: 'Tides Center',
+              locator: {
+                catalogId: 'eavs-clc',
+                dataset: 'irs-990-election-grants-2021-2025',
+                primaryKey: { grant_uid: 'grant-ca' },
+              },
+            },
+          ],
+        });
+      }
+      return mockJsonResponse({ error: 'unexpected' }, 500);
+    }) as typeof fetch;
+
+    const screen = await renderResults('election grants');
+    await screen.findByText('Midwest Voter Fund');
+    const caChip = await screen.findByRole('button', { name: /^CA/ });
+    assert.ok(screen.queryByRole('button', { name: /^AK/ }) === null, 'zero-count chips stay hidden');
+    assert.ok(screen.getByRole('button', { name: /^No/ }), 'boolean false renders as No');
+
+    fireEvent.click(caChip);
+    await waitFor(() => assert.ok(screen.queryByText('Midwest Voter Fund') === null));
+    assert.ok(screen.getByText('Tides Center'));
+    assert.equal(caChip.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(facetRequests.at(-1)?.filters, { recipient_state: ['CA'] });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await screen.findByText('Midwest Voter Fund');
+    assert.ok(screen.getByText('Tides Center'));
+  });
+
+  it('ignores 409/501/empty facets and discards stale facet responses after rapid query changes', async () => {
+    const { fireEvent, waitFor } = await import('@testing-library/react');
+    const engine = createDdkSearchEngine({
+      useCache: false,
+      fallback: { search: async (query) => searchAnswer({ query }) },
+      fetchImpl: async (input) => {
+        const q = new URL(String(input)).searchParams.get('q') ?? '';
+        const dataset =
+          q === 'mismatch'
+            ? 'congress-bills'
+            : q === 'alpha'
+              ? 'irs-990-election-grants-2021-2025'
+              : 'purcell-litigation-cases';
+        const catalogId = q === 'mismatch' ? 'spicygov' : 'eavs-clc';
+        return Response.json({
+          results: [
+            {
+              title: `Record for ${q}`,
+              locator: { catalogId, dataset, primaryKey: { id: `${q}-1` } },
+            },
+          ],
+        });
+      },
+    });
+    provideSearchEngine(async () => engine);
+
+    let resolveAlpha!: (res: Response) => void;
+    let alphaAborted = false;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost');
+      if (url.pathname === '/api/facets') {
+        const body = JSON.parse(String(init?.body)) as { query?: string; dataset?: string };
+        if (body.dataset === 'congress-bills') {
+          return Response.json({ error: { code: 'catalog_mismatch' } }, { status: 409 });
+        }
+        if (body.query === 'alpha') {
+          init?.signal?.addEventListener('abort', () => {
+            alphaAborted = true;
+          }, { once: true });
+          return new Promise<Response>((resolve) => {
+            resolveAlpha = resolve;
+          });
+        }
+        return Response.json({
+          catalog: 'eavs-clc',
+          dataset: 'purcell-litigation-cases',
+          facets: { recipient_state: [{ value: 'WA', count: 1 }] },
+        });
+      }
+      return mockJsonResponse({ error: 'unexpected' }, 500);
+    }) as typeof fetch;
+
+    const screen = await renderResults('mismatch');
+    await screen.findByText('Record for mismatch');
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.ok(screen.queryByText(/Narrow/) === null);
+
+    fireEvent.change(screen.getByLabelText(/Search public federal records/), { target: { value: 'alpha' } });
+    await screen.findByText('Record for alpha');
+    await waitFor(() => assert.ok(typeof resolveAlpha === 'function'));
+
+    fireEvent.change(screen.getByLabelText(/Search public federal records/), { target: { value: 'beta' } });
+    await screen.findByRole('button', { name: /^WA/ });
+    assert.equal(alphaAborted, true);
+
+    resolveAlpha(
+      Response.json({
+        catalog: 'eavs-clc',
+        dataset: 'irs-990-election-grants-2021-2025',
+        facets: { recipient_state: [{ value: 'ZZ', count: 9 }] },
+      })
+    );
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.ok(screen.queryByRole('button', { name: /^ZZ/ }) === null);
+    assert.ok(screen.getByRole('button', { name: /^WA/ }));
+  });
+
+  it('keeps original search results visible when a filtered search returns 501', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    const engine = createDdkSearchEngine({
+      useCache: false,
+      fallback: { search: async (query) => searchAnswer({ query }) },
+      fetchImpl: async () =>
+        Response.json({
+          results: [
+            {
+              title: 'Sample Election Grant',
+              locator: {
+                catalogId: 'eavs-clc',
+                dataset: 'irs-990-election-grants-2021-2025',
+                primaryKey: { grant_uid: 'g-1' },
+              },
+            },
+          ],
+        }),
+    });
+    provideSearchEngine(async () => engine);
+
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://localhost');
+      if (url.pathname === '/api/facets') {
+        return Response.json({
+          catalog: 'eavs-clc',
+          dataset: 'irs-990-election-grants-2021-2025',
+          facets: { recipient_state: [{ value: 'OR', count: 1 }] },
+        });
+      }
+      if (url.pathname === '/api/search') {
+        return Response.json({ error: { code: 'search_not_supported' } }, { status: 501 });
+      }
+      return mockJsonResponse({ error: 'unexpected' }, 500);
+    }) as typeof fetch;
+
+    const screen = await renderResults('oregon grant');
+    await screen.findByText('Sample Election Grant');
+    fireEvent.click(await screen.findByRole('button', { name: /^OR/ }));
+    await screen.findByText('Could not apply this filter right now. Showing all matches instead.');
+    assert.ok(screen.getByText('Sample Election Grant'));
+  });
 });

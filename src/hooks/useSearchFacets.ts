@@ -1,0 +1,278 @@
+/**
+ * Manages query-conditioned DDK dataset facets and server-side facet filtering
+ * for `SearchResultsView`. Aborts stale requests on rapid typing, type-filter
+ * switches, filter toggles, and unmount, and never breaks search results when
+ * facets are unavailable (`409`/`501`/`404`/`403`).
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { LiveSearchMatch } from '../types/entities';
+import type {
+  DdkFacetField,
+  DdkFacetsClient,
+  DdkFacetsResult,
+  DdkFilteredSearchResult,
+} from '../utils/ddkFacetsClient';
+import { recheckSearchResponse } from '../utils/multiCatalogClient';
+import { findSourceTable } from '../utils/sourceTableNames';
+
+const MAX_ALL_MODE_CANDIDATES = 3;
+const FILTERED_SEARCH_LIMIT = 48;
+
+export interface FacetTarget {
+  catalogId: string;
+  dataset: string;
+  sourceLabel: string;
+}
+
+interface FilterState {
+  scopeKey: string;
+  filters: Record<string, string[]>;
+}
+
+interface FacetOutcome {
+  requestKey: string;
+  target: FacetTarget;
+  facets: DdkFacetField[];
+}
+
+interface FilteredOutcome {
+  requestKey: string;
+  result: DdkFilteredSearchResult;
+}
+
+function hasVisibleFacetValue(facets: readonly DdkFacetField[]): boolean {
+  return facets.some((field) => field.values.some((entry) => entry.count > 0));
+}
+
+function resolveCandidateTargets(
+  matches: readonly LiveSearchMatch[],
+  maxCandidates: number
+): FacetTarget[] {
+  const counts = new Map<string, { target: FacetTarget; count: number; firstIndex: number }>();
+  for (let i = 0; i < matches.length; i++) {
+    const match = matches[i];
+    if (!match.dataset || match.catalog === 'curated') continue;
+    const key = `${match.catalog}|${match.dataset}`;
+    const existing = counts.get(key);
+    if (existing) {
+      existing.count += 1;
+      continue;
+    }
+    const sourceLabel = findSourceTable(match.dataset)?.title ?? match.archetypeLabel;
+    counts.set(key, {
+      target: { catalogId: match.catalog, dataset: match.dataset, sourceLabel },
+      count: 1,
+      firstIndex: i,
+    });
+  }
+  return [...counts.values()]
+    .sort((a, b) => b.count - a.count || a.firstIndex - b.firstIndex)
+    .slice(0, maxCandidates)
+    .map((item) => item.target);
+}
+
+function serializeFilters(filters: Readonly<Record<string, readonly string[]>>): string {
+  return Object.keys(filters)
+    .sort()
+    .map((key) => `${key}:${[...filters[key]].sort().join(',')}`)
+    .join('|');
+}
+
+function recheckMatches(query: string, matches: LiveSearchMatch[]): LiveSearchMatch[] {
+  return recheckSearchResponse({ query, matches, topics: [], dashboards: [] }).matches;
+}
+
+export interface UseSearchFacetsOptions {
+  query: string;
+  exactOnly: boolean;
+  activeTypeFilter: string;
+  liveMatches: readonly LiveSearchMatch[];
+  filteredLiveMatches: readonly LiveSearchMatch[];
+  enabled: boolean;
+  facetsClient?: DdkFacetsClient;
+}
+
+export function useSearchFacets({
+  query,
+  exactOnly,
+  activeTypeFilter,
+  liveMatches,
+  filteredLiveMatches,
+  enabled,
+  facetsClient,
+}: UseSearchFacetsOptions) {
+  const trimmedQuery = query.trim();
+  const scopeKey = `${trimmedQuery.toLowerCase()}|${exactOnly ? 1 : 0}|${activeTypeFilter}`;
+
+  const [filterState, setFilterState] = useState<FilterState>({ scopeKey, filters: {} });
+  const selectedFilters = useMemo(
+    () => (filterState.scopeKey === scopeKey ? filterState.filters : {}),
+    [filterState, scopeKey]
+  );
+  const filtersSignature = useMemo(() => serializeFilters(selectedFilters), [selectedFilters]);
+  const hasActiveFilters = filtersSignature.length > 0;
+
+  const candidates = useMemo(() => {
+    if (!enabled || trimmedQuery.length < 2) return [];
+    return activeTypeFilter === 'all'
+      ? resolveCandidateTargets(liveMatches, MAX_ALL_MODE_CANDIDATES)
+      : resolveCandidateTargets(filteredLiveMatches, 1);
+  }, [enabled, trimmedQuery, activeTypeFilter, liveMatches, filteredLiveMatches]);
+
+  const candidatesKey = candidates.map((c) => `${c.catalogId}\t${c.dataset}\t${c.sourceLabel}`).join('\n');
+  const stableCandidates = useMemo<FacetTarget[]>(
+    () =>
+      candidatesKey
+        ? candidatesKey.split('\n').map((line) => {
+            const [catalogId, dataset, sourceLabel] = line.split('\t');
+            return { catalogId, dataset, sourceLabel };
+          })
+        : [],
+    [candidatesKey]
+  );
+  const baseKey = `${scopeKey}|${candidatesKey}`;
+  const requestKey = `${baseKey}|${filtersSignature}`;
+
+  const [facetOutcome, setFacetOutcome] = useState<FacetOutcome | null>(null);
+  const [filteredOutcome, setFilteredOutcome] = useState<FilteredOutcome | null>(null);
+  const [loadingFacetsKey, setLoadingFacetsKey] = useState<string | null>(null);
+  const [loadingFilteredKey, setLoadingFilteredKey] = useState<string | null>(null);
+
+  const lockedTarget =
+    hasActiveFilters && facetOutcome && facetOutcome.requestKey.startsWith(`${baseKey}|`)
+      ? facetOutcome.target
+      : null;
+
+  useEffect(() => {
+    if (!enabled || stableCandidates.length === 0) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    setLoadingFacetsKey(requestKey);
+    const resolveClient = async (): Promise<DdkFacetsClient> =>
+      facetsClient ?? (await import('../utils/ddkFacetsClient')).ddkFacetsClient;
+    const loadFacets = async () => {
+      const client = await resolveClient();
+      if (signal.aborted) return;
+      const targets = lockedTarget ? [lockedTarget] : stableCandidates;
+      for (const target of targets) {
+        const result: DdkFacetsResult = await client.fetchFacets(
+          {
+            catalogId: target.catalogId,
+            dataset: target.dataset,
+            query: trimmedQuery,
+            ...(hasActiveFilters ? { filters: selectedFilters } : {}),
+          },
+          { signal }
+        );
+        if (signal.aborted) return;
+        if (result.status !== 'ok') continue;
+        if (hasActiveFilters || hasVisibleFacetValue(result.facets) || targets.length === 1) {
+          setFacetOutcome({ requestKey, target, facets: result.facets });
+          setLoadingFacetsKey(null);
+          return;
+        }
+      }
+      if (!signal.aborted) {
+        setLoadingFacetsKey(null);
+      }
+    };
+
+    loadFacets().catch((err: unknown) => {
+      if (signal.aborted) return;
+      console.warn('[useSearchFacets] facet load aborted unexpectedly:', err);
+      setLoadingFacetsKey(null);
+    });
+
+    let activeFiltered = false;
+    if (hasActiveFilters && lockedTarget) {
+      activeFiltered = true;
+      setLoadingFilteredKey(requestKey);
+      resolveClient()
+        .then((client) => {
+          if (signal.aborted) return null;
+          return client.fetchFilteredMatches(
+            {
+              catalogId: lockedTarget.catalogId,
+              dataset: lockedTarget.dataset,
+              query: trimmedQuery,
+              filters: selectedFilters,
+              limit: FILTERED_SEARCH_LIMIT,
+            },
+            { signal }
+          );
+        })
+        .then((result) => {
+          if (signal.aborted || !result) return;
+          const checked =
+            result.status === 'ok'
+              ? { ...result, matches: recheckMatches(trimmedQuery, result.matches) }
+              : result;
+          setFilteredOutcome({ requestKey, result: checked });
+          setLoadingFilteredKey(null);
+        })
+        .catch((err: unknown) => {
+          if (signal.aborted) return;
+          console.warn('[useSearchFacets] filtered search aborted unexpectedly:', err);
+          setLoadingFilteredKey(null);
+        });
+    }
+
+    return () => {
+      controller.abort();
+      if (activeFiltered) setLoadingFilteredKey((prev) => (prev === requestKey ? null : prev));
+    };
+  }, [
+    enabled,
+    requestKey,
+    trimmedQuery,
+    stableCandidates,
+    lockedTarget,
+    hasActiveFilters,
+    selectedFilters,
+    facetsClient,
+  ]);
+
+  const toggleFilter = useCallback(
+    (field: string, value: string) => {
+      setFilterState((prev) => {
+        const base = prev.scopeKey === scopeKey ? prev.filters : {};
+        const current = base[field] ?? [];
+        const exists = current.includes(value);
+        const nextValues = exists ? current.filter((item) => item !== value) : [...current, value];
+        const nextFilters = { ...base };
+        if (nextValues.length > 0) nextFilters[field] = nextValues;
+        else delete nextFilters[field];
+        return { scopeKey, filters: nextFilters };
+      });
+    },
+    [scopeKey]
+  );
+
+  const clearFilters = useCallback(() => {
+    setFilterState({ scopeKey, filters: {} });
+  }, [scopeKey]);
+
+  const currentOutcome =
+    facetOutcome && facetOutcome.requestKey.startsWith(`${baseKey}|`) ? facetOutcome : null;
+  const activeFilteredResult =
+    hasActiveFilters && filteredOutcome?.requestKey === requestKey ? filteredOutcome.result : null;
+  const filterError =
+    activeFilteredResult?.status === 'unavailable'
+      ? 'Could not apply this filter right now. Showing all matches instead.'
+      : null;
+
+  return {
+    target: currentOutcome?.target ?? null,
+    facets: currentOutcome?.facets ?? [],
+    selectedFilters,
+    hasActiveFilters,
+    loadingFacets: loadingFacetsKey === requestKey,
+    loadingFiltered: hasActiveFilters && loadingFilteredKey === requestKey,
+    filteredMatches: activeFilteredResult?.status === 'ok' ? activeFilteredResult.matches : null,
+    filteredDegraded: activeFilteredResult?.status === 'ok' ? activeFilteredResult.degraded : false,
+    filterError,
+    toggleFilter,
+    clearFilters,
+  };
+}

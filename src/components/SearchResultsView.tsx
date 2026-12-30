@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { ArrowRight, GitBranch, RotateCcw, Search } from 'lucide-react';
 import { clearTracerUrlState, hasTracerUrlState } from '../hooks/useConnectionTracer';
+import { useSearchFacets } from '../hooks/useSearchFacets';
 import { useSearchResults } from '../hooks/useSearchResults';
 import type { EntityArchetypeId } from '../types/navigation';
 import type { InsightDashboard, TopicLens } from '../types/entities';
@@ -13,6 +14,7 @@ import { SearchBar } from './SearchBar';
 import { NameAnswerCards } from './search/NameAnswerCard';
 import { SearchDashboardsSection } from './search/SearchDashboardsSection';
 import { SearchDirectoryMatchesSection } from './search/SearchDirectoryMatchesSection';
+import { SearchFacetFilters } from './search/SearchFacetFilters';
 import { SearchStart } from './search/SearchStart';
 import { AsyncState } from './ui/AsyncState';
 import { Breadcrumb } from './ui/Breadcrumb';
@@ -152,6 +154,78 @@ function buildSearchIntro(results: ReturnType<typeof useSearchResults>): string 
   return results.liveMatches.length > 0
     ? 'The closest matches of each record type, not a full count. Add a word to narrow them down.'
     : 'Finds agencies, lawmakers, judges, committees, laws and organizations by name, lawmakers by state, and bills, rules and orders by number.';
+}
+
+/** Hosts query-conditioned facet chips alongside matching search records. */
+function SearchMatchesWithFacets({
+  query,
+  exactOnly,
+  activeTypeFilter,
+  limit,
+  results,
+  onChangeExactOnly,
+  onOpenArchetype,
+}: {
+  query: string;
+  exactOnly: boolean;
+  activeTypeFilter: string;
+  limit: number;
+  results: ReturnType<typeof useSearchResults>;
+  onChangeExactOnly: (exact: boolean) => void;
+  onOpenArchetype: SearchResultsViewProps['onOpenArchetype'];
+}) {
+  const { liveMatches } = results;
+  const facets = useSearchFacets({
+    query,
+    exactOnly,
+    activeTypeFilter,
+    liveMatches,
+    filteredLiveMatches: results.filteredLiveMatches,
+    enabled: !results.searchLoading && !results.searchError && liveMatches.length > 0,
+  });
+  const effectiveFilteredMatches = facets.filteredMatches ?? results.filteredLiveMatches;
+  const effectivePaginatedMatches = effectiveFilteredMatches.slice(0, limit);
+  const facetFiltersNode = (
+    <SearchFacetFilters
+      target={facets.target}
+      facets={facets.facets}
+      selectedFilters={facets.selectedFilters}
+      loadingFiltered={facets.loadingFiltered}
+      filteredDegraded={facets.filteredDegraded}
+      filterError={facets.filterError}
+      onToggleFilter={facets.toggleFilter}
+      onClearFilters={facets.clearFilters}
+    />
+  );
+
+  return (
+    <SearchDirectoryMatchesSection
+      query={query}
+      liveMatches={liveMatches}
+      filteredLiveMatches={effectiveFilteredMatches}
+      paginatedLiveMatches={effectivePaginatedMatches}
+      totalDirectoryMatches={facets.filteredMatches ? effectiveFilteredMatches.length : liveMatches.length}
+      matchTypeBuckets={results.matchTypeBuckets}
+      activeTypeFilter={activeTypeFilter}
+      exactOnly={exactOnly}
+      onSelectTypeFilter={results.setActiveTypeFilter}
+      onClearFilters={() => {
+        results.setActiveTypeFilter('all');
+        onChangeExactOnly(false);
+        facets.clearFilters();
+      }}
+      onShowMore={results.showMoreMatches}
+      onOpenArchetype={onOpenArchetype}
+      facetFilters={facetFiltersNode}
+      disableTopHighlight={Boolean(facets.filteredMatches)}
+      emptyFilteredMessage={
+        facets.filteredMatches && effectiveFilteredMatches.length === 0
+          ? 'No matching records for these filters.'
+          : undefined
+      }
+      onClearFacetFilters={facets.hasActiveFilters ? facets.clearFilters : undefined}
+    />
+  );
 }
 
 export function SearchResultsView({
@@ -339,21 +413,13 @@ export function SearchResultsView({
       {prioritizeTopics && dashboardsSection}
 
       {!searchError && liveMatches.length > 0 && (
-        <SearchDirectoryMatchesSection
+        <SearchMatchesWithFacets
           query={trimmedQuery}
-          liveMatches={liveMatches}
-          filteredLiveMatches={results.filteredLiveMatches}
-          paginatedLiveMatches={results.paginatedLiveMatches}
-          totalDirectoryMatches={liveMatches.length}
-          matchTypeBuckets={results.matchTypeBuckets}
-          activeTypeFilter={activeTypeFilter}
           exactOnly={exactOnly}
-          onSelectTypeFilter={results.setActiveTypeFilter}
-          onClearFilters={() => {
-            results.setActiveTypeFilter('all');
-            onChangeExactOnly(false);
-          }}
-          onShowMore={results.showMoreMatches}
+          activeTypeFilter={activeTypeFilter}
+          limit={limit}
+          results={results}
+          onChangeExactOnly={onChangeExactOnly}
           onOpenArchetype={onOpenArchetype}
         />
       )}

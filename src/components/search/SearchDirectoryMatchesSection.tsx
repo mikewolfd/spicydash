@@ -1,6 +1,6 @@
 import { safeRecordTree } from '../../utils/entities/publicRecords';
 import { RecordCredits } from '../ui/RecordEvidence';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { ChevronDown, ChevronUp, ExternalLink as ExternalLinkIcon, RotateCcw } from 'lucide-react';
 import type { EntityArchetypeId } from '../../types/navigation';
 import type { LiveSearchMatch } from '../../types/entities';
@@ -42,6 +42,10 @@ export interface SearchDirectoryMatchesSectionProps {
   onClearFilters?: () => void;
   onShowMore: () => void;
   onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
+  facetFilters?: ReactNode;
+  disableTopHighlight?: boolean;
+  emptyFilteredMessage?: string;
+  onClearFacetFilters?: () => void;
 }
 
 interface GroupedDisplayItem {
@@ -465,6 +469,10 @@ export function SearchDirectoryMatchesSection({
   onClearFilters,
   onShowMore,
   onOpenArchetype,
+  facetFilters,
+  disableTopHighlight = false,
+  emptyFilteredMessage,
+  onClearFacetFilters,
 }: SearchDirectoryMatchesSectionProps) {
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
   const displayItems = groupDuplicateCorporateMatches(paginatedLiveMatches);
@@ -544,49 +552,63 @@ export function SearchDirectoryMatchesSection({
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-        {displayItems.map((item, idx) => {
-          const m = item.primary;
-          if (item.isCorporateGroup) {
-            return (
-              <CorporateRegistrationGroupCard
-                key={`${item.groupKey}-${idx}`}
-                groupKey={item.groupKey}
-                primary={m}
-                members={item.members}
-                isExpanded={expandedGroups.has(item.groupKey)}
-                onToggle={toggleGroup}
-                onOpenArchetype={onOpenArchetype}
-              />
-            );
-          }
+      {facetFilters}
 
-          const groupedSams = m.groupedSamRegistrations ?? [];
-          if (groupedSams.length > 0 && !m.externalUrl) {
-            const samGroupKey = `sam-sub:${m.archetype}:${m.key}`;
+      {displayItems.length === 0 && emptyFilteredMessage ? (
+        <div className="rounded-lg border border-line bg-card p-6 text-center text-sm text-ink-secondary">
+          <p>{emptyFilteredMessage}</p>
+          {(onClearFacetFilters ?? onClearFilters) && (
+            <Button variant="secondary" size="compact" onClick={onClearFacetFilters ?? onClearFilters} className="mt-3">
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Clear filters</span>
+            </Button>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {displayItems.map((item, idx) => {
+            const m = item.primary;
+            if (item.isCorporateGroup) {
+              return (
+                <CorporateRegistrationGroupCard
+                  key={`${item.groupKey}-${idx}`}
+                  groupKey={item.groupKey}
+                  primary={m}
+                  members={item.members}
+                  isExpanded={expandedGroups.has(item.groupKey)}
+                  onToggle={toggleGroup}
+                  onOpenArchetype={onOpenArchetype}
+                />
+              );
+            }
+
+            const groupedSams = m.groupedSamRegistrations ?? [];
+            if (groupedSams.length > 0 && !m.externalUrl) {
+              const samGroupKey = `sam-sub:${m.archetype}:${m.key}`;
+              return (
+                <PrimaryWithGroupedSamCard
+                  key={`${m.archetype}-${m.key}-${idx}`}
+                  primary={m}
+                  groupedSams={groupedSams}
+                  groupKey={samGroupKey}
+                  isExpanded={expandedGroups.has(samGroupKey)}
+                  onToggle={toggleGroup}
+                  onOpenArchetype={onOpenArchetype}
+                />
+              );
+            }
+
             return (
-              <PrimaryWithGroupedSamCard
+              <DirectoryMatchCard
                 key={`${m.archetype}-${m.key}-${idx}`}
-                primary={m}
-                groupedSams={groupedSams}
-                groupKey={samGroupKey}
-                isExpanded={expandedGroups.has(samGroupKey)}
-                onToggle={toggleGroup}
+                match={m}
+                isTop={!disableTopHighlight && idx === 0 && activeTypeFilter === 'all' && isClearTopMatch(m, query)}
                 onOpenArchetype={onOpenArchetype}
               />
             );
-          }
-
-          return (
-            <DirectoryMatchCard
-              key={`${m.archetype}-${m.key}-${idx}`}
-              match={m}
-              isTop={idx === 0 && activeTypeFilter === 'all' && isClearTopMatch(m, query)}
-              onOpenArchetype={onOpenArchetype}
-            />
-          );
-        })}
-      </div>
+          })}
+        </div>
+      )}
 
       {filteredLiveMatches.length > paginatedLiveMatches.length && (
         <div className="mt-4 flex justify-start">

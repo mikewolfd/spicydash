@@ -6,6 +6,8 @@
 export const DDK_CATALOG_WEB_URL = 'https://ddk.spicygov.ai/';
 /** Live federated DDK search endpoint (`ddk-search-graph-v2` / cross-catalog). */
 export const DDK_SEARCH_API_URL = 'https://ddk.spicygov.ai/api/search';
+/** Live DDK query-conditioned dataset facets endpoint. */
+export const DDK_FACETS_API_URL = 'https://ddk.spicygov.ai/api/facets';
 /** Live DDK exact-key resolution endpoint. */
 export const DDK_RESOLVE_API_URL = 'https://ddk.spicygov.ai/api/resolve';
 /** Live DDK graph neighbors and shortest-path endpoint. */

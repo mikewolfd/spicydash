@@ -199,7 +199,7 @@ export interface DdkSearchEngineOptions {
 
 export const isAllowedSearchEndpointUrl = isAllowedDdkEndpointUrl;
 
-function normalizeCatalogName(raw: unknown): SearchCatalog | undefined {
+export function normalizeDdkCatalogName(raw: unknown): SearchCatalog | undefined {
   if (typeof raw !== 'string') return undefined;
   if (raw === 'urn:spicy-regs:catalog:public') return 'spicygov';
   if (raw === 'urn:ddk:catalog:civictechdc-spicy-regs') return 'spicyregs';
@@ -296,7 +296,7 @@ export function normalizeDdkSearchResponse(
       : [];
   const { filteredWithheld: _omitted, ...response } = payload;
   const publicResponse = isPublicRecord(response);
-  const topCatalog = normalizeCatalogName(payload.catalog ?? payload.catalogId);
+  const topCatalog = normalizeDdkCatalogName(payload.catalog ?? payload.catalogId);
   const reasons = (Array.isArray(payload.skippedCatalogs) ? payload.skippedCatalogs : [])
     .map((entry) => (isPlainRecord(entry) && typeof entry.reason === 'string' ? entry.reason : ''))
     .filter((reason) => !STANDING_NOTE_RE.test(reason));
@@ -349,7 +349,7 @@ export function normalizeDdkSearchResponse(
           ? row.date.trim()
           : '';
     const source = locator?.catalogId ?? row.catalog ?? row.catalogId;
-    const catalog = source === undefined ? topCatalog ?? fallbackCatalog ?? route.catalog : normalizeCatalogName(source);
+    const catalog = source === undefined ? topCatalog ?? fallbackCatalog ?? route.catalog : normalizeDdkCatalogName(source);
     if (!catalog) continue;
     const useTable = needsTable(route, key);
     if (useTable && catalog !== route.catalog && catalog !== route.otherCatalog) continue;
@@ -382,6 +382,7 @@ export function normalizeDdkSearchResponse(
         title,
         subtitle,
         catalog,
+        dataset: dataset.trim().toLowerCase().replaceAll('_', '-'),
         matchReason,
         ...(credits.length && { credits }),
         rank: { listPlace: i },
