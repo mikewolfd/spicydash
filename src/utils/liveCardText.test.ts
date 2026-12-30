@@ -18,6 +18,8 @@ describe('the line under a live result', () => {
     ['drops coded notes of a court case', 'DASCHLE v. THUNE',
       'DASCHLE v. THUNE · D.S.D. · 0404177 · FJC IDB NOS=441; district=69; disp=12 · SD · fjc_nos_441_civil_rights_voting\nfjcidb4416940404177200411013761 nos441 district69 disp12 fjcnos441civilrightsvoting\nfjc_idb_441:69:4',
       '2004-11-01', '2004-11-01 · D.S.D. · SD'],
+    ['drops a code that the answer cuts off', 'DASCHLE v. THUNE',
+      'DASCHLE v. THUNE · D.S.D. · SD\nfjcidb4416940404177200411013761 nos441\nfjc_idb_', '2004-11-01', '2004-11-01 · D.S.D. · SD'],
     ['shows the day of a time stamp', 'Water Quality Recommendations',
       'Water Quality Recommendations\nEPA-HQ-OW-2018-0855 · EPA · Administrative docket for recommendations.\nepahqow20180855', '2023-05-22T12:49:52Z',
       '2023-05-22 · EPA-HQ-OW-2018-0855 · Administrative docket for recommendations.'],
