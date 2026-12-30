@@ -703,6 +703,7 @@ describe('SearchResultsView', () => {
 
     let liveResolved = false;
     let sawLiteral = false;
+    let filteredPostCalls = 0;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), 'http://localhost');
       if (url.pathname === '/api/facets') {
@@ -716,13 +717,14 @@ describe('SearchResultsView', () => {
         });
       }
       if (url.pathname === '/api/search' && init?.method === 'POST') {
+        filteredPostCalls += 1;
         const body = JSON.parse(String(init.body)) as { searchMode?: string };
         sawLiteral = body.searchMode === 'literal';
         // Filtered response omits withdrawn flag for g-withdrawn learned earlier.
         return Response.json({
           results: [
             {
-              title: 'Public Grant',
+              title: 'Public Grant (FL filtered)',
               locator: {
                 catalogId: 'eavs-clc',
                 dataset: 'irs-990-election-grants-2021-2025',
@@ -776,7 +778,8 @@ describe('SearchResultsView', () => {
     const flChip = await screen.findByRole('button', { name: /^FL/ });
     assert.equal(facetCallsDuringPending, 0);
     fireEvent.click(flChip);
-    await screen.findByText('Public Grant');
+    await screen.findByText('Public Grant (FL filtered)');
+    assert.equal(filteredPostCalls, 1);
     assert.ok(screen.queryByText('Suppressed Earlier Grant') === null);
     assert.equal(sawLiteral, false);
   });
