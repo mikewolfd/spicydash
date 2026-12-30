@@ -68,7 +68,7 @@ export interface SearchRankSignals {
   publicLaw?: string;
   /** Place in a list that arrived already ordered, from 0. It decides only between equal scores. */
   listPlace?: number;
-  /** Normalized backend relevance score (calibrated [0, ~3], or legacy BM25 mapped via raw / (raw + 12)). */
+  /** Normalized backend relevance score (calibrated [0, 3], legacy BM25 `(3 * raw) / (raw + 12)`, or > 3 via `3 + (raw - 3) / (raw + 9)`). */
   liveScore?: number;
 }
 

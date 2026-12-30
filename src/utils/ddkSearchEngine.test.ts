@@ -743,9 +743,9 @@ describe('unified ranking, repeat-title damping, and cross-catalog dedupe', () =
           score: 1.5,
           locator: { catalogId: 'spicygov', dataset: 'congress-bills', primaryKey: { bill_id: '119-hr-15' } },
         },
-        // Unscored row must remain strictly subordinate to scored BM25 hits.
+        // Unscored row must remain strictly subordinate to scored BM25 hits even when its title starts with the query.
         {
-          title: 'Unscored Hearing',
+          title: 'Dual Eligible Hearing',
           locator: { catalogId: 'spicygov', dataset: 'hearing-transcripts', primaryKey: { package_id: 'CHRG-119h1' } },
         },
       ],

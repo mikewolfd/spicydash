@@ -242,12 +242,9 @@ export function mergeSearchMatchesSafely(
         factor = REPEAT_TITLE_DAMPING[Math.min(occ, REPEAT_TITLE_DAMPING.length - 1)];
       }
       const dampedLiveScore = entry.baseScore * factor;
-      const passLiveScore = entry.item.match.rank?.liveScore !== undefined || entry.item.match.rank === undefined;
       const unifiedScore = scoreMatchRelevance(
         query,
-        passLiveScore
-          ? { ...entry.item.match, rank: { ...entry.item.match.rank, liveScore: dampedLiveScore } }
-          : entry.item.match,
+        { ...entry.item.match, rank: { ...entry.item.match.rank, liveScore: dampedLiveScore } },
         parsed
       );
       return { ...entry, dampedLiveScore, unifiedScore };
