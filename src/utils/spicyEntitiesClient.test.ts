@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import os from 'node:os';
@@ -2912,7 +2913,27 @@ interface SchemaContractJson {
   forbiddenTablePrefixes: string[];
 }
 
-test('schema_contract.v1.json offline drift gate (and live sibling parity when available)', () => {
+const SCHEMA_FILE = 'src/spicyentities/data/schema_contract.v1.json';
+
+/** Use the sibling's local file for development. If its clean main branch is strictly
+ * behind, check the newer, already fetched schema without updating the checkout. */
+function readSiblingSchema(root: string, t: TestContext): string {
+  const local = () => readFileSync(path.join(root, SCHEMA_FILE), 'utf8');
+  if (!existsSync(path.join(root, '.git'))) return local();
+  const status = spawnSync('git', [
+    '--no-optional-locks', 'status', '--porcelain=v2', '--branch', '--', SCHEMA_FILE,
+  ], { cwd: root, encoding: 'utf8' });
+  if (status.status !== 0) return local();
+  const lines = status.stdout.trimEnd().split('\n');
+  if (!lines.includes('# branch.head main') || !lines.includes('# branch.upstream origin/main') ||
+      !lines.some((line) => /^# branch\.ab \+0 -[1-9]\d*$/.test(line)) ||
+      lines.some((line) => !line.startsWith('# '))) return local();
+
+  t.diagnostic('SpicyEntities main is behind with no schema edits. Checking the fetched origin/main schema.');
+  return execFileSync('git', ['show', `refs/remotes/origin/main:${SCHEMA_FILE}`], { cwd: root, encoding: 'utf8' });
+}
+
+test('schema_contract.v1.json offline drift gate (and live sibling parity when available)', (t) => {
   // 1. Canonical 6 relationship families in exact display order
   assert.deepEqual(
     RELATIONSHIP_FAMILIES.map((f) => f.id),
@@ -3103,13 +3124,9 @@ test('schema_contract.v1.json offline drift gate (and live sibling parity when a
   assert.deepEqual([...FORBIDDEN_TABLE_PREFIXES], ['quarantine']);
 
   // 5. Live 100% parity against local sibling spicyentities/src/spicyentities/data/schema_contract.v1.json when present
-  const candidatePaths = [
-    path.resolve(process.cwd(), '../spicyentities/src/spicyentities/data/schema_contract.v1.json'),
-    path.resolve(process.cwd(), '../../spicyentities/src/spicyentities/data/schema_contract.v1.json'),
-  ];
-  const contractPath = candidatePaths.find((candidate) => existsSync(candidate));
-  if (contractPath) {
-    const contract = JSON.parse(readFileSync(contractPath, 'utf8')) as SchemaContractJson;
+  const sibling = ['../spicyentities', '../../spicyentities'].find((root) => existsSync(path.join(root, SCHEMA_FILE)));
+  if (sibling) {
+    const contract = JSON.parse(readSiblingSchema(sibling, t)) as SchemaContractJson;
     assert.equal(contract.schemaVersion, 'spicyentities.schema_contract.v1');
     assert.deepEqual(
       RELATIONSHIP_FAMILIES.map((f) => ({

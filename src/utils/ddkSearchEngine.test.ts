@@ -1176,6 +1176,48 @@ describe('calibrated_v1 and rolling upgrades', () => {
     assert.deepEqual(matches.map((m) => m.key), ['repeat-0', 'distinct', 'repeat-1', 'repeat-2', 'repeat-3', 'repeat-4', 'repeat-5']);
   });
 
+  it('keeps a capped legacy hit ahead of body hits in the same catalog at the result limit', () => {
+    const titles = Array.from({ length: 4 }, (_, i) => ({
+      ...bill, key: `title-${i}`, rank: rank(1, 1 - i / 10),
+    }));
+    for (const tier of [2, 3]) {
+      const { candidates } = normalizeDdkSearchResponse({ rows: [
+        ...titles, { ...bill, key: 'legacy', score: 2 }, { ...bill, key: 'body', rank: rank(tier, 2) },
+      ] });
+      const expected = [...titles.map((row) => row.key), 'legacy', 'body'];
+      for (const limit of [5, 6]) {
+        const matches = mergeSearchMatchesSafely([], candidates, { limit, maxPerCatalog: 4 });
+        assert.deepEqual(matches.map((m) => m.key), expected.slice(0, limit));
+      }
+    }
+  });
+
+  it('keeps a capped legacy hit ahead of an uncapped body hit from another catalog', () => {
+    const legacy = Array.from({ length: 5 }, (_, i) => ({
+      ...bill, title: `Bill ${i}`, key: `legacy-${i}`, score: 2 - i / 10,
+    }));
+    const rule = { dataset: 'federal-register', key: '2026-10101', title: 'Water rule' };
+    for (const tier of [2, 3]) {
+      const { candidates } = normalizeDdkSearchResponse({ rows: [...legacy, { ...rule, rank: rank(tier, 2) }] });
+      const expected = [...legacy.map((row) => row.key), rule.key];
+      for (const limit of [5, 6]) {
+        const matches = mergeSearchMatchesSafely([], candidates, { limit, maxPerCatalog: 4 });
+        assert.deepEqual(matches.map((m) => m.key), expected.slice(0, limit));
+      }
+    }
+  });
+
+  it('leaves legacy-only overflow until after the remaining local matches', () => {
+    const { candidates } = normalizeDdkSearchResponse({ rows: Array.from({ length: 5 }, (_, i) => ({
+      ...bill, key: `legacy-${i}`, score: 2 - i / 10,
+    })) });
+    const local = normalizeDdkSearchResponse({ rows: Array.from({ length: 6 }, (_, i) => ({
+      dataset: 'federal-register', key: `local-${i}`, title: `Local rule ${i}`,
+    })) }).candidates.map(({ match }) => match);
+    const matches = mergeSearchMatchesSafely(local, candidates, { limit: 11, maxPerCatalog: 4 });
+    assert.deepEqual(matches.slice(-3).map((m) => m.key), ['local-4', 'local-5', 'legacy-4']);
+  });
+
   it('keeps the better mirror rank and edition count on the native record', () => {
     const { candidates } = normalizeDdkSearchResponse({ rows: [
       { dataset: 'federal-register-documents', catalog: 'spicygov', title: 'Water', key: '2026-10101',

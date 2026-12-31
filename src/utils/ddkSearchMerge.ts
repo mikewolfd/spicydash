@@ -125,8 +125,9 @@ function withEditionInfo(match: LiveSearchMatch, source?: LiveSearchMatch): Live
   return { ...match, groupId, groupSize, collapsedCount, duplicateCount, collapsedCountIsLowerBound };
 }
 
-/** A soft catalog cap can defer a title within its tier, never behind a body hit. */
+/** A soft catalog cap can defer a result within its tier, never behind a lower tier. */
 function* catalogTurns(entries: readonly LiveEntry[], atCap: (match: LiveSearchMatch) => boolean) {
+  const hasLowerCalibrated = entries.some(({ tier }) => tier !== undefined && tier >= 2);
   let tier = entries[0]?.tier;
   let deferred: LiveSearchMatch[] = [];
   for (const entry of entries) {
@@ -137,8 +138,8 @@ function* catalogTurns(entries: readonly LiveEntry[], atCap: (match: LiveSearchM
     }
     const { match } = entry.item;
     if (!atCap(match)) yield match;
-    else if (tier !== undefined) deferred.push(match);
-    // Uncalibrated overflow still waits for the final fill pass, after local matches.
+    // Only leave legacy overflow for the final fill pass when no lower tier follows.
+    else if (tier !== undefined || hasLowerCalibrated) deferred.push(match);
   }
   yield* deferred;
 }
