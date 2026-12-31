@@ -1,57 +1,115 @@
 import { useEffect, useId, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { DDK_GRAPH_API_URL } from '../../config/catalogUrls';
+import { cfrCitationOf, cfrKeyOf } from '../../data/cfrCitations';
+import { usCodeCitationOf, usCodeKeyOf } from '../../data/usCodeCitations';
 import type { LiveSearchMatch } from '../../types/entities';
 import { buildAppRouteHash, buildDestinationHref } from '../../utils/destinationModel';
-import type { queryDdkGraphNeighbors } from '../../utils/entities/ddkGraphClient';
+import type { queryDdkGraphNeighbors, queryDdkGraphTwoHopRecords } from '../../utils/entities/ddkGraphClient';
 import { containsLead, creditsOf } from '../../utils/entities/publicRecords';
-import { findRecordPage } from '../../utils/officialRecordLinks';
+import { findRecordPage, type RecordPage } from '../../utils/officialRecordLinks';
 import { TtlCache } from '../../utils/ttlCache';
 import { ProvenanceBadge, RecordCredits } from '../ui/RecordEvidence';
 
 type Neighbors = Awaited<ReturnType<typeof queryDdkGraphNeighbors>>['neighbors'];
+type TwoHopRecords = Awaited<ReturnType<typeof queryDdkGraphTwoHopRecords>>;
 const neighborsCache = new TtlCache<Neighbors>({ ttlMs: 60_000, maxEntries: 64 });
 const datasetLabels: Record<string, string> = {
   dockets: 'Docket',
+  'agency-registry-organizations': 'Federal agency',
+  'lobbying-filings': 'Lobbying filing',
+  'lobbying-activities': 'Lobbying activity',
   'oira-reviews': 'OIRA Review',
   'unified-agenda': 'Unified Agenda',
   'federal-register': 'Federal Register',
   'federal-register-documents': 'Federal Register',
 };
 
-function neighborDescription({ target, edgeId }: Neighbors[number]): string {
-  if (target.label?.trim()) return target.label.trim();
-  const dataset = target.dataset.toLowerCase().replaceAll('_', '-');
-  const name = Object.hasOwn(datasetLabels, dataset) ? datasetLabels[dataset]
-    : (dataset || edgeId.split(':').at(-1) || 'record').replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-  return `${name} · ${target.key.join(' · ')}`;
+function graphRecordPage(dataset: string, key: string): RecordPage | undefined {
+  if (dataset === 'agency-registry-organizations') return { kind: 'archetype', archetype: 'federal-agency', key };
+  if ((dataset === 'federal-register' || dataset === 'federal-register-documents') &&
+      /^(?:[a-z]\d-)?\d{4}-\d{1,5}$/i.test(key)) return { kind: 'archetype', archetype: 'federal-rule', key };
+  return findRecordPage(key, dataset);
 }
 
-function RelatedRecordLinks({ neighbors }: { neighbors: Neighbors }) {
-  if (!neighbors.length) return <p role="status">No related records available.</p>;
+function recordLink({ target, edgeId }: Neighbors[number]) {
+  const dataset = target.dataset.toLowerCase().replaceAll('_', '-').replace(/^[a-z0-9-]+:/, '');
+  const [primary, ...secondary] = target.key.map((part) => String(part).trim());
+  const label = target.label?.trim();
+  // The first two columns identify a CFR part or a U.S. Code section. Later columns describe the edition.
+  const part = dataset === 'cfr-parts' && secondary.length ? cfrKeyOf(`${primary} CFR Part ${secondary[0]}`) : undefined;
+  const section = (dataset === 'usc-section-names' || dataset === 'usc-oracle-sections') && secondary.length
+    ? usCodeKeyOf(`${primary} U.S.C. ${secondary[0]}`) : undefined;
+  const cfr = dataset === 'cfr-parts' ? part ?? cfrKeyOf(primary) ?? cfrKeyOf(label ?? '') : undefined;
+  const key = cfr ?? section ?? primary;
+  const page = graphRecordPage(dataset, key);
+  const href = (page && buildDestinationHref(page)) ?? buildAppRouteHash({ kind: 'results', query: key });
+  const name = Object.hasOwn(datasetLabels, dataset) ? datasetLabels[dataset]
+    : (dataset || edgeId.split(':').at(-1) || 'record').replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  const detail = secondary.slice(part || section ? 1 : 0).filter(Boolean).join(' · ');
+  return {
+    href, label: label || (cfr ? cfrCitationOf(cfr) : section ? usCodeCitationOf(section) : `${name} · ${key}`),
+    detail: detail && dataset === 'unified-agenda' ? `Edition ${detail}` : detail,
+  };
+}
+
+function GraphRecordLink({ hop, path }: { hop: Neighbors[number]; path?: TwoHopRecords[number] }) {
+  const { href, label, detail } = recordLink(hop);
+  const relationship = hop.edgeId.split(':').at(-1)?.replace(/[-_]+/g, ' ');
   return (
-    <ul className="flex flex-wrap gap-2">
-      {neighbors.map((hop) => {
-        const { target, edgeId, direction } = hop;
-        const key = target.key.join('::');
-        const page = findRecordPage(key, target.dataset);
-        const href = (page && buildDestinationHref(page)) ?? buildAppRouteHash({ kind: 'results', query: key });
-        const relationship = edgeId.split(':').at(-1)?.replace(/[-_]+/g, ' ');
-        return (
-          <li key={JSON.stringify([edgeId, direction, target.dataset, target.key])}>
-            <a
-              className="inline-flex min-h-11 items-center rounded-lg border border-line bg-card px-3 py-1 font-semibold text-link hover:underline"
-              href={href}
-              title={relationship}
-            >
-              {neighborDescription(hop)}
-            </a>
-            {containsLead(hop) && <ProvenanceBadge tier="HYPOTHESIS_SIGNAL" />}
-            <RecordCredits credits={creditsOf(hop)} />
-          </li>
-        );
-      })}
-    </ul>
+    <li>
+      <a
+        className="inline-flex min-h-11 flex-col items-start justify-center rounded-lg border border-line bg-card px-3 py-1 font-semibold text-link hover:underline"
+        href={href}
+        title={relationship}
+      >
+        <span>{label}</span>
+        {detail && <span className="rounded-md bg-subtle px-1 font-normal text-ink-secondary">{detail}</span>}
+      </a>
+      {path && <span className="block">Via {recordLink(path.via).label}</span>}
+      {(path?.lead ?? containsLead(hop)) && <ProvenanceBadge tier="HYPOTHESIS_SIGNAL" />}
+      <RecordCredits credits={path?.credits ?? creditsOf(hop)} />
+    </li>
+  );
+}
+
+function linkKey({ edgeId, direction, target }: Neighbors[number]) {
+  return JSON.stringify([edgeId, direction, target.externalCatalog, target.dataset, target.key]);
+}
+
+function RelatedRecordLinks({ neighbors, catalog, dataset, graphKey }: {
+  neighbors: Neighbors; catalog: string; dataset: string; graphKey: string;
+}) {
+  const [paths, setPaths] = useState<TwoHopRecords | 'loading' | 'unavailable'>();
+  if (!neighbors.length) return <p role="status">No related records available.</p>;
+  async function showTwoSteps() {
+    setPaths('loading');
+    try {
+      const { queryDdkGraphTwoHopRecords } = await import('../../utils/entities/ddkGraphClient');
+      setPaths(await queryDdkGraphTwoHopRecords(DDK_GRAPH_API_URL, { dataset, key: JSON.parse(graphKey) }, { catalogId: catalog }));
+    } catch {
+      // Expected: a catalog may support direct links without verified paths.
+      setPaths('unavailable');
+    }
+  }
+  return (
+    <>
+      <ul className="flex flex-wrap gap-2">
+        {neighbors.map((hop) => <GraphRecordLink key={linkKey(hop)} hop={hop} />)}
+      </ul>
+      {!paths && (
+        <button type="button" className="min-h-11 cursor-pointer font-semibold text-link hover:underline" onClick={showTwoSteps}>
+          Show records two steps away
+        </button>
+      )}
+      {paths === 'loading' && <p role="status">Loading connections…</p>}
+      {paths === 'unavailable' && <p role="status">Couldn’t verify two-step connections.</p>}
+      {Array.isArray(paths) && (paths.length ? (
+        <ul aria-label="Records two steps away" className="mt-2 flex flex-wrap gap-2">
+          {paths.map((path) => <GraphRecordLink key={linkKey(path.hop)} hop={path.hop} path={path} />)}
+        </ul>
+      ) : <p role="status">No records found two steps away.</p>)}
+    </>
   );
 }
 
@@ -94,7 +152,9 @@ export function RelatedRecordsPanel({ match, autoExpand }: { match: LiveSearchMa
         <ChevronDown aria-hidden="true" className={`h-4 w-4 ${open ? 'rotate-180' : ''}`} />
       </button>
       <div id={region} hidden={!open} className="pb-2">
-        {open && (neighbors ? <RelatedRecordLinks neighbors={neighbors} /> : <p role="status">Loading related records…</p>)}
+        {open && dataset && (neighbors
+          ? <RelatedRecordLinks neighbors={neighbors} catalog={catalog} dataset={dataset} graphKey={key} />
+          : <p role="status">Loading related records…</p>)}
       </div>
     </div>
   );

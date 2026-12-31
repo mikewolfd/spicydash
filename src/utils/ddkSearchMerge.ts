@@ -3,19 +3,23 @@
  * for live DDK search candidates combined with local `siteSearch` matches.
  */
 import type { LiveSearchMatch } from '../types/entities.ts';
+import { isFiniteNumber, isPlainRecord } from './entities/transport.ts';
 import { safeRecordTree } from './entities/publicRecords.ts';
 import { normalizeAliasKey, parseStructuredQuery } from './searchQuery.ts';
 import {
+  cmpNum,
+  compareOrdinal,
   normalizeLiveScore,
   scoreMatchRelevance,
   searchRecordKey,
   toPublicSearchMatch,
   type RankableSearchMatch,
+  type SearchRankSignals,
 } from './searchRanking.ts';
 
 const DEFAULT_LIVE_LIMIT = 48;
 const DEFAULT_MAX_PER_CATALOG = 18;
-const REPEAT_TITLE_DAMPING = [1, 0.58, 0.38, 0.25] as const;
+const REPEAT_TITLE_DAMPING = [1, 0.62, 0.42, 0.30] as const;
 const MAX_LIVE_PER_LOCAL_ROUND = 4;
 const CORPORATE_SUFFIX_RE = /\s+(?:inc|incorporated|corp|corporation|llc|llp|co|company|ltd)$/;
 const OVERLAPPING_CATALOG_PAIR: ReadonlySet<string> = new Set(['spicygov', 'spicyregs']);
@@ -99,9 +103,23 @@ function isPinnedNameMatch(match: LiveSearchMatch, normQ: string): boolean {
   return base === normQ;
 }
 
+export function calibratedRank(raw: unknown): SearchRankSignals['calibrated'] {
+  if (!isPlainRecord(raw)) return undefined;
+  const { tier, score, effectiveScore, plane } = raw;
+  if (tier !== 0 && tier !== 1 && tier !== 2 && tier !== 3) return undefined;
+  if (!isFiniteNumber(score) || score < 0 || score > 1) return undefined;
+  if (!isFiniteNumber(effectiveScore) || effectiveScore < 0 || effectiveScore > 2) return undefined;
+  if (plane !== 'exact' && plane !== 'sparse' && plane !== 'dense' && plane !== 'hybrid' && plane !== 'passage') {
+    return undefined;
+  }
+  return { tier, score, effectiveScore, plane };
+}
+
 interface LiveEntry {
   item: DdkSearchRowCandidate;
-  tier?: number;
+  tier: number;
+  calibrated: boolean;
+  positive: boolean;
   primaryId: boolean;
   baseScore: number;
   listPlace: number;
@@ -111,41 +129,61 @@ const DAY_MS = 86_400_000;
 
 function utcSearchDay(value?: string | Date): number {
   if (value instanceof Date) return Math.floor(value.getTime() / DAY_MS);
-  if (!value || !/^\d{4}(-\d{2}-\d{2})?$/.test(value)) return NaN;
-  const iso = value.length === 4 ? value + '-01-01' : value;
-  const day = Date.parse(iso + 'T00:00:00Z');
-  // JavaScript otherwise rolls February 30 into March.
-  return Number.isFinite(day) && new Date(day).toISOString().slice(0, 10) === iso ? day / DAY_MS : NaN;
+  if (!value) return NaN;
+  const iso = /^\d{4}$/.test(value) ? value + '-01-01' : value;
+  const parts = /^(\d{4}-\d{2}-\d{2})(?:[T ]((?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?)(Z|[+-]\d{2}:?\d{2})?)?$/.exec(iso);
+  if (!parts) return NaN;
+  const [, date, time, zone] = parts;
+  const day = Date.parse(date + 'T00:00:00Z');
+  // Validate the calendar day before applying a timestamp's UTC offset.
+  if (!Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== date) return NaN;
+  return time ? Math.floor(Date.parse(date + 'T' + time + (zone ?? 'Z')) / DAY_MS) : day / DAY_MS;
+}
+
+/** Keep the public date at day or year precision, using the same UTC day as ranking. */
+export function searchPublicationDay(value: string): string | undefined {
+  if (value.length <= 10) return value || undefined;
+  const day = utcSearchDay(value);
+  return Number.isFinite(day) ? new Date(day * DAY_MS).toISOString().slice(0, 10) : undefined;
 }
 
 /** thm_ux2 changes only the within-tier comparison. It never rewrites a score from the index. */
 function scoreLiveEntry(item: DdkSearchRowCandidate, today: number): LiveEntry {
   const { rank, date } = item.match;
-  const calibrated = rank?.calibrated;
-  const tier = calibrated?.tier;
-  const primaryId = tier === 0 && calibrated?.plane === 'exact';
+  const calibrated = calibratedRank(rank?.calibrated);
+  const tier = calibrated?.tier ?? 3;
   const baseScore = calibrated?.effectiveScore ?? normalizeLiveScore(rank?.liveScore ?? item.score);
+  const positive = calibrated ? calibrated.score > 0 : Number.isFinite(baseScore) && baseScore > 0;
+  const primaryId = positive && tier === 0 && calibrated?.plane === 'exact';
   const ageDays = Math.max(0, today - utcSearchDay(date));
-  const boost = item.recencyPolicy !== 'none' && !primaryId && baseScore > 0 &&
-    item.score > 0 && calibrated?.score !== 0 && Number.isFinite(ageDays)
-    ? 0.12 / (1 + ageDays / 365) : 0;
-  return { item, tier, primaryId, baseScore: baseScore + boost, listPlace: rank?.listPlace ?? 0 };
+  const boost = item.recencyPolicy !== 'none' && !primaryId && positive && baseScore > 0 &&
+    item.score > 0 && Number.isFinite(ageDays) ? 0.12 / (1 + ageDays / 365) : 0;
+  return { item, tier, calibrated: !!calibrated, positive, primaryId, baseScore: baseScore + boost, listPlace: rank?.listPlace ?? 0 };
 }
 
-// During rollout, keep legacy results together between verified titles and body hits.
-// Their relevance scores have no common scale with calibrated scores.
 function compareTiers(a: LiveEntry, b: LiveEntry): number {
-  if (a.tier === undefined) return b.tier === undefined ? 0 : b.tier < 2 ? 1 : -1;
-  if (b.tier === undefined) return a.tier < 2 ? -1 : 1;
-  return a.tier - b.tier || Number(b.primaryId) - Number(a.primaryId);
+  return Number(b.positive) - Number(a.positive) || a.tier - b.tier || Number(b.primaryId) - Number(a.primaryId);
 }
 
-function breakLiveTie(a: LiveEntry, b: LiveEntry): number {
-  if (a.tier === undefined) return a.listPlace - b.listPlace;
+function compareBaseScore(a: LiveEntry, b: LiveEntry): number {
   const left = a.item.match;
   const right = b.item.match;
-  return left.key.localeCompare(right.key) || left.catalog.localeCompare(right.catalog) ||
-    (left.dataset ?? '').localeCompare(right.dataset ?? '') || a.listPlace - b.listPlace;
+  return cmpNum(a.baseScore, b.baseScore) ||
+    // Keep legacy list order without changing tie rules based on the other row.
+    cmpNum(a.calibrated ? 0 : -a.listPlace, b.calibrated ? 0 : -b.listPlace) ||
+    compareOrdinal(left.key, right.key) || compareOrdinal(left.catalog, right.catalog) ||
+    compareOrdinal(left.dataset ?? '', right.dataset ?? '') || cmpNum(-a.listPlace, -b.listPlace);
+}
+
+function compareBase(a: LiveEntry, b: LiveEntry): number {
+  return compareTiers(a, b) || compareBaseScore(a, b);
+}
+
+type RankedEntry = LiveEntry & { dampedLiveScore: number; unifiedScore: number };
+
+export function compareLiveEntries(a: RankedEntry, b: RankedEntry): number {
+  return compareTiers(a, b) || cmpNum(a.unifiedScore, b.unifiedScore) ||
+    cmpNum(a.dampedLiveScore, b.dampedLiveScore) || compareBaseScore(a, b);
 }
 
 function withEditionInfo(match: LiveSearchMatch, source?: LiveSearchMatch): LiveSearchMatch {
@@ -184,46 +222,38 @@ function rankLiveEntries(entries: LiveEntry[], query: string, dampRepeatedTitles
   return entries
     .map((entry) => {
       let factor = 1;
-      if (dampRepeatedTitles) {
+      if (dampRepeatedTitles && entry.tier !== 0 && !(Number(entry.item.match.groupId) > 0)) {
         const title = titleDampKey(entry.item.match);
-        const dampKey = title && `${entry.tier ?? 'legacy'}:${title}`;
+        const dampKey = title && `${entry.tier}:${title}`;
         const occ = dampKey ? (titleCounts.get(dampKey) ?? 0) : 0;
         if (dampKey) titleCounts.set(dampKey, occ + 1);
         factor = REPEAT_TITLE_DAMPING[Math.min(occ, REPEAT_TITLE_DAMPING.length - 1)];
       }
       const dampedLiveScore = entry.baseScore * factor;
-      const unifiedScore = entry.tier !== undefined ? dampedLiveScore : scoreMatchRelevance(
-        query,
-        { ...entry.item.match, rank: { ...entry.item.match.rank, liveScore: dampedLiveScore } },
-        parsed
-      );
+      const unifiedScore = entry.calibrated ? dampedLiveScore :
+        scoreMatchRelevance(query, entry.item.match, parsed, dampedLiveScore);
       return { ...entry, dampedLiveScore, unifiedScore };
     })
-    .sort((a, b) =>
-      compareTiers(a, b) ||
-      b.unifiedScore - a.unifiedScore ||
-      b.dampedLiveScore - a.dampedLiveScore ||
-      b.baseScore - a.baseScore || breakLiveTie(a, b)
-    );
+    .sort(compareLiveEntries);
 }
 
 /** A soft catalog cap can defer a result within its tier, never behind a lower tier. */
 function* catalogTurns(entries: readonly LiveEntry[], atCap: (match: LiveSearchMatch) => boolean) {
-  const hasLowerCalibrated = entries.some(({ tier }) => tier !== undefined && tier >= 2);
-  let tier = entries[0]?.tier;
+  const legacyOnly = entries.every((entry) => !entry.calibrated);
+  let first = entries[0];
   let deferred: LiveSearchMatch[] = [];
   for (const entry of entries) {
-    if (tier !== entry.tier) {
+    if (compareTiers(first, entry)) {
       yield* deferred;
       deferred = [];
-      tier = entry.tier;
+      first = entry;
     }
     const { match } = entry.item;
     if (!atCap(match)) yield match;
-    // Only leave legacy overflow for the final fill pass when no lower tier follows.
-    else if (tier !== undefined || hasLowerCalibrated) deferred.push(match);
+    else deferred.push(match);
   }
-  yield* deferred;
+  // Preserve local turns before the final fill on legacy-only lists.
+  if (!legacyOnly) yield* deferred;
 }
 
 /**
@@ -273,7 +303,7 @@ export function mergeSearchMatchesSafely(
     const live = seenLiveById.get(recKey);
     const source = live?.item.match;
     const match = toPublicSearchMatch(withEditionInfo(native, source));
-    if (live?.tier === 0) match.liveIdMatch = true;
+    if (live?.positive && live.tier === 0) match.liveIdMatch = true;
     if (source?.dataset && !match.dataset && source.catalog === match.catalog) {
       match.dataset = source.dataset;
       match.graphKey = source.graphKey;
@@ -301,10 +331,18 @@ export function mergeSearchMatchesSafely(
   const baseSortedLive: LiveEntry[] = liveCandidates
     .filter(({ match }) => safeRecordTree(match))
     .map((item) => scoreLiveEntry(item, today))
-    .sort((a, b) => compareTiers(a, b) || b.baseScore - a.baseScore || breakLiveTie(a, b));
+    .sort(compareBase);
 
   const dedupedLive: LiveEntry[] = [];
   const seenMirrors = new Map<string, LiveEntry>();
+  let replaced = false;
+  // Both maps and the ordered list refer to this entry. Replace all its ranking
+  // signals together, then restore base order before counting repeated titles.
+  function replaceNative(existing: LiveEntry, incoming: LiveEntry) {
+    const match = withEditionInfo(incoming.item.match, existing.item.match);
+    Object.assign(existing, incoming, { item: { ...incoming.item, match } });
+    replaced = true;
+  }
 
   for (const entry of baseSortedLive) {
     const recKey = resultKey(entry.item.match);
@@ -312,9 +350,8 @@ export function mergeSearchMatchesSafely(
     if (existingById) {
       const current = existingById.item.match;
       const incoming = entry.item.match;
-      const match = preferNativeMatch(current, incoming)
-        ? withEditionInfo(incoming, current) : withEditionInfo(current, incoming);
-      existingById.item = { ...existingById.item, match };
+      if (preferNativeMatch(current, incoming)) replaceNative(existingById, entry);
+      else existingById.item = { ...existingById.item, match: withEditionInfo(current, incoming) };
       recordCredits(recKey, incoming.credits);
       continue;
     }
@@ -329,8 +366,7 @@ export function mergeSearchMatchesSafely(
           activeCredits.delete(oldRecKey);
         }
         recordCredits(recKey, entry.item.match.credits);
-        existingMirror.item = { ...entry.item, match: withEditionInfo(entry.item.match, existingMirror.item.match) };
-        existingMirror.listPlace = Math.min(existingMirror.listPlace, entry.listPlace);
+        replaceNative(existingMirror, entry);
         seenLiveById.delete(oldRecKey);
         seenLiveById.set(recKey, existingMirror);
       } else {
@@ -345,6 +381,8 @@ export function mergeSearchMatchesSafely(
     dedupedLive.push(entry);
   }
 
+  if (replaced) dedupedLive.sort(compareBase);
+
   const pinnedNameFallback: LiveSearchMatch[] = [];
   const restFallback: LiveSearchMatch[] = [];
   for (const m of fallbackMatches) {
@@ -352,7 +390,7 @@ export function mergeSearchMatchesSafely(
     if (m.identifierMatched) pushIfNew(m);
     else if (isPinnedNameMatch(m, normQ)) pinnedNameFallback.push(m);
     // A partial local copy must not pull a calibrated body hit ahead of a title.
-    else if (seenLiveById.get(resultKey(m))?.tier === undefined) restFallback.push(m);
+    else if (!seenLiveById.get(resultKey(m))?.calibrated) restFallback.push(m);
   }
 
   // Emit IDs before applying the soft cap or taking turns with partial local matches.
@@ -362,8 +400,9 @@ export function mergeSearchMatchesSafely(
     const mirrorKey = crossCatalogMirrorKey(entry.item.match);
     return !(mirrorKey && seenMergedMirrors.has(mirrorKey) && seenMergedMirrors.get(mirrorKey) !== entry.item.match.catalog);
   };
-  const ids = dedupedLive.filter((entry) => entry.tier === 0 && eligible(entry));
-  for (const entry of rankLiveEntries(ids, query, dampRepeatedTitles)) {
+  // IDs are already in base order and never receive a title discount.
+  for (const entry of dedupedLive) {
+    if (!entry.positive || entry.tier !== 0 || !eligible(entry)) continue;
     if (merged.length >= limit) return merged;
     pushIfNew(entry.item.match);
   }

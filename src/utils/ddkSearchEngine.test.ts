@@ -839,13 +839,13 @@ describe('unified ranking, repeat-title damping, and cross-catalog dedupe', () =
     );
     const coalitionCount = merged.filter((m) => m.title === 'THE DUAL ELIGIBLE COALITION').length;
     assert.ok(coalitionCount <= 2, `expected <= 2 repeated-title filings in Top 10, got ${coalitionCount}`);
-    // Copy 0 at 1.0x (1.98*80+9=167.4 -> #5); copy 1 at 0.58x (1.96*0.58*80+9=99.94 < 1.2*80+21.5=117.5 -> #10).
+    // Copy 0 at 1.0x ranks #5 (1.98*80+9=167.4). Copy 1 at 0.62x ranks #10 (1.96*0.62*80+9≈106.22 < 117.5).
     assert.equal(coalitionCount, 2);
     assert.equal(merged[4].title, 'THE DUAL ELIGIBLE COALITION');
     assert.equal(merged[9].title, 'THE DUAL ELIGIBLE COALITION');
   });
 
-  it('caps even top-scoring repeated titles with 1.0 / 0.58 / 0.38 / 0.25 damping across sibling tables', () => {
+  it('caps even top-scoring repeated titles with 1.0 / 0.62 / 0.42 / 0.30 damping across sibling tables', () => {
     const repeated = Array.from({ length: 5 }, (_, i) => ({
       score: 2.0,
       coverageLabel: 'lobbying',
@@ -889,10 +889,10 @@ describe('unified ranking, repeat-title damping, and cross-catalog dedupe', () =
       maxPerCatalog: 18,
     });
     // Unified scoreMatchRelevance = dampedLiveScore*80 + archetype*0.25 (lobbyist=9, bill=21.5):
-    // ld2-0(169), d-1(141.5), ld2-1(101.8), d-2(101.5), ld2-2(69.8), d-3(69.5), d-4(53.5), ld2-3(49), ld2-4(49).
+    // ld2-0(169), d-1(141.5), ld2-1(108.2), d-2(101.5), ld2-2(76.2), d-3(69.5), ld2-3(57), ld2-4(57), d-4(53.5).
     assert.deepEqual(
       merged.map((m) => m.key),
-      ['ld2-0', 'd-1', 'ld2-1', 'd-2', 'ld2-2', 'd-3', 'd-4', 'ld2-3', 'ld2-4']
+      ['ld2-0', 'd-1', 'ld2-1', 'd-2', 'ld2-2', 'd-3', 'ld2-3', 'ld2-4', 'd-4']
     );
   });
 
@@ -1174,7 +1174,7 @@ describe('calibrated_v1 and rolling upgrades', () => {
       assert.equal(candidates.find((c) => c.match.key === 'legacy')?.match.rank?.liveScore, 1.2);
       assert.equal(candidates.find((c) => c.match.key === 'body')?.match.rank?.calibrated?.effectiveScore, 2);
       const merged = mergeSearchMatchesSafely([pinned], candidates, { query: 'water' });
-      assert.deepEqual(merged.map((m) => m.key), [bill.key, 'org:exact', 'hearing', 'title', 'legacy', 'body', 'partial']);
+      assert.deepEqual(merged.map((m) => m.key), [bill.key, 'hearing', 'title', 'body', 'legacy', 'partial', 'org:exact']);
       for (const item of merged) assert.equal('rank' in item, false);
     }
   });
@@ -1187,10 +1187,10 @@ describe('calibrated_v1 and rolling upgrades', () => {
     ];
     const { candidates } = normalizeDdkSearchResponse({ rows });
     const matches = mergeSearchMatchesSafely([], candidates, { query: 'water', limit: 7, maxPerCatalog: 4 });
-    assert.deepEqual(matches.map((m) => m.key), ['repeat-0', 'distinct', 'repeat-1', 'repeat-2', 'repeat-3', 'repeat-4', 'repeat-5']);
+    assert.deepEqual(matches.map((m) => m.key), ['repeat-0', 'repeat-1', 'distinct', 'repeat-2', 'repeat-3', 'repeat-4', 'repeat-5']);
   });
 
-  it('keeps a capped legacy hit ahead of body hits in the same catalog at the result limit', () => {
+  it('ranks capped legacy hits in tier 3 within the same catalog', () => {
     const titles = Array.from({ length: 4 }, (_, i) => ({
       ...bill, key: `title-${i}`, rank: rank(1, 1 - i / 10),
     }));
@@ -1198,7 +1198,7 @@ describe('calibrated_v1 and rolling upgrades', () => {
       const { candidates } = normalizeDdkSearchResponse({ rows: [
         ...titles, { ...bill, key: 'legacy', score: 2 }, { ...bill, key: 'body', rank: rank(tier, 2) },
       ] });
-      const expected = [...titles.map((row) => row.key), 'legacy', 'body'];
+      const expected = [...titles.map((row) => row.key), ...(tier === 2 ? ['body', 'legacy'] : ['legacy', 'body'])];
       for (const limit of [5, 6]) {
         const matches = mergeSearchMatchesSafely([], candidates, { limit, maxPerCatalog: 4 });
         assert.deepEqual(matches.map((m) => m.key), expected.slice(0, limit));
@@ -1206,14 +1206,15 @@ describe('calibrated_v1 and rolling upgrades', () => {
     }
   });
 
-  it('keeps a capped legacy hit ahead of an uncapped body hit from another catalog', () => {
+  it('allows an uncapped tier 3 result to pass only the overflow from a legacy catalog', () => {
     const legacy = Array.from({ length: 5 }, (_, i) => ({
       ...bill, title: `Bill ${i}`, key: `legacy-${i}`, score: 2 - i / 10,
     }));
     const rule = { dataset: 'federal-register', key: '2026-10101', title: 'Water rule' };
     for (const tier of [2, 3]) {
       const { candidates } = normalizeDdkSearchResponse({ rows: [...legacy, { ...rule, rank: rank(tier, 2) }] });
-      const expected = [...legacy.map((row) => row.key), rule.key];
+      const expected = legacy.map((row) => row.key);
+      expected.splice(tier === 2 ? 0 : 4, 0, rule.key);
       for (const limit of [5, 6]) {
         const matches = mergeSearchMatchesSafely([], candidates, { limit, maxPerCatalog: 4 });
         assert.deepEqual(matches.map((m) => m.key), expected.slice(0, limit));
@@ -1232,7 +1233,7 @@ describe('calibrated_v1 and rolling upgrades', () => {
     assert.deepEqual(matches.slice(-3).map((m) => m.key), ['local-4', 'local-5', 'legacy-4']);
   });
 
-  it('keeps the better mirror rank and edition count on the native record', () => {
+  it('uses the native rank and retains the edition count from the mirror', () => {
     const { candidates } = normalizeDdkSearchResponse({ rows: [
       { dataset: 'federal-register-documents', catalog: 'spicygov', title: 'Water', key: '2026-10101',
         rank: rank(1, 0.01), groupId: 7, groupSize: 11, collapsedCount: 4, collapsedCountIsLowerBound: true },
@@ -1240,14 +1241,14 @@ describe('calibrated_v1 and rolling upgrades', () => {
       { ...bill, rank: rank(2, 1) },
     ] });
     const merged = mergeSearchMatchesSafely([], candidates);
-    assert.deepEqual(merged.map((m) => m.key), ['2026-10101', bill.key]);
-    assert.equal(merged[0].catalog, 'spicyregs');
-    assert.equal(merged[0].externalUrl, undefined);
-    assert.equal(merged[0].groupId, '7');
-    assert.equal(merged[0].groupSize, 11);
-    assert.equal(merged[0].collapsedCount, 4);
-    assert.equal(merged[0].duplicateCount, 4);
-    assert.equal(merged[0].collapsedCountIsLowerBound, true);
+    assert.deepEqual(merged.map((m) => m.key), [bill.key, '2026-10101']);
+    assert.equal(merged[1].catalog, 'spicyregs');
+    assert.equal(merged[1].externalUrl, undefined);
+    assert.equal(merged[1].groupId, '7');
+    assert.equal(merged[1].groupSize, 11);
+    assert.equal(merged[1].collapsedCount, 4);
+    assert.equal(merged[1].duplicateCount, 4);
+    assert.equal(merged[1].collapsedCountIsLowerBound, true);
   });
 
   it('keeps a partial local profile at its calibrated tier with its live edition count', () => {
@@ -1277,7 +1278,7 @@ describe('calibrated_v1 and rolling upgrades', () => {
 });
 
 describe('hybrid search transport', () => {
-  it('retries only the unsupported search options on older viewers and keeps the vector pair intact', async () => {
+  it('omits the unsupported worker mode on both viewer requests and keeps the vector pair intact', async () => {
     const calls: Array<Record<string, unknown>> = [];
     const engine = createDdkSearchEngine({
       catalogIds: 'spicygov',
@@ -1295,11 +1296,11 @@ describe('hybrid search transport', () => {
       const answer = await engine.search('water', { exact: false, submitted, collapseGroups: false });
       assert.equal(answer.matches[0]?.key, 'old');
     }
-    assert.deepEqual(calls.map((c) => c.mode), ['hybrid', undefined, 'hybrid', undefined]);
-    assert.equal(calls[1].collapseGroups, 'false');
-    assert.equal(calls[3].collapseGroups, false);
-    assert.deepEqual(calls[3].queryVector, Array.from(new Float32Array([0.6, 0.8])));
-    assert.equal(calls[3].queryVectorSpace, 'test-space');
+    assert.deepEqual(calls.map((c) => c.mode), [undefined, undefined]);
+    assert.equal(calls[0].collapseGroups, 'false');
+    assert.equal(calls[1].collapseGroups, false);
+    assert.deepEqual(calls[1].queryVector, Array.from(new Float32Array([0.6, 0.8])));
+    assert.deepEqual(calls[1].queryVectorSpace, { vectorSpaceId: 'test-space', dim: 2 });
   });
 
   it('encodes only submitted hybrid searches and sends a JSON vector pair, never query-string vectors', async () => {
@@ -1315,7 +1316,7 @@ describe('hybrid search transport', () => {
     await engine.search('water', { exact: false });
     await engine.search('water', { exact: true, submitted: true });
     assert.equal(events.length, 0);
-    assert.equal(requests[0].url.searchParams.get('mode'), 'hybrid');
+    assert.equal(requests[0].url.searchParams.has('mode'), false);
     assert.equal(requests[0].url.searchParams.get('collapseGroups'), 'true');
     assert.equal(requests[1].url.searchParams.has('mode'), false);
     assert.equal(requests[1].url.searchParams.get('searchMode'), 'literal');
@@ -1325,8 +1326,8 @@ describe('hybrid search transport', () => {
     for (const { url } of requests) assert.doesNotMatch(url.href, /queryVector/);
     for (const [i, { init }] of requests.slice(2).entries()) {
       assert.deepEqual(JSON.parse(String(init?.body)), {
-        catalogIds: ['spicygov'], query: 'water', limit: 18, page: 1, mode: 'hybrid', collapseGroups: i === 0, useSuperIndex: false,
-        queryVector: Array.from(new Float32Array([0.6, 0.8])), queryVectorSpace: 'test-space',
+        catalogIds: ['spicygov'], query: 'water', limit: 18, page: 1, collapseGroups: i === 0, useSuperIndex: false,
+        queryVector: Array.from(new Float32Array([0.6, 0.8])), queryVectorSpace: { vectorSpaceId: 'test-space', dim: 2 },
       });
     }
     assert.equal(events.filter((e) => e.startsWith('opened')).length, 1);
@@ -1349,7 +1350,7 @@ describe('hybrid search transport', () => {
         browserEncoder, fallback: makeFallback(), fetchImpl: async (input, init) => {
           requests.push(init!.method!);
           if (init?.method === 'POST') return new Response(null, { status: 400 });
-          assert.equal(new URL(String(input)).searchParams.get('mode'), 'hybrid');
+          assert.equal(new URL(String(input)).searchParams.has('mode'), false);
           assert.equal(init?.body, undefined);
           return Response.json({ rows: [{ dataset: 'bills', title: 'Water bill', key: '119-hr-3' }] });
         },

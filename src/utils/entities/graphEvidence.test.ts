@@ -7,7 +7,7 @@ import { providerLane, providerLink } from '../providerOwnership.ts';
 import { forgetSiteFiles } from '../siteData.ts';
 import { entityConnectionFileOf, unpackNames } from './connectionFiles.ts';
 import { ENTITY_CONNECTION_FILES, SITE_SHARDS_SCHEMA_VERSION } from './shardConfig.ts';
-import { isAllowedGraphApiUrl, queryDdkGraphNeighbors, queryDdkGraphPaths } from './ddkGraphClient.ts';
+import { isAllowedGraphApiUrl, queryDdkGraphNeighbors, queryDdkGraphPaths, queryDdkGraphTwoHopRecords } from './ddkGraphClient.ts';
 import { buildNodeTable } from './graphCore.ts';
 import { fetchMacro, stressTest } from './graphFindings.ts';
 import { checkGraphAccess, MAX_FSGX_RANGE, PrivateGraphError, serviceUnavailable } from './graphRequest.ts';
@@ -401,17 +401,33 @@ test('multi-hop catalog paths require an enforcement receipt, even when the view
     for (const fsgxPolicy of [
       undefined,
       { ...confirmed, enforced: undefined },
+      { ...confirmed, enforced: null },
+      { ...confirmed, enforced: false },
+      { ...confirmed, enforced: 1 },
+      { ...confirmed, enforced: 'true' },
       { ...confirmed, excludeSentinels: false },
       { ...confirmed, excludeSentinels: null },
     ]) {
       await assert.rejects(queryDdkGraphPaths(url, pair, { fetchImpl: serve({ ...answer, fsgxPolicy }) }), serviceUnavailable);
+      await assert.rejects(queryDdkGraphPaths(url, pair, {
+        fetchImpl: serve({ ...answer, metadata: { fsgxPolicy } }),
+      }), serviceUnavailable);
+    }
+    for (const [outer, nested] of [[confirmed, { ...confirmed, enforced: false }],
+      [{ ...confirmed, enforced: false }, confirmed], [confirmed, null]]) {
+      await assert.rejects(queryDdkGraphPaths(url, pair, {
+        fetchImpl: serve({ ...answer, fsgxPolicy: outer, metadata: { fsgxPolicy: nested } }),
+      }), serviceUnavailable);
     }
     const conduitOnlyReceipt = { enforced: true, blockConduitTransit: true, allowConduitEndpoints: true };
     const conduitResult = await queryDdkGraphPaths(url, pair, { fetchImpl: serve({ ...answer, fsgxPolicy: conduitOnlyReceipt }) });
     assert.deepEqual(conduitResult.paths[0].entityIds, ids);
-    const verified = { ...answer, fsgxPolicy: confirmed };
+    const verified = { ...answer, metadata: { fsgxPolicy: confirmed } };
     const result = await queryDdkGraphPaths(url, pair, { fetchImpl: serve(verified) });
     assert.deepEqual(result.paths[0].entityIds, ids);
+    assert.equal(result.liveGraph?.policyEnforced, true);
+    const both = await queryDdkGraphPaths(url, pair, { fetchImpl: serve({ ...verified, fsgxPolicy: confirmed }) });
+    assert.deepEqual(both.paths[0].entityIds, ids);
     const withRoles = { ...pair, includeAssumedOpen: true };
     await assert.rejects(queryDdkGraphPaths(url, withRoles, { fetchImpl: serve(verified) }), serviceUnavailable);
     const marked = [
@@ -480,7 +496,13 @@ test('live counts distinguish unreported, invalid and zero, and hub classes iden
   assert.equal(step.toHubClass, 'fund_custodian');
   assert.equal(step.hubClass, undefined);
   assert.equal((await search({ conduitNodesSkipped: 0 })).conduitNodesSkipped, 0);
+  const nested = await search({ metadata: { fsgxPolicy: { ...confirmed, conduitNodesSkipped: 4 },
+    telemetry: { hub_nodes_skipped: 0 } } });
+  assert.equal(nested.conduitNodesSkipped, 4);
+  assert.equal(nested.hubNodesSkipped, 0);
+  assert.equal((await search({ telemetry: { conduit_nodes_skipped: 2 } })).conduitNodesSkipped, 2);
   for (const metadata of [{}, { conduitNodesSkipped: -1 }, { conduitNodesSkipped: 0.5 },
+    { conduitNodesSkipped: 0, metadata: { telemetry: { conduitNodesSkipped: 2 } } },
     { conduitNodesSkipped: '0' }, { conduitNodesSkipped: 0, stats: { conduit_nodes_skipped: 2 } }]) {
     const unknown = await search(metadata);
     assert.equal(unknown.conduitNodesSkipped, undefined);
@@ -636,3 +658,43 @@ for (const visibility of ['public', 'unlisted', 'withdrawn', 'restricted']) {
     assert.deepEqual(reads.sort(), urls.sort(), 'each ID must be checked once against the live release');
   });
 }
+
+test('legacy worker paths also require explicit policy enforcement before showing a second hop', async () => {
+  const url = 'https://ddk-row-search.mdeeb.workers.dev/v1/graph/paths';
+  const paths = [{ hops: [hop('org:mid'), hop('org:last')] }];
+  for (const enforced of [undefined, null, false, 1, 'true']) {
+    await assert.rejects(queryDdkGraphPaths(url, options, {
+      fetchImpl: serve({ paths, fsgxPolicy: { ...confirmed, enforced } }),
+    }), serviceUnavailable);
+  }
+  const answer = await queryDdkGraphPaths(url, options, { fetchImpl: serve({ paths, fsgxPolicy: confirmed }) });
+  assert.deepEqual(answer.paths[0].entityIds, ['org:first', 'org:mid', 'org:last']);
+});
+
+test('two-step record discovery rejects every unconfirmed receipt and keeps only complete public paths', async () => {
+  const start = { dataset: 'unified-agenda', key: ['0938-AU68', '202404'] };
+  const via = { ...hop('2024-08363'), target: { dataset: 'federal-register', key: ['2024-08363'] } };
+  const end = { ...hop('438'), target: { dataset: 'refspec:cfr-parts', key: [42, '438'] } };
+  const paths = [{ hops: [via, end] }];
+  const read = (payload: object) => queryDdkGraphTwoHopRecords(GRAPH_PATHS_URL, start, {
+    catalogId: 'spicygov', fetchImpl: serve({ paths, start, ...payload }),
+  });
+  for (const enforced of [undefined, false, null, 'true', 1]) {
+    await assert.rejects(read({ fsgxPolicy: { ...confirmed, enforced } }), serviceUnavailable);
+    await assert.rejects(read({ metadata: { fsgxPolicy: { ...confirmed, enforced } } }), serviceUnavailable);
+  }
+  const denied = { ...confirmed, enforced: false };
+  await assert.rejects(read({ fsgxPolicy: confirmed, metadata: { fsgxPolicy: denied } }), serviceUnavailable);
+  await assert.rejects(read({ fsgxPolicy: denied, metadata: { fsgxPolicy: confirmed } }), serviceUnavailable);
+  const rows = await read({ metadata: { fsgxPolicy: confirmed } });
+  assert.deepEqual(rows.map(({ hop }) => hop.target.key), [[42, '438']]);
+  assert.deepEqual(await read({ fsgxPolicy: confirmed }), rows);
+  for (const invalid of [
+    { hops: [via] }, { hops: [via, end], withdrawn: true }, { hops: [via, { ...end, target: start }] },
+    { hops: [{ ...via, target: { ...via.target, hubClass: 'unknown' } }, end] },
+    { hops: [via, { ...end, edgeState: { current: false } }] },
+  ]) assert.deepEqual(await read({ fsgxPolicy: confirmed, paths: [invalid] }), []);
+  assert.deepEqual(await read({ fsgxPolicy: confirmed, paths: [
+    ...paths, { hops: [via, { ...end, target: { ...end.target, withdrawn: true } }] },
+  ] }), []);
+});

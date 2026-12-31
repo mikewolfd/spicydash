@@ -5,7 +5,9 @@ import { isAllowedDdkEndpointUrl, readBoundedJson } from './api.ts';
 import type { BrowserEncoderOptions, encodeBrowserQuery } from './browserQueryEncoder.ts';
 import { discardBody } from './ddkFetch.ts';
 import type { DdkSearchRowCandidate } from './ddkSearchMerge.ts';
-import { fetchDdkSearchResource, isBrowserEncoderConfigured } from './ddkSearchTransport.ts';
+import {
+  fetchDdkSearchResource, isBrowserEncoderConfigured, searchRejection, sendSearch, stripRejectedSearchFlags,
+} from './ddkSearchTransport.ts';
 import { isPlainRecord } from './entities/transport.ts';
 import { isStructuredSearchCode } from './searchQuery.ts';
 import { TtlCache } from './ttlCache.ts';
@@ -20,7 +22,14 @@ const CODE_ORDER = ['spicygov', 'spicyregs', 'congressional-tech', 'spicyentitie
 const GENERAL_ORDER = ['refspec', 'congressional-tech', 'spicyregs', 'spicygov', 'eavs-clc', 'spicyentities'] as const;
 const ENTITY_ORDER = ['congressional-tech', 'spicyentities', 'refspec', 'spicyregs', 'spicygov', 'eavs-clc'] as const;
 const TITLES = 'all-titles';
-const TITLE_SPACE = 'champion-bge-4l-h384-e256-int8body-emb4-256d-v1';
+// Fast Search's PPLX-PCA256 basis digest identifies the projection, not the downloaded model.
+const TITLE_SPACE = {
+  vectorSpaceId: 'champion-bge-4l-h384-e256-int8body-emb4-256d-v1',
+  dim: 256,
+  metric: 'cosine',
+  projectionBasis: 'univ_query_pca_256d_l2',
+  pcaBasisSha256: '3e3e14e55314bc03d0244f9f8caaaf86f75af58f015999a376b840ee1e168ccb',
+} as const;
 
 type Catalog = Exclude<LiveSearchMatch['catalog'], 'curated'>;
 type Source = Catalog | typeof TITLES;
@@ -65,9 +74,8 @@ interface LiveQuery {
   query: string;
   exact: boolean;
   collapseGroups: boolean;
-  hybrid: boolean;
   limit: number;
-  vector?: { queryVector: number[]; queryVectorSpace: string };
+  vector?: { queryVector: number[]; queryVectorSpace: { vectorSpaceId: string; dim: number } };
 }
 
 function searchSources(query: string, exact: boolean, hybrid: boolean, catalogIds?: string): Source[] {
@@ -127,39 +135,52 @@ function lazyQueryEncoder(options?: BrowserEncoderOptions) {
 
 /** Ask one manifest for the shared title index. It is a search option, not a catalog ID. */
 async function requestCatalog(
-  source: Source, request: LiveQuery, options: DdkSearchEngineOptions, deadline: AbortSignal
+  source: Source, request: LiveQuery, options: DdkSearchEngineOptions, deadline: AbortSignal, rejectSpace: () => void
 ) {
   const endpoint = options.endpointUrl ?? DDK_SEARCH_API_URL;
   if (!isAllowedDdkEndpointUrl(endpoint, options.allowLocalHttp)) throw new Error('Disallowed live search endpoint URL.');
-  const { query, exact, collapseGroups, hybrid, limit, vector } = request;
+  const { query, exact, collapseGroups, limit, vector } = request;
   const useSuperIndex = source === TITLES;
-  const scope = useSuperIndex ? { catalogId: 'spicygov' } : { catalogIds: [source] };
-  const params = { page: 1, limit, collapseGroups, useSuperIndex,
-    ...(exact ? { searchMode: 'literal' } : hybrid ? { mode: 'hybrid' } : {}) };
+  const catalogIds = useSuperIndex ? 'all' : [source];
+  // The viewer derives hybrid mode from the vector pair. Only workers accept "mode".
+  const params = { catalogIds, page: 1, limit, collapseGroups, useSuperIndex,
+    ...(exact && { searchMode: 'literal' }) };
   const target = new URL(endpoint);
-  for (const [key, value] of Object.entries({ ...scope, q: query, ...params })) {
-    target.searchParams.set(key, String(value));
-  }
-  const ask = async () => {
-    if (vector && (!useSuperIndex || (vector.queryVectorSpace === TITLE_SPACE && vector.queryVector.length === 256))) {
-      try {
-        const response = await fetchDdkSearchResource(endpoint, deadline, options.fetchImpl, {
-          ...scope, query, ...params, ...vector,
-        });
-        if (response.redirected || ![400, 405, 413, 415, 422, 501].includes(response.status)) return response;
-        await discardBody(response);
-      } catch (error) {
-        // Expected: an older endpoint may allow cross-origin GET only.
-        if (deadline.aborted || !(error instanceof TypeError)) throw error;
-      }
-    }
-    deadline.throwIfAborted();
+  for (const [key, value] of Object.entries({ q: query, ...params })) target.searchParams.set(key, String(value));
+  let body = vector && (!useSuperIndex || vector.queryVectorSpace === TITLE_SPACE)
+    ? { ...params, query, ...vector } : undefined;
+  const fallback = () => {
+    // A transient failure on the fallback can retry that GET, never the rejected POST.
+    body = undefined;
     return fetchDdkSearchResource(target.href, deadline, options.fetchImpl);
+  };
+  const ask = async (): Promise<Response> => {
+    if (!body) return fallback();
+    let response: Response;
+    try {
+      response = await sendSearch(endpoint, deadline, options.fetchImpl, body);
+    } catch (error) {
+      // Expected: some older viewers only allow cross-origin GET.
+      if (deadline.aborted || !(error instanceof TypeError)) throw error;
+      return fallback();
+    }
+    if (response.redirected || ![400, 405, 413, 415, 422, 501].includes(response.status)) return response;
+    if (response.status === 400) {
+      const message = await searchRejection(response);
+      // Each retry removes an option that was actually sent, including from a later GET.
+      if (stripRejectedSearchFlags(message, target, body)) return ask();
+      if (message && !/queryVector|vector space/i.test(message)) return response;
+      if (/queryVectorSpace.*descriptor/i.test(message)) rejectSpace();
+    }
+    if (response.status === 501 && useSuperIndex && !/hybrid|vector/i.test(await searchRejection(response))) return response;
+    await discardBody(response);
+    return fallback();
   };
   let res = await ask();
   if (!res.redirected && BRIEF_OUTAGE.has(res.status)) {
     await discardBody(res);
-    await waitForRetry(options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS, deadline);
+    const ceiling = Math.max(0, Math.min(DEFAULT_RETRY_DELAY_MS, options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS));
+    await waitForRetry(Math.round(ceiling * (0.5 + Math.random() * 0.5)), deadline);
     res = await ask();
   }
   if (res.redirected || !res.ok) {
@@ -172,10 +193,11 @@ async function requestCatalog(
   return payload;
 }
 
-function recordFailure(err: unknown, state: CatalogState, options: DdkSearchEngineOptions) {
+function recordFailure(err: unknown, source: Source, state: CatalogState, options: DdkSearchEngineOptions) {
   const status = isPlainRecord(err) ? Number(err.status) : 0;
   const timedOut = (err instanceof Error && err.name === 'TimeoutError') || status === 504 || status === 408;
-  if (timedOut || err instanceof TypeError || status === 429 || BRIEF_OUTAGE.has(status) ||
+  const titlesUnavailable = source === TITLES && (status === 400 || status === 501);
+  if (titlesUnavailable || timedOut || err instanceof TypeError || status === 429 || BRIEF_OUTAGE.has(status) ||
       (isPlainRecord(err) && err.redirected === true)) {
     state.cooldownUntil = (options.now ?? Date.now)() + (options.cooldownMs ?? DEFAULT_FAILURE_COOLDOWN_MS);
   }
@@ -210,6 +232,7 @@ export function createSearchFanout(
   const hybrid = options.mode !== 'lexical';
   const config = options.browserEncoder?.config ?? browserEncoderConfig;
   const encodeQuery = lazyQueryEncoder(options.browserEncoder);
+  let unsupportedSpaceUntil = 0;
   function stateFor(source: Source) {
     let state = states.get(source);
     if (!state) {
@@ -225,9 +248,10 @@ export function createSearchFanout(
     publish: (progress: SearchProgress) => void
   ) {
     const sources = searchSources(query, exact, hybrid, options.catalogIds);
-    const encode = Boolean(submitted && !exact && hybrid && isBrowserEncoderConfigured(config, options.browserEncoder?.allowLocalHttp));
+    const encode = Boolean(submitted && !exact && hybrid &&
+      isBrowserEncoderConfigured(config, options.browserEncoder?.allowLocalHttp));
     const key = JSON.stringify([query.toLowerCase(), exact, collapseGroups, encode]);
-    const request: LiveQuery = { query, limit, exact, collapseGroups, hybrid };
+    const request: LiveQuery = { query, limit, exact, collapseGroups };
     const results = new Map<Source, LiveBatch>();
     const status: Status = {};
     const queue: Source[] = [];
@@ -256,10 +280,14 @@ export function createSearchFanout(
     }
     snapshot();
     if (!queue.length) return;
-    if (encode && config) {
+    if (encode && config && (forceRetry || now() >= unsupportedSpaceUntil)) {
       const vector = await encodeQuery(query, signal ?? new AbortController().signal);
       signal?.throwIfAborted();
-      if (vector) request.vector = { queryVector: Array.from(vector), queryVectorSpace: config.vectorSpace };
+      if (vector) {
+        const queryVectorSpace = config.vectorSpace === TITLE_SPACE.vectorSpaceId
+          ? TITLE_SPACE : { vectorSpaceId: config.vectorSpace, dim: vector.length };
+        if (queryVectorSpace.dim === vector.length) request.vector = { queryVector: Array.from(vector), queryVectorSpace };
+      }
     }
     await runCatalogQueue(queue, async (source) => {
       const state = stateFor(source);
@@ -267,7 +295,11 @@ export function createSearchFanout(
       const fetchBatch = async () => {
         const timeout = AbortSignal.timeout(sourceTimeout(source, options.timeoutMs));
         const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
-        const payload = await requestCatalog(source, request, options, deadline);
+        const payload = await requestCatalog(source, request, options, deadline, () => {
+          // A viewer-level schema rejection applies to every catalog in this queue.
+          request.vector = undefined;
+          unsupportedSpaceUntil = now() + 60_000;
+        });
         return normalize(payload, source === TITLES ? undefined : source);
       };
       try {
@@ -281,7 +313,7 @@ export function createSearchFanout(
         accept(source, batch);
       } catch (err) {
         signal?.throwIfAborted();
-        status[source] = recordFailure(err, state, options);
+        status[source] = recordFailure(err, source, state, options);
         console.warn('[ddkSearchEngine] catalog search unavailable', {
           source, durationMs: now() - startedAt, errorClass: err instanceof Error ? err.name : 'UnknownError',
         });

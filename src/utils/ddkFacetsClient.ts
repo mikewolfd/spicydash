@@ -463,7 +463,7 @@ export function createDdkFacetsClient(options: DdkFacetsClientOptions = {}): Ddk
         catalogId,
         dataset,
         ...(query ? { query } : {}),
-        ...(request.exact ? { searchMode: 'literal' } : { mode: 'hybrid' }),
+        ...(request.exact && { searchMode: 'literal' }),
         useSuperIndex: false,
         collapseGroups: request.collapseGroups ?? true,
         filters,

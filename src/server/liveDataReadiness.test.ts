@@ -26,10 +26,11 @@ const BANNED_FICTIONAL_PATTERNS = [
 
 /**
  * Any release identifier: `seed-v67-37f6048f37d4`, or a hex hash of 12 or more digits
- * mixing letters and numbers. Record IDs such as `org:6c6ab6a741ef4ab8` are not releases.
+ * mixing letters and numbers. Exclude record IDs and the encoder's fixed PCA
+ * basis checksum. A releaseId with the same sha256 prefix must still fail.
  */
 const RELEASE_ID_PATTERN =
-  /\bseed-v\d+-[0-9a-f]+|(?<!\b(?:org|person):)\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{12,}\b/i;
+  /\bseed-v\d+-[0-9a-f]+|(?<!\b(?:org|person):|\bpcaBasisSha256:\s*['"](?:sha256:)?)\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{12,}\b/i;
 
 const SOURCE_IDS = new Set(DASHBOARD_DIRECTORY.map((entry) => entry.id));
 
@@ -89,8 +90,14 @@ test('the release check recognises any release and leaves record IDs alone', () 
     'https://data.spicygov.ai/spicyentities/releases/seed-v67-37f6048f37d4/people.parquet',
     'releases/e9cd512eb2dfd28a654322d5a780828223d0dc7a59c122a40509d54615c7832d/x',
     "releaseId: '6c8c7073d43d'",
+    "releaseId: 'sha256:6c8c7073d43d'",
   ]) {
     assert.match(pinned, RELEASE_ID_PATTERN);
+  }
+  for (const prefix of ['', 'sha256:']) {
+    const digest = prefix + 'a1'.repeat(32);
+    assert.doesNotMatch(`pcaBasisSha256: '${digest}'`, RELEASE_ID_PATTERN);
+    assert.match(`releaseId: '${digest}'`, RELEASE_ID_PATTERN);
   }
   for (const fine of ["'org:6c6ab6a741ef4ab8'", "'person:0000b10af274cd17'", '1234567890123', 'bg-[#1a2b3c]']) {
     assert.doesNotMatch(fine, RELEASE_ID_PATTERN);

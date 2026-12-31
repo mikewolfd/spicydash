@@ -197,7 +197,17 @@ const MAX_PLACE_SCORE = 0.2;
  * while staying strictly below exact official-ID, agency-name, law-acronym, and A4 person pins.
  */
 const LIVE_SCORE_WEIGHT = 80;
-const MAX_LIVE_SCORE_INPUT = 3;
+
+/** Higher scores first. All non-finite numbers tie behind every finite value. */
+export function cmpNum(a: number, b: number): number {
+  if (!Number.isFinite(a)) return Number.isFinite(b) ? 1 : 0;
+  if (!Number.isFinite(b)) return -1;
+  return compareOrdinal(b, a);
+}
+
+export function compareOrdinal<T extends string | number>(a: T, b: T): number {
+  return a === b ? 0 : a < b ? -1 : 1;
+}
 
 /**
  * Maps a backend relevance score onto a continuous, strictly non-decreasing scale in [0, 4).
@@ -251,12 +261,15 @@ function scoreLawAcronym(normQ: string, match: RankableSearchMatch): number {
 export function scoreMatchRelevance(
   query: string,
   match: RankableSearchMatch,
-  parsed: ParsedStructuredQuery = parseStructuredQuery(query)
+  parsed: ParsedStructuredQuery = parseStructuredQuery(query),
+  // The merge has already normalized, boosted and discounted this score.
+  liveScore = match.rank?.liveScore === undefined ? undefined : normalizeLiveScore(match.rank.liveScore)
 ): number {
   const normQ = normalizeAliasKey(query);
-  const hasBackendScore = match.rank?.liveScore !== undefined;
+  const hasBackendScore = liveScore !== undefined;
+  const authority = Object.hasOwn(ARCHETYPE_AUTHORITY, match.archetype) ? ARCHETYPE_AUTHORITY[match.archetype] : 0;
   let score =
-    ARCHETYPE_AUTHORITY[match.archetype] * 0.25 +
+    (authority ?? 0) * 0.25 +
     scoreIdentifierMatch(match, parsed) +
     scoreTitleMatch(normQ, match, hasBackendScore) +
     scoreLawAcronym(normQ, match);
@@ -264,7 +277,7 @@ export function scoreMatchRelevance(
   if (match.engineGroup === 'organizations') score += scoreOrganizationMatch(normQ, match);
   if (match.rank?.exactAlternateName) score += 200;
   if (hasBackendScore) {
-    score += Math.min(normalizeLiveScore(match.rank?.liveScore), MAX_LIVE_SCORE_INPUT) * LIVE_SCORE_WEIGHT;
+    score += liveScore * LIVE_SCORE_WEIGHT;
   }
   if (match.rank?.listPlace !== undefined) score += MAX_PLACE_SCORE / (1 + match.rank.listPlace);
 
@@ -433,9 +446,9 @@ export function rankSearchMatches(
   }));
   scored.sort(
     (a, b) =>
-      b.score - a.score ||
+      cmpNum(a.score, b.score) ||
       a.match.title.length - b.match.title.length ||
-      a.match.key.localeCompare(b.match.key)
+      compareOrdinal(a.match.key, b.match.key)
   );
   const ranked = limitAcronymLaws(scored.map((s) => s.match), normalizeAliasKey(rawQuery));
   return groupSameNameSamRegistrations(linkLawsAndBills(ranked));

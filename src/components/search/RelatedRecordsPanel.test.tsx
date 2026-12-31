@@ -65,7 +65,7 @@ test('one hop — only the top code ID opens, with source labels, readable fallb
   assert.ok(!screen.queryByText('Hidden title'));
   assert.deepEqual(bodies, [{
     action: 'neighbors', catalogId: 'spicygov', node: { dataset: 'federal-register', key: ['2024-08363', 3] },
-    direction: 'both', currentOnly: true, maxPerEdgeType: 4, limit: 16,
+    direction: 'both', currentOnly: true, limit: 16,
   }]);
   assert.equal('fsgxPolicy' in bodies[0], false);
   fireEvent.click(cards[0]);
@@ -98,4 +98,116 @@ test('one hop — a title hit for a code stays closed, a 404 is quiet, and an or
   assert.equal(exact.getAttribute('aria-expanded'), 'true');
   await screen.findByText('No related records available.');
   assert.equal(requests, 2);
+});
+
+test('rulemaking links preserve graph keys, route by canonical ID and show RefSpec records without resolving them', async () => {
+  const { screen, fireEvent } = await import('@testing-library/react');
+  const urls: string[] = [];
+  const bodies: Record<string, unknown>[] = [];
+  const edge = (dataset: string, key: (number | string)[], label?: string) => ({
+    edgeId: 'urn:spicygov:relationship:' + dataset, direction: 'out', target: { dataset, key, label },
+  });
+  const agenda = edge('unified-agenda', ['0938-AU68', '202404'], 'Ensuring access to Medicaid services');
+  const agency = edge('refspec:agency-registry-organizations', ['urn:ref:federal-register-agency:45'], 'CMS');
+  const parts = [438, 441, 447, 483, 999].map((part) => edge('refspec:cfr-parts', [42, String(part)], '42 CFR Part ' + part));
+  globalThis.fetch = async (url, init) => {
+    urls.push(new URL(String(url)).pathname);
+    const body = JSON.parse(String(init?.body));
+    bodies.push(body);
+    if (body.action === 'paths') return Response.json({
+      start: body.start, metadata: { fsgxPolicy: { enforced: true, blockConduitTransit: true } },
+      paths: [
+        { hops: [agenda, edge('cfr-parts', [42, '440'])] },
+        { hops: [agenda, { ...agency, withdrawn: true }] },
+        { hops: [{ ...agenda, target: { ...agenda.target, conduit: true } }, edge('bills', ['119-hr-1'], 'Forbidden route')] },
+      ],
+    });
+    return Response.json({ node: body.node, neighbors: [
+      agenda, agency, ...parts, edge('dockets', ['CMS-2023-0070']), edge('oira-reviews', ['Review-42']),
+      edge('lobbying-filings', ['filing-17', 2], 'Lobbying disclosure'),
+    ] });
+  };
+  await renderCards('CMS-2442-F', [rule('2024-08364')]);
+  const link = await screen.findByText('Ensuring access to Medicaid services');
+  assert.equal(link.closest('a')?.getAttribute('href'), '#/entity/federal-rule/0938-AU68');
+  assert.ok(link.closest('li')?.textContent?.includes('Edition 202404'));
+  assert.equal(screen.getByRole('link', { name: 'CMS' }).getAttribute('href'),
+    '#/entity/federal-agency/urn%3Aref%3Afederal-register-agency%3A45');
+  for (const part of [438, 441, 447, 483]) {
+    assert.equal(screen.getByRole('link', { name: '42 CFR Part ' + part }).getAttribute('href'), '#/entity/cfr-part/42-cfr-' + part);
+  }
+  assert.ok(!screen.queryByText('42 CFR Part 999'));
+  assert.ok(screen.getByText('Docket · CMS-2023-0070'));
+  assert.ok(screen.getByText('OIRA Review · Review-42'));
+  assert.ok(screen.getByText('Lobbying disclosure').closest('li')?.textContent?.includes('2'));
+  assert.equal(bodies.length, 1);
+  assert.equal('maxPerEdgeType' in bodies[0], false);
+  fireEvent.click(screen.getByRole('button', { name: 'Show records two steps away' }));
+  const indirect = await screen.findByRole('link', { name: '42 CFR Part 440' });
+  assert.equal(indirect.getAttribute('href'), '#/entity/cfr-part/42-cfr-440');
+  assert.match(indirect.closest('li')!.textContent!, /Via Ensuring access to Medicaid services/);
+  assert.equal(screen.getAllByText('CMS').length, 1);
+  assert.ok(!screen.queryByText('Forbidden route'));
+  assert.deepEqual(bodies[1], {
+    catalogId: 'spicygov', action: 'paths', start: { dataset: 'federal-register', key: ['2024-08364', 3] },
+    direction: 'both', minHops: 2, maxHops: 2, currentOnly: true, limit: 16,
+    fsgxPolicy: { blockConduitTransit: true, allowConduitEndpoints: true },
+  });
+  assert.deepEqual(urls, ['/api/graph', '/api/graph']);
+});
+
+test('Federal Register dates stay in badges and U.S. Code section numbers stay in the citation', async () => {
+  const { screen } = await import('@testing-library/react');
+  const urls: string[] = [];
+  const edge = (dataset: string, key: (string | number)[], label?: string) => ({
+    edgeId: 'urn:spicygov:relationship:references', direction: 'out', target: { dataset, key, label },
+  });
+  globalThis.fetch = async (url, init) => {
+    urls.push(new URL(String(url)).pathname);
+    const { node } = JSON.parse(String(init?.body));
+    return Response.json({ node, neighbors: [
+      edge('federal-register', ['2024-08363', '2024-05-10'], 'Access rule'),
+      edge('congressional-tech:federal-register-documents', ['C1-2024-123', '2024-07-05'], 'Correction'),
+      edge('refspec:usc-section-names', [42, '1396a'], 'State plans for medical assistance'),
+      edge('congressional-tech:usc-oracle-sections', [42, '1396A', '2023']),
+      { ...edge('federal-register', ['2024-123456'], 'Invalid document'), edgeId: 'urn:spicygov:relationship:other' },
+    ] });
+  };
+  await renderCards('CMS-2442-F', [rule('2024-08365')]);
+  const ruleLink = (await screen.findByText('Access rule')).closest('a')!;
+  assert.equal(ruleLink.getAttribute('href'), '#/entity/federal-rule/2024-08363');
+  assert.ok(ruleLink.contains(screen.getByText('2024-05-10')));
+  assert.equal(screen.getByText('Correction').closest('a')?.getAttribute('href'), '#/entity/federal-rule/C1-2024-123');
+  assert.equal(screen.getByRole('link', { name: 'State plans for medical assistance' }).getAttribute('href'),
+    '#/entity/usc-section/42-usc-1396a');
+  const section = screen.getByText('42 U.S.C. 1396A').closest('a')!;
+  assert.equal(section.getAttribute('href'), '#/entity/usc-section/42-usc-1396A');
+  assert.ok(section.contains(screen.getByText('2023')));
+  assert.ok(!screen.queryByText('1396a'));
+  assert.equal(screen.getByText('Invalid document').closest('a')?.getAttribute('href'), '#/search?q=2024-123456');
+  assert.deepEqual(urls, ['/api/graph']);
+});
+
+test('unconfirmed nested receipts cannot reveal two-step records, even beside a confirmed top-level receipt', async () => {
+  const { screen, fireEvent, cleanup } = await import('@testing-library/react');
+  const confirmed = { enforced: true, blockConduitTransit: true };
+  const via = { edgeId: 'urn:graph:via', direction: 'out', target: { dataset: 'dockets', key: ['CMS-2023-0070'] } };
+  const end = { ...via, target: { dataset: 'refspec:cfr-parts', key: [42, '438'], label: 'Unverified rule' } };
+  for (const [i, enforced] of [undefined, null, false, 1, 'true'].entries()) {
+    const actions: string[] = [];
+    globalThis.fetch = async (_, init) => {
+      const { action, node, start } = JSON.parse(String(init?.body));
+      actions.push(action);
+      return Response.json(action === 'neighbors' ? { node, neighbors: [via] } : {
+        start, paths: [{ hops: [via, end] }], fsgxPolicy: confirmed, metadata: { fsgxPolicy: { ...confirmed, enforced } },
+      });
+    };
+    await renderCards('CMS-2442-F', [rule('2024-0837' + i)]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Show records two steps away' }));
+    await screen.findByText('Couldn’t verify two-step connections.');
+    assert.ok(!screen.queryByText('Unverified rule'));
+    assert.ok(screen.getByText('Docket · CMS-2023-0070'));
+    assert.deepEqual(actions, ['neighbors', 'paths']);
+    cleanup();
+  }
 });

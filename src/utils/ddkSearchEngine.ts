@@ -28,8 +28,10 @@ import {
   parseStructuredQuery,
   VERIFIED_SEARCH_EXAMPLES,
 } from './searchQuery.ts';
-import { crossCatalogMirrorKey, mergeSearchMatchesSafely, type DdkSearchRowCandidate } from './ddkSearchMerge.ts';
-import { normalizeLiveScore, type SearchRankSignals } from './searchRanking.ts';
+import {
+  calibratedRank, crossCatalogMirrorKey, mergeSearchMatchesSafely, searchPublicationDay, type DdkSearchRowCandidate,
+} from './ddkSearchMerge.ts';
+import { normalizeLiveScore } from './searchRanking.ts';
 import { SEARCH_COVERAGE_NOTE, siteSearch } from './siteSearch.ts';
 export { type DdkSearchEngineOptions, DEFAULT_FAILURE_COOLDOWN_MS, DEFAULT_LIVE_TIMEOUT_MS, DEFAULT_RETRY_DELAY_MS } from './ddkSearchFanout.ts';
 
@@ -277,16 +279,8 @@ function parseFiniteScore(raw: unknown): number | undefined {
   return isFiniteNumber(num) ? num : undefined;
 }
 
-function parseCalibratedRank(raw: unknown): SearchRankSignals['calibrated'] {
-  if (!isPlainRecord(raw) || raw.scoreScale !== 'calibrated_v1') return undefined;
-  const { tier, score, effectiveScore, plane } = raw;
-  if (tier !== 0 && tier !== 1 && tier !== 2 && tier !== 3) return undefined;
-  if (!isFiniteNumber(score) || score < 0 || score > 1) return undefined;
-  if (!isFiniteNumber(effectiveScore) || effectiveScore < 0 || effectiveScore > 2) return undefined;
-  if (plane !== 'exact' && plane !== 'sparse' && plane !== 'dense' && plane !== 'hybrid' && plane !== 'passage') {
-    return undefined;
-  }
-  return { tier, score, effectiveScore, plane };
+function parseCalibratedRank(raw: unknown) {
+  return isPlainRecord(raw) && raw.scoreScale === 'calibrated_v1' ? calibratedRank(raw) : undefined;
 }
 
 function parseGroupCollapseMeta(row: Record<string, unknown>) {
@@ -438,7 +432,7 @@ export function normalizeDdkSearchResponse(
 
     const credits = creditsOf(row, payload.attr_groups);
     const graphKey = graphKeyOf(row, locator);
-    const date = dateText.split(/[T ](?=\d\d:)/)[0];
+    const date = searchPublicationDay(dateText);
     candidates.push({
       score: rawScore,
       coverageLabel: route.coverageLabel,

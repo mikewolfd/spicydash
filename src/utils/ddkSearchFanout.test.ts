@@ -10,6 +10,12 @@ import { fetchDdkSearchResource } from './ddkSearchTransport.ts';
 const fallback = { search: async (query: string) => searchAnswer({ query }) };
 const catalogOf = (input: RequestInfo | URL) => new URL(String(input)).searchParams.get('catalogIds')!;
 const bill = (key: string) => ({ dataset: 'bills', title: 'Bill ' + key, key, score: 1 });
+const titleSpaceId = 'champion-bge-4l-h384-e256-int8body-emb4-256d-v1';
+
+function titleEncoder() {
+  const { options, events } = encoderFixture(Array.from({ length: 256 }, (_, i) => i + 1));
+  return { browserEncoder: { ...options, config: { ...options.config!, vectorSpace: titleSpaceId } }, events };
+}
 
 test('a late withdrawal also removes the painted versioned copy from the other catalog', async () => {
   const previews: MultiCatalogSearchResponse[] = [];
@@ -107,7 +113,10 @@ test('wave zero is first, bounded, and bypassed for codes, quoted searches, lite
     assert.equal(calls[0].get('useSuperIndex'), 'true');
     assert.equal(deadlines[0], 2500);
     assert.equal(calls[1].get('catalogIds'), query === 'clean water' ? 'refspec' : 'congressional-tech');
-    assert.ok(calls.every((c) => c.get('catalogIds') !== 'all' && c.get('limit') === '20'));
+    assert.equal(calls[0].get('catalogIds'), 'all');
+    assert.equal(calls[0].has('catalogId'), false);
+    assert.ok(calls.every((c) => !c.has('mode') && c.get('limit') === '20'));
+    assert.ok(calls.slice(1).every((c) => c.get('catalogIds') !== 'all'));
     assert.ok(calls.slice(1).every((c) => c.get('useSuperIndex') === 'false'));
   }
   calls.length = 0;
@@ -115,27 +124,36 @@ test('wave zero is first, bounded, and bypassed for codes, quoted searches, lite
   assert.deepEqual(calls.map((c) => c.get('useSuperIndex')), ['false']);
 });
 
-test('a single title lookup can show multiple catalogs before the local name file or any ordinary catalog', async () => {
+test('one title lookup can show all six catalogs before the local file or any ordinary catalog', async () => {
   let release!: () => void;
   const blocked = new Promise<void>((resolve) => { release = resolve; });
   const batches: MultiCatalogSearchResponse[] = [];
   const engine = createDdkSearchEngine({
     fallback: { search: async (query) => { await blocked; return searchAnswer({ query }); } },
     fetchImpl: async (url) => {
-      if (new URL(String(url)).searchParams.get('useSuperIndex') === 'true') return Response.json({ rows: [
-        { ...bill('gov'), catalog: 'spicygov' },
-        { key: 'hearing', title: 'Public hearing', catalog: 'congressional-tech', dataset: 'hearings' },
-      ] });
+      if (new URL(String(url)).searchParams.get('useSuperIndex') === 'true') {
+        const rows = [
+          { ...bill('gov'), catalog: 'spicygov' },
+          { key: 'hearing', title: 'Public hearing', catalog: 'congressional-tech', dataset: 'hearings' },
+          { key: 'rule', title: 'Public rule', catalog: 'spicyregs', dataset: 'federal-register' },
+          { key: 'person:river', title: 'River', catalog: 'spicyentities', dataset: 'entities' },
+          { key: 'agency', title: 'Water agency', catalog: 'refspec', dataset: 'agency-registry-organizations' },
+          { key: 'district', title: 'Water district', catalog: 'eavs-clc', dataset: 'timeseries' },
+        ];
+        return Response.json(catalogOf(url) === 'all' ? { rows } : { rows: rows.slice(0, 1), degraded: true });
+      }
       await blocked;
       return Response.json({ rows: [] });
     },
   });
   const result = engine.search('public water', { exact: false, onLocal: (batch) => batches.push(batch) });
   await tick();
-  assert.deepEqual(batches.at(-1)?.matches.map((m) => m.catalog).sort(), ['congressional-tech', 'spicygov']);
+  assert.deepEqual(batches.at(-1)?.matches.map((m) => m.catalog).sort(),
+    ['congressional-tech', 'eavs-clc', 'refspec', 'spicyentities', 'spicygov', 'spicyregs']);
+  assert.equal(batches.at(-1)?.catalogStatus?.['all-titles'], 'complete');
   assert.equal(batches.at(-1)?.livePending, true);
   release();
-  assert.equal((await result).matches.length, 2);
+  assert.equal((await result).matches.length, 6);
 });
 
 test('control #6 — 503, 504 and timeout each cool just the failed catalog, with independent caching and retry', async () => {
@@ -174,11 +192,10 @@ test('control #6 — 503, 504 and timeout each cool just the failed catalog, wit
 });
 
 test('a single PPLX-PCA256 encoding feeds the title index and six individually scoped POSTs', async () => {
-  const { options, events } = encoderFixture(Array.from({ length: 256 }, (_, i) => i + 1));
-  const space = 'champion-bge-4l-h384-e256-int8body-emb4-256d-v1';
+  const { browserEncoder, events } = titleEncoder();
   const bodies: Record<string, unknown>[] = [];
   const engine = createDdkSearchEngine({
-    browserEncoder: { ...options, config: { ...options.config!, vectorSpace: space } },
+    browserEncoder,
     fallback, fetchImpl: async (_, init) => {
       bodies.push(JSON.parse(String(init?.body)));
       return Response.json({ rows: [] });
@@ -189,10 +206,17 @@ test('a single PPLX-PCA256 encoding feeds the title index and six individually s
   assert.deepEqual(events.filter((e) => e.startsWith('encoded')), ['encoded housing policy']);
   assert.equal(bodies.length, 7);
   assert.equal(bodies[0].useSuperIndex, true);
+  assert.equal(bodies[0].catalogIds, 'all');
+  assert.equal('catalogId' in bodies[0], false);
   assert.equal((bodies[0].queryVector as number[]).length, 256);
   for (const body of bodies) {
     assert.equal(body.limit, 18);
-    assert.equal(body.queryVectorSpace, space);
+    assert.equal('mode' in body, false);
+    assert.match((body.queryVectorSpace as { pcaBasisSha256: string }).pcaBasisSha256, /^[a-f0-9]{64}$/);
+    assert.deepEqual(body.queryVectorSpace, {
+      vectorSpaceId: titleSpaceId, dim: 256, metric: 'cosine', projectionBasis: 'univ_query_pca_256d_l2',
+      pcaBasisSha256: '3e3e14e55314bc03d0244f9f8caaaf86f75af58f015999a376b840ee1e168ccb',
+    });
     assert.deepEqual(body.queryVector, bodies[0].queryVector);
   }
   assert.ok(bodies.slice(1).every((body) => Array.isArray(body.catalogIds) && body.catalogIds.length === 1));
@@ -211,4 +235,171 @@ test('legacy option rejection drops only the named title option, retaining liter
   assert.equal(calls[1].get('searchMode'), 'literal');
   assert.equal(calls[1].get('catalogIds'), 'spicygov');
   assert.equal(calls[1].get('limit'), '18');
+});
+
+test('a viewer rejecting the pinned descriptor gets a single GET fallback, without repeated POSTs across the queue', async () => {
+  const calls: string[] = [];
+  let now = 1;
+  const engine = createDdkSearchEngine({
+    fallback, now: () => now,
+    browserEncoder: titleEncoder().browserEncoder,
+    fetchImpl: async (url, init) => {
+      const params = new URL(String(url)).searchParams;
+      if (init?.body) {
+        calls.push('POST');
+        return Response.json({ error: { message: 'queryVectorSpace must be a valid space descriptor.' } }, { status: 400 });
+      }
+      calls.push('GET ' + params.get('catalogIds'));
+      assert.equal(params.has('mode'), false);
+      if (params.get('catalogIds') === 'all') assert.equal(params.get('useSuperIndex'), 'true');
+      return Response.json({ rows: [] });
+    },
+  });
+  for (const query of ['public water', 'housing policy', 'school funding']) {
+    calls.length = 0;
+    const response = await engine.search(query, { exact: false, submitted: true });
+    assert.equal(response.catalogStatus?.['all-titles'], 'complete');
+    assert.equal(calls.filter((call) => call === 'POST').length, query === 'housing policy' ? 0 : 2);
+    assert.equal(calls.filter((call) => call.startsWith('GET')).length, 7);
+    assert.ok(calls.includes('GET all'));
+    if (query === 'housing policy') now += 60_001;
+  }
+});
+
+test('bounded jitter spreads transient retries and preserves the original deadline', async (t) => {
+  const waits: number[] = [];
+  const random = [0, 0.999];
+  t.mock.method(Math, 'random', () => random.shift()!);
+  const schedule = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', (fn: () => void, ms: number) => {
+    if (ms > 1000) return schedule(fn, ms);
+    waits.push(ms);
+    queueMicrotask(fn);
+  });
+  let calls = 0;
+  const signals: (AbortSignal | null | undefined)[] = [];
+  const engine = createDdkSearchEngine({ fallback, catalogIds: 'spicygov', retryDelayMs: 1000,
+    fetchImpl: async (_, init) => {
+      signals.push(init?.signal);
+      return ++calls % 2 ? new Response(null, { status: 503 }) : Response.json({ rows: [] });
+    },
+  });
+  for (const query of ['water', 'housing']) {
+    const result = await engine.search(query, { exact: false });
+    assert.equal(result.catalogStatus?.spicygov, 'complete');
+  }
+  assert.equal(calls, 4);
+  assert.equal(signals[0], signals[1]);
+  assert.equal(signals[2], signals[3]);
+  assert.equal(waits.length, 2);
+  assert.ok(waits[0] >= 500 && waits[0] < waits[1] && waits[1] <= 1000);
+});
+
+test('a transient GET failure after vector rejection never replays the failed POST', async () => {
+  const methods: string[] = [];
+  const engine = createDdkSearchEngine({
+    catalogIds: 'spicygov', fallback, retryDelayMs: 0, browserEncoder: encoderFixture().options,
+    fetchImpl: async (_, init) => {
+      methods.push(init!.method!);
+      if (init?.body) return Response.json({ error: { message: 'Invalid queryVectorSpace descriptor' } }, { status: 400 });
+      return methods.length === 2 ? new Response(null, { status: 503 }) : Response.json({ rows: [] });
+    },
+  });
+  const result = await engine.search('housing policy', { exact: false, submitted: true });
+  assert.equal(result.catalogStatus?.spicygov, 'complete');
+  assert.deepEqual(methods, ['POST', 'GET', 'GET']);
+});
+
+test('a legacy viewer can reject optional POST flags without losing the vector pair or catalog scope', async () => {
+  for (const field of ['collapseGroups', 'useSuperIndex']) {
+    const bodies: Record<string, unknown>[] = [];
+    const engine = createDdkSearchEngine({
+      fallback, catalogIds: 'spicygov', browserEncoder: encoderFixture().options,
+      fetchImpl: async (_, init) => {
+        const body = JSON.parse(String(init?.body));
+        bodies.push(body);
+        return field in body ? Response.json({ error: { message: 'Unknown field ' + field } }, { status: 400 })
+          : Response.json({ rows: [bill('recovered')] });
+      },
+    });
+    const result = await engine.search('housing policy', { exact: false, submitted: true });
+    assert.equal(result.matches[0]?.key, 'recovered');
+    assert.equal(bodies.length, 2);
+    assert.ok(field in bodies[0] && bodies[0].queryVector && bodies[0].queryVectorSpace);
+    assert.deepEqual(bodies[1], Object.fromEntries(Object.entries(bodies[0]).filter(([name]) => name !== field)));
+  }
+});
+
+test('GET fallback can strip legacy flags without repeating the rejected vector POST', async () => {
+  const calls: string[] = [];
+  const engine = createDdkSearchEngine({
+    fallback, catalogIds: 'spicygov', browserEncoder: encoderFixture().options,
+    fetchImpl: async (url, init) => {
+      calls.push(init!.method!);
+      if (init?.body) return new Response(null, { status: 405 });
+      const params = new URL(String(url)).searchParams;
+      if (params.has('collapseGroups') || params.has('useSuperIndex')) {
+        return Response.json({ message: 'Unsupported collapseGroups and useSuperIndex' }, { status: 400 });
+      }
+      assert.equal(params.get('catalogIds'), 'spicygov');
+      assert.equal(params.get('q'), 'housing policy');
+      return Response.json({ rows: [bill('recovered')] });
+    },
+  });
+  const result = await engine.search('housing policy', { exact: false, submitted: true });
+  assert.equal(result.matches[0]?.key, 'recovered');
+  assert.deepEqual(calls, ['POST', 'GET', 'GET']);
+});
+
+test('unavailable title indexes cool down on 400 and 501 without duplicate GETs or cooling real catalogs', async () => {
+  for (const status of [501, 400]) {
+    const titles: string[] = [];
+    let available = false;
+    let now = 0;
+    const engine = createDdkSearchEngine({
+      fallback, browserEncoder: titleEncoder().browserEncoder, now: () => now, cooldownMs: 1000,
+      fetchImpl: async (url, init) => {
+        const ids = init?.body ? JSON.parse(String(init.body)).catalogIds : catalogOf(url);
+        if (ids === 'all') {
+          titles.push(init!.method!);
+          return Response.json({ error: { message: 'useSuperIndex is not configured' } }, { status });
+        }
+        if (String(ids) === 'spicygov' && !available) return new Response(null, { status });
+        return Response.json({ rows: [] });
+      },
+    });
+    const first = await engine.search('public water', { exact: false, submitted: true });
+    assert.equal(first.catalogStatus?.['all-titles'], 'error');
+    assert.equal(first.catalogStatus?.spicygov, 'error');
+    assert.deepEqual(titles, ['POST']);
+    available = true;
+    const second = await engine.search('housing policy', { exact: false });
+    assert.equal(second.catalogStatus?.['all-titles'], 'cooldown');
+    assert.equal(second.catalogStatus?.spicygov, 'complete');
+    assert.deepEqual(titles, ['POST']);
+    now = 1001;
+    await engine.search('public schools', { exact: false });
+    assert.deepEqual(titles, ['POST', 'GET']);
+  }
+});
+
+test('only a hybrid or vector-specific 501 permits a scoped title GET after POST', async () => {
+  for (const message of ['Hybrid mode unavailable', 'queryVector unsupported', 'Title index unavailable', '']) {
+    const titles: string[] = [];
+    const engine = createDdkSearchEngine({
+      fallback, browserEncoder: titleEncoder().browserEncoder,
+      fetchImpl: async (url, init) => {
+        const params = init?.body ? JSON.parse(String(init.body)) : Object.fromEntries(new URL(String(url)).searchParams);
+        if (params.catalogIds === 'all') {
+          titles.push(init!.method! + ' ' + params.useSuperIndex);
+          if (init?.body) return Response.json({ message }, { status: 501 });
+        }
+        return Response.json({ rows: [] });
+      },
+    });
+    const result = await engine.search('public water', { exact: false, submitted: true });
+    const expected = message === 'Hybrid mode unavailable' || message === 'queryVector unsupported';
+    assert.deepEqual(titles, expected ? ['POST true', 'GET true'] : ['POST true'], message);
+    assert.equal(result.catalogStatus?.['all-titles'], expected ? 'complete' : 'error');
+  }
 });

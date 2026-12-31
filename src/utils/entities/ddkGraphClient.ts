@@ -30,6 +30,7 @@ interface DdkGraphNodeRef {
   dataset: string;
   key: (string | number)[];
   external?: boolean;
+  externalCatalog?: string;
   conduit?: boolean;
   hubClass?: unknown;
   hub_class?: unknown;
@@ -96,7 +97,7 @@ function isGraphHop(hop: unknown): hop is DdkGraphHop {
   return isRecord(hop) && typeof hop.edgeId === 'string' && (hop.direction === 'in' || hop.direction === 'out') &&
     isRecord(hop.target) && typeof hop.target.dataset === 'string' && Array.isArray(hop.target.key) &&
     hop.target.key.length > 0 && hop.target.key.every((part) => typeof part === 'string' || Number.isSafeInteger(part)) &&
-    !hop.target.sentinel && (hop.target.label === undefined || typeof hop.target.label === 'string') &&
+    String(hop.target.key[0]).trim() !== '' && !hop.target.sentinel && (hop.target.label === undefined || typeof hop.target.label === 'string') &&
     (hop.edgeState === undefined || isRecord(hop.edgeState));
 }
 
@@ -182,8 +183,9 @@ function blockedIntermediate(node: DdkGraphNodeRef): boolean {
     value != null && value !== 0 && value !== 'none');
 }
 
-function reportedCount(metadata: Record<string, unknown>, key: string, alias: string): number | undefined {
-  const values = [metadata, metadata.fsgxPolicy, metadata.stats, metadata.rangeGets]
+function reportedCount(envelope: Record<string, unknown>, key: string, alias: string): number | undefined {
+  const values = [envelope, envelope.metadata].filter(isRecord)
+    .flatMap((source) => [source, source.fsgxPolicy, source.stats, source.rangeGets, source.telemetry])
     .filter(isRecord).flatMap((source) => [source[key], source[alias]]).filter((value) => value !== undefined);
   const first = values[0];
   return isNonNegSafeInt(first) && values.every((value) => value === first) ? first : undefined;
@@ -223,12 +225,21 @@ function confirmedPolicy(policy: unknown): boolean {
     (policy.excludeSentinels === undefined || policy.excludeSentinels === true);
 }
 
+/** Wave 2A reports enforcement under metadata. A second receipt must agree on enforcement. */
+function policyReceiptOf(envelope: Record<string, unknown>) {
+  const nested = isRecord(envelope.metadata) ? envelope.metadata.fsgxPolicy : undefined;
+  const outer = envelope.fsgxPolicy;
+  if (nested !== undefined && outer !== undefined && !confirmedPolicy(outer)) return undefined;
+  const receipt = nested === undefined ? outer : nested;
+  return confirmedPolicy(receipt) ? receipt : undefined;
+}
+
 function liveEvidence(metadata: Record<string, unknown>) {
   const releaseId = metadata.releaseId ?? metadata.release_id;
   const releaseSha256 = metadata.releaseSha256 ?? metadata.release_sha256;
   return {
     liveGraph: {
-      policyEnforced: confirmedPolicy(metadata.fsgxPolicy),
+      policyEnforced: policyReceiptOf(metadata) !== undefined,
       releaseId: typeof releaseId === 'string' ? releaseId : undefined,
       releaseSha256: typeof releaseSha256 === 'string' && HEX64_RE.test(releaseSha256) ? releaseSha256 : undefined,
     },
@@ -282,7 +293,7 @@ function translateGraphPaths(
 
   const paths: ShortestPathMatch[] = [];
   const evidence = liveEvidence(metadata);
-  const policyConfirmed = legacy || evidence.liveGraph.policyEnforced;
+  const policyConfirmed = evidence.liveGraph.policyEnforced;
   const { conduitNodesSkipped } = evidence;
   let missingEndDate = false;
   let refused = Boolean(filteredWithheld) || withheld.size > 0;
@@ -472,20 +483,27 @@ export async function queryDdkGraphNeighbors(
     ...filters,
     node: { dataset: node.dataset, key: node.key }, direction: 'both', currentOnly: true,
     ...(!options.omitFsgxPolicy && { fsgxPolicy: endpoint.fsgxPolicy }),
-    maxPerEdgeType: options.maxPerEdgeType, limit: options.limit ?? 25, cursor: options.cursor,
+    // The viewer rejects maxPerEdgeType. Apply its cap after visibility checks.
+    ...(!endpoint.isViewer && { maxPerEdgeType: options.maxPerEdgeType }),
+    limit: options.limit ?? 25, cursor: options.cursor,
   }, options);
-  if (!isRecord(payload) || !Array.isArray(payload.neighbors) || !isRecord(payload.node) ||
-      payload.node.dataset !== node.dataset || JSON.stringify(payload.node.key) !== JSON.stringify(node.key)) {
+  if (!isRecord(payload) || !Array.isArray(payload.neighbors) || !sameGraphNode(payload.node, node)) {
     throw new Error('Malformed graph neighbors response.');
   }
   const { neighbors, filteredWithheld: _omitted, ...metadata } = payload;
-  if (!safeRecordTree(metadata) || payload.node.sentinel) throw new Error('This graph is unavailable.');
+  if (!safeRecordTree(metadata)) throw new Error('This graph is unavailable.');
   const withheld = withheldIds([{ hops: neighbors }], true);
   const applied = { ...options, edgeIds: filters.edgeIds };
+  const counts = new Map<string, number>();
   const visible = neighbors.filter((hop): hop is DdkGraphHop => {
     const edge = checkedEdge(hop, applied);
-    return edge !== null && edge !== 'unverified' && safeRecordTree(hop) &&
-      !withheld.has(neighborKey(edge.hop.target.dataset, edge.hop.target.key));
+    if (!edge || edge === 'unverified' || !safeRecordTree(hop) ||
+        withheld.has(neighborKey(edge.hop.target.dataset, edge.hop.target.key))) return false;
+    if (options.maxPerEdgeType === undefined) return true;
+    const count = counts.get(edge.hop.edgeId) ?? 0;
+    if (count >= options.maxPerEdgeType) return false;
+    counts.set(edge.hop.edgeId, count + 1);
+    return true;
   });
   return {
     neighbors: visible,
@@ -493,4 +511,51 @@ export async function queryDdkGraphNeighbors(
     unread: Boolean(payload.unread),
     nextCursor: typeof payload.nextCursor === 'string' ? payload.nextCursor : null,
   };
+}
+
+function sameGraphNode(value: unknown, node: DdkGraphNodeRef): boolean {
+  return isRecord(value) && !value.sentinel && value.dataset === node.dataset &&
+    JSON.stringify(value.key) === JSON.stringify(node.key);
+}
+
+/** Ask the service for complete paths so it can enforce transit rules across both steps. */
+export async function queryDdkGraphTwoHopRecords(
+  graphApiUrl: string, node: DdkGraphNodeRef, options: GraphRequestOptions & { catalogId: string }
+) {
+  if (!isAllowedGraphApiUrl(graphApiUrl, options.allowLocalHttp) || !safeRecordTree(node)) {
+    throw new Error('Disallowed graph request.');
+  }
+  const endpoint = graphEndpoint(graphApiUrl, 'paths');
+  const limit = 16;
+  const payload = await postGraph(endpoint.href, {
+    ...(endpoint.isViewer && { action: 'paths', catalogId: options.catalogId }),
+    start: { dataset: node.dataset, key: node.key }, direction: 'both', currentOnly: true,
+    minHops: 2, maxHops: 2, limit, fsgxPolicy: endpoint.fsgxPolicy,
+  }, options);
+  if (!isRecord(payload) || !Array.isArray(payload.paths) || !sameGraphNode(payload.start, node)) {
+    throw new Error('Malformed graph paths response.');
+  }
+  const { paths, filteredWithheld: _omitted, ...metadata } = payload;
+  if (!safeRecordTree(metadata) || policyReceiptOf(metadata) === undefined) {
+    throw new SpicyEntitiesClientError('No live route could be verified.', 'unavailable');
+  }
+  const withheld = withheldIds(paths, true);
+  const keyOf = (ref: DdkGraphNodeRef) => neighborKey(ref.dataset, ref.key);
+  const start = keyOf(node);
+  const seen = new Set<string>();
+  const results = [];
+  for (const path of paths) {
+    if (!isRecord(path) || !Array.isArray(path.hops) || path.hops.length !== 2 || !safeRecordTree(path) ||
+        (path.start !== undefined && !sameGraphNode(path.start, node))) continue;
+    const via = checkedEdge(path.hops[0], {});
+    const end = checkedEdge(path.hops[1], {});
+    if (!via || via === 'unverified' || !end || end === 'unverified' || blockedIntermediate(via.hop.target)) continue;
+    const keys = [start, keyOf(via.hop.target), keyOf(end.hop.target)];
+    if (new Set(keys).size !== 3 || keys.some((key) => withheld.has(key)) || seen.has(keys[2])) continue;
+    seen.add(keys[2]);
+    results.push({ hop: end.hop, via: via.hop, lead: containsLead(metadata) || containsLead(path),
+      credits: creditsOf(path, payload.attr_groups) });
+    if (results.length === limit) break;
+  }
+  return results;
 }
