@@ -40,6 +40,7 @@ export interface DdkSearchRowCandidate {
   match: RankableSearchMatch;
   score: number;
   coverageLabel: string;
+  recencyPolicy?: 'none';
 }
 
 export interface MergeSearchOptions {
@@ -48,13 +49,15 @@ export interface MergeSearchOptions {
   query?: string;
   /** Disable repeat-title damping for single-dataset facet-filtered views. Defaults to true. */
   dampRepeatedTitles?: boolean;
+  nowDate?: string | Date;
+  recencyPolicy?: 'thm_ux2' | 'none';
 }
 
 function normalizeDatasetKey(dataset: string | undefined): string {
   return dataset ? dataset.trim().toLowerCase().replaceAll('_', '-') : '';
 }
 
-function crossCatalogMirrorKey(match: LiveSearchMatch): string | null {
+export function crossCatalogMirrorKey(match: Pick<LiveSearchMatch, 'catalog' | 'dataset' | 'key'>): string | null {
   if (!OVERLAPPING_CATALOG_PAIR.has(match.catalog)) return null;
   const dataset = normalizeDatasetKey(match.dataset);
   const canonicalDataset = Object.hasOwn(VERIFIED_MIRROR_DATASET_CANONICAL, dataset)
@@ -87,8 +90,8 @@ function mergeCreditsList(
   return merged;
 }
 
-function isPinnedFallbackMatch(match: LiveSearchMatch, normQ: string): boolean {
-  if (match.identifierMatched || match.aliasNote) return true;
+function isPinnedNameMatch(match: LiveSearchMatch, normQ: string): boolean {
+  if (match.aliasNote) return true;
   if (!normQ) return false;
   const titleNorm = normalizeAliasKey(match.title);
   if (titleNorm === normQ) return true;
@@ -99,8 +102,34 @@ function isPinnedFallbackMatch(match: LiveSearchMatch, normQ: string): boolean {
 interface LiveEntry {
   item: DdkSearchRowCandidate;
   tier?: number;
+  primaryId: boolean;
   baseScore: number;
   listPlace: number;
+}
+
+const DAY_MS = 86_400_000;
+
+function utcSearchDay(value?: string | Date): number {
+  if (value instanceof Date) return Math.floor(value.getTime() / DAY_MS);
+  if (!value || !/^\d{4}(-\d{2}-\d{2})?$/.test(value)) return NaN;
+  const iso = value.length === 4 ? value + '-01-01' : value;
+  const day = Date.parse(iso + 'T00:00:00Z');
+  // JavaScript otherwise rolls February 30 into March.
+  return Number.isFinite(day) && new Date(day).toISOString().slice(0, 10) === iso ? day / DAY_MS : NaN;
+}
+
+/** thm_ux2 changes only the within-tier comparison. It never rewrites a score from the index. */
+function scoreLiveEntry(item: DdkSearchRowCandidate, today: number): LiveEntry {
+  const { rank, date } = item.match;
+  const calibrated = rank?.calibrated;
+  const tier = calibrated?.tier;
+  const primaryId = tier === 0 && calibrated?.plane === 'exact';
+  const baseScore = calibrated?.effectiveScore ?? normalizeLiveScore(rank?.liveScore ?? item.score);
+  const ageDays = Math.max(0, today - utcSearchDay(date));
+  const boost = item.recencyPolicy !== 'none' && !primaryId && baseScore > 0 &&
+    item.score > 0 && calibrated?.score !== 0 && Number.isFinite(ageDays)
+    ? 0.12 / (1 + ageDays / 365) : 0;
+  return { item, tier, primaryId, baseScore: baseScore + boost, listPlace: rank?.listPlace ?? 0 };
 }
 
 // During rollout, keep legacy results together between verified titles and body hits.
@@ -108,7 +137,7 @@ interface LiveEntry {
 function compareTiers(a: LiveEntry, b: LiveEntry): number {
   if (a.tier === undefined) return b.tier === undefined ? 0 : b.tier < 2 ? 1 : -1;
   if (b.tier === undefined) return a.tier < 2 ? -1 : 1;
-  return a.tier - b.tier;
+  return a.tier - b.tier || Number(b.primaryId) - Number(a.primaryId);
 }
 
 function breakLiveTie(a: LiveEntry, b: LiveEntry): number {
@@ -120,161 +149,39 @@ function breakLiveTie(a: LiveEntry, b: LiveEntry): number {
 }
 
 function withEditionInfo(match: LiveSearchMatch, source?: LiveSearchMatch): LiveSearchMatch {
-  if (source?.duplicateCount === undefined || match === source) return match;
-  const { groupId, groupSize, collapsedCount, duplicateCount, collapsedCountIsLowerBound } = source;
-  return { ...match, groupId, groupSize, collapsedCount, duplicateCount, collapsedCountIsLowerBound };
+  if (!source || match === source || (!source.groupSize && source.duplicateCount === undefined)) return match;
+  const counts = (source.duplicateCount ?? -1) > (match.duplicateCount ?? -1) ? source : match;
+  return {
+    ...match,
+    groupId: match.groupId ?? source.groupId,
+    groupSize: match.groupSize ?? source.groupSize,
+    collapsedCount: counts.collapsedCount,
+    duplicateCount: counts.duplicateCount,
+    collapsedCountIsLowerBound: counts.collapsedCountIsLowerBound,
+  };
 }
 
-/** A soft catalog cap can defer a result within its tier, never behind a lower tier. */
-function* catalogTurns(entries: readonly LiveEntry[], atCap: (match: LiveSearchMatch) => boolean) {
-  const hasLowerCalibrated = entries.some(({ tier }) => tier !== undefined && tier >= 2);
-  let tier = entries[0]?.tier;
-  let deferred: LiveSearchMatch[] = [];
-  for (const entry of entries) {
-    if (tier !== entry.tier) {
-      yield* deferred;
-      deferred = [];
-      tier = entry.tier;
-    }
-    const { match } = entry.item;
-    if (!atCap(match)) yield match;
-    // Only leave legacy overflow for the final fill pass when no lower tier follows.
-    else if (tier !== undefined || hasLowerCalibrated) deferred.push(match);
-  }
-  yield* deferred;
+/** Carry evidence across a change of link, including mirrors outside the newest result window. */
+export function retainSearchEvidence(match: LiveSearchMatch, previous: LiveSearchMatch): LiveSearchMatch {
+  const updated = withEditionInfo(match, previous);
+  return previous.credits?.length ? { ...updated, credits: mergeCreditsList(updated.credits, previous.credits) } : updated;
 }
 
-/**
- * Merges the site's own name matches with live hits. Official IDs, aliases and exact local names
- * stay pinned first. Verified spicygov/spicyregs mirrors deduplicate (preferring native dossiers
- * over external table links), repeated titles are damped after pinned/withheld removal, and live
- * results use calibrated tiers or legacy relevance under a soft per-catalog cap. Unpinned local
- * matches take turns against up to `K` live hits (capped at 4) so partial local hits cannot crowd
- * out high-scoring live results.
- */
-export function mergeSearchMatchesSafely(
-  fallbackMatches: readonly LiveSearchMatch[],
-  liveCandidates: readonly DdkSearchRowCandidate[],
-  options: MergeSearchOptions = {}
-): LiveSearchMatch[] {
-  const limit = Math.max(1, options.limit ?? DEFAULT_LIVE_LIMIT);
-  const maxPerCatalog = Math.max(4, options.maxPerCatalog ?? DEFAULT_MAX_PER_CATALOG);
-  const dampRepeatedTitles = options.dampRepeatedTitles ?? true;
-  const query = options.query ?? '';
-  const normQ = query ? normalizeAliasKey(query) : '';
+function preferNativeMatch(current: LiveSearchMatch, incoming: LiveSearchMatch): boolean {
+  if (incoming.externalUrl) return false;
+  if (current.externalUrl) return true;
+  return incoming.catalog === 'spicygov' && current.catalog === 'spicyregs' &&
+    normalizeDatasetKey(incoming.dataset) === 'federal-register';
+}
+
+export function searchResultKey(match: LiveSearchMatch): string {
+  return match.externalUrl ? `${match.externalUrl}#${match.key}` : searchRecordKey(match);
+}
+
+function rankLiveEntries(entries: LiveEntry[], query: string, dampRepeatedTitles: boolean) {
   const parsed = parseStructuredQuery(query);
-  const seen = new Set<string>();
-  const seenMergedMirrors = new Map<string, string>();
-  const merged: LiveSearchMatch[] = [];
-  const catalogCounts = new Map<string, number>();
-
-  // Only SpicyEntities people and organizations share their identity with
-  // local profiles. Other tables can reuse the same key for different records.
-  const profiles = new Map(fallbackMatches.filter((m) =>
-    !m.externalUrl && /^(org|person):/i.test(m.key) && safeRecordTree(m)
-  ).map((m) => [m.key.toLowerCase(), m]));
-  const resultKey = (m: LiveSearchMatch) => {
-    const id = m.key.toLowerCase();
-    if ((!m.externalUrl || m.catalog === 'spicyentities') && profiles.has(id)) return id;
-    return m.externalUrl ? `${m.externalUrl}#${m.key}` : searchRecordKey(m);
-  };
-  const activeCredits = new Map<string, NonNullable<LiveSearchMatch['credits']>>();
-  const seenLiveById = new Map<string, LiveEntry>();
-  const recordCredits = (id: string, credits: LiveSearchMatch['credits']) => {
-    if (!credits?.length) return;
-    activeCredits.set(id, mergeCreditsList(activeCredits.get(id), credits));
-  };
-
-  const pushIfNew = (candidate: LiveSearchMatch): boolean => {
-    if (!safeRecordTree(candidate)) return false;
-    const recKey = resultKey(candidate);
-    if (seen.has(recKey)) return false;
-    const native = profiles.get(recKey) ?? candidate;
-    const match = toPublicSearchMatch(withEditionInfo(native, seenLiveById.get(recKey)?.item.match));
-    const mirrorKey = crossCatalogMirrorKey(match);
-    if (mirrorKey && seenMergedMirrors.has(mirrorKey) && seenMergedMirrors.get(mirrorKey) !== match.catalog) {
-      return false;
-    }
-    catalogCounts.set(match.catalog, (catalogCounts.get(match.catalog) ?? 0) + 1);
-    seen.add(recKey);
-    if (mirrorKey && !seenMergedMirrors.has(mirrorKey)) seenMergedMirrors.set(mirrorKey, match.catalog);
-    const credits = activeCredits.get(recKey);
-    if (credits) {
-      const existing = match.credits?.filter((item) => !credits.some((c) => c.license === item.license && c.group === item.group));
-      merged.push({ ...match, credits: [...(existing ?? []), ...credits] });
-    } else {
-      merged.push(match);
-    }
-    return true;
-  };
-
-  // Pre-sort public live candidates by normalized backend score, deduplicating exact records
-  // and verified spicygov <-> spicyregs mirrors while preserving native dossiers and credits.
-  const baseSortedLive: LiveEntry[] = liveCandidates
-    .filter(({ match }) => safeRecordTree(match))
-    .map((item) => ({
-      item,
-      tier: item.match.rank?.calibrated?.tier,
-      baseScore: item.match.rank?.calibrated?.effectiveScore ?? normalizeLiveScore(item.match.rank?.liveScore ?? item.score),
-      listPlace: item.match.rank?.listPlace ?? 0,
-    }))
-    .sort((a, b) => compareTiers(a, b) || b.baseScore - a.baseScore || breakLiveTie(a, b));
-
-  const dedupedLive: LiveEntry[] = [];
-  const seenMirrors = new Map<string, LiveEntry>();
-
-  for (const entry of baseSortedLive) {
-    const recKey = resultKey(entry.item.match);
-    const existingById = seenLiveById.get(recKey);
-    if (existingById) {
-      recordCredits(recKey, entry.item.match.credits);
-      continue;
-    }
-    const mirrorKey = crossCatalogMirrorKey(entry.item.match);
-    const existingMirror = mirrorKey ? seenMirrors.get(mirrorKey) : undefined;
-    if (existingMirror && existingMirror.item.match.catalog !== entry.item.match.catalog) {
-      const oldRecKey = resultKey(existingMirror.item.match);
-      const preferIncoming = !entry.item.match.externalUrl && Boolean(existingMirror.item.match.externalUrl);
-      if (preferIncoming) {
-        const priorCredits = activeCredits.get(oldRecKey);
-        if (priorCredits?.length) {
-          recordCredits(recKey, priorCredits);
-          activeCredits.delete(oldRecKey);
-        }
-        recordCredits(recKey, entry.item.match.credits);
-        existingMirror.item = { ...entry.item, match: withEditionInfo(entry.item.match, existingMirror.item.match) };
-        existingMirror.listPlace = Math.min(existingMirror.listPlace, entry.listPlace);
-        seenLiveById.delete(oldRecKey);
-        seenLiveById.set(recKey, existingMirror);
-      } else {
-        recordCredits(oldRecKey, entry.item.match.credits);
-      }
-      continue;
-    }
-    recordCredits(recKey, entry.item.match.credits);
-    seenLiveById.set(recKey, entry);
-    if (mirrorKey && !seenMirrors.has(mirrorKey)) seenMirrors.set(mirrorKey, entry);
-    dedupedLive.push(entry);
-  }
-
-  const restFallback: LiveSearchMatch[] = [];
-  for (const m of fallbackMatches) {
-    if (merged.length >= limit) break;
-    if (isPinnedFallbackMatch(m, normQ)) pushIfNew(m);
-    // A partial local copy must not pull a calibrated body hit ahead of a title.
-    else if (seenLiveById.get(resultKey(m))?.tier === undefined) restFallback.push(m);
-  }
-
-  // Drop records already satisfied by pinnedFallback before damping so pinned copies never eat slot 0.
-  const eligibleLive = dedupedLive.filter((entry) => {
-    const recKey = resultKey(entry.item.match);
-    if (seen.has(recKey)) return false;
-    const mirrorKey = crossCatalogMirrorKey(entry.item.match);
-    return !(mirrorKey && seenMergedMirrors.has(mirrorKey) && seenMergedMirrors.get(mirrorKey) !== entry.item.match.catalog);
-  });
-
   const titleCounts = new Map<string, number>();
-  const rankedLive = eligibleLive
+  return entries
     .map((entry) => {
       let factor = 1;
       if (dampRepeatedTitles) {
@@ -298,6 +205,175 @@ export function mergeSearchMatchesSafely(
       b.dampedLiveScore - a.dampedLiveScore ||
       b.baseScore - a.baseScore || breakLiveTie(a, b)
     );
+}
+
+/** A soft catalog cap can defer a result within its tier, never behind a lower tier. */
+function* catalogTurns(entries: readonly LiveEntry[], atCap: (match: LiveSearchMatch) => boolean) {
+  const hasLowerCalibrated = entries.some(({ tier }) => tier !== undefined && tier >= 2);
+  let tier = entries[0]?.tier;
+  let deferred: LiveSearchMatch[] = [];
+  for (const entry of entries) {
+    if (tier !== entry.tier) {
+      yield* deferred;
+      deferred = [];
+      tier = entry.tier;
+    }
+    const { match } = entry.item;
+    if (!atCap(match)) yield match;
+    // Only leave legacy overflow for the final fill pass when no lower tier follows.
+    else if (tier !== undefined || hasLowerCalibrated) deferred.push(match);
+  }
+  yield* deferred;
+}
+
+/**
+ * Places local IDs, live primary and secondary IDs, then local aliases and names first. Verified spicygov/spicyregs mirrors deduplicate (preferring native dossiers
+ * over external table links), repeated titles are damped after pinned/withheld removal, and live
+ * results use calibrated tiers or legacy relevance under a soft per-catalog cap. Unpinned local
+ * matches take turns against up to `K` live hits (capped at 4) so partial local hits cannot crowd
+ * out high-scoring live results.
+ */
+export function mergeSearchMatchesSafely(
+  fallbackMatches: readonly LiveSearchMatch[],
+  liveCandidates: readonly DdkSearchRowCandidate[],
+  options: MergeSearchOptions = {}
+): LiveSearchMatch[] {
+  const limit = Math.max(1, options.limit ?? DEFAULT_LIVE_LIMIT);
+  const maxPerCatalog = Math.max(4, options.maxPerCatalog ?? DEFAULT_MAX_PER_CATALOG);
+  const dampRepeatedTitles = options.dampRepeatedTitles ?? true;
+  const query = options.query ?? '';
+  const normQ = query ? normalizeAliasKey(query) : '';
+  const seen = new Set<string>();
+  const seenMergedMirrors = new Map<string, string>();
+  const merged: LiveSearchMatch[] = [];
+  const catalogCounts = new Map<string, number>();
+
+  // Only SpicyEntities people and organizations share their identity with
+  // local profiles. Other tables can reuse the same key for different records.
+  const profiles = new Map(fallbackMatches.filter((m) =>
+    !m.externalUrl && /^(org|person):/i.test(m.key) && safeRecordTree(m)
+  ).map((m) => [m.key.toLowerCase(), m]));
+  const resultKey = (m: LiveSearchMatch) => {
+    const id = m.key.toLowerCase();
+    if ((!m.externalUrl || m.catalog === 'spicyentities') && profiles.has(id)) return id;
+    return searchResultKey(m);
+  };
+  const activeCredits = new Map<string, NonNullable<LiveSearchMatch['credits']>>();
+  const seenLiveById = new Map<string, LiveEntry>();
+  const recordCredits = (id: string, credits: LiveSearchMatch['credits']) => {
+    if (!credits?.length) return;
+    activeCredits.set(id, mergeCreditsList(activeCredits.get(id), credits));
+  };
+
+  const pushIfNew = (candidate: LiveSearchMatch): boolean => {
+    if (!safeRecordTree(candidate)) return false;
+    const recKey = resultKey(candidate);
+    if (seen.has(recKey)) return false;
+    const native = profiles.get(recKey) ?? candidate;
+    const live = seenLiveById.get(recKey);
+    const source = live?.item.match;
+    const match = toPublicSearchMatch(withEditionInfo(native, source));
+    if (live?.tier === 0) match.liveIdMatch = true;
+    if (source?.dataset && !match.dataset && source.catalog === match.catalog) {
+      match.dataset = source.dataset;
+      match.graphKey = source.graphKey;
+    }
+    const mirrorKey = crossCatalogMirrorKey(match);
+    if (mirrorKey && seenMergedMirrors.has(mirrorKey) && seenMergedMirrors.get(mirrorKey) !== match.catalog) {
+      return false;
+    }
+    catalogCounts.set(match.catalog, (catalogCounts.get(match.catalog) ?? 0) + 1);
+    seen.add(recKey);
+    if (mirrorKey && !seenMergedMirrors.has(mirrorKey)) seenMergedMirrors.set(mirrorKey, match.catalog);
+    const credits = activeCredits.get(recKey);
+    if (credits) {
+      const existing = match.credits?.filter((item) => !credits.some((c) => c.license === item.license && c.group === item.group));
+      merged.push({ ...match, credits: [...(existing ?? []), ...credits] });
+    } else {
+      merged.push(match);
+    }
+    return true;
+  };
+
+  // Pre-sort public live candidates by normalized backend score, deduplicating exact records
+  // and verified spicygov <-> spicyregs mirrors while preserving native dossiers and credits.
+  const today = options.recencyPolicy === 'none' ? NaN : utcSearchDay(options.nowDate ?? new Date());
+  const baseSortedLive: LiveEntry[] = liveCandidates
+    .filter(({ match }) => safeRecordTree(match))
+    .map((item) => scoreLiveEntry(item, today))
+    .sort((a, b) => compareTiers(a, b) || b.baseScore - a.baseScore || breakLiveTie(a, b));
+
+  const dedupedLive: LiveEntry[] = [];
+  const seenMirrors = new Map<string, LiveEntry>();
+
+  for (const entry of baseSortedLive) {
+    const recKey = resultKey(entry.item.match);
+    const existingById = seenLiveById.get(recKey);
+    if (existingById) {
+      const current = existingById.item.match;
+      const incoming = entry.item.match;
+      const match = preferNativeMatch(current, incoming)
+        ? withEditionInfo(incoming, current) : withEditionInfo(current, incoming);
+      existingById.item = { ...existingById.item, match };
+      recordCredits(recKey, incoming.credits);
+      continue;
+    }
+    const mirrorKey = crossCatalogMirrorKey(entry.item.match);
+    const existingMirror = mirrorKey ? seenMirrors.get(mirrorKey) : undefined;
+    if (existingMirror && existingMirror.item.match.catalog !== entry.item.match.catalog) {
+      const oldRecKey = resultKey(existingMirror.item.match);
+      if (preferNativeMatch(existingMirror.item.match, entry.item.match)) {
+        const priorCredits = activeCredits.get(oldRecKey);
+        if (priorCredits?.length) {
+          recordCredits(recKey, priorCredits);
+          activeCredits.delete(oldRecKey);
+        }
+        recordCredits(recKey, entry.item.match.credits);
+        existingMirror.item = { ...entry.item, match: withEditionInfo(entry.item.match, existingMirror.item.match) };
+        existingMirror.listPlace = Math.min(existingMirror.listPlace, entry.listPlace);
+        seenLiveById.delete(oldRecKey);
+        seenLiveById.set(recKey, existingMirror);
+      } else {
+        existingMirror.item = { ...existingMirror.item, match: withEditionInfo(existingMirror.item.match, entry.item.match) };
+        recordCredits(oldRecKey, entry.item.match.credits);
+      }
+      continue;
+    }
+    recordCredits(recKey, entry.item.match.credits);
+    seenLiveById.set(recKey, entry);
+    if (mirrorKey && !seenMirrors.has(mirrorKey)) seenMirrors.set(mirrorKey, entry);
+    dedupedLive.push(entry);
+  }
+
+  const pinnedNameFallback: LiveSearchMatch[] = [];
+  const restFallback: LiveSearchMatch[] = [];
+  for (const m of fallbackMatches) {
+    if (merged.length >= limit) break;
+    if (m.identifierMatched) pushIfNew(m);
+    else if (isPinnedNameMatch(m, normQ)) pinnedNameFallback.push(m);
+    // A partial local copy must not pull a calibrated body hit ahead of a title.
+    else if (seenLiveById.get(resultKey(m))?.tier === undefined) restFallback.push(m);
+  }
+
+  // Emit IDs before applying the soft cap or taking turns with partial local matches.
+  const eligible = (entry: LiveEntry) => {
+    const recKey = resultKey(entry.item.match);
+    if (seen.has(recKey)) return false;
+    const mirrorKey = crossCatalogMirrorKey(entry.item.match);
+    return !(mirrorKey && seenMergedMirrors.has(mirrorKey) && seenMergedMirrors.get(mirrorKey) !== entry.item.match.catalog);
+  };
+  const ids = dedupedLive.filter((entry) => entry.tier === 0 && eligible(entry));
+  for (const entry of rankLiveEntries(ids, query, dampRepeatedTitles)) {
+    if (merged.length >= limit) return merged;
+    pushIfNew(entry.item.match);
+  }
+  for (const name of pinnedNameFallback) {
+    if (merged.length >= limit) return merged;
+    pushIfNew(name);
+  }
+  // Pinned copies must not consume repeat-title slots.
+  const eligibleLive = dedupedLive.filter(eligible);
+  const rankedLive = rankLiveEntries(eligibleLive, query, dampRepeatedTitles);
 
   // Match the bounded multi-catalog turn ratio (1 local : min(4, K) live) so partial local
   // matches never take half the Top 10 on multi-catalog queries while 1-catalog lists still interleave.

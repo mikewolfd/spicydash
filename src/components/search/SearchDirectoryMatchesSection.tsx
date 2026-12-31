@@ -1,6 +1,6 @@
 import { safeRecordTree } from '../../utils/entities/publicRecords';
 import { RecordCredits } from '../ui/RecordEvidence';
-import { type ReactNode, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useState } from 'react';
 import { ChevronDown, ChevronUp, ExternalLink as ExternalLinkIcon, RotateCcw } from 'lucide-react';
 import type { EntityArchetypeId } from '../../types/navigation';
 import type { LiveSearchMatch } from '../../types/entities';
@@ -14,12 +14,35 @@ import {
 } from '../../utils/destinationModel';
 import { normalizeAliasKey } from '../../utils/searchIntelligence';
 import { normalizeSearchText, TEXT_ONLY_MATCH } from '../../utils/searchMatching';
+import { isStructuredSearchCode } from '../../utils/searchQuery';
+import { pinnedResultKey } from '../../hooks/useProgressivePinnedResults';
 import { Button } from '../ui/Button';
 import { ChipRow } from '../ui/ChipRow';
 import { ExternalLink } from '../ui/ExternalLink';
 import { FilterChip } from '../ui/FilterChip';
 import { StatusBadge } from '../ui/StatusBadge';
 import { TitleText } from '../ui/TitleText';
+
+const RelatedRecordsPanel = lazy(() =>
+  import('./RelatedRecordsPanel').then((module) => ({ default: module.RelatedRecordsPanel }))
+);
+
+function relatedPanel(match: LiveSearchMatch, query: string, first: boolean) {
+  if (!match.dataset || match.catalog === 'curated') return null;
+  const code = normalizeSearchText(query);
+  const autoExpand = first && isStructuredSearchCode(query) && Boolean(
+    match.liveIdMatch || match.identifierMatched || [match.key, match.title].some((value) => normalizeSearchText(value) === code)
+  );
+  return (
+    <Suspense fallback={<div className="min-h-11" />}>
+      <RelatedRecordsPanel
+        key={JSON.stringify([query, match.catalog, match.dataset, match.graphKey ?? match.key, autoExpand])}
+        match={match}
+        autoExpand={autoExpand}
+      />
+    </Suspense>
+  );
+}
 
 export interface DirectoryMatchBucket {
   key: string;
@@ -35,6 +58,9 @@ export interface SearchDirectoryMatchesSectionProps {
   filteredLiveMatches: LiveSearchMatch[];
   paginatedLiveMatches: LiveSearchMatch[];
   totalDirectoryMatches: number;
+  progressive?: boolean;
+  newMatchCount?: number;
+  onUpdate?: () => void;
   matchTypeBuckets: DirectoryMatchBucket[];
   activeTypeFilter: string;
   exactOnly?: boolean;
@@ -106,6 +132,7 @@ function withRolledUpRegistrations(members: LiveSearchMatch[]): LiveSearchMatch[
 }
 
 interface CorporateRegistrationGroupCardProps {
+  related?: ReactNode;
   groupKey: string;
   primary: LiveSearchMatch;
   members: LiveSearchMatch[];
@@ -116,6 +143,7 @@ interface CorporateRegistrationGroupCardProps {
 }
 
 function CorporateRegistrationGroupCard({
+  related,
   groupKey,
   primary,
   members,
@@ -149,6 +177,7 @@ function CorporateRegistrationGroupCard({
         <MatchReason match={primary} />
       </div>
       <RelatedEditions match={primary} onExpand={onExpandCollapsedGroups} />
+      {related}
 
       {isExpanded && (
         <ul className="mt-3 space-y-2 border-t border-line-subtle pt-3">
@@ -258,7 +287,7 @@ const MATCH_CARD_BODY_CLASS =
  * "Schumer" doesn't put a campaign group from 1998 above the senator. A looser first match gets no special place.
  */
 export function isClearTopMatch(match: LiveSearchMatch, query: string): boolean {
-  if (match.identifierMatched || match.aliasNote) return true;
+  if (match.liveIdMatch || match.identifierMatched || match.aliasNote) return true;
   const normQuery = normalizeSearchText(query);
   if (normQuery && [match.title, match.key].some((name) => normalizeSearchText(name) === normQuery)) return true;
   if (match.matchReason === TEXT_ONLY_MATCH) return false;
@@ -268,6 +297,7 @@ export function isClearTopMatch(match: LiveSearchMatch, query: string): boolean 
 }
 
 interface DirectoryMatchCardProps {
+  related?: ReactNode;
   match: LiveSearchMatch;
   onExpandCollapsedGroups?: () => void;
   /** The clear best match takes the whole row and larger type. */
@@ -275,14 +305,14 @@ interface DirectoryMatchCardProps {
   onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
 }
 
-function DirectoryMatchCard({ match, isTop = false, onOpenArchetype, onExpandCollapsedGroups }: DirectoryMatchCardProps) {
+function DirectoryMatchCard({ match, related, isTop = false, onOpenArchetype, onExpandCollapsedGroups }: DirectoryMatchCardProps) {
   const TypeIcon = getArchetypeVisual(match.archetype, {
     isIdentifier: Boolean(match.identifierMatched),
   }).Icon;
   const displayTitle = formatDisplayRecordTitle(match.title);
   // Some matches open a page of this site that is not a profile, such as a filtered dashboard
   const isInternalUrl = Boolean(match.externalUrl?.startsWith('#/'));
-  const hasRelated = Boolean(match.relatedLabel && match.relatedHref) ||
+  const hasRelated = Boolean(related) || Boolean(match.relatedLabel && match.relatedHref) ||
     Boolean(onExpandCollapsedGroups && (match.duplicateCount ?? 0) > 0);
   const linkClass = hasRelated ? MATCH_CARD_BODY_CLASS : isTop ? TOP_MATCH_CARD_CLASS : MATCH_CARD_CLASS;
 
@@ -361,12 +391,14 @@ function DirectoryMatchCard({ match, isTop = false, onOpenArchetype, onExpandCol
       <div className="border-t border-line-subtle px-4 py-2">
         <RelatedRecordLink match={match} />
         <RelatedEditions match={match} onExpand={onExpandCollapsedGroups} />
+        {related}
       </div>
     </div>
   );
 }
 
 interface PrimaryWithGroupedSamCardProps {
+  related?: ReactNode;
   primary: LiveSearchMatch;
   onExpandCollapsedGroups?: () => void;
   groupedSams: LiveSearchMatch[];
@@ -377,6 +409,7 @@ interface PrimaryWithGroupedSamCardProps {
 }
 
 function PrimaryWithGroupedSamCard({
+  related,
   primary,
   groupedSams,
   groupKey,
@@ -455,6 +488,7 @@ function PrimaryWithGroupedSamCard({
 
       <RelatedRecordLink match={primary} />
       <RelatedEditions match={primary} onExpand={onExpandCollapsedGroups} />
+      {related}
 
       <div className="mt-3 pt-2 border-t border-line-subtle flex flex-wrap items-center justify-between gap-2 text-xs">
         <a
@@ -494,6 +528,9 @@ export function SearchDirectoryMatchesSection({
   filteredLiveMatches,
   paginatedLiveMatches,
   totalDirectoryMatches,
+  progressive = false,
+  newMatchCount = 0,
+  onUpdate,
   matchTypeBuckets,
   activeTypeFilter,
   exactOnly = false,
@@ -522,23 +559,34 @@ export function SearchDirectoryMatchesSection({
 
   return (
     <section className="mb-8">
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-editorial font-normal text-xl text-ink">
+      <div className="mb-3 flex min-h-11 items-center justify-between gap-2">
+        <h2 className="font-editorial font-normal text-lg leading-5 sm:text-xl text-ink">
           Matching records
         </h2>
-        <span role="status" className="text-xs text-ink-muted tabular-nums">
-          {activeTypeFilter === 'all' &&
-          totalDirectoryMatches > paginatedLiveMatches.length
-            ? `Showing ${paginatedLiveMatches.length} of ${totalDirectoryMatches.toLocaleString('en-US')} matches`
-            : filteredLiveMatches.length > paginatedLiveMatches.length
-              ? `Showing ${paginatedLiveMatches.length} of ${filteredLiveMatches.length} matches`
-              : `${filteredLiveMatches.length} ${filteredLiveMatches.length === 1 ? 'record' : 'records'}`}
-        </span>
+        <div role="status" className="flex items-center gap-3 text-xs text-ink-muted tabular-nums">
+          {newMatchCount > 0 && onUpdate && (
+            <button
+              type="button"
+              className="min-h-11 cursor-pointer whitespace-nowrap rounded-lg border border-accent-line bg-tint px-2 sm:px-3 sm:text-sm font-semibold text-link hover:underline"
+              onClick={onUpdate}
+            >
+              {newMatchCount} new {newMatchCount === 1 ? 'match' : 'matches'} — Update
+            </button>
+          )}
+          <span className={newMatchCount ? 'sr-only sm:not-sr-only' : undefined}>
+            {activeTypeFilter === 'all' && totalDirectoryMatches > paginatedLiveMatches.length
+              ? `Showing ${paginatedLiveMatches.length} of ${totalDirectoryMatches.toLocaleString('en-US')} matches`
+              : filteredLiveMatches.length > paginatedLiveMatches.length
+                ? `Showing ${paginatedLiveMatches.length} of ${filteredLiveMatches.length} matches`
+                : `${filteredLiveMatches.length} ${filteredLiveMatches.length === 1 ? 'record' : 'records'}`}
+          </span>
+        </div>
       </div>
 
-      {matchTypeBuckets.length > 1 && (
+      {/* Keep room for later record types without moving the cards already on screen. */}
+      {matchTypeBuckets.length > (progressive ? 0 : 1) && (
         <div className="mb-4 space-y-2">
-          <ChipRow label="Filter matching records by type">
+          <ChipRow label="Filter matching records by type" singleLine={progressive}>
             <FilterChip
               label="All types"
               count={liveMatches.length}
@@ -601,12 +649,15 @@ export function SearchDirectoryMatchesSection({
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {displayItems.map((item, idx) => {
             const m = item.primary;
+            const first = !disableTopHighlight && idx === 0 && activeTypeFilter === 'all';
+            const related = relatedPanel(m, query, first);
             if (item.isCorporateGroup) {
               return (
                 <CorporateRegistrationGroupCard
                   key={`${item.groupKey}-${idx}`}
                   groupKey={item.groupKey}
                   primary={m}
+                  related={related}
                   members={item.members}
                   onExpandCollapsedGroups={onExpandCollapsedGroups}
                   isExpanded={expandedGroups.has(item.groupKey)}
@@ -623,6 +674,7 @@ export function SearchDirectoryMatchesSection({
                 <PrimaryWithGroupedSamCard
                   key={`${m.archetype}-${m.key}-${idx}`}
                   primary={m}
+                  related={related}
                   groupedSams={groupedSams}
                   onExpandCollapsedGroups={onExpandCollapsedGroups}
                   groupKey={samGroupKey}
@@ -635,10 +687,11 @@ export function SearchDirectoryMatchesSection({
 
             return (
               <DirectoryMatchCard
-                key={`${m.archetype}-${m.key}-${idx}`}
+                key={`${pinnedResultKey(m)}-${idx}`}
                 match={m}
+                related={related}
                 onExpandCollapsedGroups={onExpandCollapsedGroups}
-                isTop={!disableTopHighlight && idx === 0 && activeTypeFilter === 'all' && isClearTopMatch(m, query)}
+                isTop={first && isClearTopMatch(m, query)}
                 onOpenArchetype={onOpenArchetype}
               />
             );

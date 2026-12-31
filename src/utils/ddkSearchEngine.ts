@@ -9,8 +9,7 @@ import { creditsOf, isPublicRecord, safeRecordTree } from './entities/publicReco
  * guards multi-catalog merges against single-catalog crowding, pins official-ID/alias/exact
  * static matches ahead of full-text hits, and publishes the local answer while DDK searches.
  */
-import { DDK_CATALOG_WEB_URL, DDK_SEARCH_API_URL } from '../config/catalogUrls.ts';
-import { browserEncoderConfig } from '../config/search.ts';
+import { DDK_CATALOG_WEB_URL } from '../config/catalogUrls.ts';
 import { RECORD_DEFINITIONS } from '../data/recordDefinitions.ts';
 import { ALL_ARCHETYPES } from '../data/archetypeRegistry.ts';
 import type {
@@ -19,11 +18,9 @@ import type {
   SearchEngine,
 } from '../types/entities.ts';
 import type { EntityArchetypeId } from '../types/navigation.ts';
-import { isAllowedDdkEndpointUrl, readBoundedJson } from './api.ts';
-import type { BrowserEncoderOptions, encodeBrowserQuery } from './browserQueryEncoder.ts';
+import { isAllowedDdkEndpointUrl } from './api.ts';
 import { isPlaceholderEntityKey } from './civicPrimitives.ts';
-import { discardBody } from './ddkFetch.ts';
-import { fetchDdkSearchResource, isBrowserEncoderConfigured } from './ddkSearchTransport.ts';
+import { createSearchFanout, type DdkSearchEngineOptions, type LiveBatch, type SearchProgress } from './ddkSearchFanout.ts';
 import { isFiniteNumber, isNonNegSafeInt, isPlainRecord, isPosSafeInt } from './entities/transport.ts';
 import { fccFilingText, liveCardSubtitle } from './liveCardText.ts';
 import {
@@ -31,21 +28,15 @@ import {
   parseStructuredQuery,
   VERIFIED_SEARCH_EXAMPLES,
 } from './searchQuery.ts';
-import { mergeSearchMatchesSafely, type DdkSearchRowCandidate } from './ddkSearchMerge.ts';
+import { crossCatalogMirrorKey, mergeSearchMatchesSafely, type DdkSearchRowCandidate } from './ddkSearchMerge.ts';
 import { normalizeLiveScore, type SearchRankSignals } from './searchRanking.ts';
 import { SEARCH_COVERAGE_NOTE, siteSearch } from './siteSearch.ts';
-import { TtlCache } from './ttlCache.ts';
+export { type DdkSearchEngineOptions, DEFAULT_FAILURE_COOLDOWN_MS, DEFAULT_LIVE_TIMEOUT_MS, DEFAULT_RETRY_DELAY_MS } from './ddkSearchFanout.ts';
 
 export { mergeSearchMatchesSafely, type DdkSearchRowCandidate };
 
 const MIN_QUERY_CHARS = 2;
 const DEFAULT_LIVE_LIMIT = 48;
-/** The six-catalog request can take over 12 seconds. Local suggestions never wait for this deadline. */
-export const DEFAULT_LIVE_TIMEOUT_MS = 15_000;
-export const DEFAULT_FAILURE_COOLDOWN_MS = 10_000;
-/** The service answers 503 for a moment under load, so ask once more before giving up on it. */
-export const DEFAULT_RETRY_DELAY_MS = 1_000;
-const BRIEF_OUTAGE = new Set([500, 502, 503]);
 /**
  * Notes that the service adds to every answer about a table it did search: the table has changed since
  * it was indexed, or some of its rows are too long to index whole. Asking again changes neither.
@@ -56,10 +47,13 @@ const CUT_SHORT_RE = /^(.+):not_fully_searched$/;
 const DEFAULT_MAX_PER_CATALOG = 18;
 const MAX_UNSCORED_FALLBACK_SCORE = 0.05;
 const LEGACY_BM25_THRESHOLD = 4;
-const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
-const LIVE_CACHE_TTL_MS = 60 * 1000;
-const LIVE_CACHE_MAX_ENTRIES = 64;
 const MAX_KNOWN_WITHHELD = 4096;
+
+function withheldMatch(ids: Set<string>, match: LiveSearchMatch) {
+  if (!ids.size) return false;
+  const mirror = crossCatalogMirrorKey(match);
+  return ids.has(match.key.toLowerCase()) || (mirror !== null && ids.has(mirror));
+}
 
 type SearchCatalog = LiveSearchMatch['catalog'];
 
@@ -125,7 +119,7 @@ const DATASET_ROUTES: Readonly<Record<string, DatasetRouteSpec>> = {
   agency_lawsuits: { archetype: 'agency-lawsuit', catalog: 'spicygov', coverageLabel: 'lawsuits' },
 
   documents: tableRoute('spicygov', 'docket', 'Rulemaking document', 'rulemaking documents', 'spicyregs'),
-  federal_register_documents: tableRoute('spicygov', 'federal-rule', 'Federal Register document', 'Federal Register documents'),
+  federal_register_documents: tableRoute('spicygov', 'federal-rule', 'Federal Register document', 'Federal Register documents', 'spicyregs'),
   federal_register_document_bodies: tableRoute('spicygov', 'federal-rule', 'Federal Register text', 'Federal Register documents'),
   proceedings: tableRoute('spicygov', 'docket', 'Rulemaking', 'rulemaking documents'),
   cfr_sections: tableRoute('spicygov', 'cfr-part', 'Code of Federal Regulations section', 'regulations', 'spicyregs'),
@@ -182,23 +176,6 @@ const VALID_CATALOGS: ReadonlySet<string> = new Set([
   'curated',
 ]);
 
-export interface DdkSearchEngineOptions {
-  endpointUrl?: string;
-  catalogIds?: string;
-  timeoutMs?: number;
-  cooldownMs?: number;
-  retryDelayMs?: number;
-  limit?: number;
-  maxPerCatalog?: number;
-  mode?: 'hybrid' | 'lexical';
-  browserEncoder?: BrowserEncoderOptions;
-  fetchImpl?: typeof fetch;
-  fallback?: SearchEngine;
-  useCache?: boolean;
-  allowLocalHttp?: boolean;
-  now?: () => number;
-}
-
 export const isAllowedSearchEndpointUrl = isAllowedDdkEndpointUrl;
 
 export function normalizeDdkCatalogName(raw: unknown): SearchCatalog | undefined {
@@ -244,6 +221,14 @@ function extractKeyText(row: Record<string, unknown>, locator: Record<string, un
   if (typeof row.record_id === 'string' && row.record_id.trim()) return row.record_id.trim();
   if (typeof row.id === 'string' && row.id.trim()) return row.id.trim();
   return '';
+}
+
+/** Keep the typed key for graph lookups even when the profile uses only its first column. */
+function graphKeyOf(row: Record<string, unknown>, locator: Record<string, unknown> | null) {
+  const parts = isPlainRecord(locator?.primaryKey) ? Object.values(locator.primaryKey) : row.key;
+  if (!Array.isArray(parts) || !parts.length) return undefined;
+  return parts.every((value): value is string | number => typeof value === 'string' || Number.isSafeInteger(value))
+    ? parts : undefined;
 }
 
 function needsTable(route: DatasetRouteSpec, key: string): boolean {
@@ -373,7 +358,7 @@ function normalizeCandidateScore(
 export function normalizeDdkSearchResponse(
   payload: unknown,
   fallbackCatalog?: SearchCatalog
-): { candidates: DdkSearchRowCandidate[]; coverageLabels: string[]; degraded: boolean; unfinishedTables?: string[]; withheld?: Set<string> } {
+): LiveBatch {
   if (!isPlainRecord(payload) || (!Array.isArray(payload.results) && !Array.isArray(payload.rows))) {
     return { candidates: [], coverageLabels: [], degraded: true };
   }
@@ -408,11 +393,15 @@ export function normalizeDdkSearchResponse(
     const key = route?.keyField && isPlainRecord(locator?.primaryKey) && Object.hasOwn(locator.primaryKey, route.keyField)
       ? joinKeyParts([locator.primaryKey[route.keyField]]) : rawKey;
     if (!key) continue;
+    const source = locator?.catalogId ?? row.catalog ?? row.catalogId;
+    const catalog = source === undefined ? topCatalog ?? fallbackCatalog ?? route?.catalog : normalizeDdkCatalogName(source);
     if (!publicResponse || !safeRecordTree(row)) {
       withheld.add(key.toLowerCase());
+      const mirror = catalog && crossCatalogMirrorKey({ catalog, dataset, key });
+      if (mirror) withheld.add(mirror);
       continue;
     }
-    if (!route) continue;
+    if (!route || !catalog) continue;
     const spec = ARCHETYPE_BY_ID.get(route.archetype);
     if (!spec) continue;
 
@@ -430,9 +419,6 @@ export function normalizeDdkSearchResponse(
         : typeof row.date === 'string'
           ? row.date.trim()
           : '';
-    const source = locator?.catalogId ?? row.catalog ?? row.catalogId;
-    const catalog = source === undefined ? topCatalog ?? fallbackCatalog ?? route.catalog : normalizeDdkCatalogName(source);
-    if (!catalog) continue;
     const useTable = needsTable(route, key);
     if (useTable && catalog !== route.catalog && catalog !== route.otherCatalog) continue;
     const label = route.tableLabel ?? spec.label;
@@ -451,9 +437,12 @@ export function normalizeDdkSearchResponse(
         : 'Matched live public records';
 
     const credits = creditsOf(row, payload.attr_groups);
+    const graphKey = graphKeyOf(row, locator);
+    const date = dateText.split(/[T ](?=\d\d:)/)[0];
     candidates.push({
       score: rawScore,
       coverageLabel: route.coverageLabel,
+      ...(row.recencyPolicy === 'none' || payload.recencyPolicy === 'none' ? { recencyPolicy: 'none' } : {}),
       match: {
         key,
         archetype: spec.id,
@@ -465,6 +454,8 @@ export function normalizeDdkSearchResponse(
         engineGroup: spec.engineGroup,
         title,
         subtitle,
+        ...(date && { date }),
+        ...(graphKey && { graphKey }),
         catalog,
         dataset: dataset.trim().toLowerCase().replaceAll('_', '-'),
         matchReason,
@@ -479,7 +470,7 @@ export function normalizeDdkSearchResponse(
     });
   }
 
-  const visible = candidates.filter(({ match }) => !withheld.has(match.key.toLowerCase()));
+  const visible = candidates.filter(({ match }) => !withheldMatch(withheld, match));
   return { candidates: visible, coverageLabels: [...new Set(visible.map((item) => item.coverageLabel))], degraded,
     ...(unfinishedTables && { unfinishedTables }),
     ...(withheld.size && { withheld }) };
@@ -498,77 +489,13 @@ export function buildLiveCoverageNote(coverageLabels: readonly string[], degrade
   return `Live search included ${list}.${partial}`;
 }
 
-function waitForRetry(delayMs: number, signal: AbortSignal): Promise<void> {
-  signal.throwIfAborted();
-  if (delayMs <= 0) return Promise.resolve();
-  return new Promise<void>((resolve, reject) => {
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort);
-      resolve();
-    }, delayMs);
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
-interface LiveQuery {
-  query: string;
-  exact: boolean;
-  collapseGroups: boolean;
-  encode: boolean;
-}
-
-/** The cold deadline includes loading the optional JavaScript chunk itself. */
-function lazyQueryEncoder(options?: BrowserEncoderOptions) {
-  let encode: typeof encodeBrowserQuery | undefined;
-  return async (query: string, signal: AbortSignal) => {
-    try {
-      if (encode) return await encode(query, signal);
-      const deadline = AbortSignal.any([signal, AbortSignal.timeout(2500)]);
-      const expired = new Promise<null>((resolve) => {
-        deadline.addEventListener('abort', () => resolve(null), { once: true });
-      });
-      const module = await Promise.race([import('./browserQueryEncoder.ts'), expired]);
-      if (!module || deadline.aborted) return null;
-      encode ??= options ? module.createBrowserQueryEncoder(options) : module.encodeBrowserQuery;
-      return await encode(query, deadline);
-    } catch {
-      // Expected: blocked or unavailable optional chunks leave encoding to the service.
-      return null;
-    }
-  };
-}
-
 export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): SearchEngine {
-  const endpointUrl = options.endpointUrl ?? DDK_SEARCH_API_URL;
-  const allowLocalHttp = options.allowLocalHttp ?? false;
-  const catalogIds = options.catalogIds ?? 'all';
-  const timeoutMs = options.timeoutMs ?? DEFAULT_LIVE_TIMEOUT_MS;
-  const cooldownMs = options.cooldownMs ?? DEFAULT_FAILURE_COOLDOWN_MS;
-  const retryDelayMs = options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
   const limit = options.limit ?? DEFAULT_LIVE_LIMIT;
-  const maxPerCatalog = options.maxPerCatalog ?? DEFAULT_MAX_PER_CATALOG;
-  const fetchImpl = options.fetchImpl;
-  const hybrid = options.mode !== 'lexical';
-  const encoderConfig = options.browserEncoder?.config ?? browserEncoderConfig;
-  const canEncode = isBrowserEncoderConfigured(encoderConfig, options.browserEncoder?.allowLocalHttp);
-  const encodeQuery = lazyQueryEncoder(options.browserEncoder);
+  const maxPerCatalog = Math.max(1, Math.min(20, options.maxPerCatalog ?? DEFAULT_MAX_PER_CATALOG));
   const fallback = options.fallback ?? siteSearch;
-  const now = options.now ?? (() => Date.now());
-  const cache =
-    options.useCache === false
-      ? null
-      : new TtlCache<ReturnType<typeof normalizeDdkSearchResponse>>({
-          ttlMs: LIVE_CACHE_TTL_MS,
-          maxEntries: LIVE_CACHE_MAX_ENTRIES,
-        });
-  let cooldownUntil = 0;
   const knownWithheld = new Set<string>();
-  const isMatchVisible = (match: LiveSearchMatch) => !knownWithheld.has(match.key.toLowerCase()) &&
-    !match.groupedSamRegistrations?.some((item) => knownWithheld.has(item.key.toLowerCase()));
+  const isMatchVisible = (match: LiveSearchMatch) => !withheldMatch(knownWithheld, match) &&
+    !match.groupedSamRegistrations?.some((item) => withheldMatch(knownWithheld, item));
 
   function rememberWithheld(ids?: Set<string>) {
     if (!ids) return;
@@ -579,134 +506,70 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
     }
   }
 
-  const fetchLive = async ({ query, exact, collapseGroups, encode }: LiveQuery, signal?: AbortSignal) => {
-    if (!isAllowedSearchEndpointUrl(endpointUrl, allowLocalHttp)) {
-      throw new Error('Disallowed live search endpoint URL.');
-    }
-    const target = new URL(endpointUrl);
-    target.searchParams.set('catalogIds', catalogIds);
-    target.searchParams.set('q', query);
-    target.searchParams.set('limit', String(limit));
-    target.searchParams.set('page', '1');
-    target.searchParams.set('collapseGroups', String(collapseGroups));
-    if (exact) target.searchParams.set('searchMode', 'literal');
-    else if (hybrid) target.searchParams.set('mode', 'hybrid');
-    const timeout = AbortSignal.timeout(timeoutMs);
-    const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
-    const vector = encode ? await encodeQuery(query, deadline) : null;
-    deadline.throwIfAborted();
-    const askServer = () => fetchDdkSearchResource(target.href, deadline, fetchImpl);
-    const ask = async () => {
-      if (!vector || !encoderConfig) return askServer();
-      const body = {
-        catalogIds: catalogIds === 'all' ? 'all' : catalogIds.split(',').map((id) => id.trim()),
-        query, limit, page: 1, mode: 'hybrid', collapseGroups,
-        queryVector: Array.from(vector), queryVectorSpace: encoderConfig.vectorSpace,
-      };
-      try {
-        const response = await fetchDdkSearchResource(endpointUrl, deadline, fetchImpl, body);
-        if (response.redirected || ![400, 405, 413, 415, 422, 501].includes(response.status)) return response;
-        await discardBody(response);
-      } catch (error) {
-        // Expected: an older endpoint may allow cross-origin GET only.
-        if (deadline.aborted || !(error instanceof TypeError)) throw error;
-      }
-      return askServer();
-    };
-    let res = await ask();
-    if (!res.redirected && BRIEF_OUTAGE.has(res.status)) {
-      await discardBody(res);
-      await waitForRetry(retryDelayMs, deadline);
-      res = await ask();
-    }
-    if (res.redirected || (res.status >= 300 && res.status < 400)) {
-      await discardBody(res);
-      throw Object.assign(new Error('Live search redirected unexpectedly.'), { redirected: true, status: res.status });
-    }
-    if (!res.ok) {
-      await discardBody(res);
-      throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
-    }
-    const payload = await readBoundedJson(res, MAX_RESPONSE_BYTES, 'Live search response');
-    signal?.throwIfAborted();
-    return normalizeDdkSearchResponse(payload);
-  };
+  const fanout = createSearchFanout(options, normalizeDdkSearchResponse, rememberWithheld);
 
-  async function loadLive(request: LiveQuery, cacheKey: string, signal?: AbortSignal) {
-    const startedAt = now();
-    try {
-      // The UI shares one signal across subscribers. Unrelated callers must not
-      // join a fetch that another controller can cancel.
-      const live = cache && !signal
-        ? await cache.getOrLoad(cacheKey, () => fetchLive(request))
-        : await fetchLive(request, signal);
-      signal?.throwIfAborted();
-      cooldownUntil = 0;
-      if (live.degraded) cache?.delete(cacheKey);
-      else if (signal) cache?.set(cacheKey, live);
-      rememberWithheld(live.withheld);
-      return live;
-    } catch (err) {
-      if (signal?.aborted || (err instanceof Error && err.name === 'AbortError')) return null;
-      // Client errors and gateway timeouts can be specific to one query.
-      if (err instanceof TypeError || (isPlainRecord(err) && (err.redirected === true ||
-          Number(err.status) === 429 || BRIEF_OUTAGE.has(Number(err.status))))) cooldownUntil = now() + cooldownMs;
-      console.warn('[ddkSearchEngine] live search unavailable, using built-in index', {
-        source: 'ddk-search-graph-v2',
-        op: 'search',
-        durationMs: now() - startedAt,
-        errorClass: err instanceof Error ? err.name : 'UnknownError',
-      });
-      return null;
+  function combine(query: string, fallbackResult: MultiCatalogSearchResponse, progress?: SearchProgress) {
+    const matches = fallbackResult.matches.filter((match) => safeRecordTree(match) && isMatchVisible(match));
+    const local = { ...fallbackResult, matches };
+    if (!progress) return local;
+    const { batches, pendingCatalogs, catalogStatus } = progress;
+    const pending = pendingCatalogs.length > 0;
+    // The optional title index adds hits. Only a missing primary source limits coverage.
+    const incomplete = Object.entries(catalogStatus).filter(([id, state]) =>
+      id !== 'all-titles' && state !== 'complete' && state !== 'pending');
+    const degraded = incomplete.length > 0;
+    const partialTables = batches.filter((batch) => batch.degraded);
+    if (degraded && incomplete.every(([, state]) => state === 'partial') &&
+        partialTables.every((batch) => batch.unfinishedTables)) {
+      local.unfinishedTables = [...new Set(partialTables.flatMap((batch) => batch.unfinishedTables ?? []))];
     }
+    if (degraded) local.degraded = true;
+    local.pendingCatalogs = pendingCatalogs;
+    local.catalogStatus = catalogStatus;
+    local.livePending = pending;
+    const candidates = batches.flatMap((batch) => batch.candidates).filter(({ match }) => isMatchVisible(match));
+    if (!candidates.length) return local;
+    local.matches = mergeSearchMatchesSafely(matches, candidates, { limit, maxPerCatalog, query });
+    if (local.matches.length >= limit) local.windowFull = true;
+    local.query = query;
+    if (!local.correction && !local.nameAnswers?.length) {
+      local.aliasNote = buildLiveCoverageNote([...new Set(candidates.map((item) => item.coverageLabel))], degraded && !pending);
+    }
+    local.suggestedExamples ??= [...VERIFIED_SEARCH_EXAMPLES];
+    return local;
   }
 
   return {
     isMatchVisible,
-    async search(rawQuery, { exact, onLocal, signal, forceRetry, collapseGroups = true, submitted = false }): Promise<MultiCatalogSearchResponse> {
+    async search(rawQuery, options): Promise<MultiCatalogSearchResponse> {
+      const { exact, onLocal, signal } = options;
       signal?.throwIfAborted();
       const query = rawQuery.trim();
-      const encode = submitted && !exact && hybrid && canEncode;
-      const request = { query, exact, collapseGroups, encode };
-      const cacheKey = JSON.stringify([catalogIds, exact, collapseGroups, encode, query.toLowerCase()]);
-      const cached = forceRetry ? undefined : cache?.get(cacheKey);
       const eligible = query.length >= MIN_QUERY_CHARS && !buildUnsupportedQueryMessage(parseStructuredQuery(query));
-      let pending = !cached && eligible && (Boolean(forceRetry) || now() >= cooldownUntil);
-      const remote = pending ? loadLive(request, cacheKey, signal).finally(() => { pending = false; }) : cached;
-      const fallbackResult = await fallback.search(rawQuery, { exact, signal });
-      signal?.throwIfAborted();
-      const local = { ...fallbackResult, matches: fallbackResult.matches.filter((m) => safeRecordTree(m) && isMatchVisible(m)) };
-      if (pending && onLocal && (local.matches.length || local.topics.length || local.dashboards.length || local.nameAnswers?.length)) {
-        onLocal({ ...local, livePending: true });
+      let local: MultiCatalogSearchResponse | undefined;
+      let progress: SearchProgress | undefined;
+      function preview() {
+        if (!onLocal || !progress || signal?.aborted) return;
+        if (local && progress.pendingCatalogs.length) onLocal(combine(query, local, progress));
+        // A cold local name file must not hold back the shared title index.
+        if (!local && progress.batches.some((batch) => batch.candidates.length)) {
+          const live = combine(query, { query, matches: [], topics: [], dashboards: [] }, progress);
+          if (live.matches.length) onLocal({ ...live, livePending: true });
+        }
       }
-
-      const live = await remote;
+      const [answer] = await Promise.all([
+        fallback.search(rawQuery, { exact, signal }).then((result) => {
+          local = result;
+          preview();
+          return result;
+        }),
+        eligible && fanout(query, maxPerCatalog, options, (update) => {
+          progress = update;
+          preview();
+        }),
+      ]);
       signal?.throwIfAborted();
-      if (cached) rememberWithheld(cached.withheld);
-      // Another query may have learned a withdrawal during either lookup.
-      local.matches = local.matches.filter(isMatchVisible);
-      if (eligible && (!live || live.degraded)) local.degraded = true;
-      if (live?.unfinishedTables) local.unfinishedTables = live.unfinishedTables;
-      const candidates = live?.candidates.filter(({ match }) => isMatchVisible(match));
-      if (!live || !candidates?.length) return local;
-
-      const matches = mergeSearchMatchesSafely(local.matches, candidates, {
-        limit,
-        maxPerCatalog,
-        query,
-      });
-      const keepLocalNote = Boolean(local.correction || local.nameAnswers?.length);
-      const aliasNote = keepLocalNote
-        ? local.aliasNote
-        : buildLiveCoverageNote([...new Set(candidates.map((item) => item.coverageLabel))], live.degraded);
-      const { aliasNote: _dropped, ...localWithoutNote } = local;
-      return {
-        ...localWithoutNote,
-        query,
-        matches,
-        ...(aliasNote ? { aliasNote } : {}),
-        suggestedExamples: local.suggestedExamples ?? [...VERIFIED_SEARCH_EXAMPLES],
-      };
+      return combine(query, answer, progress);
     },
   };
 }

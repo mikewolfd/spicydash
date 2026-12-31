@@ -7,10 +7,13 @@ import type { ReactNode } from 'react';
 export function ChipRow({
   label,
   className = '',
+  singleLine = false,
   children,
 }: {
   label: string;
   className?: string;
+  /** Keep dynamically arriving filters from adding rows above visible results. */
+  singleLine?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -18,7 +21,7 @@ export function ChipRow({
       role="group"
       aria-label={label}
       data-chip-row="true"
-      className={`-mx-1 flex items-center gap-2 overflow-x-auto px-1 py-1 *:shrink-0 sm:flex-wrap sm:overflow-visible ${className}`.trim()}
+      className={`-mx-1 flex items-center gap-2 overflow-x-auto px-1 py-1 *:shrink-0 ${singleLine ? '' : 'sm:flex-wrap sm:overflow-visible'} ${className}`.trim()}
     >
       {children}
     </div>

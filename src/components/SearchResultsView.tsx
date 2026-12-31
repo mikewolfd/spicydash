@@ -101,12 +101,11 @@ function SearchResultsNotices({
           </button>
         </Notice>
       )}
-      {livePending && <p role="status" className="mb-6 text-sm text-ink-secondary">Searching more public records…</p>}
-      {degraded && hasResults && (
+      {(livePending || (hasResults && (degraded || (aliasNote && !correction)))) && (
         <Notice
           tone="info"
-          className="mb-6"
-          action={
+          className="mb-4 min-h-24 max-sm:flex-row max-sm:items-center sm:min-h-16"
+          action={degraded && !livePending && hasResults && (
             <button
               type="button"
               onClick={onRetry}
@@ -114,14 +113,11 @@ function SearchResultsNotices({
             >
               Try again
             </button>
-          }
+          )}
         >
-          {incompleteSearchText(unfinishedTables)}
-        </Notice>
-      )}
-      {aliasNote && !livePending && !degraded && !correction && hasResults && (
-        <Notice tone="info" className="mb-6">
-          <GlossaryText text={aliasNote} />
+          {livePending ? 'Searching more public records…' : degraded
+            ? incompleteSearchText(unfinishedTables)
+            : <GlossaryText text={aliasNote ?? ''} />}
         </Notice>
       )}
       {intentNote && (
@@ -226,6 +222,9 @@ function SearchMatchesWithFacets({
       onExpandCollapsedGroups={results.collapseGroups ? results.onExpandCollapsedGroups : undefined}
       onOpenArchetype={onOpenArchetype}
       facetFilters={facetFiltersNode}
+      progressive={results.progressive}
+      newMatchCount={results.newMatchCount}
+      onUpdate={results.applyRanking}
       disableTopHighlight={Boolean(facets.filteredMatches)}
       emptyFilteredMessage={
         facets.filteredMatches && effectiveFilteredMatches.length === 0

@@ -453,7 +453,13 @@ export async function queryDdkGraphPaths(
 export async function queryDdkGraphNeighbors(
   graphApiUrl: string,
   node: DdkGraphNodeRef,
-  options: GraphRequestOptions & LiveFilters & { catalogId?: string; limit?: number; cursor?: string } = {}
+  options: GraphRequestOptions & LiveFilters & {
+    catalogId?: string;
+    limit?: number;
+    cursor?: string;
+    maxPerEdgeType?: number;
+    omitFsgxPolicy?: boolean;
+  } = {}
 ) {
   if (!isAllowedGraphApiUrl(graphApiUrl, options.allowLocalHttp) || !safeRecordTree(node)) {
     throw new Error('Disallowed graph request.');
@@ -465,7 +471,8 @@ export async function queryDdkGraphNeighbors(
     ...(endpoint.isViewer ? { catalogId, action: 'neighbors' } : {}),
     ...filters,
     node: { dataset: node.dataset, key: node.key }, direction: 'both', currentOnly: true,
-    fsgxPolicy: endpoint.fsgxPolicy, limit: options.limit ?? 25, cursor: options.cursor,
+    ...(!options.omitFsgxPolicy && { fsgxPolicy: endpoint.fsgxPolicy }),
+    maxPerEdgeType: options.maxPerEdgeType, limit: options.limit ?? 25, cursor: options.cursor,
   }, options);
   if (!isRecord(payload) || !Array.isArray(payload.neighbors) || !isRecord(payload.node) ||
       payload.node.dataset !== node.dataset || JSON.stringify(payload.node.key) !== JSON.stringify(node.key)) {

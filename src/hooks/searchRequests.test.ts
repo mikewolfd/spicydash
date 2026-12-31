@@ -12,6 +12,7 @@ const fallback = { search: async (query: string) => searchAnswer({ query, matche
 test('leaving a shared query cancels only that subscriber, then the last departure aborts the live fetch', async () => {
   const requests: { signal: AbortSignal; finish: (response: Response) => void }[] = [];
   const engine = createDdkSearchEngine({
+    catalogIds: 'spicyentities',
     fallback,
     fetchImpl: (_, init) => new Promise<Response>((resolve, reject) => {
       const signal = init!.signal!;
@@ -49,7 +50,7 @@ test('leaving a shared query cancels only that subscriber, then the last departu
 
 test('a withdrawal on another query also suppresses an older shared UI answer', async () => {
   let calls = 0;
-  const engine = createDdkSearchEngine({ fallback, fetchImpl: async () =>
+  const engine = createDdkSearchEngine({ catalogIds: 'spicyentities', fallback, fetchImpl: async () =>
     Response.json({ rows: [{ ...row, withheld: ++calls > 1 }] }) });
   provideSearchEngine(async () => engine);
   assert.equal((await loadSearch('old query')).matches.length, 1);
@@ -65,6 +66,7 @@ test('an explicit manual retry bypasses the 10s cooldown and restores live searc
   console.warn = () => undefined;
   try {
     const engine = createDdkSearchEngine({
+      catalogIds: 'spicyentities',
       fallback,
       cooldownMs: 10_000,
       retryDelayMs: 0,

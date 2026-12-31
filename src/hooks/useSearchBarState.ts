@@ -201,7 +201,7 @@ export function useSearchBarState({
     canLookUp: trimmed.length >= MIN_QUERY_CHARS,
     count: suggestions.length,
     error: suggestionsError,
-    isPending: lookup.loading,
+    isPending: lookup.loading || Boolean(lookup.response?.livePending),
     isSlow: suggestionsSlow,
     correctionLabel,
   });

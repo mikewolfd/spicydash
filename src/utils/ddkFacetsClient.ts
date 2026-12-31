@@ -464,6 +464,7 @@ export function createDdkFacetsClient(options: DdkFacetsClientOptions = {}): Ddk
         dataset,
         ...(query ? { query } : {}),
         ...(request.exact ? { searchMode: 'literal' } : { mode: 'hybrid' }),
+        useSuperIndex: false,
         collapseGroups: request.collapseGroups ?? true,
         filters,
         limit,

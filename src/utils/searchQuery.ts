@@ -309,6 +309,13 @@ export function parseStructuredQuery(rawQuery: string): ParsedStructuredQuery {
   return { raw, normalized, kind: 'general', canonical: normalized };
 }
 
+/** Also recognize agency rule codes (CMS-2442-F) and dashed bill numbers (HR-1234). */
+export function isStructuredSearchCode(query: string): boolean {
+  const parsed = parseStructuredQuery(query);
+  if (parsed.kind !== 'general') return Boolean(parsed.raw) && !buildUnsupportedQueryMessage(parsed);
+  return /^(?:[a-z0-9]+[-.:])+[a-z0-9]+$/i.test(parsed.raw) && /\d/.test(parsed.raw);
+}
+
 export function buildUnsupportedQueryMessage(parsed: ParsedStructuredQuery): string | null {
   if (parsed.kind === 'zip') {
     return "ZIP codes aren't searchable yet. Try a bill number, agency, organization name, or policy topic.";

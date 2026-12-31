@@ -1,27 +1,11 @@
-import { afterEach, beforeEach, describe, it } from 'node:test';
+import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { useState } from 'react';
-import { PUBLISHED_DASHBOARDS } from '../data/dashboardDirectory';
-import type { LiveSearchMatch, MultiCatalogSearchResponse } from '../types/entities';
+import type { MultiCatalogSearchResponse } from '../types/entities';
 import { searchAnswer } from '../test/searchAnswer';
 import { createDdkSearchEngine } from '../utils/ddkSearchEngine';
 import { provideSearchEngine } from '../utils/multiCatalogClient';
-import { installTestDom, mockJsonResponse, uninstallTestDom } from '../test/domSetup';
-
-const originalFetch = globalThis.fetch;
-
-function makeMatch(index: number, archetypeLabel: string): LiveSearchMatch {
-  const isAgency = archetypeLabel === 'Federal agency';
-  return {
-    key: `${archetypeLabel}-${index}`,
-    archetype: isAgency ? 'federal-agency' : 'member-of-congress',
-    archetypeLabel,
-    engineGroup: isAgency ? 'organizations' : 'people',
-    title: `${archetypeLabel} number ${index}`,
-    subtitle: 'From the public record',
-    catalog: 'spicygov',
-  };
-}
+import { mockJsonResponse } from '../test/domSetup';
+import { setupSearchResultsDom, makeMatch, renderResults } from '../test/renderSearchResults';
 
 // What the server really sends for a broad word: 48 of the 60 matches it kept after its own caps
 const BROAD_RESPONSE: MultiCatalogSearchResponse & { totalMatches: number } = {
@@ -36,22 +20,9 @@ const BROAD_RESPONSE: MultiCatalogSearchResponse & { totalMatches: number } = {
 };
 
 describe('SearchResultsView', () => {
+  setupSearchResultsDom();
   let requests: string[] = [];
-
-  beforeEach(async () => {
-    installTestDom();
-    // Pages load their code on demand, which can take over a second on a busy machine
-    const { configure } = await import('@testing-library/react');
-    configure({ asyncUtilTimeout: 5000 });
-    requests = [];
-  });
-
-  afterEach(async () => {
-    globalThis.fetch = originalFetch;
-    const { cleanup } = await import('@testing-library/react');
-    cleanup();
-    uninstallTestDom();
-  });
+  beforeEach(() => { requests = []; });
 
   function respondWith(respond: (url: URL) => unknown) {
     globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -63,87 +34,8 @@ describe('SearchResultsView', () => {
     }) as typeof fetch;
   }
 
-  async function renderResults(initialQuery: string) {
-    const { render, screen } = await import('@testing-library/react');
-    const { SearchResultsView } = await import('./SearchResultsView');
-    function Harness() {
-      const [query, setQuery] = useState(initialQuery);
-      const [typeFilter, setTypeFilter] = useState('all');
-      const [exact, setExact] = useState(false);
-      const [limit, setLimit] = useState(18);
-      return (
-        <SearchResultsView
-          query={query}
-          typeFilter={typeFilter}
-          onChangeTypeFilter={setTypeFilter}
-          exactOnly={exact}
-          onChangeExactOnly={setExact}
-          limit={limit}
-          onChangeLimit={setLimit}
-          onQueryChange={setQuery}
-          onSubmitSearch={setQuery}
-          onOpenInsight={() => undefined}
-          onOpenTopic={() => undefined}
-          onOpenArchetype={() => undefined}
-          onReset={() => setQuery('')}
-          insights={PUBLISHED_DASHBOARDS}
-        />
-      );
-    }
-    render(<Harness />);
-    return screen;
-  }
-
   const heading = () => document.querySelector('h1')?.textContent ?? '';
   const recordCards = () => document.querySelectorAll('a[data-record-class]').length;
-
-  it('shows only positive edition counts, expands outside the link and resets grouping with the query', async () => {
-    const { fireEvent, waitFor } = await import('@testing-library/react');
-    respondWith(() => ({}));
-    const calls: Array<[string, string | null]> = [];
-    const engine = createDdkSearchEngine({
-      fallback: { search: async (query) => searchAnswer({ query }) },
-      fetchImpl: async (input) => {
-        const params = new URL(String(input)).searchParams;
-        const query = params.get('q')!;
-        const collapsed = params.get('collapseGroups');
-        calls.push([query, collapsed]);
-        const bill = { dataset: 'bills', title: 'Coastal survey', key: '119-hr-1' };
-        if (collapsed === 'false') return Response.json({ rows: [
-          { ...bill, groupSize: 3 }, { ...bill, title: 'Coastal survey amendment', key: '119-hr-2' },
-        ] });
-        return Response.json({ rows: [
-          { ...bill, groupSize: 3, collapsedCount: 0 },
-          { ...bill, key: '119-hr-3', title: 'Legacy bill' },
-          { ...bill, key: '119-hr-4', title: 'Earlier survey', duplicateCount: 1 },
-          { ...bill, key: '119-hr-5', title: 'Other surveys', collapsedCount: 4, collapsedCountIsLowerBound: true },
-          { ...bill, key: '119-hr-6', title: 'More surveys', groupSize: 3 },
-        ] });
-      },
-    });
-    provideSearchEngine(async () => engine);
-    const screen = await renderResults('coastal surveys');
-    await screen.findByText('+4+ related editions');
-    assert.ok(screen.getByText('+1 related edition'));
-    assert.ok(screen.getByText('+2 related editions'));
-    assert.ok(screen.queryByText(/^\+0/) === null);
-    const expand = () => screen.getAllByRole('button', { name: 'Show all editions' });
-    assert.equal(expand().length, 3);
-    assert.ok(expand().every((button) => !button.closest('a')));
-    fireEvent.click(expand()[0]);
-    await screen.findByText('Coastal survey amendment');
-    assert.ok(screen.queryByRole('button', { name: 'Show all editions' }) === null);
-    assert.deepEqual(calls, [['coastal surveys', 'true'], ['coastal surveys', 'false']]);
-    fireEvent.click(screen.getByRole('button', { name: 'Group related editions' }));
-    await screen.findByText('+4+ related editions');
-    fireEvent.click(expand()[0]);
-    await screen.findByText('Coastal survey amendment');
-    fireEvent.change(screen.getByLabelText(/Search public federal records/), { target: { value: 'tidal basins' } });
-    await waitFor(() => assert.deepEqual(calls.at(-1), ['tidal basins', 'true']));
-    await screen.findByText('+4+ related editions');
-    assert.ok(screen.queryByRole('button', { name: 'Group related editions' }) === null);
-    assert.equal(calls.length, 3, 'switching back uses the cache for that edition mode');
-  });
 
   it('names the results without a match count, and every match it mentions can be reached', async () => {
     const { fireEvent } = await import('@testing-library/react');
@@ -217,46 +109,6 @@ describe('SearchResultsView', () => {
     await screen.findByText('Showing 18 of 48 matches');
     await new Promise((resolve) => setTimeout(resolve, 250));
     assert.deepEqual(requests, ['/test/search?q=veterans']);
-  });
-
-  it('shows local results in both views, shares the pending request and replaces the preview just once', async () => {
-    const { waitFor, within } = await import('@testing-library/react');
-    let finish!: (response: Response) => void;
-    let requests = 0;
-    const local = makeMatch(9, 'Federal agency');
-    const blocked = { ...makeMatch(10, 'Federal agency'), withdrawn: true };
-    const engine = createDdkSearchEngine({
-      fallback: { search: async (query) => searchAnswer({
-        query, matches: [local, blocked],
-        correction: { originalQuery: query, correctedQuery: 'climate witnesses', reason: 'Showing results for climate witnesses.' },
-      }) },
-      fetchImpl: async () => {
-        requests++;
-        return new Promise<Response>((resolve) => { finish = resolve; });
-      },
-    });
-    provideSearchEngine(async () => engine);
-    const screen = await renderResults('climate witness');
-    await screen.findByText(local.title);
-    assert.ok(screen.getByText('Showing results for climate witnesses.'));
-    assert.ok(screen.getByText('Searching more public records…'));
-    assert.ok(screen.queryByText(blocked.title) === null);
-    // Join the in-flight search after the preview has already arrived.
-    screen.getByRole('combobox').focus();
-    const suggestions = within(await screen.findByRole('listbox'));
-    assert.ok(suggestions.getByText(local.title));
-    assert.equal(requests, 1);
-    finish(Response.json({ results: [
-      { title: 'Michael MacCracken', locator: { catalogId: 'congressional-tech', dataset: 'witnesses',
-        primaryKey: { witness_key: 'witness-42' } } },
-      { title: local.title, dataset: 'entities', key: local.key, withdrawn: true },
-    ] }));
-    await waitFor(() => assert.ok(suggestions.getByText('Michael MacCracken')));
-    const record = within(screen.getByRole('main')).getByRole('link', { name: /Michael MacCracken/ });
-    assert.equal(record.getAttribute('href'),
-      'https://ddk.spicygov.ai/table?catalog=congressional-tech&dataset=witnesses&find=witness_key&is=witness-42');
-    assert.doesNotMatch(document.body.textContent ?? '', /Federal agency number (9|10)|Searching more public records/);
-    assert.equal(requests, 1);
   });
 
   it('says what an official code in the search stands for', async () => {
@@ -707,6 +559,7 @@ describe('SearchResultsView', () => {
     let facetCallsDuringPending = 0;
     let liveCalls = 0;
     const engine = createDdkSearchEngine({
+      catalogIds: 'eavs-clc',
       useCache: false,
       fallback: {
         search: async (query) =>

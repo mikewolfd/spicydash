@@ -130,6 +130,7 @@ describe('ddk-search-graph-v2 search adapter', () => {
         (async () => Response.json({ rows: [{ dataset: 'unmapped_table', key: 'x', title: 'X' }] })) as typeof fetch,
       ]) {
         const engine = createDdkSearchEngine({
+          catalogIds: 'spicyentities',
           endpointUrl: 'https://ddk.spicygov.ai/api/search',
           fetchImpl,
           fallback: makeFallback([localHit]),
@@ -162,10 +163,12 @@ describe('ddk-search-graph-v2 search adapter', () => {
 
   it('returns merged live results and coverage note on success', async () => {
     const engine = createDdkSearchEngine({
+      catalogIds: 'spicygov',
       endpointUrl: 'https://ddk.spicygov.ai/api/search',
       fetchImpl: (async (input) => {
         const u = new URL(String(input));
-        assert.equal(u.searchParams.get('catalogIds'), 'all');
+        assert.equal(u.searchParams.get('catalogIds'), 'spicygov');
+        assert.equal(u.searchParams.get('limit'), '18');
         assert.equal(u.searchParams.get('q'), 'clean water');
         assert.equal(u.searchParams.get('searchMode'), 'literal');
         return Response.json({
@@ -270,6 +273,7 @@ describe('ddk-search-graph-v2 search adapter', () => {
     console.warn = () => undefined;
     try {
       const cooling = createDdkSearchEngine({
+        catalogIds: 'spicyentities',
         endpointUrl: 'https://ddk.spicygov.ai/api/search',
         cooldownMs: 30_000,
         now: () => clock,
@@ -445,9 +449,10 @@ describe('live catalog routing', () => {
     assert.deepEqual(normalizeDdkSearchResponse({ results, audience: 'restricted' }).candidates, []);
   });
 
-  it('accepts responses beyond 350 ms and does not suppress the next query after one slow timeout', async () => {
+  it('accepts responses beyond 350 ms, cools a timed-out source and allows an explicit retry', async () => {
     let calls = 0;
     const engine = createDdkSearchEngine({
+      catalogIds: 'spicyentities',
       fallback: makeFallback(),
       fetchImpl: async (_, init) => {
         calls++;
@@ -461,7 +466,8 @@ describe('live catalog routing', () => {
     });
     assert.equal((await engine.search('climate', { exact: false })).matches.length, results.length);
     assert.equal((await engine.search('slow', { exact: false })).matches.length, 0);
-    assert.equal((await engine.search('election', { exact: false })).matches.length, results.length);
+    assert.equal((await engine.search('election', { exact: false })).catalogStatus?.spicyentities, 'cooldown');
+    assert.equal((await engine.search('election', { exact: false, forceRetry: true })).matches.length, results.length);
     assert.equal(calls, 3);
   });
 });
@@ -557,7 +563,7 @@ describe('search visibility and availability across requests', () => {
     const previews: string[][] = [];
     const fallback = makeFallback([local, { ...other, key: 'group', groupedSamRegistrations: [local] }, other]);
     let calls = 0;
-    const engine = createDdkSearchEngine({ fallback, retryDelayMs: 0, fetchImpl: async () => {
+    const engine = createDdkSearchEngine({ catalogIds: 'spicyentities', fallback, retryDelayMs: 0, fetchImpl: async () => {
       calls++;
       if (calls === 2) return Response.json({ rows: [{ ...person, key: 'PERSON:EXAMPLE', source_withheld: 'yes' }] });
       if (calls === 3) throw new DOMException('slow', 'TimeoutError');
@@ -565,12 +571,15 @@ describe('search visibility and availability across requests', () => {
       return Response.json({ rows: [person] });
     } });
     assert.ok((await engine.search('initial', { exact: false })).matches.some((m) => m.key === person.key));
-    const search = (q: string, exact = false) => engine.search(q, {
-      exact, onLocal: (preview) => previews.push(preview.matches.map((m) => m.key)),
+    const search = (q: string, exact = false, forceRetry = false) => engine.search(q, {
+      exact, forceRetry, onLocal: (preview) => previews.push(preview.matches.map((m) => m.key)),
     });
     assert.deepEqual((await search('variant')).matches.map((m) => m.key), [other.key]);
     previews.length = 0;
-    const responses = [await search('initial'), await search('variant', true), await search('variants'), await search('during cooldown')];
+    const responses = [
+      await search('initial'), await search('variant', true),
+      await search('variants', false, true), await search('during cooldown'),
+    ];
     for (const response of responses) assert.deepEqual(response.matches.map((m) => m.key), [other.key]);
     assert.deepEqual(previews, [[other.key], [other.key]]);
     assert.deepEqual(responses.map((res) => Boolean(res.degraded)), [false, true, true, true]);
@@ -579,7 +588,7 @@ describe('search visibility and availability across requests', () => {
 
   it('asks a briefly unavailable service once more before it backs off', async () => {
     let calls = 0;
-    const engine = createDdkSearchEngine({ fallback: makeFallback(), retryDelayMs: 0,
+    const engine = createDdkSearchEngine({ catalogIds: 'spicyentities', fallback: makeFallback(), retryDelayMs: 0,
       fetchImpl: async () => ++calls === 1 ? new Response(null, { status: 503 }) : Response.json({ rows: [visible] }) });
     const answer = await engine.search('busy', { exact: false });
     assert.equal(calls, 2);
@@ -591,6 +600,7 @@ describe('search visibility and availability across requests', () => {
     const controller = new AbortController();
     let calls = 0;
     const engine = createDdkSearchEngine({
+      catalogIds: 'spicyentities',
       fallback: makeFallback([other]),
       retryDelayMs: 5_000,
       useCache: false,
@@ -616,6 +626,7 @@ describe('search visibility and availability across requests', () => {
       for (const status of [500, 502, 503]) {
         let calls = 0;
         const engine = createDdkSearchEngine({
+          catalogIds: 'spicyentities',
           fallback: makeFallback([other]),
           retryDelayMs: 0,
           useCache: false,
@@ -643,6 +654,7 @@ describe('search visibility and availability across requests', () => {
     console.warn = () => undefined;
     try {
       const engine = createDdkSearchEngine({
+        catalogIds: 'spicyentities',
         fallback: makeFallback([other]),
         cooldownMs: DEFAULT_FAILURE_COOLDOWN_MS,
         retryDelayMs: 0,
@@ -694,6 +706,7 @@ describe('search visibility and availability across requests', () => {
       let calls = 0;
       const tries = [500, 502, 503].includes(status) ? 2 : 1;
       const engine = createDdkSearchEngine({
+        catalogIds: 'spicyentities',
         fallback: makeFallback([other]),
         retryDelayMs: 0,
         fetchImpl: async () => ++calls <= tries ? new Response(null, { status }) : Response.json({ results: [] }),
@@ -702,7 +715,7 @@ describe('search visibility and availability across requests', () => {
       assert.equal(failed.degraded, true);
       assert.equal(failed.matches[0].key, other.key);
       const next = await engine.search('next', { exact: false });
-      const backsOff = [429, 500, 502, 503, 302].includes(status);
+      const backsOff = [408, 429, 500, 502, 503, 504, 302].includes(status);
       assert.equal(calls, backsOff ? tries : tries + 1, String(status));
       assert.equal(Boolean(next.degraded), backsOff);
     }
@@ -1093,6 +1106,7 @@ describe('unified ranking, repeat-title damping, and cross-catalog dedupe', () =
     // Verify a cached row later learned as withdrawn neither appears nor eats damping slot 0.
     let calls = 0;
     const engine = createDdkSearchEngine({
+      catalogIds: 'spicygov',
       retryDelayMs: 0,
       fallback: makeFallback([agency]),
       fetchImpl: async () => {
@@ -1266,6 +1280,7 @@ describe('hybrid search transport', () => {
   it('retries only the unsupported search options on older viewers and keeps the vector pair intact', async () => {
     const calls: Array<Record<string, unknown>> = [];
     const engine = createDdkSearchEngine({
+      catalogIds: 'spicygov',
       browserEncoder: encoderFixture().options, fallback: makeFallback(),
       fetchImpl: async (url, init) => {
         const body = init?.body ? JSON.parse(String(init.body)) : Object.fromEntries(new URL(String(url)).searchParams);
@@ -1291,6 +1306,7 @@ describe('hybrid search transport', () => {
     const { options, events } = encoderFixture();
     const requests: Array<{ url: URL; init?: RequestInit }> = [];
     const engine = createDdkSearchEngine({
+      catalogIds: 'spicygov',
       browserEncoder: options, fallback: makeFallback(), fetchImpl: async (input, init) => {
         requests.push({ url: new URL(String(input)), init });
         return Response.json({ rows: [] });
@@ -1309,7 +1325,7 @@ describe('hybrid search transport', () => {
     for (const { url } of requests) assert.doesNotMatch(url.href, /queryVector/);
     for (const [i, { init }] of requests.slice(2).entries()) {
       assert.deepEqual(JSON.parse(String(init?.body)), {
-        catalogIds: 'all', query: 'water', limit: 48, page: 1, mode: 'hybrid', collapseGroups: i === 0,
+        catalogIds: ['spicygov'], query: 'water', limit: 18, page: 1, mode: 'hybrid', collapseGroups: i === 0, useSuperIndex: false,
         queryVector: Array.from(new Float32Array([0.6, 0.8])), queryVectorSpace: 'test-space',
       });
     }
@@ -1329,6 +1345,7 @@ describe('hybrid search transport', () => {
         ...(reason === 'timeout' && { now: () => times.shift()! }),
       };
       const engine = createDdkSearchEngine({
+        catalogIds: 'spicygov',
         browserEncoder, fallback: makeFallback(), fetchImpl: async (input, init) => {
           requests.push(init!.method!);
           if (init?.method === 'POST') return new Response(null, { status: 400 });
@@ -1343,6 +1360,7 @@ describe('hybrid search transport', () => {
       assert.ok(!answer.degraded, reason);
     }
     const lexical = createDdkSearchEngine({
+      catalogIds: 'spicygov',
       mode: 'lexical', browserEncoder: options, fallback: makeFallback(),
       fetchImpl: async (url) => {
         assert.equal(new URL(String(url)).searchParams.has('mode'), false);

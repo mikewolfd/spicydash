@@ -43,6 +43,7 @@ function startSearch(key: string, query: string, options: SearchOptions): Pendin
       ...options,
       signal: controller.signal,
       onLocal(answer) {
+        if (controller.signal.aborted) return;
         request.preview = answer;
         for (const show of request.listeners) show(answer);
       },
@@ -143,6 +144,7 @@ export function useSearchRequest(
       ? settled
       : null;
   return {
+    requestKey,
     response: outcome?.response && recheckSearchResponse(outcome.response),
     error: outcome?.error ?? null,
     loading: enabled && query !== null && outcome === null,

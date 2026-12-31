@@ -19,6 +19,7 @@ async function rejectedSearchOptions(res: Response): Promise<string[]> {
     const fields = [];
     if (/\b(mode|hybrid)\b/i.test(error.message)) fields.push('mode');
     if (/\bcollapseGroups\b/i.test(error.message)) fields.push('collapseGroups');
+    if (/\buseSuperIndex\b/i.test(error.message)) fields.push('useSuperIndex');
     return fields;
   } catch {
     // Expected: old services can return a non-JSON error. Keep the original status.

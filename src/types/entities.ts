@@ -103,6 +103,12 @@ export interface LiveSearchMatch {
     | 'curated';
   /** Normalized kebab-case source dataset slug from live search (used for query-conditioned facets). */
   dataset?: string;
+  /** Original primary key columns, including any version omitted from the profile URL. */
+  graphKey?: (string | number)[];
+  /** Publication day or year, independent of the display subtitle. */
+  date?: string;
+  /** The live index matched a primary or secondary ID. Scores stay private. */
+  liveIdMatch?: boolean;
   /** The number of hidden editions can be smaller than the full group size. */
   groupId?: string;
   groupSize?: number;
@@ -146,6 +152,10 @@ export interface MultiCatalogSearchResponse {
   query: string;
   /** Local matches are ready while additional catalogs are still answering. */
   livePending?: boolean;
+  pendingCatalogs?: string[];
+  /** The merged list reached its retrieval cap. Earlier rows can still be public outside it. */
+  windowFull?: boolean;
+  catalogStatus?: Record<string, 'pending' | 'complete' | 'partial' | 'error' | 'timeout' | 'cooldown'>;
   /** At least one requested source could not answer completely. */
   degraded?: boolean;
   /** The source tables the search stopped short in, when those are all that is missing. */
@@ -179,7 +189,7 @@ export interface SearchOptions {
   signal?: AbortSignal;
   /** Bypass cached responses and failure cooldown after an explicit manual retry. */
   forceRetry?: boolean;
-  /** A usable local answer while live records are loading. Only the returned answer is final. */
+  /** A provisional answer as local and live records arrive. Only the returned answer is final. */
   onLocal?: (response: MultiCatalogSearchResponse) => void;
 }
 

@@ -1,6 +1,6 @@
 # What a search engine must return
 
-The search box and the results page do no matching of their own. Both call `fetchMultiCatalogSearch` in `src/utils/multiCatalogClient.ts` and show what it answers, in the order it answers. The answer comes from one `SearchEngine`, so replacing the built-in search means replacing that one object.
+The search box and the results page do no matching of their own. Both call `fetchMultiCatalogSearch` in `src/utils/multiCatalogClient.ts` and share one search. The results page keeps visible records in place as new answers arrive. The answer comes from one `SearchEngine`, so replacing the built-in search means replacing that one object.
 
 The types are `SearchEngine`, `MultiCatalogSearchResponse`, `LiveSearchMatch` and `SitePageMatch` in `src/types/entities.ts`. If this page and the types disagree, the types are right.
 
@@ -12,9 +12,9 @@ A search is `engine.search(query, { exact, onLocal, signal, collapseGroups, subm
 - `exact` is true after the reader rejects a spelling correction. Search for the words as typed and return no `correction`.
 - `collapseGroups` defaults to true. “Show all editions” requests the same search with grouping off. A new query restores grouping.
 - `submitted` allows the optional browser encoder to run after a reader submits a search. Typing, suggestions and literal searches skip browser encoding.
-- The search box asks after a pause of 180 ms in typing. The optional `onLocal` callback shows local matches while the same request waits for live records. Only complete final answers enter the results cache. The budget is 400 ms for 95% of answers (`UX-54` in `UX_DESIGN_STANDARD.md`).
+- The search box asks after a pause of 180 ms in typing. The optional `onLocal` callback publishes the best answer so far as local files and live catalogs respond. Only complete final answers enter the results cache. The budget is 400 ms for 95% of answers (`UX-54` in `UX_DESIGN_STANDARD.md`).
 - The optional `signal` cancels the request when the last reader leaves. A canceled search leaves no cached answer.
-- Set `livePending` on the local preview and `degraded` on a partial answer, even when it has no matches. The results page shows search progress alongside any spelling correction.
+- Set `livePending` while more sources are answering and `degraded` when a requested source cannot finish. The page waits for the final answer before warning about incomplete coverage.
 - To report a failure with no usable answer, throw. The reader then sees "Search unavailable" and a retry button. An empty answer means that nothing matched.
 
 ## The answer
@@ -23,6 +23,8 @@ A search is `engine.search(query, { exact, onLocal, signal, collapseGroups, subm
 | --- | --- | --- |
 | `query` | yes | The query that was answered. |
 | `matches` | yes | Records, best first. The search box shows the first 5. The results page shows all of them, 18 at a time, with a filter for each `archetypeLabel`. |
+| `pendingCatalogs`, `catalogStatus` | no | Which sources are still answering and how each one finished. |
+| `windowFull` | no | The answer reached its record limit. A row that fell below it can stay visible unless a source withdrew it. |
 | `topics` | yes | Policy topics that fit, best first, as `{ id, promoted? }`. `id` is the topic slug, such as `health`. `fetchTopicsIndex()` lists all 32. |
 | `dashboards` | yes | Dashboards that fit, best first, in the same form. `id` is the dashboard slug, such as `federal-budget`. `src/data/dashboardCatalog.ts` lists all 26, with search keywords. |
 | `recognizedFormat` | no | `{ label, value }` when the query is written as an official ID: "Recognized Bill number format (H.R. 1)." |
@@ -46,6 +48,9 @@ All text is shown to readers as written, so it follows the wording rules in `UX_
 | `archetypeLabel` | yes | The type in words, such as "Federal agency". Also the name of the filter. |
 | `engineGroup` | yes | `people`, `organizations`, `legal-policy` or `geography`. `src/data/archetypeRegistry.ts` has it for each archetype. |
 | `catalog` | yes | The catalog the record came from. |
+| `dataset`, `graphKey` | no | The source table and its full key, including any version columns, for Related records. |
+| `date` | no | Publication day (`YYYY-MM-DD`) or year (`YYYY`) used for ranking. |
+| `liveIdMatch` | no | A live source matched the primary key or a secondary identifier at tier 0. |
 | `groupId`, `groupSize` | no | The service's group identifier and the number of editions in the group. |
 | `collapsedCount`, `duplicateCount`, `collapsedCountIsLowerBound` | no | The card uses the count of hidden editions. An explicit zero takes precedence over group size. A trailing plus sign means the service counted at least that many. |
 | `matchReason` | expected | Why it matched, in a few words. Rule 0.2 of `IA_STANDARD.md` asks for it on every result. |
@@ -99,11 +104,15 @@ Two lookups do not go through the engine. The connection tracer finds its two na
 
 ## The built-in search and live DDK adapter
 
-`src/main.tsx` loads the DDK adapter through `provideSearchEngine()`. The search box and results page share one request per query and spelling mode. The adapter starts `siteSearch` and the six-catalog request together. It gives the live request 15 seconds by default. It asks once more, a second later, after HTTP 500, 502 or 503. Network failures, redirects, HTTP 429 and a second 500, 502 or 503 pause new live requests for 10 seconds. The page says that a search may be incomplete when a table was not searched, not when the service only notes that an index is older than its table (`older_index`) or that some rows are too long to index whole (`long_rows`). A timeout, HTTP 400 or HTTP 504 affects that query alone.
+`src/main.tsx` loads the adapter on demand through `provideSearchEngine()`. The adapter starts local search and a queue of six catalogs together. At most two requests run at once. Each asks for 18 records by default. Code searches start with SpicyGov and SpicyRegs. Ordinary text searches start with the shared title index and a fast catalog. Codes, quoted text, exact searches and filtered searches skip the shared index.
 
-The adapter reads the viewer’s `results[].locator.primaryKey` and the worker’s `rows[].key`. It accepts hyphens and underscores in dataset names. Records with a supported profile key open that profile. Other known tables use `externalUrl` to open the DDK viewer, filtered on one key field when available. A filter on part of a composite key can return several rows. The adapter discards unknown tables. `liveCardText.ts` turns the searched text into the line on a card, without the repeated title and internal codes. It remembers up to 4,096 withheld IDs for the session and checks them against previews, cached answers and final results. When a live SpicyEntities organization or person matches a local profile, the adapter keeps the profile and adds the live source credits. It keeps official IDs, aliases and exact local matches first. Then the other local matches and each catalog take turns, local first, because a local match was found by name and ranked.
+The title index gets 2.5 seconds, SpicyGov and SpicyEntities get 9 seconds each, and the other catalogs get 5 seconds each. Each source caches complete answers for a minute. HTTP 500, 502 and 503 get one retry within that deadline. Repeated failures, network errors, redirects, rate limits and timeouts pause just that source for 10 seconds. Missing the optional title index alone leaves coverage intact. Standing notes about an older index or long rows also leave coverage intact.
 
-For `calibrated_v1` results the adapter sorts by tier, then by effective score with a discount for repeated titles in that tier. Exact and full-title matches precede legacy rows, followed by body and partial matches. Missing or invalid ranks use the legacy score rules. The adapter removes internal ranking fields before showing the records.
+The adapter reads the viewer’s `results[].locator.primaryKey` and the worker’s `rows[].key`. It accepts hyphens and underscores in dataset names. Records with a supported profile key open that profile. Other known tables use `externalUrl` to open the DDK viewer, filtered on one key field when available. A filter on part of a composite key can return several rows. The adapter discards unknown tables. `liveCardText.ts` turns the searched text into the line on a card, without the repeated title and internal codes. It remembers up to 4,096 withheld IDs for the session and checks them against previews, cached answers and final results. When a live SpicyEntities organization or person matches a local profile, the adapter keeps the profile and adds the live source credits.
+
+Local ID matches come first, then live primary and secondary identifiers, then local name and alias matches. The remaining local and live matches take turns. Within a calibrated tier, a dated record can gain up to 0.12 before the discount for repeated titles. The gain halves at 365 days. Primary keys, zero scores and invalid dates receive no gain. The adapter removes internal scores before showing the records.
+
+The results page gives early replies 180 milliseconds to arrive together. Once records appear, a matching native profile can replace a table link in place. Lower-ranked records append to the list. Readers can apply higher-ranked arrivals with **Update**. The first exact code match can open **Related records** automatically only when it ranks first. Other cards wait for a click. One graph request reads up to 16 neighbors, at most four per relationship, and supplies the labels and keys for their links.
 
 ### Hybrid search and the optional browser encoder
 
@@ -111,8 +120,8 @@ Ordinary searches request `mode=hybrid` by GET. Literal searches keep `searchMod
 
 Set all four `VITE_BROWSER_ENCODER_*` values in `.env.example` before building to enable local encoding. Use allowed HTTPS hosts that permit cross-origin reads. Serve the wasm-bindgen web build as a pair such as `vpack_enc_bg.wasm` and `vpack_enc.js` in the same directory. Supply the `.fsq1` model URL, its lowercase SHA-256 digest and the matching index's vector space ID. The model needs an embedded tokenizer. The browser uses its full output dimension.
 
-After submission a web worker verifies the model on download and on each read from the browser's origin private file system (OPFS). It can spend up to 2.5 seconds on first use and 250 milliseconds with a loaded model. A successful search sends the unit vector and its space together as `queryVector` and `queryVectorSpace` in a JSON POST. Missing settings, unavailable storage, failed checks and timeouts leave encoding to the service. The browser also falls back to GET if the service rejects the vector.
+After submission a web worker verifies the model on download and on each read from the browser's origin private file system (OPFS). It can spend up to 2.5 seconds on first use and 250 milliseconds with a loaded model. The browser encodes the query once. Each compatible request sends the same unit vector and its space as `queryVector` and `queryVectorSpace` in a JSON POST. Missing settings, unavailable storage, failed checks and timeouts leave encoding to the service. The browser also falls back to GET if the service rejects the vector.
 
-`npm run check:search` tests the built-in search. The adapter tests cover live response formats and the two-stage display.
+`npm run check:search` tests the built-in search. The adapter tests cover live response formats, ranking, progressive display and failure isolation.
 
 `src/utils/siteSearch.ts` is the static fallback. It knows official ID numbers, and the names in one published file: agencies, committees, members of Congress, judges, named laws, countries and the best-linked organizations. A second file holds the records that a page description marks with `inSearch`, such as unions and large nonprofits. It does not know bill titles, court case names, or other people and companies, and the results page says so.

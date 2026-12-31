@@ -15,13 +15,15 @@ import { getDashboardNextQuestions } from '../utils/dashboardNextQuestions';
 import { recordTypeHref } from '../utils/destinationModel';
 import { PageLoadingShell, PageToolbar, type PageSearchProps } from './PageToolbar';
 import { SearchHomeView } from './SearchHomeView';
-import { SearchResultsView } from './SearchResultsView';
 import { SisterSiteNote } from './SisterSites';
 import { AsyncState } from './ui/AsyncState';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { RecordHeading } from './ui/RecordHeading';
 import { NextQuestions } from './ui/NextQuestions';
 
+const SearchResultsView = lazy(() =>
+  import('./SearchResultsView').then((module) => ({ default: module.SearchResultsView }))
+);
 const InsightDashboardView = lazy(() =>
   import('./InsightDashboardView').then((module) => ({ default: module.InsightDashboardView }))
 );
@@ -188,25 +190,29 @@ export function AppMainRouter(props: AppMainRouterProps) {
       );
     case 'results':
       return (
-        <SearchResultsView
-          query={router.queryInput}
-          submitted={router.submittedQuery === router.queryInput.trim()}
-          typeFilter={view.typeFilter ?? 'all'}
-          onChangeTypeFilter={(typeFilter) => router.updateResultsState({ typeFilter })}
-          exactOnly={Boolean(view.exact)}
-          onChangeExactOnly={(exact) => router.updateResultsState({ exact })}
-          limit={view.limit ?? DEFAULT_RESULTS_LIMIT}
-          onChangeLimit={(limit) => router.updateResultsState({ limit })}
-          onQueryChange={router.replaceResultsQuery}
-          onSubmitSearch={router.handleSubmitSearch}
-          onOpenInsight={router.handleOpenInsight}
-          onOpenTopic={router.handleOpenTopic}
-          onOpenArchetype={router.handleOpenArchetype}
-          onReset={() => router.replaceResultsQuery('')}
-          onGoHome={router.handleGoHome}
-          insights={data.liveInsights}
-          topics={data.topicList}
-        />
+        <Suspense fallback={
+          <PageLoadingShell title="Search public records" subject="search results" onGoHome={router.handleGoHome} />
+        }>
+          <SearchResultsView
+            query={router.queryInput}
+            submitted={router.submittedQuery === router.queryInput.trim()}
+            typeFilter={view.typeFilter ?? 'all'}
+            onChangeTypeFilter={(typeFilter) => router.updateResultsState({ typeFilter })}
+            exactOnly={Boolean(view.exact)}
+            onChangeExactOnly={(exact) => router.updateResultsState({ exact })}
+            limit={view.limit ?? DEFAULT_RESULTS_LIMIT}
+            onChangeLimit={(limit) => router.updateResultsState({ limit })}
+            onQueryChange={router.replaceResultsQuery}
+            onSubmitSearch={router.handleSubmitSearch}
+            onOpenInsight={router.handleOpenInsight}
+            onOpenTopic={router.handleOpenTopic}
+            onOpenArchetype={router.handleOpenArchetype}
+            onReset={() => router.replaceResultsQuery('')}
+            onGoHome={router.handleGoHome}
+            insights={data.liveInsights}
+            topics={data.topicList}
+          />
+        </Suspense>
       );
     case 'insight':
       return <DashboardRoute {...props} view={view} search={search} />;

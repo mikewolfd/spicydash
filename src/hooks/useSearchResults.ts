@@ -2,7 +2,6 @@ import { useCallback, useMemo, useState } from 'react';
 import { browserEncoderConfig } from '../config/search';
 import type {
   InsightDashboard,
-  LiveSearchMatch,
   MultiCatalogSearchResponse,
   SearchCorrectionMeta,
   TopicLens,
@@ -11,6 +10,7 @@ import type { NameAnswer } from '../types/nameLookup';
 import { VERIFIED_SEARCH_EXAMPLES } from '../data/searchAliases';
 import { groupDirectoryMatches } from '../utils/searchMatching';
 import { findSitePages } from '../utils/sitePages';
+import { useProgressivePinnedResults } from './useProgressivePinnedResults';
 import { useSearchRequest } from './searchRequests';
 import { useSlowLoading } from './useSlowLoading';
 
@@ -54,9 +54,10 @@ function buildSearchHeadingText(args: {
 
 interface SearchMeta {
   livePending: boolean;
+  pendingCatalogs: string[];
+  catalogStatus: MultiCatalogSearchResponse['catalogStatus'];
   degraded: boolean;
   unfinishedTables: string[];
-  liveMatches: LiveSearchMatch[];
   nameAnswers: NameAnswer[];
   identifierNote: string | null;
   correction: SearchCorrectionMeta | null;
@@ -70,9 +71,10 @@ interface SearchMeta {
 function mapResponseToMeta(res: MultiCatalogSearchResponse | undefined): SearchMeta {
   return {
     livePending: Boolean(res?.livePending),
-    degraded: Boolean(res?.degraded),
+    pendingCatalogs: res?.pendingCatalogs ?? [],
+    catalogStatus: res?.catalogStatus,
+    degraded: Boolean(res?.degraded && !res.livePending),
     unfinishedTables: res?.unfinishedTables ?? [],
-    liveMatches: res?.matches ?? [],
     nameAnswers: res?.nameAnswers ?? [],
     identifierNote: res?.identifierNote ?? null,
     correction: res?.correction ?? null,
@@ -98,14 +100,15 @@ export function useSearchResults(
   const collapseGroups = expandedQuery !== trimmedQuery;
   if (expandedQuery !== null && collapseGroups) setExpandedQuery(null);
 
-  const { response, error, loading: searchLoading, retry: retrySearch } = useSearchRequest(
+  const { response, error, loading, requestKey, retry: retrySearch } = useSearchRequest(
     trimmedQuery.length >= MIN_QUERY_CHARS ? trimmedQuery : null,
     exactOnly, 'results', true,
     { collapseGroups, submitted: Boolean(browserEncoderConfig && options.submitted && !exactOnly) }
   );
-  const searchSlow = useSlowLoading(searchLoading);
+  const pinned = useProgressivePinnedResults(requestKey, response, limit);
   const meta = useMemo(() => mapResponseToMeta(response), [response]);
-  const { liveMatches, correction } = meta;
+  const { correction } = meta;
+  const liveMatches = pinned.matches;
 
   const matchTypeBuckets = useMemo(() => groupDirectoryMatches(liveMatches), [liveMatches]);
   // A type filter from the address that matches nothing here falls back to all types
@@ -134,6 +137,8 @@ export function useSearchResults(
   const hasResults =
     matchingTopics.length + matchingInsights.length + liveMatches.length + meta.nameAnswers.length > 0;
 
+  const searchLoading = loading || pinned.waiting || (meta.livePending && !hasResults);
+  const searchSlow = useSlowLoading(searchLoading);
   const headingText = buildSearchHeadingText({
     trimmedQuery,
     isTooShort,
@@ -154,6 +159,10 @@ export function useSearchResults(
 
   return {
     ...meta,
+    liveMatches,
+    progressive: pinned.progressive,
+    newMatchCount: pinned.newCount,
+    applyRanking: pinned.applyRanking,
     collapseGroups,
     onExpandCollapsedGroups: () => setExpandedQuery(trimmedQuery),
     onResetCollapsedGroups: () => setExpandedQuery(null),
