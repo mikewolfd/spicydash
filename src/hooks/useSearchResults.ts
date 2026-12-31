@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { browserEncoderConfig } from '../config/search';
 import type {
   InsightDashboard,
   LiveSearchMatch,
@@ -18,6 +19,7 @@ const RESULTS_STEP = 18;
 
 export interface UseSearchResultsOptions {
   topics?: TopicLens[];
+  submitted?: boolean;
   typeFilter: string;
   onChangeTypeFilter: (filterKey: string) => void;
   exactOnly: boolean;
@@ -92,10 +94,14 @@ export function useSearchResults(
   const { typeFilter, onChangeTypeFilter, exactOnly, onChangeExactOnly, limit, onChangeLimit } = options;
   const trimmedQuery = query.trim();
   const isTooShort = trimmedQuery.length > 0 && trimmedQuery.length < MIN_QUERY_CHARS;
+  const [expandedQuery, setExpandedQuery] = useState<string | null>(null);
+  const collapseGroups = expandedQuery !== trimmedQuery;
+  if (expandedQuery !== null && collapseGroups) setExpandedQuery(null);
 
   const { response, error, loading: searchLoading, retry: retrySearch } = useSearchRequest(
     trimmedQuery.length >= MIN_QUERY_CHARS ? trimmedQuery : null,
-    exactOnly, 'results'
+    exactOnly, 'results', true,
+    { collapseGroups, submitted: Boolean(browserEncoderConfig && options.submitted && !exactOnly) }
   );
   const searchSlow = useSlowLoading(searchLoading);
   const meta = useMemo(() => mapResponseToMeta(response), [response]);
@@ -148,6 +154,9 @@ export function useSearchResults(
 
   return {
     ...meta,
+    collapseGroups,
+    onExpandCollapsedGroups: () => setExpandedQuery(trimmedQuery),
+    onResetCollapsedGroups: () => setExpandedQuery(null),
     trimmedQuery,
     isTooShort,
     matchTypeBuckets,

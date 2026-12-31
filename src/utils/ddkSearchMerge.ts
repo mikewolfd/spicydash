@@ -96,11 +96,58 @@ function isPinnedFallbackMatch(match: LiveSearchMatch, normQ: string): boolean {
   return base === normQ;
 }
 
+interface LiveEntry {
+  item: DdkSearchRowCandidate;
+  tier?: number;
+  baseScore: number;
+  listPlace: number;
+}
+
+// During rollout, keep legacy results together between verified titles and body hits.
+// Their relevance scores have no common scale with calibrated scores.
+function compareTiers(a: LiveEntry, b: LiveEntry): number {
+  if (a.tier === undefined) return b.tier === undefined ? 0 : b.tier < 2 ? 1 : -1;
+  if (b.tier === undefined) return a.tier < 2 ? -1 : 1;
+  return a.tier - b.tier;
+}
+
+function breakLiveTie(a: LiveEntry, b: LiveEntry): number {
+  if (a.tier === undefined) return a.listPlace - b.listPlace;
+  const left = a.item.match;
+  const right = b.item.match;
+  return left.key.localeCompare(right.key) || left.catalog.localeCompare(right.catalog) ||
+    (left.dataset ?? '').localeCompare(right.dataset ?? '') || a.listPlace - b.listPlace;
+}
+
+function withEditionInfo(match: LiveSearchMatch, source?: LiveSearchMatch): LiveSearchMatch {
+  if (source?.duplicateCount === undefined || match === source) return match;
+  const { groupId, groupSize, collapsedCount, duplicateCount, collapsedCountIsLowerBound } = source;
+  return { ...match, groupId, groupSize, collapsedCount, duplicateCount, collapsedCountIsLowerBound };
+}
+
+/** A soft catalog cap can defer a title within its tier, never behind a body hit. */
+function* catalogTurns(entries: readonly LiveEntry[], atCap: (match: LiveSearchMatch) => boolean) {
+  let tier = entries[0]?.tier;
+  let deferred: LiveSearchMatch[] = [];
+  for (const entry of entries) {
+    if (tier !== entry.tier) {
+      yield* deferred;
+      deferred = [];
+      tier = entry.tier;
+    }
+    const { match } = entry.item;
+    if (!atCap(match)) yield match;
+    else if (tier !== undefined) deferred.push(match);
+    // Uncalibrated overflow still waits for the final fill pass, after local matches.
+  }
+  yield* deferred;
+}
+
 /**
  * Merges the site's own name matches with live hits. Official IDs, aliases and exact local names
  * stay pinned first. Verified spicygov/spicyregs mirrors deduplicate (preferring native dossiers
  * over external table links), repeated titles are damped after pinned/withheld removal, and live
- * results are ranked with `scoreMatchRelevance` under a soft per-catalog cap. Unpinned local
+ * results use calibrated tiers or legacy relevance under a soft per-catalog cap. Unpinned local
  * matches take turns against up to `K` live hits (capped at 4) so partial local hits cannot crowd
  * out high-scoring live results.
  */
@@ -131,27 +178,23 @@ export function mergeSearchMatchesSafely(
     return m.externalUrl ? `${m.externalUrl}#${m.key}` : searchRecordKey(m);
   };
   const activeCredits = new Map<string, NonNullable<LiveSearchMatch['credits']>>();
+  const seenLiveById = new Map<string, LiveEntry>();
   const recordCredits = (id: string, credits: LiveSearchMatch['credits']) => {
     if (!credits?.length) return;
     activeCredits.set(id, mergeCreditsList(activeCredits.get(id), credits));
   };
 
-  const pushIfNew = (candidate: LiveSearchMatch, enforceCap: boolean): boolean => {
+  const pushIfNew = (candidate: LiveSearchMatch): boolean => {
     if (!safeRecordTree(candidate)) return false;
     const recKey = resultKey(candidate);
-    const match = toPublicSearchMatch((profiles.get(recKey) ?? candidate) as RankableSearchMatch);
     if (seen.has(recKey)) return false;
+    const native = profiles.get(recKey) ?? candidate;
+    const match = toPublicSearchMatch(withEditionInfo(native, seenLiveById.get(recKey)?.item.match));
     const mirrorKey = crossCatalogMirrorKey(match);
     if (mirrorKey && seenMergedMirrors.has(mirrorKey) && seenMergedMirrors.get(mirrorKey) !== match.catalog) {
       return false;
     }
-    if (enforceCap) {
-      const count = catalogCounts.get(match.catalog) ?? 0;
-      if (count >= maxPerCatalog) return false;
-      catalogCounts.set(match.catalog, count + 1);
-    } else {
-      catalogCounts.set(match.catalog, (catalogCounts.get(match.catalog) ?? 0) + 1);
-    }
+    catalogCounts.set(match.catalog, (catalogCounts.get(match.catalog) ?? 0) + 1);
     seen.add(recKey);
     if (mirrorKey && !seenMergedMirrors.has(mirrorKey)) seenMergedMirrors.set(mirrorKey, match.catalog);
     const credits = activeCredits.get(recKey);
@@ -164,29 +207,25 @@ export function mergeSearchMatchesSafely(
     return true;
   };
 
-  const pinnedFallback = fallbackMatches.filter((m) => isPinnedFallbackMatch(m, normQ));
-  const restFallback = fallbackMatches.filter((m) => !isPinnedFallbackMatch(m, normQ));
-
   // Pre-sort public live candidates by normalized backend score, deduplicating exact records
   // and verified spicygov <-> spicyregs mirrors while preserving native dossiers and credits.
-  const baseSortedLive = liveCandidates
+  const baseSortedLive: LiveEntry[] = liveCandidates
     .filter(({ match }) => safeRecordTree(match))
     .map((item) => ({
       item,
-      baseScore: normalizeLiveScore(item.match.rank?.liveScore ?? item.score),
+      tier: item.match.rank?.calibrated?.tier,
+      baseScore: item.match.rank?.calibrated?.effectiveScore ?? normalizeLiveScore(item.match.rank?.liveScore ?? item.score),
       listPlace: item.match.rank?.listPlace ?? 0,
     }))
-    .sort((a, b) => b.baseScore - a.baseScore || a.listPlace - b.listPlace);
+    .sort((a, b) => compareTiers(a, b) || b.baseScore - a.baseScore || breakLiveTie(a, b));
 
-  const dedupedLive: typeof baseSortedLive = [];
-  const seenLiveById = new Map<string, (typeof baseSortedLive)[number]>();
-  const seenMirrors = new Map<string, (typeof baseSortedLive)[number]>();
+  const dedupedLive: LiveEntry[] = [];
+  const seenMirrors = new Map<string, LiveEntry>();
 
   for (const entry of baseSortedLive) {
     const recKey = resultKey(entry.item.match);
     const existingById = seenLiveById.get(recKey);
     if (existingById) {
-      existingById.baseScore = Math.max(existingById.baseScore, entry.baseScore);
       recordCredits(recKey, entry.item.match.credits);
       continue;
     }
@@ -195,7 +234,6 @@ export function mergeSearchMatchesSafely(
     if (existingMirror && existingMirror.item.match.catalog !== entry.item.match.catalog) {
       const oldRecKey = resultKey(existingMirror.item.match);
       const preferIncoming = !entry.item.match.externalUrl && Boolean(existingMirror.item.match.externalUrl);
-      existingMirror.baseScore = Math.max(existingMirror.baseScore, entry.baseScore);
       if (preferIncoming) {
         const priorCredits = activeCredits.get(oldRecKey);
         if (priorCredits?.length) {
@@ -203,7 +241,7 @@ export function mergeSearchMatchesSafely(
           activeCredits.delete(oldRecKey);
         }
         recordCredits(recKey, entry.item.match.credits);
-        existingMirror.item = entry.item;
+        existingMirror.item = { ...entry.item, match: withEditionInfo(entry.item.match, existingMirror.item.match) };
         existingMirror.listPlace = Math.min(existingMirror.listPlace, entry.listPlace);
         seenLiveById.delete(oldRecKey);
         seenLiveById.set(recKey, existingMirror);
@@ -218,9 +256,12 @@ export function mergeSearchMatchesSafely(
     dedupedLive.push(entry);
   }
 
-  for (const m of pinnedFallback) {
+  const restFallback: LiveSearchMatch[] = [];
+  for (const m of fallbackMatches) {
     if (merged.length >= limit) break;
-    pushIfNew(m, false);
+    if (isPinnedFallbackMatch(m, normQ)) pushIfNew(m);
+    // A partial local copy must not pull a calibrated body hit ahead of a title.
+    else if (seenLiveById.get(resultKey(m))?.tier === undefined) restFallback.push(m);
   }
 
   // Drop records already satisfied by pinnedFallback before damping so pinned copies never eat slot 0.
@@ -236,13 +277,14 @@ export function mergeSearchMatchesSafely(
     .map((entry) => {
       let factor = 1;
       if (dampRepeatedTitles) {
-        const dampKey = titleDampKey(entry.item.match);
+        const title = titleDampKey(entry.item.match);
+        const dampKey = title && `${entry.tier ?? 'legacy'}:${title}`;
         const occ = dampKey ? (titleCounts.get(dampKey) ?? 0) : 0;
         if (dampKey) titleCounts.set(dampKey, occ + 1);
         factor = REPEAT_TITLE_DAMPING[Math.min(occ, REPEAT_TITLE_DAMPING.length - 1)];
       }
       const dampedLiveScore = entry.baseScore * factor;
-      const unifiedScore = scoreMatchRelevance(
+      const unifiedScore = entry.tier !== undefined ? dampedLiveScore : scoreMatchRelevance(
         query,
         { ...entry.item.match, rank: { ...entry.item.match.rank, liveScore: dampedLiveScore } },
         parsed
@@ -250,10 +292,10 @@ export function mergeSearchMatchesSafely(
       return { ...entry, dampedLiveScore, unifiedScore };
     })
     .sort((a, b) =>
+      compareTiers(a, b) ||
       b.unifiedScore - a.unifiedScore ||
       b.dampedLiveScore - a.dampedLiveScore ||
-      b.baseScore - a.baseScore ||
-      a.listPlace - b.listPlace
+      b.baseScore - a.baseScore || breakLiveTie(a, b)
     );
 
   // Match the bounded multi-catalog turn ratio (1 local : min(4, K) live) so partial local
@@ -261,28 +303,25 @@ export function mergeSearchMatchesSafely(
   const distinctCatalogs = new Set(eligibleLive.map((entry) => entry.item.match.catalog)).size;
   const livePerRound = Math.max(1, Math.min(MAX_LIVE_PER_LOCAL_ROUND, distinctCatalogs));
 
-  let liveIdx = 0;
+  const turns = catalogTurns(rankedLive, (match) => {
+    const native = profiles.get(resultKey(match)) ?? match;
+    return (catalogCounts.get(native.catalog) ?? 0) >= maxPerCatalog;
+  });
   for (let round = 0; merged.length < limit; round++) {
-    let progressed = false;
     const known = restFallback[round];
-    if (known) {
-      progressed = true;
-      pushIfNew(known, false);
-    }
+    if (known) pushIfNew(known);
     let admitted = 0;
-    while (merged.length < limit && liveIdx < rankedLive.length && admitted < livePerRound) {
-      const entry = rankedLive[liveIdx++];
-      if (pushIfNew(entry.item.match, true)) {
-        admitted += 1;
-        progressed = true;
-      }
+    while (merged.length < limit && admitted < livePerRound) {
+      const next = turns.next();
+      if (next.done) break;
+      if (pushIfNew(next.value)) admitted += 1;
     }
-    if (!progressed && liveIdx >= rankedLive.length) break;
+    if (!known && !admitted) break;
   }
 
   for (const entry of rankedLive) {
     if (merged.length >= limit) break;
-    pushIfNew(entry.item.match, false);
+    pushIfNew(entry.item.match);
   }
   return merged;
 }

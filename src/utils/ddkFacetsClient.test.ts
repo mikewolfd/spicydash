@@ -337,6 +337,7 @@ describe('ddkFacetsClient', () => {
           dataset: 'irs-990-election-grants-2021-2025',
           query: 'health',
           searchMode: 'literal',
+          collapseGroups: true,
           filters: { recipient_state: ['CA'] },
           limit: 50,
           page: 1,

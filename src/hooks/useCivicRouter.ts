@@ -421,6 +421,7 @@ export function useCivicRouter({
   const nav = useNavigationState();
   const { view, trail, pageTitle, navRef, setPageTitle, showView, showTrail, trailWithCurrentPage } = nav;
   const [queryInput, setQueryInput] = useState(view.kind === 'results' ? view.query : '');
+  const [submittedQuery, setSubmittedQuery] = useState<string | null>(null);
   const callbacksRef = useLatest({ onCloseDrawer, onResetInsightRetry, queryInput });
   const pendingScrollTargetRef = useRef<HomeSection | null>(
     view.kind === 'home' ? view.section ?? null : null
@@ -491,6 +492,7 @@ export function useCivicRouter({
       (next: AppViewState) => {
         callbacksRef.current.onCloseDrawer();
         setQueryInput(next.kind === 'results' ? next.query : '');
+        setSubmittedQuery(null);
         lastTypedRef.current = 0;
         if (next.kind === 'insight') callbacksRef.current.onResetInsightRetry();
       },
@@ -511,6 +513,7 @@ export function useCivicRouter({
     pendingScrollTargetRef.current = null;
     lastNavWasPopRef.current = false;
     setQueryInput('');
+    setSubmittedQuery(null);
     showTrail([]);
     setPageTitle(null);
     showView({ kind: 'home' });
@@ -555,6 +558,7 @@ export function useCivicRouter({
     (rawQuery: string) => {
       const query = rawQuery.trim();
       setQueryInput(query);
+      setSubmittedQuery(query);
       lastTypedRef.current = 0;
       openView({ kind: 'results', query });
     },
@@ -598,6 +602,7 @@ export function useCivicRouter({
     (next: AppViewState) => {
       const { view: current } = navRef.current;
       const isFinished = Date.now() - lastTypedRef.current > TYPING_PAUSE_MS;
+      setSubmittedQuery(null);
       lastTypedRef.current = Date.now();
       // Back then returns to each search the reader looked at, not to every letter typed.
       if (isFinished && current.kind === 'results' && current.query.trim()) pushView(next);
@@ -636,6 +641,7 @@ export function useCivicRouter({
   return {
     view,
     queryInput,
+    submittedQuery,
     setQueryInput,
     homeShowAllInsights: Boolean(home.allDashboards),
     mainRef,

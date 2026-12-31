@@ -190,6 +190,7 @@ export function AppMainRouter(props: AppMainRouterProps) {
       return (
         <SearchResultsView
           query={router.queryInput}
+          submitted={router.submittedQuery === router.queryInput.trim()}
           typeFilter={view.typeFilter ?? 'all'}
           onChangeTypeFilter={(typeFilter) => router.updateResultsState({ typeFilter })}
           exactOnly={Boolean(view.exact)}

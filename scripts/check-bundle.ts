@@ -1,8 +1,9 @@
 /**
  * Enforces CL-UX-1 (UX-52) limits on what a first visit downloads from dist/:
  *   - JavaScript the page needs at once: the entry script, every `modulepreload` file, and
- *     every chunk those import statically       <= 250 kB gzip
- *   - Stylesheets linked by dist/index.html    <= 25 kB gzip
+ *     every chunk those import statically       < 250 kB gzip
+ *   - Stylesheets linked by dist/index.html    < 25 kB gzip
+ *   - Query encoder, WebAssembly and model files must wait for a search
  *   - The largest picture on the Home page     <= 200 kB
  *
  * Prints raw and gzip sizes for every emitted chunk so growth is visible.
@@ -92,14 +93,25 @@ export function checkBundleSizes(rootDir: string): BundleCheckResult {
     };
   }
 
-  const named = filesNamedInHtml(fs.readFileSync(indexHtmlPath, 'utf8'));
+  const html = fs.readFileSync(indexHtmlPath, 'utf8');
+  const named = filesNamedInHtml(html);
   const entryFiles = withStaticImports(named, assetsDir);
+  const failures: string[] = [];
+  if (/<(?:script|link)\b[^>]*(?:src|href)=["'][^"']+\.(?:wasm|fsq1)(?:[?#"'])/i.test(html)) {
+    failures.push('First load includes a WebAssembly or model file.');
+  }
   const assets: BundleAssetStat[] = fs
     .readdirSync(assetsDir)
     .filter((f) => f.endsWith('.js') || f.endsWith('.css'))
     .sort()
     .map((file) => {
       const buf = fs.readFileSync(path.join(assetsDir, file));
+      // A static import can move the encoder into an existing chunk. Check the binding
+      // and inline binary headers too, while allowing a dynamic import to name its chunk.
+      if (entryFiles.has(file) && (/^browserQuery(?:Worker|Encoder)[.-]/.test(file) ||
+          /fromFsq1Bytes|base64,(?:AGFzbQ|RlNRMDAwMDE)/.test(buf.toString('utf8')))) {
+        failures.push('First load includes the query encoder or inline binary data in ' + file);
+      }
       return {
         file,
         ext: file.endsWith('.css') ? '.css' : '.js',
@@ -115,15 +127,15 @@ export function checkBundleSizes(rootDir: string): BundleCheckResult {
   const entryCssGzipBytes = total('.css');
   const homeImages = findHomeImages(entryFiles, distDir);
 
-  const failures = [...entryFiles]
-    .filter((f) => !assets.some((a) => a.file === f))
-    .map((f) => `dist/index.html needs assets/${f}, which the build did not write.`);
+  for (const file of entryFiles) {
+    if (!assets.some((a) => a.file === file)) failures.push('dist/index.html needs assets/' + file + ', which the build did not write.');
+  }
   if (entryJsGzipBytes === 0) failures.push('No entry JS chunk referenced in dist/index.html.');
   if (entryCssGzipBytes === 0) failures.push('No stylesheet referenced in dist/index.html.');
-  if (entryJsGzipBytes > MAX_ENTRY_JS_GZIP_BYTES) {
+  if (entryJsGzipBytes >= MAX_ENTRY_JS_GZIP_BYTES) {
     failures.push(`First-load JS gzip (${formatKb(entryJsGzipBytes)}) exceeds the UX-52 limit (${formatKb(MAX_ENTRY_JS_GZIP_BYTES)}).`);
   }
-  if (entryCssGzipBytes > MAX_ENTRY_CSS_GZIP_BYTES) {
+  if (entryCssGzipBytes >= MAX_ENTRY_CSS_GZIP_BYTES) {
     failures.push(`First-load CSS gzip (${formatKb(entryCssGzipBytes)}) exceeds the UX-52 limit (${formatKb(MAX_ENTRY_CSS_GZIP_BYTES)}).`);
   }
   for (const image of homeImages.filter((i) => i.bytes > MAX_HOME_IMAGE_BYTES)) {
@@ -152,6 +164,7 @@ function runBundleCheckCli(): void {
     process.exit(1);
   }
   console.log('PASS: First-load sizes are within UX-52 limits.');
+  console.log('First-load gzip bytes:', { js: result.entryJsGzipBytes, css: result.entryCssGzipBytes });
 }
 
 const isDirectRun =

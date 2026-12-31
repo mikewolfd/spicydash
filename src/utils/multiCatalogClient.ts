@@ -106,6 +106,8 @@ export async function fetchMultiCatalogSearch(
   isMatchVisible = engine.isMatchVisible;
   const result = await engine.search(query, {
     exact: options?.exact ?? false,
+    collapseGroups: options?.collapseGroups ?? true,
+    submitted: options?.submitted ?? false,
     signal: options?.signal,
     ...(options?.forceRetry ? { forceRetry: true } : {}),
     onLocal: onLocal && ((local) => onLocal(publicSearchResponse(local))),

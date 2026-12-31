@@ -97,6 +97,54 @@ describe('SearchResultsView', () => {
   const heading = () => document.querySelector('h1')?.textContent ?? '';
   const recordCards = () => document.querySelectorAll('a[data-record-class]').length;
 
+  it('shows only positive edition counts, expands outside the link and resets grouping with the query', async () => {
+    const { fireEvent, waitFor } = await import('@testing-library/react');
+    respondWith(() => ({}));
+    const calls: Array<[string, string | null]> = [];
+    const engine = createDdkSearchEngine({
+      fallback: { search: async (query) => searchAnswer({ query }) },
+      fetchImpl: async (input) => {
+        const params = new URL(String(input)).searchParams;
+        const query = params.get('q')!;
+        const collapsed = params.get('collapseGroups');
+        calls.push([query, collapsed]);
+        const bill = { dataset: 'bills', title: 'Coastal survey', key: '119-hr-1' };
+        if (collapsed === 'false') return Response.json({ rows: [
+          { ...bill, groupSize: 3 }, { ...bill, title: 'Coastal survey amendment', key: '119-hr-2' },
+        ] });
+        return Response.json({ rows: [
+          { ...bill, groupSize: 3, collapsedCount: 0 },
+          { ...bill, key: '119-hr-3', title: 'Legacy bill' },
+          { ...bill, key: '119-hr-4', title: 'Earlier survey', duplicateCount: 1 },
+          { ...bill, key: '119-hr-5', title: 'Other surveys', collapsedCount: 4, collapsedCountIsLowerBound: true },
+          { ...bill, key: '119-hr-6', title: 'More surveys', groupSize: 3 },
+        ] });
+      },
+    });
+    provideSearchEngine(async () => engine);
+    const screen = await renderResults('coastal surveys');
+    await screen.findByText('+4+ related editions');
+    assert.ok(screen.getByText('+1 related edition'));
+    assert.ok(screen.getByText('+2 related editions'));
+    assert.ok(screen.queryByText(/^\+0/) === null);
+    const expand = () => screen.getAllByRole('button', { name: 'Show all editions' });
+    assert.equal(expand().length, 3);
+    assert.ok(expand().every((button) => !button.closest('a')));
+    fireEvent.click(expand()[0]);
+    await screen.findByText('Coastal survey amendment');
+    assert.ok(screen.queryByRole('button', { name: 'Show all editions' }) === null);
+    assert.deepEqual(calls, [['coastal surveys', 'true'], ['coastal surveys', 'false']]);
+    fireEvent.click(screen.getByRole('button', { name: 'Group related editions' }));
+    await screen.findByText('+4+ related editions');
+    fireEvent.click(expand()[0]);
+    await screen.findByText('Coastal survey amendment');
+    fireEvent.change(screen.getByLabelText(/Search public federal records/), { target: { value: 'tidal basins' } });
+    await waitFor(() => assert.deepEqual(calls.at(-1), ['tidal basins', 'true']));
+    await screen.findByText('+4+ related editions');
+    assert.ok(screen.queryByRole('button', { name: 'Group related editions' }) === null);
+    assert.equal(calls.length, 3, 'switching back uses the cache for that edition mode');
+  });
+
   it('names the results without a match count, and every match it mentions can be reached', async () => {
     const { fireEvent } = await import('@testing-library/react');
     respondWith(() => BROAD_RESPONSE);

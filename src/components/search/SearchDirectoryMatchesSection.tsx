@@ -41,6 +41,7 @@ export interface SearchDirectoryMatchesSectionProps {
   onSelectTypeFilter: (filterKey: string) => void;
   onClearFilters?: () => void;
   onShowMore: () => void;
+  onExpandCollapsedGroups?: () => void;
   onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
   facetFilters?: ReactNode;
   disableTopHighlight?: boolean;
@@ -110,6 +111,7 @@ interface CorporateRegistrationGroupCardProps {
   members: LiveSearchMatch[];
   isExpanded: boolean;
   onToggle: (groupKey: string) => void;
+  onExpandCollapsedGroups?: () => void;
   onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
 }
 
@@ -119,6 +121,7 @@ function CorporateRegistrationGroupCard({
   members,
   isExpanded,
   onToggle,
+  onExpandCollapsedGroups,
   onOpenArchetype,
 }: CorporateRegistrationGroupCardProps) {
   const vis = getArchetypeVisual(primary.archetype, {
@@ -145,6 +148,7 @@ function CorporateRegistrationGroupCard({
         </div>
         <MatchReason match={primary} />
       </div>
+      <RelatedEditions match={primary} onExpand={onExpandCollapsedGroups} />
 
       {isExpanded && (
         <ul className="mt-3 space-y-2 border-t border-line-subtle pt-3">
@@ -219,6 +223,28 @@ function RelatedRecordLink({ match }: { match: LiveSearchMatch }) {
   );
 }
 
+function RelatedEditions({ match, onExpand }: { match: LiveSearchMatch; onExpand?: () => void }) {
+  const count = match.duplicateCount ?? 0;
+  if (!onExpand || count <= 0) return null;
+  const noun = count === 1 ? 'edition' : 'editions';
+  const label = `+${count}${match.collapsedCountIsLowerBound ? '+' : ''} related ${noun}`;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <StatusBadge>
+        <span aria-hidden="true">{label}</span>
+        <span className="sr-only">{match.collapsedCountIsLowerBound ? 'At least ' : ''}{count} related {noun}</span>
+      </StatusBadge>
+      <button
+        type="button"
+        onClick={onExpand}
+        className="min-h-11 sm:min-h-6 font-semibold text-link hover:underline cursor-pointer"
+      >
+        Show all editions
+      </button>
+    </div>
+  );
+}
+
 const MATCH_CARD_CLASS =
   'group flex flex-col justify-between rounded-lg border border-line bg-card p-4 text-left transition-colors hover:border-accent-line hover:bg-subtle';
 const TOP_MATCH_FRAME_CLASS = 'md:col-span-2 lg:col-span-3 border-accent-line bg-tint';
@@ -243,19 +269,21 @@ export function isClearTopMatch(match: LiveSearchMatch, query: string): boolean 
 
 interface DirectoryMatchCardProps {
   match: LiveSearchMatch;
+  onExpandCollapsedGroups?: () => void;
   /** The clear best match takes the whole row and larger type. */
   isTop?: boolean;
   onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
 }
 
-function DirectoryMatchCard({ match, isTop = false, onOpenArchetype }: DirectoryMatchCardProps) {
+function DirectoryMatchCard({ match, isTop = false, onOpenArchetype, onExpandCollapsedGroups }: DirectoryMatchCardProps) {
   const TypeIcon = getArchetypeVisual(match.archetype, {
     isIdentifier: Boolean(match.identifierMatched),
   }).Icon;
   const displayTitle = formatDisplayRecordTitle(match.title);
   // Some matches open a page of this site that is not a profile, such as a filtered dashboard
   const isInternalUrl = Boolean(match.externalUrl?.startsWith('#/'));
-  const hasRelated = Boolean(match.relatedLabel && match.relatedHref);
+  const hasRelated = Boolean(match.relatedLabel && match.relatedHref) ||
+    Boolean(onExpandCollapsedGroups && (match.duplicateCount ?? 0) > 0);
   const linkClass = hasRelated ? MATCH_CARD_BODY_CLASS : isTop ? TOP_MATCH_CARD_CLASS : MATCH_CARD_CLASS;
 
   const body = (
@@ -332,6 +360,7 @@ function DirectoryMatchCard({ match, isTop = false, onOpenArchetype }: Directory
       {cardLink}
       <div className="border-t border-line-subtle px-4 py-2">
         <RelatedRecordLink match={match} />
+        <RelatedEditions match={match} onExpand={onExpandCollapsedGroups} />
       </div>
     </div>
   );
@@ -339,6 +368,7 @@ function DirectoryMatchCard({ match, isTop = false, onOpenArchetype }: Directory
 
 interface PrimaryWithGroupedSamCardProps {
   primary: LiveSearchMatch;
+  onExpandCollapsedGroups?: () => void;
   groupedSams: LiveSearchMatch[];
   groupKey: string;
   isExpanded: boolean;
@@ -352,6 +382,7 @@ function PrimaryWithGroupedSamCard({
   groupKey,
   isExpanded,
   onToggle,
+  onExpandCollapsedGroups,
   onOpenArchetype,
 }: PrimaryWithGroupedSamCardProps) {
   const vis = getArchetypeVisual(primary.archetype, {
@@ -423,6 +454,7 @@ function PrimaryWithGroupedSamCard({
       )}
 
       <RelatedRecordLink match={primary} />
+      <RelatedEditions match={primary} onExpand={onExpandCollapsedGroups} />
 
       <div className="mt-3 pt-2 border-t border-line-subtle flex flex-wrap items-center justify-between gap-2 text-xs">
         <a
@@ -468,6 +500,7 @@ export function SearchDirectoryMatchesSection({
   onSelectTypeFilter,
   onClearFilters,
   onShowMore,
+  onExpandCollapsedGroups,
   onOpenArchetype,
   facetFilters,
   disableTopHighlight = false,
@@ -575,6 +608,7 @@ export function SearchDirectoryMatchesSection({
                   groupKey={item.groupKey}
                   primary={m}
                   members={item.members}
+                  onExpandCollapsedGroups={onExpandCollapsedGroups}
                   isExpanded={expandedGroups.has(item.groupKey)}
                   onToggle={toggleGroup}
                   onOpenArchetype={onOpenArchetype}
@@ -590,6 +624,7 @@ export function SearchDirectoryMatchesSection({
                   key={`${m.archetype}-${m.key}-${idx}`}
                   primary={m}
                   groupedSams={groupedSams}
+                  onExpandCollapsedGroups={onExpandCollapsedGroups}
                   groupKey={samGroupKey}
                   isExpanded={expandedGroups.has(samGroupKey)}
                   onToggle={toggleGroup}
@@ -602,6 +637,7 @@ export function SearchDirectoryMatchesSection({
               <DirectoryMatchCard
                 key={`${m.archetype}-${m.key}-${idx}`}
                 match={m}
+                onExpandCollapsedGroups={onExpandCollapsedGroups}
                 isTop={!disableTopHighlight && idx === 0 && activeTypeFilter === 'all' && isClearTopMatch(m, query)}
                 onOpenArchetype={onOpenArchetype}
               />

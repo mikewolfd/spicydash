@@ -297,6 +297,23 @@ test('bundle gate: preloaded and statically imported chunks count towards the fi
   assert.match(bundleOf({ 'index.html': '<html></html>', 'assets/other.js': 'x' }).failures.join(), /No entry JS.*No stylesheet/);
 });
 
+test('bundle gate: catches eager encoder code, inline WASM and model preloads while allowing a lazy encoder', () => {
+  const html = '<link rel="stylesheet" href="/assets/i.css"><script type="module" src="/assets/i.js"></script>';
+  const files = {
+    'index.html': html, 'assets/i.css': 'a{}', 'assets/i.js': 'import("./browserQueryEncoder-test.js");',
+    'assets/browserQueryEncoder-test.js': 'Tier1EncoderHandle.fromFsq1Bytes(bytes);',
+  };
+  assert.deepEqual(bundleOf(files).failures, []);
+  for (const eager of ['import "./browserQueryEncoder-test.js";', 'handle.fromFsq1Bytes(model);',
+    'const src="data:application/wasm;base64,AGFzbQEAAAA=";']) {
+    assert.match(bundleOf({ ...files, 'assets/i.js': eager }).failures.join(), /First load includes/);
+  }
+  for (const asset of ['model.fsq1', 'module.wasm?v=1']) {
+    const link = `<link rel="preload" as="fetch" href="/assets/${asset}">`;
+    assert.match(bundleOf({ ...files, 'index.html': html + link }).failures.join(), /First load includes/);
+  }
+});
+
 test('bundle gate: a heavy Home picture fails, an unused one does not', () => {
   const files = {
     'index.html': '<link rel="stylesheet" href="/assets/i.css"><script type="module" src="/assets/i.js"></script>',

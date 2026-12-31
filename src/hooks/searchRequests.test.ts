@@ -94,3 +94,28 @@ test('an explicit manual retry bypasses the 10s cooldown and restores live searc
     console.warn = origWarn;
   }
 });
+
+test('separates pending and cached grouped, expanded and submitted answers for the same query', async () => {
+  const calls: Array<[boolean | undefined, boolean | undefined]> = [];
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  provideSearchEngine(async () => ({
+    async search(query, { collapseGroups, submitted }) {
+      calls.push([collapseGroups, submitted]);
+      if (collapseGroups && !submitted) await pending;
+      return searchAnswer({ query, matches: [{ ...local, title: submitted ? 'Submitted' : collapseGroups ? 'Grouped' : 'Expanded' }] });
+    },
+  }));
+  const query = 'separate editions';
+  const grouped = loadSearch(query);
+  const joined = loadSearch(query.toUpperCase());
+  const expanded = loadSearch(query, false, undefined, undefined, false, false);
+  const submitted = loadSearch(query, false, undefined, undefined, false, true, true);
+  release();
+  const answers = await Promise.all([grouped, joined, expanded, submitted]);
+  assert.deepEqual(calls, [[true, false], [false, false], [true, true]]);
+  assert.deepEqual(answers.map((a) => a.matches[0].title), ['Grouped', 'Grouped', 'Expanded', 'Submitted']);
+  assert.equal(readLoadedSearch(query)?.matches[0].title, 'Grouped');
+  assert.equal(readLoadedSearch(query, false, false)?.matches[0].title, 'Expanded');
+  assert.equal(readLoadedSearch(query, false, true, true)?.matches[0].title, 'Submitted');
+});

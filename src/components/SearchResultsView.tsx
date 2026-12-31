@@ -32,6 +32,7 @@ const ConnectionTracerBlock = lazy(() =>
 
 interface SearchResultsViewProps {
   query: string;
+  submitted?: boolean;
   typeFilter: string;
   onChangeTypeFilter: (filterKey: string) => void;
   exactOnly: boolean;
@@ -178,6 +179,7 @@ function SearchMatchesWithFacets({
   const facets = useSearchFacets({
     query,
     exactOnly,
+    collapseGroups: results.collapseGroups,
     activeTypeFilter,
     liveMatches,
     filteredLiveMatches: results.filteredLiveMatches,
@@ -221,6 +223,7 @@ function SearchMatchesWithFacets({
         facets.clearFilters();
       }}
       onShowMore={results.showMoreMatches}
+      onExpandCollapsedGroups={results.collapseGroups ? results.onExpandCollapsedGroups : undefined}
       onOpenArchetype={onOpenArchetype}
       facetFilters={facetFiltersNode}
       disableTopHighlight={Boolean(facets.filteredMatches)}
@@ -236,6 +239,7 @@ function SearchMatchesWithFacets({
 
 export function SearchResultsView({
   query,
+  submitted,
   typeFilter,
   onChangeTypeFilter,
   exactOnly,
@@ -254,6 +258,7 @@ export function SearchResultsView({
 }: SearchResultsViewProps) {
   const [showTracer, setShowTracer] = useState(hasTracerUrlState);
   const results = useSearchResults(query, insights, {
+    submitted,
     typeFilter,
     onChangeTypeFilter,
     exactOnly,
@@ -372,6 +377,11 @@ export function SearchResultsView({
       </div>
 
       <div className={trimmedQuery ? 'min-h-screen' : undefined}>
+      {!results.collapseGroups && (
+        <Button className="mb-4" variant="secondary" size="compact" onClick={results.onResetCollapsedGroups}>
+          Group related editions
+        </Button>
+      )}
       <SearchResultsNotices
         livePending={results.livePending}
         degraded={results.degraded}

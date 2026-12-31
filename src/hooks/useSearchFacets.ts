@@ -89,6 +89,7 @@ function recheckMatches(query: string, matches: LiveSearchMatch[]): LiveSearchMa
 export interface UseSearchFacetsOptions {
   query: string;
   exactOnly: boolean;
+  collapseGroups?: boolean;
   activeTypeFilter: string;
   liveMatches: readonly LiveSearchMatch[];
   filteredLiveMatches: readonly LiveSearchMatch[];
@@ -99,6 +100,7 @@ export interface UseSearchFacetsOptions {
 export function useSearchFacets({
   query,
   exactOnly,
+  collapseGroups = true,
   activeTypeFilter,
   liveMatches,
   filteredLiveMatches,
@@ -131,7 +133,7 @@ export function useSearchFacets({
   );
   const filtersSignature = useMemo(() => serializeFilters(selectedFilters), [selectedFilters]);
   const hasActiveFilters = filtersSignature.length > 0;
-  const requestKey = JSON.stringify([baseKey, filtersSignature]);
+  const requestKey = JSON.stringify([baseKey, filtersSignature, collapseGroups]);
 
   const [facetOutcome, setFacetOutcome] = useState<FacetOutcome | null>(null);
   const [filteredOutcome, setFilteredOutcome] = useState<FilteredOutcome | null>(null);
@@ -215,6 +217,7 @@ export function useSearchFacets({
               dataset: lockedTarget.dataset,
               query: trimmedQuery,
               exact: exactOnly,
+              collapseGroups,
               filters: selectedFilters,
               limit: FILTERED_SEARCH_LIMIT,
             },
@@ -248,6 +251,7 @@ export function useSearchFacets({
     requestKey,
     trimmedQuery,
     exactOnly,
+    collapseGroups,
     stableCandidates,
     lockedTarget,
     hasActiveFilters,

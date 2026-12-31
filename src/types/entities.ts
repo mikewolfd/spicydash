@@ -103,6 +103,12 @@ export interface LiveSearchMatch {
     | 'curated';
   /** Normalized kebab-case source dataset slug from live search (used for query-conditioned facets). */
   dataset?: string;
+  /** The number of hidden editions can be smaller than the full group size. */
+  groupId?: string;
+  groupSize?: number;
+  collapsedCount?: number;
+  duplicateCount?: number;
+  collapsedCountIsLowerBound?: boolean;
   identifierMatched?: string;
   conflictFlag?: boolean;
   curatedRecordId?: string;
@@ -166,6 +172,10 @@ export interface MultiCatalogSearchResponse {
 export interface SearchOptions {
   /** Ask for the words as typed, without a spelling correction. */
   exact: boolean;
+  /** Group related editions unless the reader asks to see them separately. */
+  collapseGroups?: boolean;
+  /** Only an explicit submission can start the optional browser encoder. */
+  submitted?: boolean;
   signal?: AbortSignal;
   /** Bypass cached responses and failure cooldown after an explicit manual retry. */
   forceRetry?: boolean;

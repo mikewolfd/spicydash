@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { classifyFetchError, type SafeErrorInfo } from '../utils/userSafeError';
-import type { MultiCatalogSearchResponse } from '../types/entities';
+import type { MultiCatalogSearchResponse, SearchOptions } from '../types/entities';
 import { fetchMultiCatalogSearch, recheckSearchResponse } from '../utils/multiCatalogClient';
 import { TtlCache } from '../utils/ttlCache';
 
@@ -10,15 +10,17 @@ const searchResponses = new TtlCache<MultiCatalogSearchResponse>({
   maxEntries: 40,
 });
 
-function searchKey(query: string, exact: boolean): string {
-  return `${query.trim().toLowerCase()}|${exact ? 'exact' : 'corrected'}`;
+function searchKey(query: string, exact: boolean, collapseGroups: boolean, submitted: boolean): string {
+  return JSON.stringify([query.trim().toLowerCase(), exact, collapseGroups, submitted]);
 }
 
 export function readLoadedSearch(
   query: string,
-  exact = false
+  exact = false,
+  collapseGroups = true,
+  submitted = false
 ): MultiCatalogSearchResponse | undefined {
-  const answer = searchResponses.get(searchKey(query, exact));
+  const answer = searchResponses.get(searchKey(query, exact, collapseGroups, submitted));
   return answer && recheckSearchResponse(answer);
 }
 
@@ -32,14 +34,13 @@ interface PendingSearch {
 
 const pending = new TtlCache<PendingSearch>({ ttlMs: 30_000, maxEntries: 40 });
 
-function startSearch(key: string, query: string, exact: boolean, forceRetry = false): PendingSearch {
+function startSearch(key: string, query: string, options: SearchOptions): PendingSearch {
   const controller = new AbortController();
   const request: PendingSearch = {
     controller,
     listeners: new Set(),
     result: fetchMultiCatalogSearch(query, {
-      exact,
-      ...(forceRetry ? { forceRetry: true } : {}),
+      ...options,
       signal: controller.signal,
       onLocal(answer) {
         request.preview = answer;
@@ -64,13 +65,15 @@ export async function loadSearch(
   exact = false,
   onLocal?: ShowAnswer,
   signal?: AbortSignal,
-  forceRetry = false
+  forceRetry = false,
+  collapseGroups = true,
+  submitted = false
 ) {
   signal?.throwIfAborted();
-  const loaded = forceRetry ? undefined : readLoadedSearch(query, exact);
+  const loaded = forceRetry ? undefined : readLoadedSearch(query, exact, collapseGroups, submitted);
   if (loaded) return loaded;
-  const key = searchKey(query, exact);
-  const request = pending.get(key) ?? startSearch(key, query, exact, forceRetry);
+  const key = searchKey(query, exact, collapseGroups, submitted);
+  const request = pending.get(key) ?? startSearch(key, query, { exact, forceRetry, collapseGroups, submitted });
   const show = (answer: MultiCatalogSearchResponse) => onLocal?.(answer);
   request.listeners.add(show);
   return new Promise<MultiCatalogSearchResponse>((resolve, reject) => {
@@ -98,19 +101,19 @@ interface SearchOutcome {
  * Runs the search for `query`, or nothing when it is null. The answer is tied
  * to its request, so a new query is "loading" from its very first render.
  */
-export function useSearchRequest(query: string | null, exact: boolean, mode: 'results' | 'suggestions', enabled = true) {
-  const [retryState, setRetryState] = useState<{ query: string | null; exact: boolean; nonce: number }>({
-    query: null,
-    exact: false,
-    nonce: 0,
-  });
+export function useSearchRequest(
+  query: string | null, exact: boolean, mode: 'results' | 'suggestions', enabled = true,
+  { collapseGroups = true, submitted = false }: Pick<SearchOptions, 'collapseGroups' | 'submitted'> = {}
+) {
+  const key = query === null ? '' : searchKey(query, exact, collapseGroups, submitted);
+  const [retryState, setRetryState] = useState({ key: '', nonce: 0 });
   const [settled, setSettled] = useState<SearchOutcome | null>(null);
-  const retryNonce = retryState.query === query && retryState.exact === exact ? retryState.nonce : 0;
+  const retryNonce = retryState.key === key ? retryState.nonce : 0;
   const forceRetry = retryNonce > 0;
-  const requestKey = query === null ? '' : `${exact ? 1 : 0}:${retryNonce}:${query}`;
+  const requestKey = `${retryNonce}:${key}`;
   const loaded = useMemo(
-    () => (query === null || forceRetry ? undefined : readLoadedSearch(query, exact)),
-    [query, exact, enabled, forceRetry]
+    () => (query === null || forceRetry ? undefined : readLoadedSearch(query, exact, collapseGroups, submitted)),
+    [query, exact, enabled, forceRetry, collapseGroups, submitted]
   );
 
   useEffect(() => {
@@ -121,7 +124,7 @@ export function useSearchRequest(query: string | null, exact: boolean, mode: 're
       const show = (response: MultiCatalogSearchResponse) => {
         if (!signal.aborted) setSettled({ key: requestKey, response });
       };
-      loadSearch(query, exact, show, signal, forceRetry).then(show).catch((err: unknown) => {
+      loadSearch(query, exact, show, signal, forceRetry, collapseGroups, submitted).then(show).catch((err: unknown) => {
         if (signal.aborted) return;
         const subject = mode === 'results' ? 'search results' : 'instant suggestions';
         console.warn('[searchRequests] search failed:', err);
@@ -132,7 +135,7 @@ export function useSearchRequest(query: string | null, exact: boolean, mode: 're
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, exact, loaded, requestKey, mode, enabled, forceRetry]);
+  }, [query, exact, loaded, requestKey, mode, enabled, forceRetry, collapseGroups, submitted]);
 
   const outcome: SearchOutcome | null = loaded
     ? { key: requestKey, response: loaded }
@@ -146,11 +149,10 @@ export function useSearchRequest(query: string | null, exact: boolean, mode: 're
     retry: useCallback(
       () =>
         setRetryState((prev) => ({
-          query,
-          exact,
-          nonce: prev.query === query && prev.exact === exact ? prev.nonce + 1 : 1,
+          key,
+          nonce: prev.key === key ? prev.nonce + 1 : 1,
         })),
-      [query, exact]
+      [key]
     ),
   };
 }

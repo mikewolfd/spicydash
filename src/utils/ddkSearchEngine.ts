@@ -10,6 +10,7 @@ import { creditsOf, isPublicRecord, safeRecordTree } from './entities/publicReco
  * static matches ahead of full-text hits, and publishes the local answer while DDK searches.
  */
 import { DDK_CATALOG_WEB_URL, DDK_SEARCH_API_URL } from '../config/catalogUrls.ts';
+import { browserEncoderConfig } from '../config/search.ts';
 import { RECORD_DEFINITIONS } from '../data/recordDefinitions.ts';
 import { ALL_ARCHETYPES } from '../data/archetypeRegistry.ts';
 import type {
@@ -18,10 +19,12 @@ import type {
   SearchEngine,
 } from '../types/entities.ts';
 import type { EntityArchetypeId } from '../types/navigation.ts';
-import { isAllowedDdkEndpointUrl, readBoundedJson, strictBrowserFetch } from './api.ts';
+import { isAllowedDdkEndpointUrl, readBoundedJson } from './api.ts';
+import type { BrowserEncoderOptions, encodeBrowserQuery } from './browserQueryEncoder.ts';
 import { isPlaceholderEntityKey } from './civicPrimitives.ts';
 import { discardBody } from './ddkFetch.ts';
-import { isPlainRecord } from './entities/transport.ts';
+import { fetchDdkSearchResource, isBrowserEncoderConfigured } from './ddkSearchTransport.ts';
+import { isFiniteNumber, isNonNegSafeInt, isPlainRecord, isPosSafeInt } from './entities/transport.ts';
 import { fccFilingText, liveCardSubtitle } from './liveCardText.ts';
 import {
   buildUnsupportedQueryMessage,
@@ -29,7 +32,7 @@ import {
   VERIFIED_SEARCH_EXAMPLES,
 } from './searchQuery.ts';
 import { mergeSearchMatchesSafely, type DdkSearchRowCandidate } from './ddkSearchMerge.ts';
-import { normalizeLiveScore } from './searchRanking.ts';
+import { normalizeLiveScore, type SearchRankSignals } from './searchRanking.ts';
 import { SEARCH_COVERAGE_NOTE, siteSearch } from './siteSearch.ts';
 import { TtlCache } from './ttlCache.ts';
 
@@ -187,6 +190,8 @@ export interface DdkSearchEngineOptions {
   retryDelayMs?: number;
   limit?: number;
   maxPerCatalog?: number;
+  mode?: 'hybrid' | 'lexical';
+  browserEncoder?: BrowserEncoderOptions;
   fetchImpl?: typeof fetch;
   fallback?: SearchEngine;
   useCache?: boolean;
@@ -284,7 +289,37 @@ function extractDatasetName(row: Record<string, unknown>, locator: Record<string
 
 function parseFiniteScore(raw: unknown): number | undefined {
   const num = typeof raw === 'string' && raw.trim() ? Number(raw) : raw;
-  return typeof num === 'number' && Number.isFinite(num) ? num : undefined;
+  return isFiniteNumber(num) ? num : undefined;
+}
+
+function parseCalibratedRank(raw: unknown): SearchRankSignals['calibrated'] {
+  if (!isPlainRecord(raw) || raw.scoreScale !== 'calibrated_v1') return undefined;
+  const { tier, score, effectiveScore, plane } = raw;
+  if (tier !== 0 && tier !== 1 && tier !== 2 && tier !== 3) return undefined;
+  if (!isFiniteNumber(score) || score < 0 || score > 1) return undefined;
+  if (!isFiniteNumber(effectiveScore) || effectiveScore < 0 || effectiveScore > 2) return undefined;
+  if (plane !== 'exact' && plane !== 'sparse' && plane !== 'dense' && plane !== 'hybrid' && plane !== 'passage') {
+    return undefined;
+  }
+  return { tier, score, effectiveScore, plane };
+}
+
+function parseGroupCollapseMeta(row: Record<string, unknown>) {
+  const groupId = typeof row.groupId === 'string' ? row.groupId.trim()
+    : isNonNegSafeInt(row.groupId) ? String(row.groupId) : undefined;
+  const groupSize = isPosSafeInt(row.groupSize) ? row.groupSize : undefined;
+  const collapsedCount = isNonNegSafeInt(row.collapsedCount) ? row.collapsedCount : undefined;
+  const duplicateCount = collapsedCount ?? (isNonNegSafeInt(row.duplicateCount) ? row.duplicateCount
+    : groupSize ? groupSize - 1 : undefined);
+  return {
+    ...(groupId && { groupId }),
+    ...(groupSize && { groupSize }),
+    ...(collapsedCount !== undefined && { collapsedCount }),
+    ...(duplicateCount !== undefined && { duplicateCount }),
+    ...(typeof row.collapsedCountIsLowerBound === 'boolean' && {
+      collapsedCountIsLowerBound: row.collapsedCountIsLowerBound,
+    }),
+  };
 }
 
 function findMaxExplicitScoreByCatalog(
@@ -296,7 +331,7 @@ function findMaxExplicitScoreByCatalog(
   const maxByCatalog = new Map<SearchCatalog, number>();
   if (!publicResponse) return maxByCatalog;
   for (const row of rawList) {
-    if (!isPlainRecord(row) || !safeRecordTree(row)) continue;
+    if (!isPlainRecord(row) || parseCalibratedRank(row.rank) || !safeRecordTree(row)) continue;
     const locator = isPlainRecord(row.locator) ? row.locator : null;
     const dataset = extractDatasetName(row, locator);
     const rawKey = extractKeyText(row, locator);
@@ -402,7 +437,10 @@ export function normalizeDdkSearchResponse(
     if (useTable && catalog !== route.catalog && catalog !== route.otherCatalog) continue;
     const label = route.tableLabel ?? spec.label;
     const isLegacyBm25 = (maxExplicitScoreByCatalog.get(catalog) ?? 0) > LEGACY_BM25_THRESHOLD;
-    const { rawScore, liveScore } = normalizeCandidateScore(parseFiniteScore(row.score), i, rawList.length, isLegacyBm25);
+    const calibrated = parseCalibratedRank(row.rank);
+    const { rawScore, liveScore } = calibrated
+      ? { rawScore: calibrated.score, liveScore: calibrated.effectiveScore }
+      : normalizeCandidateScore(parseFiniteScore(row.score), i, rawList.length, isLegacyBm25);
     const storedText = extractSnippetText(row);
     const isFccNumber = /^fcc[-_]filings$/i.test(dataset) && /^\d+$/.test(storedTitle);
     const { title, text } = isFccNumber ? fccFilingText(storedText, storedTitle) : { title: storedTitle, text: storedText };
@@ -430,9 +468,11 @@ export function normalizeDdkSearchResponse(
         catalog,
         dataset: dataset.trim().toLowerCase().replaceAll('_', '-'),
         matchReason,
+        ...parseGroupCollapseMeta(row),
         ...(credits.length && { credits }),
         rank: {
           listPlace: i,
+          ...(calibrated && { calibrated }),
           ...(liveScore !== undefined && { liveScore }),
         },
       },
@@ -474,6 +514,34 @@ function waitForRetry(delayMs: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+interface LiveQuery {
+  query: string;
+  exact: boolean;
+  collapseGroups: boolean;
+  encode: boolean;
+}
+
+/** The cold deadline includes loading the optional JavaScript chunk itself. */
+function lazyQueryEncoder(options?: BrowserEncoderOptions) {
+  let encode: typeof encodeBrowserQuery | undefined;
+  return async (query: string, signal: AbortSignal) => {
+    try {
+      if (encode) return await encode(query, signal);
+      const deadline = AbortSignal.any([signal, AbortSignal.timeout(2500)]);
+      const expired = new Promise<null>((resolve) => {
+        deadline.addEventListener('abort', () => resolve(null), { once: true });
+      });
+      const module = await Promise.race([import('./browserQueryEncoder.ts'), expired]);
+      if (!module || deadline.aborted) return null;
+      encode ??= options ? module.createBrowserQueryEncoder(options) : module.encodeBrowserQuery;
+      return await encode(query, deadline);
+    } catch {
+      // Expected: blocked or unavailable optional chunks leave encoding to the service.
+      return null;
+    }
+  };
+}
+
 export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): SearchEngine {
   const endpointUrl = options.endpointUrl ?? DDK_SEARCH_API_URL;
   const allowLocalHttp = options.allowLocalHttp ?? false;
@@ -484,6 +552,10 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
   const limit = options.limit ?? DEFAULT_LIVE_LIMIT;
   const maxPerCatalog = options.maxPerCatalog ?? DEFAULT_MAX_PER_CATALOG;
   const fetchImpl = options.fetchImpl;
+  const hybrid = options.mode !== 'lexical';
+  const encoderConfig = options.browserEncoder?.config ?? browserEncoderConfig;
+  const canEncode = isBrowserEncoderConfigured(encoderConfig, options.browserEncoder?.allowLocalHttp);
+  const encodeQuery = lazyQueryEncoder(options.browserEncoder);
   const fallback = options.fallback ?? siteSearch;
   const now = options.now ?? (() => Date.now());
   const cache =
@@ -507,7 +579,7 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
     }
   }
 
-  const fetchLive = async (query: string, exact: boolean, signal?: AbortSignal) => {
+  const fetchLive = async ({ query, exact, collapseGroups, encode }: LiveQuery, signal?: AbortSignal) => {
     if (!isAllowedSearchEndpointUrl(endpointUrl, allowLocalHttp)) {
       throw new Error('Disallowed live search endpoint URL.');
     }
@@ -516,14 +588,31 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
     target.searchParams.set('q', query);
     target.searchParams.set('limit', String(limit));
     target.searchParams.set('page', '1');
+    target.searchParams.set('collapseGroups', String(collapseGroups));
     if (exact) target.searchParams.set('searchMode', 'literal');
+    else if (hybrid) target.searchParams.set('mode', 'hybrid');
     const timeout = AbortSignal.timeout(timeoutMs);
     const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
-    const ask = () => strictBrowserFetch(
-      target.href,
-      { method: 'GET', headers: { Accept: 'application/json' }, redirect: 'error', signal: deadline },
-      fetchImpl
-    );
+    const vector = encode ? await encodeQuery(query, deadline) : null;
+    deadline.throwIfAborted();
+    const askServer = () => fetchDdkSearchResource(target.href, deadline, fetchImpl);
+    const ask = async () => {
+      if (!vector || !encoderConfig) return askServer();
+      const body = {
+        catalogIds: catalogIds === 'all' ? 'all' : catalogIds.split(',').map((id) => id.trim()),
+        query, limit, page: 1, mode: 'hybrid', collapseGroups,
+        queryVector: Array.from(vector), queryVectorSpace: encoderConfig.vectorSpace,
+      };
+      try {
+        const response = await fetchDdkSearchResource(endpointUrl, deadline, fetchImpl, body);
+        if (response.redirected || ![400, 405, 413, 415, 422, 501].includes(response.status)) return response;
+        await discardBody(response);
+      } catch (error) {
+        // Expected: an older endpoint may allow cross-origin GET only.
+        if (deadline.aborted || !(error instanceof TypeError)) throw error;
+      }
+      return askServer();
+    };
     let res = await ask();
     if (!res.redirected && BRIEF_OUTAGE.has(res.status)) {
       await discardBody(res);
@@ -543,14 +632,14 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
     return normalizeDdkSearchResponse(payload);
   };
 
-  async function loadLive(query: string, exact: boolean, cacheKey: string, signal?: AbortSignal) {
+  async function loadLive(request: LiveQuery, cacheKey: string, signal?: AbortSignal) {
     const startedAt = now();
     try {
       // The UI shares one signal across subscribers. Unrelated callers must not
       // join a fetch that another controller can cancel.
       const live = cache && !signal
-        ? await cache.getOrLoad(cacheKey, () => fetchLive(query, exact))
-        : await fetchLive(query, exact, signal);
+        ? await cache.getOrLoad(cacheKey, () => fetchLive(request))
+        : await fetchLive(request, signal);
       signal?.throwIfAborted();
       cooldownUntil = 0;
       if (live.degraded) cache?.delete(cacheKey);
@@ -574,14 +663,16 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
 
   return {
     isMatchVisible,
-    async search(rawQuery, { exact, onLocal, signal, forceRetry }): Promise<MultiCatalogSearchResponse> {
+    async search(rawQuery, { exact, onLocal, signal, forceRetry, collapseGroups = true, submitted = false }): Promise<MultiCatalogSearchResponse> {
       signal?.throwIfAborted();
       const query = rawQuery.trim();
-      const cacheKey = `${catalogIds}:${exact ? 'exact' : 'std'}:${query.toLowerCase()}`;
+      const encode = submitted && !exact && hybrid && canEncode;
+      const request = { query, exact, collapseGroups, encode };
+      const cacheKey = JSON.stringify([catalogIds, exact, collapseGroups, encode, query.toLowerCase()]);
       const cached = forceRetry ? undefined : cache?.get(cacheKey);
       const eligible = query.length >= MIN_QUERY_CHARS && !buildUnsupportedQueryMessage(parseStructuredQuery(query));
       let pending = !cached && eligible && (Boolean(forceRetry) || now() >= cooldownUntil);
-      const remote = pending ? loadLive(query, exact, cacheKey, signal).finally(() => { pending = false; }) : cached;
+      const remote = pending ? loadLive(request, cacheKey, signal).finally(() => { pending = false; }) : cached;
       const fallbackResult = await fallback.search(rawQuery, { exact, signal });
       signal?.throwIfAborted();
       const local = { ...fallbackResult, matches: fallbackResult.matches.filter((m) => safeRecordTree(m) && isMatchVisible(m)) };

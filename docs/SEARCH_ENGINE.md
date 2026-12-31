@@ -6,10 +6,12 @@ The types are `SearchEngine`, `MultiCatalogSearchResponse`, `LiveSearchMatch` an
 
 ## The request
 
-A search is `engine.search(query, { exact, onLocal, signal })`. It runs in the reader's browser, so an engine that is a separate service must allow requests from the site's address.
+A search is `engine.search(query, { exact, onLocal, signal, collapseGroups, submitted })`. It runs in the reader's browser, so an engine that is a separate service must allow requests from the site's address.
 
 - `query` is what the reader typed. The site asks for every query of two or more characters, including ZIP codes and other things the built-in search cannot answer.
 - `exact` is true after the reader rejects a spelling correction. Search for the words as typed and return no `correction`.
+- `collapseGroups` defaults to true. “Show all editions” requests the same search with grouping off. A new query restores grouping.
+- `submitted` allows the optional browser encoder to run after a reader submits a search. Typing, suggestions and literal searches skip browser encoding.
 - The search box asks after a pause of 180 ms in typing. The optional `onLocal` callback shows local matches while the same request waits for live records. Only complete final answers enter the results cache. The budget is 400 ms for 95% of answers (`UX-54` in `UX_DESIGN_STANDARD.md`).
 - The optional `signal` cancels the request when the last reader leaves. A canceled search leaves no cached answer.
 - Set `livePending` on the local preview and `degraded` on a partial answer, even when it has no matches. The results page shows search progress alongside any spelling correction.
@@ -44,6 +46,8 @@ All text is shown to readers as written, so it follows the wording rules in `UX_
 | `archetypeLabel` | yes | The type in words, such as "Federal agency". Also the name of the filter. |
 | `engineGroup` | yes | `people`, `organizations`, `legal-policy` or `geography`. `src/data/archetypeRegistry.ts` has it for each archetype. |
 | `catalog` | yes | The catalog the record came from. |
+| `groupId`, `groupSize` | no | The service's group identifier and the number of editions in the group. |
+| `collapsedCount`, `duplicateCount`, `collapsedCountIsLowerBound` | no | The card uses the count of hidden editions. An explicit zero takes precedence over group size. A trailing plus sign means the service counted at least that many. |
 | `matchReason` | expected | Why it matched, in a few words. Rule 0.2 of `IA_STANDARD.md` asks for it on every result. |
 | `identifierMatched` | no | The official ID that matched. The record is then filed under "Official ID". |
 | `externalUrl`, `externalLabel` | no | Opens this address instead of a profile page. An address that starts with `#/` stays on the site. |
@@ -98,6 +102,16 @@ Two lookups do not go through the engine. The connection tracer finds its two na
 `src/main.tsx` loads the DDK adapter through `provideSearchEngine()`. The search box and results page share one request per query and spelling mode. The adapter starts `siteSearch` and the six-catalog request together. It gives the live request 15 seconds by default. It asks once more, a second later, after HTTP 500, 502 or 503. Network failures, redirects, HTTP 429 and a second 500, 502 or 503 pause new live requests for 10 seconds. The page says that a search may be incomplete when a table was not searched, not when the service only notes that an index is older than its table (`older_index`) or that some rows are too long to index whole (`long_rows`). A timeout, HTTP 400 or HTTP 504 affects that query alone.
 
 The adapter reads the viewer’s `results[].locator.primaryKey` and the worker’s `rows[].key`. It accepts hyphens and underscores in dataset names. Records with a supported profile key open that profile. Other known tables use `externalUrl` to open the DDK viewer, filtered on one key field when available. A filter on part of a composite key can return several rows. The adapter discards unknown tables. `liveCardText.ts` turns the searched text into the line on a card, without the repeated title and internal codes. It remembers up to 4,096 withheld IDs for the session and checks them against previews, cached answers and final results. When a live SpicyEntities organization or person matches a local profile, the adapter keeps the profile and adds the live source credits. It keeps official IDs, aliases and exact local matches first. Then the other local matches and each catalog take turns, local first, because a local match was found by name and ranked.
+
+For `calibrated_v1` results the adapter sorts by tier, then by effective score with a discount for repeated titles in that tier. Exact and full-title matches precede legacy rows, followed by body and partial matches. Missing or invalid ranks use the legacy score rules. The adapter removes internal ranking fields before showing the records.
+
+### Hybrid search and the optional browser encoder
+
+Ordinary searches request `mode=hybrid` by GET. Literal searches keep `searchMode=literal`. The service can return lexical results during rollout. Grouped and expanded answers use separate cache entries. With browser encoding enabled, submitted searches also have a separate entry so an earlier suggestion cannot suppress encoding.
+
+Set all four `VITE_BROWSER_ENCODER_*` values in `.env.example` before building to enable local encoding. Use allowed HTTPS hosts that permit cross-origin reads. Serve the wasm-bindgen web build as a pair such as `vpack_enc_bg.wasm` and `vpack_enc.js` in the same directory. Supply the `.fsq1` model URL, its lowercase SHA-256 digest and the matching index's vector space ID. The model needs an embedded tokenizer. The browser uses its full output dimension.
+
+After submission a web worker verifies the model on download and on each read from the browser's origin private file system (OPFS). It can spend up to 2.5 seconds on first use and 250 milliseconds with a loaded model. A successful search sends the unit vector and its space together as `queryVector` and `queryVectorSpace` in a JSON POST. Missing settings, unavailable storage, failed checks and timeouts leave encoding to the service. The browser also falls back to GET if the service rejects the vector.
 
 `npm run check:search` tests the built-in search. The adapter tests cover live response formats and the two-stage display.
 

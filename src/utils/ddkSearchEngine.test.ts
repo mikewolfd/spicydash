@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { encoderFixture } from '../test/browserEncoderFixture.ts';
 import type { MultiCatalogSearchResponse, SearchEngine } from '../types/entities.ts';
 import {
   buildLiveCoverageNote,
@@ -1118,5 +1119,194 @@ describe('unified ranking, repeat-title damping, and cross-catalog dedupe', () =
     const cachedAfter = await engine.search('Environmental Protection Agency', { exact: false });
     // ld2-later-withheld is dropped; ld2-surviving keeps 1.0x (1.5*80+9=129 > 1.2*80+21.5=117.5) ahead of 119-hr-700.
     assert.deepEqual(cachedAfter.matches.map((m) => m.key), [agency.key, 'ld2-surviving', '119-hr-700']);
+  });
+});
+
+describe('calibrated_v1 and rolling upgrades', () => {
+  const rank = (tier: number, effectiveScore: number, plane = 'hybrid') => ({
+    scoreScale: 'calibrated_v1', tier, score: effectiveScore / 2, effectiveScore, plane,
+  });
+  const bill = { dataset: 'bills', title: 'Water resources bill', key: '119-hr-7', score: 0.3 };
+
+  it('ignores malformed explicit rank fields and preserves the legacy order and scores', () => {
+    const valid = rank(0, 2, 'exact');
+    const invalid = [
+      null, [], 'bad', {}, { ...valid, scoreScale: 'future' }, { ...valid, plane: 'invented' },
+      ...[-1, 4, 1.2, NaN, Infinity, '1', null].map((tier) => ({ ...valid, tier })),
+      ...[-0.01, 1.01, NaN, Infinity, '0.5', null].map((score) => ({ ...valid, score })),
+      ...[-0.01, 2.01, NaN, Infinity, '2', null].map((effectiveScore) => ({ ...valid, effectiveScore })),
+    ];
+    const other = { ...bill, title: 'Another bill', key: '119-hr-8', score: 1.7 };
+    const legacy = normalizeDdkSearchResponse({ rows: [bill, other] }).candidates;
+    for (const malformed of invalid) {
+      const { candidates } = normalizeDdkSearchResponse({ rows: [{ ...bill, rank: malformed }, other] });
+      assert.deepEqual(candidates, legacy);
+      assert.deepEqual(mergeSearchMatchesSafely([], candidates).map((m) => m.key), [other.key, bill.key]);
+    }
+  });
+
+  it('uses tier before effective score across catalogs, keeps pins and excludes calibrated outliers from BM25 detection', () => {
+    const rows = [
+      { ...bill, key: 'body', score: 1e9, rank: rank(2, 2, 'passage') },
+      { dataset: 'members', key: 'partial', title: 'Water', score: 999, rank: rank(3, 2, 'dense') },
+      { ...bill, key: 'title', score: 0, rank: rank(1, 0.01, 'sparse') },
+      { dataset: 'entities', key: 'org:exact', title: 'Public works', rank: rank(0, 0, 'exact') },
+      { dataset: 'hearings', key: 'hearing', title: 'Hearing', rank: rank(1, 0.011) },
+      { ...bill, key: 'legacy', score: 1.2 },
+    ];
+    const pinned = { ...normalizeDdkSearchResponse({ rows: [bill] }).candidates[0].match, identifierMatched: 'H.R. 7' };
+    for (const results of [rows, [...rows].reverse()]) {
+      const { candidates } = normalizeDdkSearchResponse({ results });
+      assert.equal(candidates.find((c) => c.match.key === 'legacy')?.match.rank?.liveScore, 1.2);
+      assert.equal(candidates.find((c) => c.match.key === 'body')?.match.rank?.calibrated?.effectiveScore, 2);
+      const merged = mergeSearchMatchesSafely([pinned], candidates, { query: 'water' });
+      assert.deepEqual(merged.map((m) => m.key), [bill.key, 'org:exact', 'hearing', 'title', 'legacy', 'body', 'partial']);
+      for (const item of merged) assert.equal('rank' in item, false);
+    }
+  });
+
+  it('keeps repeat damping and catalog spillover inside each calibrated tier, even at the result limit', () => {
+    const rows = [
+      ...Array.from({ length: 6 }, (_, i) => ({ ...bill, key: `repeat-${i}`, rank: rank(1, 1 - i / 100) })),
+      { ...bill, key: 'distinct', title: 'Distinct title', rank: rank(1, 0.6) },
+      { dataset: 'members', key: 'low', title: 'Water', rank: rank(2, 2) },
+    ];
+    const { candidates } = normalizeDdkSearchResponse({ rows });
+    const matches = mergeSearchMatchesSafely([], candidates, { query: 'water', limit: 7, maxPerCatalog: 4 });
+    assert.deepEqual(matches.map((m) => m.key), ['repeat-0', 'distinct', 'repeat-1', 'repeat-2', 'repeat-3', 'repeat-4', 'repeat-5']);
+  });
+
+  it('keeps the better mirror rank and edition count on the native record', () => {
+    const { candidates } = normalizeDdkSearchResponse({ rows: [
+      { dataset: 'federal-register-documents', catalog: 'spicygov', title: 'Water', key: '2026-10101',
+        rank: rank(1, 0.01), groupId: 7, groupSize: 11, collapsedCount: 4, collapsedCountIsLowerBound: true },
+      { dataset: 'federal-register', catalog: 'spicyregs', title: 'Notice', key: '2026-10101', rank: rank(3, 2) },
+      { ...bill, rank: rank(2, 1) },
+    ] });
+    const merged = mergeSearchMatchesSafely([], candidates);
+    assert.deepEqual(merged.map((m) => m.key), ['2026-10101', bill.key]);
+    assert.equal(merged[0].catalog, 'spicyregs');
+    assert.equal(merged[0].externalUrl, undefined);
+    assert.equal(merged[0].groupId, '7');
+    assert.equal(merged[0].groupSize, 11);
+    assert.equal(merged[0].collapsedCount, 4);
+    assert.equal(merged[0].duplicateCount, 4);
+    assert.equal(merged[0].collapsedCountIsLowerBound, true);
+  });
+
+  it('keeps a partial local profile at its calibrated tier with its live edition count', () => {
+    const person = { dataset: 'entities', key: 'person:river', title: 'River Person' };
+    const local = normalizeDdkSearchResponse({ rows: [person] }).candidates[0].match;
+    const { candidates } = normalizeDdkSearchResponse({ rows: [
+      { ...person, dataset: 'people', rank: rank(3, 2), groupSize: 3 },
+      { ...bill, rank: rank(1, 0.1) },
+    ] });
+    const merged = mergeSearchMatchesSafely([local], candidates, { query: 'river' });
+    assert.deepEqual(merged.map((m) => m.key), [bill.key, person.key]);
+    assert.equal(merged[1].externalUrl, undefined);
+    assert.equal(merged[1].duplicateCount, 2);
+  });
+
+  it('honors explicit zero, derives missing edition counts and rejects malformed metadata', () => {
+    const groups = [
+      { groupSize: 7, collapsedCount: 0, duplicateCount: 5 },
+      { groupSize: 6, duplicateCount: 2 }, { groupSize: 2, groupId: ' bill ' }, { groupSize: 1 }, {},
+      { groupSize: -2, groupId: {}, collapsedCount: NaN, duplicateCount: 1.2, collapsedCountIsLowerBound: 'yes' },
+    ];
+    const { candidates } = normalizeDdkSearchResponse({ rows: groups.map((g) => ({ ...bill, ...g })) });
+    assert.deepEqual(candidates.map((c) => c.match.duplicateCount), [0, 2, 1, 0, undefined, undefined]);
+    assert.equal(candidates[2].match.groupId, 'bill');
+    assert.deepEqual(candidates[5].match, { ...candidates[4].match, rank: { listPlace: 5, liveScore: bill.score } });
+  });
+});
+
+describe('hybrid search transport', () => {
+  it('retries only the unsupported search options on older viewers and keeps the vector pair intact', async () => {
+    const calls: Array<Record<string, unknown>> = [];
+    const engine = createDdkSearchEngine({
+      browserEncoder: encoderFixture().options, fallback: makeFallback(),
+      fetchImpl: async (url, init) => {
+        const body = init?.body ? JSON.parse(String(init.body)) : Object.fromEntries(new URL(String(url)).searchParams);
+        calls.push(body);
+        if (body.mode) return Response.json({
+          error: { code: 'invalid_search_request', message: 'This catalog does not support mode.' },
+        }, { status: 400 });
+        return Response.json({ rows: [{ dataset: 'bills', key: 'old', title: 'Legacy viewer' }] });
+      },
+    });
+    for (const submitted of [false, true]) {
+      const answer = await engine.search('water', { exact: false, submitted, collapseGroups: false });
+      assert.equal(answer.matches[0]?.key, 'old');
+    }
+    assert.deepEqual(calls.map((c) => c.mode), ['hybrid', undefined, 'hybrid', undefined]);
+    assert.equal(calls[1].collapseGroups, 'false');
+    assert.equal(calls[3].collapseGroups, false);
+    assert.deepEqual(calls[3].queryVector, Array.from(new Float32Array([0.6, 0.8])));
+    assert.equal(calls[3].queryVectorSpace, 'test-space');
+  });
+
+  it('encodes only submitted hybrid searches and sends a JSON vector pair, never query-string vectors', async () => {
+    const { options, events } = encoderFixture();
+    const requests: Array<{ url: URL; init?: RequestInit }> = [];
+    const engine = createDdkSearchEngine({
+      browserEncoder: options, fallback: makeFallback(), fetchImpl: async (input, init) => {
+        requests.push({ url: new URL(String(input)), init });
+        return Response.json({ rows: [] });
+      },
+    });
+    await engine.search('water', { exact: false });
+    await engine.search('water', { exact: true, submitted: true });
+    assert.equal(events.length, 0);
+    assert.equal(requests[0].url.searchParams.get('mode'), 'hybrid');
+    assert.equal(requests[0].url.searchParams.get('collapseGroups'), 'true');
+    assert.equal(requests[1].url.searchParams.has('mode'), false);
+    assert.equal(requests[1].url.searchParams.get('searchMode'), 'literal');
+    await engine.search('water', { exact: false, submitted: true });
+    await engine.search('water', { exact: false, submitted: true, collapseGroups: false });
+    assert.deepEqual(requests.map(({ init }) => init?.method), ['GET', 'GET', 'POST', 'POST']);
+    for (const { url } of requests) assert.doesNotMatch(url.href, /queryVector/);
+    for (const [i, { init }] of requests.slice(2).entries()) {
+      assert.deepEqual(JSON.parse(String(init?.body)), {
+        catalogIds: 'all', query: 'water', limit: 48, page: 1, mode: 'hybrid', collapseGroups: i === 0,
+        queryVector: Array.from(new Float32Array([0.6, 0.8])), queryVectorSpace: 'test-space',
+      });
+    }
+    assert.equal(events.filter((e) => e.startsWith('opened')).length, 1);
+  });
+
+  it('continues with server encoding on unavailable OPFS, bad hash, failed WASM, timeout or a rejected vector', async () => {
+    const { options } = encoderFixture();
+    for (const reason of ['unconfigured', 'storage', 'hash', 'wasm', 'timeout', 'rejected']) {
+      const requests: string[] = [];
+      const times = [0, 2500];
+      const browserEncoder = reason === 'unconfigured' ? undefined : {
+        ...encoderFixture().options,
+        ...(reason === 'storage' && { opfsRoot: null }),
+        ...(reason === 'hash' && { fetchImpl: async () => new Response('tampered') }),
+        ...(reason === 'wasm' && { wasmLoader: async () => { throw new Error('failed'); } }),
+        ...(reason === 'timeout' && { now: () => times.shift()! }),
+      };
+      const engine = createDdkSearchEngine({
+        browserEncoder, fallback: makeFallback(), fetchImpl: async (input, init) => {
+          requests.push(init!.method!);
+          if (init?.method === 'POST') return new Response(null, { status: 400 });
+          assert.equal(new URL(String(input)).searchParams.get('mode'), 'hybrid');
+          assert.equal(init?.body, undefined);
+          return Response.json({ rows: [{ dataset: 'bills', title: 'Water bill', key: '119-hr-3' }] });
+        },
+      });
+      const answer = await engine.search('water', { exact: false, submitted: true });
+      assert.deepEqual(requests, reason === 'rejected' ? ['POST', 'GET'] : ['GET'], reason);
+      assert.equal(answer.matches[0]?.key, '119-hr-3', reason);
+      assert.ok(!answer.degraded, reason);
+    }
+    const lexical = createDdkSearchEngine({
+      mode: 'lexical', browserEncoder: options, fallback: makeFallback(),
+      fetchImpl: async (url) => {
+        assert.equal(new URL(String(url)).searchParams.has('mode'), false);
+        return Response.json({ rows: [] });
+      },
+    });
+    assert.ok(!(await lexical.search('water', { exact: false, submitted: true })).degraded);
   });
 });

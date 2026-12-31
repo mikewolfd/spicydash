@@ -9,8 +9,9 @@
  */
 import { DDK_FACETS_API_URL, DDK_SEARCH_API_URL } from '../config/catalogUrls.ts';
 import type { LiveSearchMatch } from '../types/entities.ts';
-import { isAllowedDdkEndpointUrl, readBoundedJson, strictBrowserFetch } from './api.ts';
+import { isAllowedDdkEndpointUrl, readBoundedJson } from './api.ts';
 import { discardBody } from './ddkFetch.ts';
+import { fetchDdkSearchResource } from './ddkSearchTransport.ts';
 import {
   mergeSearchMatchesSafely,
   normalizeDdkCatalogName,
@@ -85,6 +86,7 @@ export interface DdkFilteredSearchRequest {
   dataset: string;
   query: string;
   exact?: boolean;
+  collapseGroups?: boolean;
   filters: DdkFacetFilters;
   limit?: number;
 }
@@ -325,17 +327,7 @@ async function postJsonBounded(
   signal?: AbortSignal
 ): Promise<{ ok: true; payload: unknown } | { ok: false; reason: DdkFacetsUnavailableReason }> {
   const deadline = buildDeadlineSignal(timeoutMs, signal);
-  const res = await strictBrowserFetch(
-    url,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify(body),
-      redirect: 'error',
-      signal: deadline,
-    },
-    fetchImpl
-  );
+  const res = await fetchDdkSearchResource(url, deadline, fetchImpl, body);
   if (res.redirected || (res.status >= 300 && res.status < 400)) {
     await discardBody(res);
     return { ok: false, reason: 'error' };
@@ -471,7 +463,8 @@ export function createDdkFacetsClient(options: DdkFacetsClientOptions = {}): Ddk
         catalogId,
         dataset,
         ...(query ? { query } : {}),
-        ...(request.exact ? { searchMode: 'literal' } : {}),
+        ...(request.exact ? { searchMode: 'literal' } : { mode: 'hybrid' }),
+        collapseGroups: request.collapseGroups ?? true,
         filters,
         limit,
         page: 1,

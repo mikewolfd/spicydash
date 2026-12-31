@@ -68,6 +68,13 @@ export interface SearchRankSignals {
   publicLaw?: string;
   /** Place in a list that arrived already ordered, from 0. It decides only between equal scores. */
   listPlace?: number;
+  /** Verified calibrated_v1 signals. Compare effective scores only within a tier. */
+  calibrated?: {
+    tier: 0 | 1 | 2 | 3;
+    score: number;
+    effectiveScore: number;
+    plane: 'exact' | 'sparse' | 'dense' | 'hybrid' | 'passage';
+  };
   /** Normalized backend relevance score (calibrated [0, 3], legacy BM25 `(3 * raw) / (raw + 12)`, or > 3 via `3 + (raw - 3) / (raw + 9)`). */
   liveScore?: number;
 }
