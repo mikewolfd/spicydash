@@ -12,7 +12,7 @@ interface CapturedBeacon {
   payload: TelemetryPayload;
 }
 
-function setupProdBeacon(url = 'https://spicygov.ai/#/'): CapturedBeacon[] {
+function setupProdBeacon(url = 'https://govdataatlas.com/#/'): CapturedBeacon[] {
   installTestDom(url);
   const sent: CapturedBeacon[] = [];
   Object.defineProperty(navigator, 'sendBeacon', {
@@ -43,7 +43,7 @@ describe('telemetry wiring in React hooks and components', () => {
   });
 
   it('tracks view_open across dashboard and compare-pair switches without filter spam', async () => {
-    const sent = setupProdBeacon('https://spicygov.ai/#/dashboard/tariffs');
+    const sent = setupProdBeacon('https://govdataatlas.com/#/dashboard/tariffs');
     const { cleanup, fireEvent, render } = await import('@testing-library/react');
     const { useCivicRouter } = await import('./useCivicRouter');
 
@@ -103,7 +103,7 @@ describe('telemetry wiring in React hooks and components', () => {
   });
 
   it('tracks cross_site and outbound_source actions from ExternalLink', async () => {
-    const sent = setupProdBeacon('https://spicygov.ai/#/');
+    const sent = setupProdBeacon('https://govdataatlas.com/#/');
     const { cleanup, fireEvent, render } = await import('@testing-library/react');
     const { ExternalLink } = await import('../components/ui/ExternalLink');
 
@@ -132,7 +132,7 @@ describe('telemetry wiring in React hooks and components', () => {
   });
 
   it('emits sanitized client_error from ErrorBoundary with error name only', async () => {
-    const sent = setupProdBeacon('https://spicygov.ai/#/');
+    const sent = setupProdBeacon('https://govdataatlas.com/#/');
     const { cleanup, render } = await import('@testing-library/react');
     const { ErrorBoundary } = await import('../components/ErrorBoundary');
 
@@ -161,7 +161,7 @@ describe('telemetry wiring in React hooks and components', () => {
   });
 
   it('waits on typed queries and flushes search + result_click with the same search_id on early click', async () => {
-    const sent = setupProdBeacon('https://spicygov.ai/#/search');
+    const sent = setupProdBeacon('https://govdataatlas.com/#/search');
     const mockResponse: MultiCatalogSearchResponse = {
       query: 'energy tariffs',
       catalogStatus: { spicygov: 'complete' },
@@ -235,7 +235,7 @@ describe('telemetry wiring in React hooks and components', () => {
   });
 
   it('preserves settled search_id across quick epa -> ep -> epa revert without duplicate search', async () => {
-    const sent = setupProdBeacon('https://spicygov.ai/#/search');
+    const sent = setupProdBeacon('https://govdataatlas.com/#/search');
     provideSearchEngine(async () => ({
       async search(q) {
         return {

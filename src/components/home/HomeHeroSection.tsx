@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { LAWMAKER_EXAMPLES } from '../../data/searchStartRecords';
-import { SITE_PROMISE } from '../../data/siteName';
+import { SITE_NAME, SITE_PROMISE } from '../../data/siteName';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import type { EntityArchetypeId } from '../../types/navigation';
 import type {
@@ -112,7 +112,7 @@ export function HomeHeroSection({
           href="#/about"
           className="mt-1 inline-flex min-h-11 items-center text-base font-medium text-link underline-offset-2 hover:underline sm:min-h-8"
         >
-          New here? See how to use SpicyGov, with or without AI.
+          New here? See how to use {SITE_NAME}, with or without AI.
         </a>
 
         <div className="mt-4 max-w-2xl">

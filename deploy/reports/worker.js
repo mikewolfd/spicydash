@@ -1,5 +1,5 @@
 /**
- * Receives the report form on spicygov.ai and files each report as a public GitHub issue.
+ * Receives the report form on govdataatlas.com (and legacy spicygov.ai) and files each report as a public GitHub issue.
  * Keeps nothing itself, and never writes a reader's words or address to its logs.
  */
 import form from '../../src/data/reportForm.json' with { type: 'json' };
@@ -24,9 +24,12 @@ function answer(status, body, origin) {
   });
 }
 
+/** Legacy form URL accepted during cutover so cached spicygov.ai tabs still file cleanly. */
+const ACCEPTED_DEFINITION_URLS = new Set([form.url, 'https://spicygov.ai/forms/report']);
+
 /** Reads the answers out of a Formspec response, or returns null when they break the form's rules. */
 export function readReport(response) {
-  if (response?.definitionUrl !== form.url || typeof response.data !== 'object' || response.data === null) return null;
+  if (!ACCEPTED_DEFINITION_URLS.has(response?.definitionUrl) || typeof response.data !== 'object' || response.data === null) return null;
   const report = {};
   for (const [key, max] of Object.entries(MAX_LENGTHS)) {
     const value = response.data[key] ?? '';
@@ -55,7 +58,7 @@ export function buildIssue(report) {
     title: `${TITLES[report.kind]}: ${summary.length > 80 ? `${summary.slice(0, 79).trimEnd()}…` : summary}`,
     body: [
       ...parts,
-      '---\nA reader sent this through the form on spicygov.ai. The account shown above only files these reports. Nobody has checked this one yet.',
+      '---\nA reader sent this through the form on govdataatlas.com. The account shown above only files these reports. Nobody has checked this one yet.',
     ].join('\n\n'),
     labels: ['reader report'],
   };
@@ -142,7 +145,9 @@ export default {
       return await receiveReport(request, env);
     } catch (error) {
       console.error(JSON.stringify({ message: 'A report failed', error: error instanceof Error ? error.name : 'unknown' }));
-      return answer(500, { error: 'failed' }, request.headers.get('Origin') === 'https://spicygov.ai' ? 'https://spicygov.ai' : null);
+      const sentFrom = request.headers.get('Origin');
+      const allowed = env?.ALLOWED_ORIGINS ? env.ALLOWED_ORIGINS.split(' ').includes(sentFrom) : false;
+      return answer(500, { error: 'failed' }, allowed ? sentFrom : null);
     }
   },
 };

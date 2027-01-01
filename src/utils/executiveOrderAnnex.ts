@@ -1,3 +1,4 @@
+import { SITE_NAME } from '../data/siteName.ts';
 import type { ExecutiveOrderSection } from '../types/entities.ts';
 
 /** Where the order itself ends: the Federal Register's filing lines come next. */
@@ -70,7 +71,7 @@ export function splitExecutiveOrderAnnex(body: string): {
       heading: 'Not shown here',
       missingText: 'all',
       paragraphs: [
-        'The Federal Register printed the pages after this order as pictures, so their text is not on SpicyGov. The official document has them.',
+        `The Federal Register printed the pages after this order as pictures, so their text is not on ${SITE_NAME}. The official document has them.`,
       ],
     },
   };

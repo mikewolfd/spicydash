@@ -1,4 +1,5 @@
 import { Scale } from 'lucide-react';
+import { SITE_NAME } from '../../data/siteName';
 import { CONTROL_STATUS_LABELS } from '../../data/spicyEntitiesMeta.ts';
 import type { DerivedUltimateController, EvidenceReceipt } from '../../types/spicyEntities.ts';
 import { formatEntitySharePct } from '../../utils/entities/format.ts';
@@ -28,7 +29,7 @@ export function DerivedControllerCard({
           subtitle="We added up the shares in ownership filings. No single filing says this."
           action={
             <StatusBadge tone="info" icon={<Scale className="h-3.5 w-3.5" aria-hidden="true" />}>
-              Worked out by SpicyGov
+              Worked out by {SITE_NAME}
             </StatusBadge>
           }
         />

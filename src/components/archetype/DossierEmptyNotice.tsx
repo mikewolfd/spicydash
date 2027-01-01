@@ -1,4 +1,5 @@
 import { ArrowLeft } from 'lucide-react';
+import { SITE_NAME } from '../../data/siteName';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import { ActionDestination } from '../ActionDestination';
 import { Button } from '../ui/Button';
@@ -26,7 +27,7 @@ export function DossierEmptyNotice({
         Nothing else found about this record
       </h2>
       <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary max-w-2xl">
-        It is listed in a public registry, but no other record on SpicyGov names it. Search its name to check for similar ones.
+        It is listed in a public registry, but no other record on {SITE_NAME} names it. Search its name to check for similar ones.
       </p>
       <ControlRow className="mt-4">
         <ActionDestination

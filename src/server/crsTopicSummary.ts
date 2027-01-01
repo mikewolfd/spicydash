@@ -1,3 +1,4 @@
+import { SITE_NAME } from '../data/siteName.ts';
 import { formatRecordDateRange } from '../utils/recordDates.ts';
 import type {
   TopicBriefingPayload,
@@ -131,7 +132,7 @@ function describeRecentBills(facts: TopicBillFacts, today: string): string {
 /** What changed lately, in up to four short sentences. */
 export function buildTopicSummary(facts: TopicBillFacts, evidence: TopicEvidenceSet, today: string): string {
   const text = [describeRecentRules(evidence, today), describeRecentBills(facts, today)].filter(Boolean).join(' ');
-  return text || `SpicyGov has little on “${facts.topicName}” yet. What there is appears below.`;
+  return text || `${SITE_NAME} has little on “${facts.topicName}” yet. What there is appears below.`;
 }
 
 function countTile(label: string, count: number, unit: string | undefined, plainNote: string, stafferNote: string): KeyStat {
@@ -241,13 +242,13 @@ export function buildTopicNotes(
   } else if (reports.state === 'not_mapped') {
     notes.reports = `GAO has no subject that matches ${topicName}, so no reports were looked up.`;
   } else if (reports.reports.length === 0 && reports.openRecommendations.length === 0) {
-    notes.reports = `No GAO reports on SpicyGov are listed under ${topicName}.`;
+    notes.reports = `No GAO reports on ${SITE_NAME} are listed under ${topicName}.`;
   }
 
   if (!facts.isBillSubject) {
     notes.bills = `Congress does not use ${topicName} as a subject on bills, so no bills were looked up.`;
   } else if (facts.totalBills === 0) {
-    notes.bills = `No bills on SpicyGov are listed under ${topicName}.`;
+    notes.bills = `No bills on ${SITE_NAME} are listed under ${topicName}.`;
   }
   if (facts.committees.length === 0) {
     notes.committees = `No committee has received ${topicName} bills in the current or previous Congress.`;
@@ -261,7 +262,7 @@ export function buildTopicNotes(
   } else if (lobbying.state === 'not_mapped') {
     notes.lobbying = `We have not linked any Senate lobbying issue to ${topicName}, so no lobbying reports were looked up.`;
   } else if (lobbying.issues.length === 0) {
-    notes.lobbying = `No lobbying reports on SpicyGov list an issue related to ${topicName}.`;
+    notes.lobbying = `No lobbying reports on ${SITE_NAME} list an issue related to ${topicName}.`;
   }
   return notes;
 }

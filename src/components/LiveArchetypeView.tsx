@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, GitBranch } from 'lucide-react';
 import { getRecordTypeLabel } from '../data/recordTypeLabels';
+import { SITE_NAME } from '../data/siteName';
 import { useArchetypeDossier } from '../hooks/useArchetypeDossier';
 import { clearTracerUrlState, hasTracerUrlState } from '../hooks/useConnectionTracer';
 import type { EntityArchetypeId } from '../types/navigation';
@@ -277,7 +278,7 @@ export function LiveArchetypeView({
     return (
       <NotFoundView
         heading="Record not found"
-        detail={`We could not find this ${singularLabel} on SpicyGov. Search by name or official ID below.`}
+        detail={`We could not find this ${singularLabel} on ${SITE_NAME}. Search by name or official ID below.`}
         backLabel={backLabel}
         onBack={onBack}
         onGoHome={onGoHome ?? onBack}

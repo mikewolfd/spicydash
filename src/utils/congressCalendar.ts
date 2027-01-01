@@ -2,6 +2,7 @@
  * When each Congress begins and ends. Every term of office ends at noon on January 3 of an odd
  * year (20th Amendment), whether or not our sources have caught up with the new Congress.
  */
+import { SITE_NAME } from '../data/siteName.ts';
 import { formatOrdinal } from './civicPrimitives.ts';
 import { formatReadableDate } from './homepageFormatting.ts';
 
@@ -69,4 +70,4 @@ export const describeEndedCongress = (congress: number): string =>
 export const awaitsNewMemberList = (termEnd: string, listedOn: string, today?: string): boolean =>
   termEnd !== '' && termEnd === congressStart(congressOn(today)) && listedOn !== '' && listedOn < termEnd;
 
-export const NO_NEW_MEMBER_LIST = 'SpicyGov does not have the new Congress’s list of members yet.';
+export const NO_NEW_MEMBER_LIST = `${SITE_NAME} does not have the new Congress’s list of members yet.`;

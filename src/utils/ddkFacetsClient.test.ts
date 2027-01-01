@@ -49,7 +49,7 @@ describe('ddkFacetsClient', () => {
       limit: 500,
     });
 
-    assert.equal(seenUrl, 'https://ddk.spicygov.ai/api/facets');
+    assert.equal(seenUrl, 'https://catalog.govdataatlas.com/api/facets');
     assert.deepEqual(seenBody, {
       catalogId: 'eavs-clc',
       dataset: 'irs-990-election-grants-2021-2025',
@@ -331,7 +331,7 @@ describe('ddkFacetsClient', () => {
     const client = createDdkFacetsClient({
       useCache: false,
       fetchImpl: (async (input, init) => {
-        assert.equal(String(input), 'https://ddk.spicygov.ai/api/search');
+        assert.equal(String(input), 'https://catalog.govdataatlas.com/api/search');
         assert.deepEqual(JSON.parse(String(init?.body)), {
           catalogId: 'eavs-clc',
           dataset: 'irs-990-election-grants-2021-2025',

@@ -1,10 +1,11 @@
 /** Ownership, ID matching and connection tracing, as shown on the Entities pages. */
 import type { GlossaryEntry } from '../../types/glossary.ts';
+import { SITE_NAME } from '../siteName.ts';
 
 export const CONNECTION_TERMS: GlossaryEntry[] = [
   {
     term: 'Ultimate controller',
-    definition: 'The owner at the top of a chain of companies. SpicyGov works it out from ownership filings, so no single filing has to say it.',
+    definition: `The owner at the top of a chain of companies. ${SITE_NAME} works it out from ownership filings, so no single filing has to say it.`,
   },
   {
     term: 'Integrated share',

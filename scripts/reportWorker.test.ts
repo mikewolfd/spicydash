@@ -3,13 +3,13 @@ import test from 'node:test';
 import { buildIssue, MAX_LENGTHS, readReport, receiveReport } from '../deploy/reports/worker.js';
 import form from '../src/data/reportForm.json' with { type: 'json' };
 
-const ORIGIN = 'https://spicygov.ai';
-const DATA = { kind: 'mistake', page: 'https://spicygov.ai/#/topic/health', details: 'The total is wrong.', correction: '' };
+const ORIGIN = 'https://govdataatlas.com';
+const DATA = { kind: 'mistake', page: 'https://govdataatlas.com/#/topic/health', details: 'The total is wrong.', correction: '' };
 const allow = { limit: async () => ({ success: true }) };
 const refuse = { limit: async () => ({ success: false }) };
 const ENV = {
   REPOSITORY: 'owner/repo',
-  ALLOWED_ORIGINS: `${ORIGIN} https://www.spicygov.ai`,
+  ALLOWED_ORIGINS: `${ORIGIN} https://www.govdataatlas.com https://spicygov.ai`,
   GITHUB_TOKEN: 'token',
   BOT_CHECK_SECRET: 'secret',
   READER_LIMIT: allow,
@@ -102,5 +102,6 @@ test('a reader’s words cannot leave their block or notify anyone', () => {
 test('the Worker reads every question of the form', () => {
   assert.deepEqual(Object.keys(MAX_LENGTHS), form.items.map(({ key }) => key));
   assert.deepEqual(readReport({ definitionUrl: form.url, data: DATA }), DATA);
+  assert.deepEqual(readReport({ definitionUrl: 'https://spicygov.ai/forms/report', data: DATA }), DATA);
   assert.equal(readReport({ definitionUrl: 'https://example.com/form', data: DATA }), null);
 });

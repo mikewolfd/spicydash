@@ -1,4 +1,5 @@
 import type { SourceGuide } from '../../types/sources.ts';
+import { SITE_NAME } from '../siteName.ts';
 
 const AGENCIES = 'agencies-rules-and-health';
 const ETHICS = 'ethics-and-disclosures';
@@ -95,10 +96,10 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
     },
     otherTables: ['fcc_filings'],
     knownLimits: [
-      'SpicyGov has filings from August 24, 2026 on, and only a few older ones.',
+      `${SITE_NAME} has filings from August 24, 2026 on, and only a few older ones.`,
       'Closing dates of open proceedings can be stand-ins. Check the FCC notice for the real deadline.',
     ],
-    mainLimit: 'SpicyGov has few comments from before Aug 24, 2026.',
+    mainLimit: `${SITE_NAME} has few comments from before Aug 24, 2026.`,
     dashboards: ['fcc-filings'],
   },
   {

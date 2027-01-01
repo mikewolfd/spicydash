@@ -1,4 +1,5 @@
 import { ArrowRight } from 'lucide-react';
+import { SITE_NAME } from '../../data/siteName';
 import type { AskAiStarter } from '../../types/askAi';
 import type { NextQuestionLink } from '../../types/entities';
 import { AskAiQuestions } from '../ai/AskAiQuestions';
@@ -21,7 +22,7 @@ interface NextQuestionsProps {
 /** The end of a page: questions to ask an AI app, then questions that our own pages answer. */
 export function NextQuestions({
   questions,
-  heading = 'Already answered on SpicyGov',
+  heading = `Already answered on ${SITE_NAME}`,
   askAi = [],
   askAiIntro,
   askAiHeading = 'Ask your own questions',

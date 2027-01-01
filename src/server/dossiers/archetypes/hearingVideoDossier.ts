@@ -1,4 +1,5 @@
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
+import { SITE_NAME } from '../../../data/siteName.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import type { RollupMode } from '../../../types/navigation.ts';
@@ -228,7 +229,7 @@ export function transformHearingVideoDossier(
     inConnectionGraph: false,
     precomputedTrails: [],
     conflictCount: 0,
-    plainSummary: `${held ? `On ${formatReadableDate(held)}, ` : ''}${held ? host : capitalize(host)} ${heard}.${witnesses.length > 0 ? '' : ' SpicyGov has no list of its witnesses.'}${undated ? ' The source gives no reliable date for it.' : ''}`,
+    plainSummary: `${held ? `On ${formatReadableDate(held)}, ` : ''}${held ? host : capitalize(host)} ${heard}.${witnesses.length > 0 ? '' : ` ${SITE_NAME} has no list of its witnesses.`}${undated ? ' The source gives no reliable date for it.' : ''}`,
     whyItMatters: 'The published record holds what witnesses said and what members asked.',
     videos: buildHearingVideos(meeting.videos),
     ...(meeting.eventId ? { congressEventId: meeting.eventId } : {}),

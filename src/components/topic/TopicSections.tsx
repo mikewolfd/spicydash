@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { ArrowRight } from 'lucide-react';
+import { SITE_NAME } from '../../data/siteName';
 import type {
   TopicBillItem,
   TopicBriefingPayload,
@@ -308,7 +309,7 @@ export function TopicReports({ briefing }: SectionProps) {
               </ItemList>
             ) : (
               <p className="mt-2 text-sm text-ink-secondary">
-                SpicyGov has no open GAO advice on this topic.
+                {SITE_NAME} has no open GAO advice on this topic.
               </p>
             )}
             {reports.openAdviceCount > reports.openAdvice.length && (

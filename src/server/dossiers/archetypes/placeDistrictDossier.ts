@@ -1,4 +1,5 @@
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
+import { SITE_NAME } from '../../../data/siteName.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import type { RollupMode } from '../../../types/navigation.ts';
@@ -422,7 +423,7 @@ function describePlace(input: {
         }`
       : '',
     isDistrict && latestWinner && !representative
-      ? `The newest House result on SpicyGov is from ${latestWinner.cycle}, when ${latestWinner.candidate} won.${missesLaterElection(latestWinner.cycle, today) ? ' Later elections are missing.' : ''}`
+      ? `The newest House result on ${SITE_NAME} is from ${latestWinner.cycle}, when ${latestWinner.candidate} won.${missesLaterElection(latestWinner.cycle, today) ? ' Later elections are missing.' : ''}`
       : '',
     leasesKnown && buildingCount > 0
       ? `The federal government rents space in ${buildingCount.toLocaleString('en-US')} ${buildingCount === 1 ? 'building' : 'buildings'} here.`

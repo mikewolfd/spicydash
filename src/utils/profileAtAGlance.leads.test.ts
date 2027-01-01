@@ -95,7 +95,7 @@ test('a committee page uses past tense or a mixed-list caveat when seats are fro
     });
   assert.equal(
     buildProfileAtAGlance(committee('Members in the 119th Congress', 'These seats are from the 119th Congress, which ended on Jan 3, 2027.')),
-    'The House Committee on Agriculture had 54 members in the 119th Congress. SpicyGov does not have the new Congress’s committees yet.'
+    'The House Committee on Agriculture had 54 members in the 119th Congress. GovData Atlas does not have the new Congress’s committees yet.'
   );
   assert.equal(
     buildProfileAtAGlance(committee('Members (includes 119th Congress)', 'Some of these seats are from the 119th Congress.')),

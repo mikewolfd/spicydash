@@ -1,3 +1,4 @@
+import { SITE_NAME } from '../../../data/siteName.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import { formatOrdinal, truncateText } from '../../../utils/civicPrimitives.ts';
 import { describeEndedCongress } from '../../../utils/congressCalendar.ts';
@@ -173,7 +174,7 @@ function buildCommitteeSeatStat(
       plainNote: seatsFromCongress
         ? seatsPartial
           ? `Some of these seats are from ${describeEndedCongress(seatsFromCongress)}. Not all committees have updated for the new Congress yet.`
-          : `These seats are from ${describeEndedCongress(seatsFromCongress)}. SpicyGov does not have the new Congress’s committees yet.`
+          : `These seats are from ${describeEndedCongress(seatsFromCongress)}. ${SITE_NAME} does not have the new Congress’s committees yet.`
         : isMember
         ? 'Committee seats held on the record date.'
         : 'Members serving on the record date.',

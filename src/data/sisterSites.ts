@@ -20,7 +20,7 @@ export const SISTER_SITES = {
   },
   congress: {
     name: `${SITE_NAME} Congress`,
-    url: 'https://congress.spicygov.ai/',
+    url: 'https://congress.govdataatlas.com/',
     about:
       'Who did Congress hear from? Follow a bill to the hearings behind it, or a hearing to the bills that came next.',
     credit:

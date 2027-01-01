@@ -75,7 +75,7 @@ function runInSimulatedPage<T>(html: string, source: string, width = 1280, heigh
 }
 
 const shell = (main: string) =>
-  `<html><head><title>Federal budget · SpicyGov</title></head><body><main><h1>Federal budget</h1>${main}</main></body></html>`;
+  `<html><head><title>Federal budget · GovData Atlas</title></head><body><main><h1>Federal budget</h1>${main}</main></body></html>`;
 
 // --- Loading -------------------------------------------------------------------------
 
@@ -108,12 +108,12 @@ test('the gates read the built files, and nothing outside their folder', async (
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-site-'));
   try {
     fs.mkdirSync(path.join(dir, 'dist'));
-    fs.writeFileSync(path.join(dir, 'dist', 'index.html'), '<title>SpicyGov</title>');
+    fs.writeFileSync(path.join(dir, 'dist', 'index.html'), '<title>GovData Atlas</title>');
     fs.writeFileSync(path.join(dir, 'secret.txt'), 'secret');
     const site = await serveFolder(path.join(dir, 'dist'));
     const page = await fetch(`${site.baseUrl}/`);
     assert.match(page.headers.get('content-type') ?? '', /text\/html/);
-    assert.equal(await page.text(), '<title>SpicyGov</title>');
+    assert.equal(await page.text(), '<title>GovData Atlas</title>');
     assert.equal((await fetch(`${site.baseUrl}/data/none.json.gz`)).status, 404);
     assert.equal((await fetch(`${site.baseUrl}/..%2fsecret.txt`)).status, 404);
     await site.close();
@@ -164,7 +164,7 @@ const GOOD_FACTS: IaPageFacts = {
   breadcrumbLast: 'Federal budget',
   deadCrumbs: [],
   heading: 'Federal budget',
-  docTitle: 'Federal budget · SpicyGov',
+  docTitle: 'Federal budget · GovData Atlas',
   footerLinks: ['Home', 'Dashboards', 'Topics', 'Recent activity', 'Search', 'Sources'],
   hasSearchInput: true,
   nextQuestionLinks: ['#/a', '#/b'],
@@ -192,8 +192,8 @@ test('each IA rule fails for the page that breaks it, and a good page passes', (
     [{ hasSearchInput: false }, /^0\.2/],
     [{ nextQuestionLinks: ['#/a', '#/a'] }, /^0\.3/],
     [{ nextQuestionLinks: ['#/a', '#/b', '#/c', '#/d'] }, /^0\.3/],
-    [{ heading: 'Page not found', docTitle: 'Page not found · SpicyGov', breadcrumbLast: 'Page not found' }, /^Page exists/],
-    [{ docTitle: 'Budget · SpicyGov' }, /^IA-18/],
+    [{ heading: 'Page not found', docTitle: 'Page not found · GovData Atlas', breadcrumbLast: 'Page not found' }, /^Page exists/],
+    [{ docTitle: 'Budget · GovData Atlas' }, /^IA-18/],
     [{ breadcrumbLast: 'Budget' }, /^IA-18/],
     [{ hasBreadcrumb: false }, /^IA-08/],
     [{ deadCrumbs: ['GAO reports'] }, /^IA-08/],

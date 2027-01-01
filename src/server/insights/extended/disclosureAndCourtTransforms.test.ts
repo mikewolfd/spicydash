@@ -240,7 +240,7 @@ test('court cases open their own page, and other suits are not counted as agency
       { cl_docket_id: 71234568, case_name: 'Doe v. Roe', docket_number: '1:26-cv-1', date_filed: '2026-12-19', nature_of_suit: '442 Civil Rights: Jobs' },
     ])
   );
-  assert.match(out.cardHeadline, /^SpicyGov has 1 court case that asks a judge to review a federal agency’s decision/);
+  assert.match(out.cardHeadline, /^GovData Atlas has 1 court case that asks a judge to review a federal agency’s decision/);
   assert.deepEqual(values(out, ['agency-review-cases']), ['1']);
   const [row] = out.tables[0].rows;
   assert.deepEqual(row.cellDestinations?.caseName, { kind: 'archetype', archetype: 'agency-lawsuit', key: '71234567', label: 'Open City of Rochester v. Trump' });

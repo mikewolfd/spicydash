@@ -59,7 +59,7 @@ test('parseLiveDdkIndex aggregates row counts and maps live Parquet/Iceberg URLs
   assert.equal(idx.byTableName.comments.fileCount, 2);
   assert.equal(
     idx.catalogDdkUrl,
-    'https://data.spicygov.ai/ddk-catalogs/spicy-regs/releases/2ce1/catalog.ddk.json'
+    'https://data.govdataatlas.com/ddk-catalogs/spicy-regs/releases/2ce1/catalog.ddk.json'
   );
 });
 

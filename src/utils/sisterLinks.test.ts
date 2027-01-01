@@ -6,8 +6,8 @@ import { DASHBOARD_CATALOG } from '../data/dashboardCatalog.ts';
 import { sisterLinkOfDashboard, sisterLinkOfRecord, sisterLinkOfTopic } from './sisterLinks.ts';
 
 test('a bill links to its own page, from the first Congress that site covers', () => {
-  assert.equal(sisterLinkOfRecord({ archetype: 'bill-diff', key: '119-hr-3514' })?.url, 'https://congress.spicygov.ai/bills/119/hr3514/');
-  assert.equal(sisterLinkOfRecord({ archetype: 'bill-diff', key: '116-hjres-1' })?.url, 'https://congress.spicygov.ai/bills/116/hjres1/');
+  assert.equal(sisterLinkOfRecord({ archetype: 'bill-diff', key: '119-hr-3514' })?.url, 'https://congress.govdataatlas.com/bills/119/hr3514/');
+  assert.equal(sisterLinkOfRecord({ archetype: 'bill-diff', key: '116-hjres-1' })?.url, 'https://congress.govdataatlas.com/bills/116/hjres1/');
   assert.equal(sisterLinkOfRecord({ archetype: 'bill-diff', key: '111-hr-3590' }), undefined);
   assert.equal(sisterLinkOfRecord({ archetype: 'bill-diff', key: 'pl-119-21' }), undefined);
 });
@@ -15,9 +15,9 @@ test('a bill links to its own page, from the first Congress that site covers', (
 test('a hearing links to its own page when its meeting is known, else to the hearings of its Congress', () => {
   assert.equal(
     sisterLinkOfRecord({ archetype: 'hearing-video', key: 'CHRG-119hhrg65790', congressEventId: '119508' })?.url,
-    'https://congress.spicygov.ai/hearings/119508/'
+    'https://congress.govdataatlas.com/hearings/119508/'
   );
-  assert.equal(sisterLinkOfRecord({ archetype: 'hearing-video', key: 'CHRG-119hhrg65790' })?.url, 'https://congress.spicygov.ai/hearings/119/');
+  assert.equal(sisterLinkOfRecord({ archetype: 'hearing-video', key: 'CHRG-119hhrg65790' })?.url, 'https://congress.govdataatlas.com/hearings/119/');
   assert.equal(sisterLinkOfRecord({ archetype: 'hearing-video', key: 'CHRG-115hhrg1' }), undefined);
 });
 
@@ -62,7 +62,7 @@ test('sister links use known routes, encode references, and never widen the DDK 
   assert.equal(isAllowedDdkEndpointUrl('https://dad.spicygov.ai.example.com/'), false);
   assert.equal(isAllowedDdkEndpointUrl('http://dad.spicygov.ai/'), false);
   assert.equal(sisterLinkOfRecord({ archetype: 'member-of-congress', key: 'B001319' })?.url,
-    'https://congress.spicygov.ai/lawmakers/B001319/');
+    'https://congress.govdataatlas.com/lawmakers/B001319/');
   assert.equal(sisterLinkOfRecord({ archetype: 'member-of-congress', key: '../x' }), undefined);
   assert.equal(sisterLinkOfRecord({ archetype: 'federal-rule', key: '2070-AL33' })?.url, 'https://app.spicy-regs.dev/feed');
   assert.equal(sisterLinkOfRecord({ archetype: 'corporate-family', key: 'org:1' }), undefined);

@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import { AI_CONNECTION_URL, AI_DATA_SITES } from '../../config/catalogUrls';
+import { SITE_NAME } from '../../data/siteName';
 import { AI_SKILL_MESSAGE } from '../../utils/aiPromptBuilder';
 import { CopyButton } from '../ui/CopyButton';
 import { ExternalLink } from '../ui/ExternalLink';
 
-const CLAUDE_CODE_COMMAND = `claude mcp add --transport http spicygov ${AI_CONNECTION_URL}`;
+const CLAUDE_CODE_COMMAND = `claude mcp add --transport http govdata-atlas ${AI_CONNECTION_URL}`;
 
 function AppEntry({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -90,9 +91,9 @@ export function ConnectAiSteps() {
           </AppEntry>
           <AppEntry name="ChatGPT, in a web browser">
             <p>
-              Open the Plugins page. Press +, then “Add custom MCP server”. Name it SpicyGov, paste the
+              Open the Plugins page. Press +, then “Add custom MCP server”. Name it {SITE_NAME}, paste the
               address and choose no authentication. Then choose “Create as a plugin” and install it. In
-              a chat, type @ and pick SpicyGov. Your plan or workplace may not allow this.
+              a chat, type @ and pick {SITE_NAME}. Your plan or workplace may not allow this.
             </p>
             <ExternalLink href="https://developers.openai.com/api/docs/guides/developer-mode">
               OpenAI’s guide to adding a server

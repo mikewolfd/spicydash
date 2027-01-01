@@ -1,3 +1,4 @@
+import { SITE_NAME } from '../../../data/siteName.ts';
 import { endSentence } from '../../../utils/readerText.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import type { GraphEdgeRecord } from '../../../types/graph.ts';
@@ -183,7 +184,7 @@ export function describeEntity(resolved: ResolvedEntityGraphRecord): string {
     facts.push(
       allEdges.length > 0
         ? `${listing} has ${countOf(allEdges.length, 'main connection', 'main connections')} to other people or organizations on record.`
-        : `${listing} is in a public registry. No other record on SpicyGov names it.`
+        : `${listing} is in a public registry. No other record on ${SITE_NAME} names it.`
     );
     if (allEdges.length === 0 && resolvedOrg) {
       facts.push('Registrations under the same name in other federal systems stay separate.');

@@ -173,7 +173,7 @@ describe('SearchDirectoryMatchesSection linked records', () => {
     assert.equal(container.querySelectorAll('a[href*="#/entity/"]').length, 0);
     const links = getAllByRole('link', { name: /Open source table/ });
     assert.equal(links.length, 3);
-    for (const link of links) assert.match(link.getAttribute('href')!, /^https:\/\/ddk\.spicygov\.ai\/table\?/);
+    for (const link of links) assert.match(link.getAttribute('href')!, /^https:\/\/catalog\.govdataatlas\.com\/table\?/);
   });
 
   it('keeps SAM.gov registrations rolled up under a company that shares its name', async () => {

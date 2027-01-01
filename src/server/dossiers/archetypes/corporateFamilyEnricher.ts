@@ -1,3 +1,4 @@
+import { SITE_NAME } from '../../../data/siteName.ts';
 import { countOf } from '../../../utils/joinNames.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
 import type { DdkTableRef } from '../../../types/navigation.ts';
@@ -111,7 +112,7 @@ function buildSecFilings(
   if (matches.length === 0) return {};
 
   const span = describeDateSpan(matches, 'filing_date');
-  const scope = `What SpicyGov has starts in 2023 and leaves out most other forms${span ? `. These were filed ${span}` : ''}. SEC.gov has the full list.`;
+  const scope = `What ${SITE_NAME} has starts in 2023 and leaves out most other forms${span ? `. These were filed ${span}` : ''}. SEC.gov has the full list.`;
   return {
     tables: [
       {
@@ -142,7 +143,7 @@ function buildSecFilings(
     ],
     stats: [
       {
-        label: 'SEC filings on SpicyGov',
+        label: `SEC filings on ${SITE_NAME}`,
         value: matches.length.toLocaleString('en-US'),
         scopeNote: span ? `Filed ${span}` : undefined,
         targetSectionId: 'corp-sec-filings',
@@ -196,7 +197,7 @@ function buildFederalAwards(
   const agencies = countDistinct(awardRows, 'awarding_agency_code');
   const span = describeDateSpan(awardRows, 'action_date');
   // No dollar total: a sum over an extract would read as everything the company received.
-  const extract = `SpicyGov has ${countOf(awardRows.length, 'USAspending transaction', 'USAspending transactions')} from ${countOf(agencies, 'agency', 'agencies')}${span ? `, ${span}` : ''}, so other awards to this company may exist.`;
+  const extract = `${SITE_NAME} has ${countOf(awardRows.length, 'USAspending transaction', 'USAspending transactions')} from ${countOf(agencies, 'agency', 'agencies')}${span ? `, ${span}` : ''}, so other awards to this company may exist.`;
   return {
     tables: [
       {

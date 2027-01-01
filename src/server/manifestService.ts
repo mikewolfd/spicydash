@@ -10,7 +10,7 @@
 import { parquetReadObjects } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
 import {
-  DDK_ALLOWED_CATALOG_HOST as ALLOWED_CATALOG_HOST,
+  ALLOWED_CATALOG_HOSTS,
   DDK_POINTER_URL,
   releaseManifestKey,
 } from '../config/catalogUrls.ts';
@@ -94,7 +94,7 @@ const outageStore = new TtlCache<CatalogManifestCache>({
 
 export function assertAllowedCatalogUrl(rawUrl: string): URL {
   const parsed = new URL(rawUrl);
-  if (parsed.protocol !== 'https:' || parsed.hostname !== ALLOWED_CATALOG_HOST) {
+  if (parsed.protocol !== 'https:' || !ALLOWED_CATALOG_HOSTS.has(parsed.hostname)) {
     throw new Error(`Disallowed catalog host: ${parsed.hostname}`);
   }
   return parsed;
@@ -133,7 +133,7 @@ async function loadNewestManifest(
   options: DdkFetchOptions
 ): Promise<CatalogManifestCache> {
   const fetchOptions = { timeoutMs: FETCH_TIMEOUT_MS, ...options };
-  assertAllowedCatalogUrl(pointerUrl);
+  const pointerHost = assertAllowedCatalogUrl(pointerUrl).hostname;
   const held = heldReleases[pointerUrl];
   const { data: pointer, lastModified: ptrLastMod } = held
     ? { data: { release_id: held, release_manifest: { remote_key: releaseManifestKey(pointerUrl, held) } } as ReleasePointer, lastModified: null }
@@ -141,7 +141,7 @@ async function loadNewestManifest(
   const manifestKey = pointer.release_manifest?.remote_key;
   if (!manifestKey) throw new Error(`Missing release_manifest.remote_key for ${pointerUrl}`);
 
-  const manUrl = `https://${ALLOWED_CATALOG_HOST}/${manifestKey.replace(/^\/+/, '')}`;
+  const manUrl = `https://${pointerHost}/${manifestKey.replace(/^\/+/, '')}`;
   assertAllowedCatalogUrl(manUrl);
   const { data: manifest, lastModified: manLastMod } = await ddkFetchJsonWithMeta<{
     release_id?: string;

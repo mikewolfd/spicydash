@@ -11,18 +11,18 @@ describe('citations', () => {
         source: citedSourceOfTable('hearing_transcripts'),
         coverage: 'records from 1961 to Dec 9, 2026',
         title: 'Congressional hearings',
-        url: 'https://spicygov.ai/#/x',
+        url: 'https://govdataatlas.com/#/x',
         viewedOn,
       }),
-      'GovInfo and Congress.gov, Congressional hearing transcripts, records from 1961 to Dec 9, 2026, “Congressional hearings”, via SpicyGov, https://spicygov.ai/#/x, viewed Dec 3, 2026.'
+      'GovInfo and Congress.gov, Congressional hearing transcripts, records from 1961 to Dec 9, 2026, “Congressional hearings”, via GovData Atlas, https://govdataatlas.com/#/x, viewed Dec 3, 2026.'
     );
   });
 
   it('leaves out what is not known instead of guessing', () => {
     assert.equal(citedSourceOfTable('no_such_table'), null);
     assert.equal(
-      buildCitation({ source: null, title: 'Page', url: 'https://spicygov.ai/', viewedOn }),
-      '“Page”, via SpicyGov, https://spicygov.ai/, viewed Dec 3, 2026.'
+      buildCitation({ source: null, title: 'Page', url: 'https://govdataatlas.com/', viewedOn }),
+      '“Page”, via GovData Atlas, https://govdataatlas.com/, viewed Dec 3, 2026.'
     );
   });
 });

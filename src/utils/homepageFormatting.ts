@@ -4,6 +4,7 @@ import type {
 } from '../types/navigation.ts';
 import type { InsightDashboard } from '../types/entities.ts';
 import { getStableDashboardTitle } from '../data/dashboardDirectory.ts';
+import { SITE_NAME } from '../data/siteName.ts';
 import { formatOrdinal } from './civicPrimitives.ts';
 import { joinNames } from './joinNames.ts';
 import { citedSourceOfTable } from './citation.ts';
@@ -169,9 +170,9 @@ function deriveSourcesFromTables(tables: { tableName: string }[] | undefined): s
   return [...new Set(sources)].slice(0, 3);
 }
 
-const MATCHED_BY_US = ', matched by SpicyGov';
+const MATCHED_BY_US = `, matched by ${SITE_NAME}`;
 
-/** "SEC and FEC records, matched by SpicyGov" twice over names the SEC once, and us once. */
+/** "SEC and FEC records, matched by GovData Atlas" twice over names the SEC once, and us once. */
 function listSources(sources: string[]): string {
   const matched = sources.filter((name) => name.endsWith(MATCHED_BY_US));
   if (matched.length < 2) return sources.join(sources.some((name) => name.includes(',')) ? '; ' : ', ');

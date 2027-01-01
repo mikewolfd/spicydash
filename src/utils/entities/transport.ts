@@ -7,6 +7,7 @@ import {
   type FileMetaData,
 } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
+import { EQUIVALENT_CATALOG_ORIGINS } from '../../config/catalogUrls.ts';
 import { ENTITY_ID_RE } from '../../data/spicyEntitiesMeta.ts';
 import type {
   BoundedRangeReadOptions,
@@ -122,6 +123,13 @@ export function isAllowedProtocol(url: URL, allowLocalHttp: boolean): boolean {
   return false;
 }
 
+function isEquivalentOrigin(actualOrigin: string, expectedOrigin: string): boolean {
+  return (
+    actualOrigin === expectedOrigin ||
+    (EQUIVALENT_CATALOG_ORIGINS.has(actualOrigin) && EQUIVALENT_CATALOG_ORIGINS.has(expectedOrigin))
+  );
+}
+
 export function assertSameOriginUrl(
   urlStr: unknown,
   expectedOrigin: string,
@@ -144,7 +152,7 @@ export function assertSameOriginUrl(
   if (parsed.username || parsed.password) {
     throw new SpicyEntitiesClientError(`${label}: credentials in URL are forbidden`, 'security');
   }
-  if (parsed.origin !== expectedOrigin) {
+  if (!isEquivalentOrigin(parsed.origin, expectedOrigin)) {
     throw new SpicyEntitiesClientError(
       `${label}: cross-origin URL refused (got ${parsed.origin}, expected ${expectedOrigin})`,
       'security'

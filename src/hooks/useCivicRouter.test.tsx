@@ -403,7 +403,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
 
     const h1Page = await screen.findByRole('heading', { level: 1, name: 'Page not found' });
     assert.ok(h1Page);
-    assert.equal(document.title, 'Page not found · SpicyGov');
+    assert.equal(document.title, 'Page not found · GovData Atlas');
     assert.ok(await screen.findByRole('button', { name: /Go to home/i }));
     assert.ok(screen.queryByRole('button', { name: /Retry/i }) === null);
 
@@ -413,7 +413,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     });
     await waitFor(() => {
       assert.ok(screen.getByRole('heading', { level: 1, name: 'Topic not found' }));
-      assert.equal(document.title, 'Topic not found · SpicyGov');
+      assert.equal(document.title, 'Topic not found · GovData Atlas');
     });
     assert.ok(screen.queryByRole('button', { name: /Retry/i }) === null);
 
@@ -423,7 +423,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     });
     await waitFor(() => {
       assert.ok(screen.getByRole('heading', { level: 1, name: 'Dashboard not found' }));
-      assert.equal(document.title, 'Dashboard not found · SpicyGov');
+      assert.equal(document.title, 'Dashboard not found · GovData Atlas');
     });
     assert.ok(screen.queryByRole('button', { name: /Retry/i }) === null);
   });
@@ -433,44 +433,44 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     const topicsById = new Map(TEST_TOPICS.map((t) => [t.id, t]));
     const title = (insightId: string) =>
       resolveDocumentTitle({ kind: 'insight', insightId }, insightsById, topicsById);
-    assert.equal(title('federal-budget'), 'Federal budget, deficit and debt · SpicyGov');
-    assert.equal(title('supreme-court-cases'), 'Supreme Court cases and votes · SpicyGov');
+    assert.equal(title('federal-budget'), 'Federal budget, deficit and debt · GovData Atlas');
+    assert.equal(title('supreme-court-cases'), 'Supreme Court cases and votes · GovData Atlas');
     assert.equal(
       title('former-officials-and-data-flags'),
-      'Former officials in lobbying, and records that disagree · SpicyGov'
+      'Former officials in lobbying, and records that disagree · GovData Atlas'
     );
     const allTitles = PUBLISHED_DASHBOARDS.map((d) => title(d.id));
     assert.equal(new Set(allTitles).size, 28, 'every dashboard has its own title');
-    assert.ok(!allTitles.includes('Dashboard not found · SpicyGov'));
+    assert.ok(!allTitles.includes('Dashboard not found · GovData Atlas'));
     for (const t of TEST_TOPICS) {
       assert.equal(
         resolveDocumentTitle({ kind: 'topic', topicId: t.id }, insightsById, topicsById),
-        `${t.name} · SpicyGov`
+        `${t.name} · GovData Atlas`
       );
     }
     assert.equal(
       resolveDocumentTitle({ kind: 'dashboards' }, insightsById, topicsById),
-      'Dashboards · SpicyGov'
+      'Dashboards · GovData Atlas'
     );
     assert.equal(
       resolveDocumentTitle({ kind: 'topics' }, insightsById, topicsById),
-      'Topics · SpicyGov'
+      'Topics · GovData Atlas'
     );
     assert.equal(
       resolveDocumentTitle({ kind: 'activity' }, insightsById, topicsById),
-      'Recent activity · SpicyGov'
+      'Recent activity · GovData Atlas'
     );
     assert.equal(
       resolveDocumentTitle({ kind: 'home' }, insightsById, topicsById),
-      'SpicyGov · Search public federal records'
+      'GovData Atlas · Search public federal records'
     );
     assert.equal(
       resolveDocumentTitle({ kind: 'results', query: 'epa' }, insightsById, topicsById),
-      'Results for “epa” · SpicyGov'
+      'Results for “epa” · GovData Atlas'
     );
     assert.equal(
       resolveDocumentTitle({ kind: 'results', query: '' }, insightsById, topicsById),
-      'Search · SpicyGov'
+      'Search · GovData Atlas'
     );
   });
 

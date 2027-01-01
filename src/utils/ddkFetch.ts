@@ -2,7 +2,7 @@
  * Single shared server-side HTTP fetch helper for all DDK / SpicyGov requests.
  *
  * - Enforces an explicit HTTPS host allowlist
- * - Sends an explicit `User-Agent: SpicyGov/1.0` header while preserving `Range`
+ * - Sends an explicit `User-Agent: GovDataAtlas/1.0` header while preserving `Range`
  *   and all caller-supplied headers
  * - Handles timeouts and bounded retries with exponential backoff + jitter on
  *   transient CDN/egress errors (408, 409, 425, 429, 5xx) and AbortError timeouts
@@ -15,7 +15,7 @@
 import { ALLOWED_DDK_HOSTS, FOREIGN_AID_PAYMENTS_URL } from '../config/catalogUrls.ts';
 import { createStallGuard, readBodyChunks, type StallGuard } from './stallGuard.ts';
 
-export const SITE_USER_AGENT = 'SpicyGov/1.0';
+export const SITE_USER_AGENT = 'GovDataAtlas/1.0';
 export { ALLOWED_DDK_HOSTS };
 
 /** An attempt that keeps receiving data may run this many times longer than `timeoutMs`. */
@@ -55,7 +55,7 @@ export function assertAllowedDdkUrl(rawUrl: string): URL {
 }
 
 /**
- * Merges caller headers with the required `User-Agent: SpicyGov/1.0` header
+ * Merges caller headers with the required `User-Agent: GovDataAtlas/1.0` header
  * while strictly preserving `Range` and all other headers.
  */
 export function buildDdkRequestHeaders(existing?: HeadersInit): Headers {
@@ -267,7 +267,7 @@ async function readBoundedResponse(res: Response, guard: StallGuard, maxBytes: n
 /**
  * Bounded build-time probe fetch for URLs ALREADY validated by an explicit origin/host validator
  * (e.g. `validateEntityShardsBaseUrl` for custom staging origins or `allowLocalHttp` tests).
- * Enforces `User-Agent: SpicyGov/1.0`, `redirect: 'error'`, stall timeout, and body byte cap.
+ * Enforces `User-Agent: GovDataAtlas/1.0`, `redirect: 'error'`, stall timeout, and body byte cap.
  * Preserves caller `AbortError` while converting internal probe timeouts into plain timeout errors.
  */
 export async function probePrevalidatedUrl(

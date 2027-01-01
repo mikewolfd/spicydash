@@ -549,7 +549,7 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
   assert.match(populatedHtml, /ref_org:ct_0001234/);
   assert.match(populatedHtml, /data-assertion-basis="derived"/);
   // The words, without the markup that explains some of them
-  assert.match(populatedHtml.replace(/<[^>]+>/g, ''), /Worked out by SpicyGov/);
+  assert.match(populatedHtml.replace(/<[^>]+>/g, ''), /Worked out by GovData Atlas/);
   assert.match(populatedHtml, /64\.2%/);
   assert.match(populatedHtml, /through a loop/);
   assert.match(populatedHtml, /Acme Holding Shell LLC/);
@@ -905,7 +905,7 @@ test('parseEvidenceLocator and EvidenceReceiptList distinguish primary vs derive
 
   const archive = parseEvidenceLocator('objects/sha256/aa/' + 'a'.repeat(64));
   assert.equal(archive.sourceTag, 'Archive');
-  assert.ok(archive.href?.startsWith('https://data.spicygov.ai/spicyregs/raw/'));
+  assert.ok(archive.href?.startsWith('https://data.govdataatlas.com/spicyregs/raw/'));
 
   const rowOf = (table: string, key: string) => parseEvidenceLocator(`${table}@sha256:${'a'.repeat(64)}#${key}`);
   const subsidiary = rowOf('spicy-regs:pudl_ex21_subsidiaries', '{"child":"x","filing":"4904/0000004904-08-000022"}');

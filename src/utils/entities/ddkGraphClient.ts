@@ -14,7 +14,7 @@ import type {
   SixDegreesSearchResult,
 } from '../../types/spicyEntities.ts';
 import { RELATIONSHIP_GROUPS, relationshipGroupOf } from '../../data/connectionGroups.ts';
-import { DDK_GRAPH_API_URL } from '../../config/catalogUrls.ts';
+import { DDK_GRAPH_API_URL, DDK_VIEWER_ORIGINS } from '../../config/catalogUrls.ts';
 import { checkGraphAccess, isAllowedGraphApiUrl, postGraph, type GraphRequestOptions } from './graphRequest.ts';
 import { containsLead, creditsOf, provenanceOf, safeRecordTree } from './publicRecords.ts';
 import { countOf } from '../joinNames.ts';
@@ -69,14 +69,15 @@ const GRAPH_POLICY = Object.freeze({ blockConduitTransit: true, allowConduitEndp
 function graphEndpoint(url: string, action: 'paths' | 'neighbors') {
   const endpoint = new URL(url);
   const viewer = new URL(DDK_GRAPH_API_URL);
-  if (endpoint.origin === viewer.origin && /^\/v1\/graph\/(paths|neighbors)\/?$/.test(endpoint.pathname)) {
+  const isViewerOrigin = DDK_VIEWER_ORIGINS.has(endpoint.origin);
+  if (isViewerOrigin && /^\/v1\/graph\/(paths|neighbors)\/?$/.test(endpoint.pathname)) {
     endpoint.pathname = viewer.pathname;
   } else {
     // Direct workers put the operation in the path. The viewer takes it in the body.
     endpoint.pathname = endpoint.pathname.replace(/\/graph\/(paths|neighbors)\/?$/, `/graph/${action}`);
   }
   const legacy = endpoint.pathname.startsWith('/v1/graph/');
-  const isViewer = endpoint.origin === viewer.origin && endpoint.pathname === viewer.pathname;
+  const isViewer = isViewerOrigin && endpoint.pathname === viewer.pathname;
   return { href: endpoint.href, legacy, isViewer, fsgxPolicy: GRAPH_POLICY };
 }
 

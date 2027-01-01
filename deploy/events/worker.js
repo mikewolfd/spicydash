@@ -1,7 +1,7 @@
 /**
- * Shared privacy-preserving product telemetry Worker for the Civic Tech DC / SpicyGov web estate.
+ * Shared privacy-preserving product telemetry Worker for the GovData Atlas / Civic Tech DC web estate.
  *
- * Receives client beacons at `POST https://spicygov.ai/api/e`, validates origin, size, rate limits,
+ * Receives client beacons at `POST https://govdataatlas.com/api/e` (and legacy `spicygov.ai/api/e`), validates origin, size, rate limits,
  * and schema, scrubs accidental PII / URLs / ZIPs, and writes fixed-position rows into the
  * Cloudflare Workers Analytics Engine dataset `civic_product_events`.
  *
@@ -13,6 +13,9 @@ export const MAX_BODY_BYTES = 4096;
 export const MAX_BATCH_SIZE = 10;
 
 export const ORIGIN_TO_SITE = Object.freeze({
+  'https://govdataatlas.com': 'spicygov',
+  'https://catalog.govdataatlas.com': 'ddk',
+  'https://congress.govdataatlas.com': 'congress',
   'https://spicygov.ai': 'spicygov',
   'https://ddk.spicygov.ai': 'ddk',
   'https://congress.spicygov.ai': 'congress',

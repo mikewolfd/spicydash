@@ -34,6 +34,11 @@ export const SHARED_FETCH_HELPERS = new Set([
 ]);
 
 const CATALOG_HOST_PATTERNS = [
+  new RegExp(['data', 'govdataatlas', 'com'].join('\\.'), 'i'),
+  new RegExp(['catalog', 'govdataatlas', 'com'].join('\\.'), 'i'),
+  new RegExp(['congressional-data', 'govdataatlas', 'com'].join('\\.'), 'i'),
+  new RegExp(['civictechdc-data', 'govdataatlas', 'com'].join('\\.'), 'i'),
+  new RegExp(['dad', 'govdataatlas', 'com'].join('\\.'), 'i'),
   new RegExp(['data', 'spicygov', 'ai'].join('\\.'), 'i'),
   new RegExp(['ddk', 'spicygov', 'ai'].join('\\.'), 'i'),
   new RegExp(['congressional-data', 'spicygov', 'ai'].join('\\.'), 'i'),

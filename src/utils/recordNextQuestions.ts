@@ -1,5 +1,6 @@
 import { fromDefinitions } from '../data/recordDefinitions.ts';
 import { getRecordTypeLabel } from '../data/recordTypeLabels.ts';
+import { SITE_NAME } from '../data/siteName.ts';
 import type { LiveArchetypeDossier, NextQuestionLink } from '../types/entities.ts';
 import { DEFINED_RECORD_TYPES, type EntityArchetypeId } from '../types/navigation.ts';
 import type { DataTableSection } from '../types/visualizations.ts';
@@ -233,7 +234,7 @@ function pushFallbackQuestions(out: QuestionList, dossier: LiveArchetypeDossier)
   out.push(GENERAL_QUESTIONS[dossier.archetype]);
   if (out.items.length < MIN_QUESTIONS) {
     out.push({
-      question: `What other ${getRecordTypeLabel(dossier.archetype, 2)} are on SpicyGov?`,
+      question: `What other ${getRecordTypeLabel(dossier.archetype, 2)} are on ${SITE_NAME}?`,
       href: recordTypeHref(dossier.archetype),
       hint: 'Browse the whole list.',
     });

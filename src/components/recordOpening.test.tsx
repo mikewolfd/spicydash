@@ -91,7 +91,7 @@ describe('a record page that shows its heading first', () => {
 
     act(() => first.open(OPENING));
     assert.ok(screen.getByRole('heading', { level: 1, name: OPENING.title }));
-    assert.equal(document.title, `${OPENING.title} · SpicyGov`);
+    assert.equal(document.title, `${OPENING.title} · GovData Atlas`);
     assert.ok(screen.getByText('118th Congress (2023–2024)'));
     assert.ok(screen.getByText('118-hr-1'));
     assert.deepEqual(loadingLabels(), ['Loading the rest of this page…']);
@@ -121,7 +121,7 @@ describe('a record page that shows its heading first', () => {
 
     assert.match(screen.getByRole('alert').textContent ?? '', /Could not load the rest of this page/);
     assert.ok(screen.getByRole('heading', { level: 1, name: OPENING.title }));
-    assert.equal(document.title, `${OPENING.title} · SpicyGov`);
+    assert.equal(document.title, `${OPENING.title} · GovData Atlas`);
     assert.doesNotMatch(mainText(), NOT_LOADED);
 
     const retry = screen.getByRole('button', { name: 'Try again' });
@@ -139,7 +139,7 @@ describe('a record page that shows its heading first', () => {
     act(() => first.open(OPENING));
     await act(async () => first.finish({ ...PAGE, notFound: true }));
     assert.ok(await screen.findByRole('heading', { level: 1, name: /Record not found/ }));
-    assert.equal(document.title, 'Record not found · SpicyGov');
+    assert.equal(document.title, 'Record not found · GovData Atlas');
   });
 
   it('never puts the heading or the page of a record that was left over the next one', async () => {
@@ -155,6 +155,6 @@ describe('a record page that shows its heading first', () => {
     await act(async () => first.finish(PAGE));
     assert.ok(screen.getByRole('heading', { level: 1, name: next.title }));
     assert.ok(!screen.queryByText('Introduced'));
-    assert.equal(document.title, `${next.title} · SpicyGov`);
+    assert.equal(document.title, `${next.title} · GovData Atlas`);
   });
 });

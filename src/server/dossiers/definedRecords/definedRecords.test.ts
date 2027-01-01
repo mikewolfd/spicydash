@@ -190,7 +190,7 @@ describe('pages that come from a definition', () => {
     assert.equal(page.title, '5 U.S.C. 702: Right of review');
     assert.deepEqual(page.passage?.paragraphs, ['A person suffering legal wrong is entitled to review.']);
     assert.equal(factsOf(page).Title, 'Title 5, Government Organization and Employees');
-    assert.match(page.plainSummary ?? '', /SpicyGov has 2,534 lawsuits about a federal agency’s decision that cite it\.$/);
+    assert.match(page.plainSummary ?? '', /GovData Atlas has 2,534 lawsuits about a federal agency’s decision that cite it\.$/);
     assert.equal(tableOf(page, 'us-code-lawsuits')?.subtitle, 'The newest 1 of 2,534 federal court cases about agency decisions.');
     assert.equal(page.ddkTables?.[0].filterHint, "native_identifier = '/us/usc/t5/s702'");
     const ended = pageOf('usc-section', '22-usc-175', { key: '22-usc-175', body_text: '', heading: 'Omitted', status: 'omitted' }, { lawsuits: complete([]) });

@@ -287,8 +287,8 @@ test('a failed read, a missing mapping and an empty result are three different s
     lobbying: { state: 'loaded', total: { firmIncomeUsd: 0, inHouseExpensesUsd: 0, filings: 0 }, issues: [], periodStart: '', periodEnd: '' },
   });
   assert.match(empty.rules!, /No rules in the Federal Register are tagged/);
-  assert.match(empty.reports!, /No GAO reports on SpicyGov/);
-  assert.match(empty.lobbying!, /No lobbying reports on SpicyGov/);
+  assert.match(empty.reports!, /No GAO reports on GovData Atlas/);
+  assert.match(empty.lobbying!, /No lobbying reports on GovData Atlas/);
 });
 
 function page(rows: DataTableRow[]): DashboardExploreResponse {

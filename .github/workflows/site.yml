@@ -1,7 +1,7 @@
 name: Site
 
 # Builds the data and the site, and publishes them on GitHub Pages. The repository that holds
-# the address spicygov.ai (mikewolfd/spicygov) calls this every day. Here it runs after every
+# the address govdataatlas.com (mikewolfd/spicygov) calls this every day. Here it runs after every
 # merge and publishes a copy at this repository's own address, to look at before a release.
 #
 # The build stops when any part is missing, and the site that is up stays up.

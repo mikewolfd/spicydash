@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { AI_GUIDE_HREF } from '../../config/siteLinks';
+import { SITE_NAME } from '../../data/siteName';
 import type { AskAiStarter } from '../../types/askAi';
 import { AskAiButton } from './AskAiButton';
 
@@ -39,7 +40,7 @@ export function AskAiQuestions({ id, heading, children, questions }: AskAiQuesti
         {children ?? 'The data can answer far more than any one page shows. Use your AI app to explore it.'}{' '}
         Pick a question to get started, and we write the prompt for you.{' '}
         <a href={AI_GUIDE_HREF} className="font-medium text-link underline underline-offset-2">
-          How to use AI with SpicyGov
+          How to use AI with {SITE_NAME}
         </a>
       </p>
       <AskAiQuestionList questions={questions} className="mt-3" />

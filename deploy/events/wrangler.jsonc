@@ -5,7 +5,10 @@
   "compatibility_date": "2026-12-31",
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "spicygov.ai/api/e", "zone_name": "spicygov.ai" }],
+  "routes": [
+    { "pattern": "govdataatlas.com/api/e", "zone_name": "govdataatlas.com" },
+    { "pattern": "spicygov.ai/api/e", "zone_name": "spicygov.ai" }
+  ],
   "analytics_engine_datasets": [
     { "binding": "CIVIC_EVENTS", "dataset": "civic_product_events" }
   ],

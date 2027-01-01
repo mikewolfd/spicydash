@@ -1,3 +1,4 @@
+import { SITE_NAME } from '../../data/siteName.ts';
 import type {
   CivicDestination,
   EntityArchetypeId,
@@ -575,7 +576,7 @@ export function buildCatalogStatuses(params: {
   return [
     {
       id: 'spicygov',
-      title: 'SpicyGov core',
+      title: `${SITE_NAME} core`,
       releaseShortId: spicygovMan?.releaseShortId || 'live',
       tableCount: spicygovMan?.tableCount ?? 0,
       totalRows: spicygovMan?.totalRows ?? 0,

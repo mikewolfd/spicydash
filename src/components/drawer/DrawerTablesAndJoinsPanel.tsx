@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SITE_NAME } from '../../data/siteName';
 import type { DdkTableRef } from '../../types/navigation';
 import type {
   FederationNodeSummary,
@@ -65,7 +66,7 @@ export function DrawerTablesAndJoinsPanel({
             <div className="font-medium text-ink">{tableRef.plainRole}</div>
             {liveInfo ? (
               <div className="mt-1 text-xs text-ink-secondary tabular-nums">
-                SpicyGov · {formatRowCount(liveInfo.rowCount)} rows ·{' '}
+                {SITE_NAME} · {formatRowCount(liveInfo.rowCount)} rows ·{' '}
                 {formatBytesCompact(liveInfo.sizeBytes)} · {liveInfo.fileCount}{' '}
                 {liveInfo.fileCount === 1
                   ? 'Parquet file'

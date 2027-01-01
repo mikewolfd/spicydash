@@ -2,6 +2,7 @@ import type {
   ActivitySourceStatus,
   LiveActivityItem,
 } from '../../types/entities.ts';
+import { SITE_NAME } from '../../data/siteName.ts';
 import { joinNames } from '../../utils/joinNames.ts';
 import {
   filterRecentActivityWindow,
@@ -99,7 +100,7 @@ export function describeActivityScope(
   return [
     'We’ve included the newest records from a sampling of sources. This is not a full list of updates to all the data.',
     noneRecent.length > 0
-      ? `SpicyGov has nothing from the latest ${windowDays} days for ${joinNames(noneRecent)}.`
+      ? `${SITE_NAME} has nothing from the latest ${windowDays} days for ${joinNames(noneRecent)}.`
       : '',
     noneRecentInNewestRows.length > 0
       ? `The newest rows we read have nothing from the latest ${windowDays} days for ${joinNames(noneRecentInNewestRows)}.`

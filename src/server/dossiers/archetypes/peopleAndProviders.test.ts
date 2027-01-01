@@ -250,7 +250,7 @@ describe('member identity and seats', () => {
     assert.match(glanceOn('2027-01-02', '2027-01-02'), /represents Oklahoma in the House/);
     assert.equal(
       glanceOn('2027-01-06', '2027-01-02'),
-      'Al Smith, a Democrat, last represented Oklahoma in the House. That was in the 119th Congress, which ended on Jan 3, 2027. SpicyGov does not have the new Congress’s list of members yet.'
+      'Al Smith, a Democrat, last represented Oklahoma in the House. That was in the 119th Congress, which ended on Jan 3, 2027. GovData Atlas does not have the new Congress’s list of members yet.'
     );
     t.mock.timers.reset();
     t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2027-01-06T18:00:00Z') });

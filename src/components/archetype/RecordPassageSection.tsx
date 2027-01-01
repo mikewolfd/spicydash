@@ -1,3 +1,4 @@
+import { SITE_NAME } from '../../data/siteName';
 import type { RecordPassage } from '../../types/entities';
 import { Card } from '../ui/Card';
 import { ClampedCell } from '../ui/ClampedCell';
@@ -24,7 +25,7 @@ export function RecordPassageSection({ passage }: { passage: RecordPassage }) {
       </div>
       <p className="mt-3 text-sm text-ink-secondary">
         {credit}
-        {isCut && ' SpicyGov has only the beginning.'}
+        {isCut && ` ${SITE_NAME} has only the beginning.`}
         {isCut && more && (
           <>
             {' '}

@@ -1,4 +1,4 @@
-import { ENTITIES_PAGE_NAME } from '../../data/siteName';
+import { ENTITIES_PAGE_NAME, SITE_NAME } from '../../data/siteName';
 import { useCallback, useEffect, useState } from 'react';
 import { FileSearch, GitCompareArrows, Network } from 'lucide-react';
 import { SPICYENTITIES_PUBLICATION_URL } from '../../config/catalogUrls.ts';
@@ -272,12 +272,12 @@ function EntitiesSources({
       </p>
       {entityId && (
         <p className="mt-1 text-xs text-ink-muted">
-          SpicyGov ID: <span className="font-mono civic-id-wrap">{entityId}</span>
+          {SITE_NAME} ID: <span className="font-mono civic-id-wrap">{entityId}</span>
         </p>
       )}
       <ControlRow className="mt-3">
         <CopyCitation
-          source={{ publisher: 'SpicyGov', title: `${ENTITIES_PAGE_NAME}, from public filings` }}
+          source={{ publisher: SITE_NAME, title: `${ENTITIES_PAGE_NAME}, from public filings` }}
           coverage={`${version.toLowerCase()}, published ${published}`}
           title={title}
         />

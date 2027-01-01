@@ -62,22 +62,22 @@ describe('source coverage', () => {
   it('says how far back the records go and when they become steady', () => {
     assert.equal(
       describeSourceLead(GUIDE, coverage({ 1799: 1, 2023: 100, 2024: 100, 2025: 100, 2026: 50 }), ASOF),
-      'SpicyGov has 351 votes, from 1799 to Dec 21, 2026, but nothing for 1800 to 2022.'
+      'GovData Atlas has 351 votes, from 1799 to Dec 21, 2026, but nothing for 1800 to 2022.'
     );
     // One full year is not a steady record
     assert.equal(
       describeSourceLead(GUIDE, coverage({ 2015: 20, 2025: 41, 2026: 46 }), ASOF),
-      'SpicyGov has 107 votes, from 2015 to Dec 21, 2026, but nothing for 2016 to 2024.'
+      'GovData Atlas has 107 votes, from 2015 to Dec 21, 2026, but nothing for 2016 to 2024.'
     );
     assert.equal(
       describeSourceLead(GUIDE, coverage({ 2024: 7 }, { newest: '2024' }), ASOF),
-      'SpicyGov has 7 votes, all from 2024.'
+      'GovData Atlas has 7 votes, all from 2024.'
     );
-    assert.equal(describeSourceLead(GUIDE, coverage({}, { recordCount: 1 }), ASOF), 'SpicyGov has 1 vote.');
+    assert.equal(describeSourceLead(GUIDE, coverage({}, { recordCount: 1 }), ASOF), 'GovData Atlas has 1 vote.');
     // The one limit that dates cannot show is part of the opening
     assert.equal(
       describeSourceLead({ ...GUIDE, mainLimit: 'Only one chamber is covered.' }, coverage({ 2024: 7 }, { newest: '2024' }), ASOF),
-      'SpicyGov has 7 votes, all from 2024. Only one chamber is covered.'
+      'GovData Atlas has 7 votes, all from 2024. Only one chamber is covered.'
     );
   });
 

@@ -1,3 +1,4 @@
+import { SITE_NAME } from '../../../data/siteName.ts';
 import { usCodeCitationOf } from '../../../data/usCodeCitations.ts';
 import { US_CODE_TITLES } from '../../../data/usCodeTitles.ts';
 import { asRawString, asString as s } from '../../../utils/civicPrimitives.ts';
@@ -95,7 +96,7 @@ export const US_CODE_SECTION: PageSpec = {
     const count = lawsuitsOf(row);
     return [
       ENDED[s(row.status)] ?? `This is one section of the U.S. Code, which holds the general and permanent federal laws.`,
-      count > 0 ? `SpicyGov has ${countOf(count, 'lawsuit')} about a federal agency’s decision that ${count === 1 ? 'cites' : 'cite'} it.` : '',
+      count > 0 ? `${SITE_NAME} has ${countOf(count, 'lawsuit')} about a federal agency’s decision that ${count === 1 ? 'cites' : 'cite'} it.` : '',
     ].filter(Boolean).join(' ');
   },
   stats: ({ row }) =>
@@ -106,7 +107,7 @@ export const US_CODE_SECTION: PageSpec = {
             value: lawsuitsOf(row).toLocaleString('en-US'),
             numericValue: lawsuitsOf(row),
             targetSectionId: 'us-code-lawsuits',
-            plainNote: 'Federal court cases about agency decisions on SpicyGov.',
+            plainNote: `Federal court cases about agency decisions on ${SITE_NAME}.`,
             stafferNote: 'Rows of court_dockets whose cause names this title and section.',
           },
         ]

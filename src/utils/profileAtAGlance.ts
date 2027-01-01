@@ -4,6 +4,7 @@ import type { EntityArchetypeId } from '../types/navigation.ts';
 import type { LiveArchetypeDossier } from '../types/entities.ts';
 import type { GraphEdgeRecord } from '../types/graph.ts';
 import { getRecordTypeLabel } from '../data/recordTypeLabels.ts';
+import { SITE_NAME } from '../data/siteName.ts';
 import { US_STATE_BY_ABBR } from './districtParser.ts';
 import {
   completeStat,
@@ -195,7 +196,7 @@ function buildCourtAtAGlance(d: LiveArchetypeDossier): string {
     const nominees = countNoun(otherNominees, 'other person was', 'other people were');
     return [
       sitting ? `${capitalize(name)} has ${sitting} now serving.` : `${capitalize(name)} has no judge listed as now serving.`,
-      ` SpicyGov has records on ${countNoun(judges, isHighest ? 'justice' : 'judge')}${sitting ? ' in all, past and present' : ' from its past'}.${newest}`,
+      ` ${SITE_NAME} has records on ${countNoun(judges, isHighest ? 'justice' : 'judge')}${sitting ? ' in all, past and present' : ' from its past'}.${newest}`,
       nominees ? ` ${nominees} nominated but ${otherNominees === 1 ? 'has' : 'have'} no recorded service.` : '',
     ].join('');
   }
@@ -203,7 +204,7 @@ function buildCourtAtAGlance(d: LiveArchetypeDossier): string {
   const nominees = countNoun(otherNominees, 'person', 'people');
   if (nominees) return `${head} ${nominees} ${otherNominees === 1 ? 'was' : 'were'} nominated to it.`;
   if (edgesForRole(d, 'testified_representing', 'object').length > 0) return `${head} ${testimonySentence(d)}`;
-  return complete ? `${head} SpicyGov has no records on its judges or cases.` : head;
+  return complete ? `${head} ${SITE_NAME} has no records on its judges or cases.` : head;
 }
 
 /** Every count comes from the server total, or from a list known to hold every link. */
@@ -355,8 +356,8 @@ function buildJudgeAtAGlance(d: LiveArchetypeDossier): string {
   ]);
   const reports = countNoun(completeStat(d.stats, /financial disclosure/i), 'financial report');
   const disclosures = listed
-    ? ` The financial reports on SpicyGov list ${listed}.`
-    : reports ? ` SpicyGov has ${reports}, with no gifts or paid trips listed.` : '';
+    ? ` The financial reports on ${SITE_NAME} list ${listed}.`
+    : reports ? ` ${SITE_NAME} has ${reports}, with no gifts or paid trips listed.` : '';
   return `${d.title.trim()} ${role}${by}.${disclosures}`;
 }
 
@@ -391,7 +392,7 @@ function buildCommitteeAtAGlance(d: LiveArchetypeDossier): string {
   const lead = historical
     ? `${name} no longer exists${datesKnown ? `. It was active from ${starts[0].slice(0, 4)} to ${ends[ends.length - 1].slice(0, 4)}` : ''}.`
     : fullOldMatch && members
-      ? `${name} had ${members} in the ${fullOldMatch[1]}. SpicyGov does not have the new Congress’s committees yet.`
+      ? `${name} had ${members} in the ${fullOldMatch[1]}. ${SITE_NAME} does not have the new Congress’s committees yet.`
       : partialOldMatch && members
         ? `${name} lists ${members}, some still from the ${partialOldMatch[1]} because not all committees have updated yet.`
         : members ? `${name} has ${members}.` : `${name} is active. We have no list of its members.`;

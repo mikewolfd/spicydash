@@ -1,4 +1,5 @@
 import { cfrKeyOf } from '../../../data/cfrCitations.ts';
+import { SITE_NAME } from '../../../data/siteName.ts';
 import { countOf } from '../../../utils/joinNames.ts';
 import { findDocketNumbers } from '../../../data/docketNumbers.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
@@ -317,7 +318,7 @@ export function transformFederalRuleDossier(
               targetSectionId: matchedMeetings.length > 0 ? 'rule-oira-meetings' : undefined,
               plainNote:
                 notCovered && meetingSpan
-                  ? `SpicyGov has no meeting records outside ${describeLogYears(meetingSpan)}.`
+                  ? `${SITE_NAME} has no meeting records outside ${describeLogYears(meetingSpan)}.`
                   : 'Meetings that outside groups held with White House reviewers.',
               stafferNote: 'oira_meetings by rin (full table read).',
             },

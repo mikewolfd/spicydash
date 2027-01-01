@@ -34,6 +34,6 @@ test('an answer that is too long is refused with a reason', () => {
 
 test('the practice spam check is used only on a developer’s own machine', () => {
   assert.equal(botCheckKeyFor('localhost'), botCheckKeyFor('127.0.0.1'));
-  assert.notEqual(botCheckKeyFor('spicygov.ai'), botCheckKeyFor('localhost'));
-  assert.equal(botCheckKeyFor('mikewolfd.github.io'), botCheckKeyFor('spicygov.ai'));
+  assert.notEqual(botCheckKeyFor('govdataatlas.com'), botCheckKeyFor('localhost'));
+  assert.equal(botCheckKeyFor('mikewolfd.github.io'), botCheckKeyFor('govdataatlas.com'));
 });

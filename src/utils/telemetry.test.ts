@@ -48,15 +48,15 @@ function makeHarness(hostname = EVENTS_PROD_HOST, referrer = '') {
 }
 
 describe('telemetry prod-host gating', () => {
-  it('sends zero beacons on non-production hosts and sends plain-string JSON on spicygov.ai', () => {
+  it('sends zero beacons on non-production hosts and sends plain-string JSON on govdataatlas.com', () => {
     for (const blockedHost of [
       '',
       'localhost',
       '127.0.0.1',
       'mikewolfd.github.io',
-      'evil.spicygov.ai',
-      'spicygov.ai.evil.com',
-      'SPICYGOV.AI',
+      'evil.govdataatlas.com',
+      'govdataatlas.com.evil.com',
+      'GOVDATAATLAS.COM',
     ]) {
       const { client, sent } = makeHarness(blockedHost);
       assert.equal(client.isEnabled(), false, `${blockedHost} must be disabled`);
@@ -107,11 +107,11 @@ describe('telemetry prod-host gating', () => {
     assert.equal(isTelemetryEnabled(), false);
     stubEnv('mikewolfd.github.io', true);
     assert.equal(isTelemetryEnabled(), false);
-    stubEnv('evil.spicygov.ai', true);
+    stubEnv('evil.govdataatlas.com', true);
     assert.equal(isTelemetryEnabled(), false);
-    stubEnv('spicygov.ai', false);
+    stubEnv('govdataatlas.com', false);
     assert.equal(isTelemetryEnabled(), false);
-    stubEnv('spicygov.ai', true);
+    stubEnv('govdataatlas.com', true);
     assert.equal(isTelemetryEnabled(), true);
   });
 });
@@ -216,17 +216,17 @@ describe('scrubClientQuery PII/URL/ZIP scrubbing and civic negative controls', (
 
 describe('classifyReferrer and outbound actions', () => {
   it('classifies direct, internal, cross-site civic, and external referrers', () => {
-    assert.equal(classifyReferrer('spicygov.ai', ''), 'direct');
-    assert.equal(classifyReferrer('spicygov.ai', 'not-a-url'), 'direct');
-    assert.equal(classifyReferrer('spicygov.ai', 'https://spicygov.ai/#/topics'), 'internal');
+    assert.equal(classifyReferrer('govdataatlas.com', ''), 'direct');
+    assert.equal(classifyReferrer('govdataatlas.com', 'not-a-url'), 'direct');
+    assert.equal(classifyReferrer('govdataatlas.com', 'https://govdataatlas.com/#/topics'), 'internal');
     for (const host of CIVIC_CROSS_SITE_HOSTS) {
       assert.equal(
-        classifyReferrer('spicygov.ai', `https://${host}/some/page?q=1`),
+        classifyReferrer('govdataatlas.com', `https://${host}/some/page?q=1`),
         `cross_site:${host}`
       );
     }
     assert.equal(
-      classifyReferrer('spicygov.ai', 'https://www.gao.gov/products/gao-24-1'),
+      classifyReferrer('govdataatlas.com', 'https://www.gao.gov/products/gao-24-1'),
       'external:www.gao.gov'
     );
   });

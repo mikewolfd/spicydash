@@ -1,6 +1,6 @@
 # Civic Product Events Worker (`spicygov-events`)
 
-A zero-dependency Cloudflare Worker at `POST https://spicygov.ai/api/e` that collects cookieless, privacy-preserving product telemetry from Civic Tech DC / SpicyGov web apps and writes fixed-position rows to the Cloudflare Workers Analytics Engine dataset `civic_product_events`.
+A zero-dependency Cloudflare Worker at `POST https://govdataatlas.com/api/e` (also mounted at legacy `spicygov.ai/api/e`) that collects cookieless, privacy-preserving product telemetry from GovData Atlas and Civic Tech DC web apps and writes fixed-position rows to the Cloudflare Workers Analytics Engine dataset `civic_product_events`.
 
 ## Allowed Origins & Authoritative `site` Mapping
 
@@ -8,6 +8,9 @@ The Worker derives `site` (`blob2`) strictly from the verified `Origin` header. 
 
 | `Origin` | Recorded `site` (`blob2`) |
 | --- | --- |
+| `https://govdataatlas.com` | `spicygov` |
+| `https://catalog.govdataatlas.com` | `ddk` |
+| `https://congress.govdataatlas.com` | `congress` |
 | `https://spicygov.ai` | `spicygov` |
 | `https://ddk.spicygov.ai` | `ddk` |
 | `https://congress.spicygov.ai` | `congress` |

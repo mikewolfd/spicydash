@@ -1,4 +1,5 @@
 import { GitBranch, Link2, X } from 'lucide-react';
+import { SITE_NAME } from '../data/siteName';
 import { useDdkDrawerState } from '../hooks/useDdkDrawerState';
 import type { DdkTableRef } from '../types/navigation';
 import type {
@@ -73,7 +74,7 @@ export function DdkEtlDrawer({
               {federationGraph
                 ? `${federationGraph.catalogs.length} connected catalogs · ${federationGraph.nodeCount.toLocaleString('en-US')} tables · ${federationGraph.edgeCount.toLocaleString('en-US')} links between tables`
                 : liveDdkIndex
-                  ? `SpicyGov catalog · ${liveDdkIndex.tableCount.toLocaleString('en-US')} tables`
+                  ? `${SITE_NAME} catalog · ${liveDdkIndex.tableCount.toLocaleString('en-US')} tables`
                   : 'Public data files behind this page'}
               {!federationGraph && (catalogGraphLoading || federationLoading)
                 ? ' · Loading related tables…'

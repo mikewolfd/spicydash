@@ -1,5 +1,5 @@
 /** Where the report form sends what a reader writes: the small Worker in deploy/reports. */
-export const REPORT_FORM_URL = 'https://spicygov.ai/api/report';
+export const REPORT_FORM_URL = 'https://govdataatlas.com/api/report';
 
 /** Cloudflare Turnstile, which checks that a person is sending the form. */
 export const BOT_CHECK_SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';

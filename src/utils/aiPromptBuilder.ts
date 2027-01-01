@@ -1,4 +1,5 @@
 import { AI_CATALOG_URL, AI_SKILL_URL, DDK_DATA_ORIGIN } from '../config/catalogUrls.ts';
+import { SITE_NAME } from '../data/siteName.ts';
 
 
 /** Questions the public tables can answer, for people who are not sure what to ask. */
@@ -82,15 +83,15 @@ const isAboutComments = (question: string): boolean => /\bcomment(?:s|ed|ers?|in
  * The question comes last, so that a reader who left it blank can type it after pasting.
  */
 export function buildAskAiPrompt(question: string): string {
-  return `Use SpicyGov's public data to answer my question about the U.S. government, and every question I ask after it in this chat. My first question is at the end.
+  return `Use ${SITE_NAME}'s public data to answer my question about the U.S. government, and every question I ask after it in this chat. My first question is at the end.
 
 These rules hold for the whole chat, not only for your first answer:
-- Take every fact and figure from SpicyGov's files. For each new question, go back to the list of tables and query the files again. Don't switch to web search, other websites or your memory.
+- Take every fact and figure from ${SITE_NAME}'s files. For each new question, go back to the list of tables and query the files again. Don't switch to web search, other websites or your memory.
 - If you can't open the list or a file, say so and stop.
 - If the files can't answer a question, say what is missing. Then ask me before you look anywhere else, and mark whatever comes from there.
 - You can add up, compare and group what you find. Don't add background, or a reason for a number, unless a table states it. "The tables don't say why" is a good answer.
 - Before each new question, open ${AI_SKILL_URL} again. It is a skill, a short file on how to read these tables. If you can't open it, keep to the rules here.
-- End each answer with a line that starts "From SpicyGov:" and names the tables you used.
+- End each answer with a line that starts "From ${SITE_NAME}:" and names the tables you used.
 
 The list of tables is a JSON file of about 2 MB. Download it and read it with code:
 ${AI_CATALOG_URL}

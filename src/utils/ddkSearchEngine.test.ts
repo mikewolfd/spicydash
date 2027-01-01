@@ -403,7 +403,7 @@ describe('live catalog routing', () => {
       assert.equal(candidates.length, 2, dataset);
       for (const { match } of candidates) {
         const url = new URL(match.externalUrl!);
-        assert.equal(url.origin + url.pathname, 'https://ddk.spicygov.ai/table');
+        assert.equal(url.origin + url.pathname, 'https://catalog.govdataatlas.com/table');
         assert.deepEqual(Object.fromEntries(url.searchParams), { catalog: 'spicygov', dataset, find, is: value });
         assert.match(match.archetypeLabel, /^CBO /);
         assert.equal(match.externalLabel, 'Open source table');
@@ -446,7 +446,7 @@ describe('live catalog routing', () => {
       }
       const url = new URL(match.externalUrl!);
       const [field, value] = dataset === 'state-comments' ? ['comment_id', '86343'] : Object.entries(primaryKey)[0];
-      assert.equal(url.origin + url.pathname, 'https://ddk.spicygov.ai/table');
+      assert.equal(url.origin + url.pathname, 'https://catalog.govdataatlas.com/table');
       assert.deepEqual(Object.fromEntries(url.searchParams), { catalog: catalogId, dataset, find: field, is: value });
     }
     const native = normalizeDdkSearchResponse({ results: [
@@ -557,7 +557,7 @@ describe('catalog profile keys and table links', () => {
     for (const [i, { match }] of candidates.entries()) {
       const { dataset, catalogId, primaryKey } = results[i].locator;
       const link = new URL(match.externalUrl!);
-      assert.equal(link.origin + link.pathname, 'https://ddk.spicygov.ai/table');
+      assert.equal(link.origin + link.pathname, 'https://catalog.govdataatlas.com/table');
       assert.equal(link.searchParams.get('catalog'), catalogId);
       assert.equal(link.searchParams.get('dataset'), dataset);
       assert.equal(link.searchParams.get('is'), String(primaryKey[link.searchParams.get('find')!]));

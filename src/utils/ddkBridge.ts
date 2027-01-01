@@ -16,6 +16,7 @@ import {
   DDK_DATA_ORIGIN,
   DDK_POINTER_URL,
 } from '../config/catalogUrls.ts';
+import { SITE_NAME } from '../data/siteName.ts';
 import { fetchApiJson, type FetchApiJsonOptions } from './api.ts';
 import { exactCsvCell, tableForCsv, writeCsv } from './tableCsv.ts';
 import { TtlCache } from './ttlCache.ts';
@@ -470,7 +471,7 @@ function buildDownloadCommand(
   fileCount: number,
   icebergUrl?: string
 ): string {
-  const browse = `# Browse the SpicyGov Data Catalog at ${DDK_CATALOG_WEB_URL}`;
+  const browse = `# Browse the ${SITE_NAME} Data Catalog at ${DDK_CATALOG_WEB_URL}`;
   if (parquetUrls.length === 0) {
     return `# This table is published through Iceberg. Use the SQL or Python query to read it:
 # ${icebergUrl}

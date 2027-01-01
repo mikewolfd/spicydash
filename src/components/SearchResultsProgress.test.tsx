@@ -93,7 +93,7 @@ describe('Progressive results and editions', () => {
     await waitFor(() => assert.ok(suggestions.getByText('Michael MacCracken')));
     const record = within(screen.getByRole('main')).getByRole('link', { name: /Michael MacCracken/ });
     assert.equal(record.getAttribute('href'),
-      'https://ddk.spicygov.ai/table?catalog=congressional-tech&dataset=witnesses&find=witness_key&is=witness-42');
+      'https://catalog.govdataatlas.com/table?catalog=congressional-tech&dataset=witnesses&find=witness_key&is=witness-42');
     assert.doesNotMatch(document.body.textContent ?? '', /Federal agency number (9|10)|Searching more public records/);
     assert.equal(requests, 1);
   });

@@ -23,7 +23,7 @@ const serve = (value: unknown): typeof fetch => async () => Response.json(value)
 test('a historical path request nests policy and skips direct links even if the server returns them', async () => {
   const result = await queryDdkGraphPaths(GRAPH_PATHS_URL, { ...options, maxHops: 10, minHops: 2, asOfYear: 2024 }, {
     fetchImpl: async (url, init) => {
-      assert.equal(String(url), 'https://ddk.spicygov.ai/api/graph');
+      assert.equal(String(url), 'https://catalog.govdataatlas.com/api/graph');
       assert.equal(init?.method, 'POST');
       assert.deepEqual(JSON.parse(String(init.body)), {
         action: 'paths', catalogId: 'spicyentities', start: { dataset: 'organizations', key: ['org:first'] }, target: { dataset: 'organizations', key: ['org:last'] },
@@ -359,7 +359,7 @@ test('the viewer returns neighbors as direct hops, with a cursor and no hidden d
   const result = await queryDdkGraphNeighbors(GRAPH_PATHS_URL, node, {
     catalogId: 'congressional-tech', limit: 3,
     fetchImpl: async (url, init) => {
-      assert.equal(String(url), 'https://ddk.spicygov.ai/api/graph');
+      assert.equal(String(url), 'https://catalog.govdataatlas.com/api/graph');
       const request = JSON.parse(String(init?.body));
       assert.equal(request.catalogId, 'congressional-tech');
       assert.equal(request.action, 'neighbors');

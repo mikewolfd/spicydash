@@ -1,3 +1,4 @@
+import { SITE_NAME } from '../../../data/siteName.ts';
 import { asOptionalNumber, asRawString, asString as s, truncateText } from '../../../utils/civicPrimitives.ts';
 import { countOf } from '../../../utils/joinNames.ts';
 import type { LookupTable } from '../../core/lookupFiles.ts';
@@ -90,7 +91,7 @@ function ruleProgress({ related }: PageRecord): string {
   const [proposal] = datesOf('proposed rule');
   const rule = datesOf('rule').find((date) => !proposal || date >= proposal);
   if (proposal && rule) return `The agency proposed a rule in this docket on ${dayOf(proposal)} and published a final one on ${dayOf(rule)}.`;
-  if (proposal) return `The agency proposed a rule in this docket on ${dayOf(proposal)}. SpicyGov has no final rule from it.`;
+  if (proposal) return `The agency proposed a rule in this docket on ${dayOf(proposal)}. ${SITE_NAME} has no final rule from it.`;
   return rule ? `The agency published a rule from this docket on ${dayOf(rule)}.` : '';
 }
 
@@ -120,7 +121,7 @@ export const DOCKET: PageSpec = {
         ? 'An agency keeps the papers of one rule in this docket on Regulations.gov.'
         : 'An agency keeps the papers of one matter, such as a petition or a notice, in this docket on Regulations.gov.'),
       open ? `You can comment on it until ${dayOf(open.closes)}.` : '',
-      related.counts.coverage.state === 'failed' ? '' : count > 0 ? `SpicyGov has ${countOf(count, 'public comment')} on it.` : 'SpicyGov has no public comments on it.',
+      related.counts.coverage.state === 'failed' ? '' : count > 0 ? `${SITE_NAME} has ${countOf(count, 'public comment')} on it.` : `${SITE_NAME} has no public comments on it.`,
     ].filter(Boolean).join(' ');
   },
   passage: ({ row }) =>

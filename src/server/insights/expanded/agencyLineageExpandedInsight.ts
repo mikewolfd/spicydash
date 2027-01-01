@@ -1,3 +1,4 @@
+import { SITE_NAME } from '../../../data/siteName.ts';
 import { isRecentChange, listAgencies, RECENT_CHANGE_NOTE } from '../../../utils/agencyChanges.ts';
 import type { ComparisonPoint } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
@@ -67,7 +68,7 @@ export function hydrateAgencyLineageInsight(
   const headline = newest
     ? `The newest of ${reorganizations.length} recorded reorganizations moves the work of ${listAgencies(newest.from)} to ${listAgencies(newest.to)}. It is dated ${formatShortDate(newest.date)}`
     : `${agencyCount} current and former federal agencies`;
-  const summary = `SpicyGov has ${scope}. This is not a full history of agency changes.${newest && isRecentChange(newest.date) ? ` ${RECENT_CHANGE_NOTE}` : ''}`;
+  const summary = `${SITE_NAME} has ${scope}. This is not a full history of agency changes.${newest && isRecentChange(newest.date) ? ` ${RECENT_CHANGE_NOTE}` : ''}`;
 
   return {
     ...base,
