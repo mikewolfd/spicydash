@@ -2,6 +2,8 @@
  * Unified multi-catalog merge, verified mirror deduplication, and repeat-title damping
  * for live DDK search candidates combined with local `siteSearch` matches.
  */
+import { CFR_KEY, toCfrKey } from '../data/cfrCitations.ts';
+import { RECORD_DEFINITIONS } from '../data/recordDefinitions.ts';
 import type { LiveSearchMatch } from '../types/entities.ts';
 import { isFiniteNumber, isPlainRecord } from './entities/transport.ts';
 import { safeRecordTree } from './entities/publicRecords.ts';
@@ -40,8 +42,19 @@ const VERIFIED_MIRROR_DATASET_CANONICAL: Readonly<Record<string, string>> = {
   documents: 'documents',
 };
 
+/** Extra public fields on a live card. Local search results can omit all of them. */
+export interface DdkSearchMatch extends LiveSearchMatch {
+  stage?: string;
+  agency?: string;
+  excerpt?: string;
+  updatedAt?: string;
+  asOfDate?: string;
+  dateKind?: string;
+  sourceUrl?: string;
+}
+
 export interface DdkSearchRowCandidate {
-  match: RankableSearchMatch;
+  match: RankableSearchMatch & DdkSearchMatch;
   score: number;
   coverageLabel: string;
   recencyPolicy?: 'none';
@@ -61,7 +74,37 @@ function normalizeDatasetKey(dataset: string | undefined): string {
   return dataset ? dataset.trim().toLowerCase().replaceAll('_', '-') : '';
 }
 
-export function crossCatalogMirrorKey(match: Pick<LiveSearchMatch, 'catalog' | 'dataset' | 'key'>): string | null {
+type SearchIdentity = Pick<LiveSearchMatch, 'catalog' | 'dataset' | 'key'>;
+
+/** These sources identify one record even within a catalog. Never join on a title. */
+function sharedRecordKey(match: SearchIdentity): string | null {
+  const dataset = normalizeDatasetKey(match.dataset);
+  const key = match.key.trim().toLowerCase();
+  if (match.catalog === 'refspec' && (dataset === 'atlas-concepts' || dataset === 'cfr-parts')) {
+    // Atlas uses a resource URN. The parts table uses the title and part columns.
+    const [title, part, extra] = key.startsWith('urn:ref:cfr-part:')
+      ? key.slice('urn:ref:cfr-part:'.length).split(':') : key.split('::');
+    const id = part && !extra ? toCfrKey(title, part) : key;
+    return CFR_KEY.test(id) ? `cfr-part:${id}` : null;
+  }
+  if ((match.catalog === 'spicygov' && dataset === 'congress-bills') ||
+      (match.catalog === 'congressional-tech' && dataset === 'bills')) {
+    const bill = parseStructuredQuery(key.split('::')[0]);
+    return bill.kind === 'bill_key' ? `bill-diff:${bill.canonical}` : null;
+  }
+  if (match.catalog === 'spicygov' && dataset === 'crs-reports') {
+    const report = key.split('::')[0];
+    return RECORD_DEFINITIONS['crs-report'].keyShape.test(report) ? `crs-report:${report}` : null;
+  }
+  return null;
+}
+
+export function crossCatalogMirrorKey(match: SearchIdentity): string | null {
+  // A local ID pin already uses the archetype and stable ID before the live dataset arrives.
+  return sharedRecordKey(match) ?? catalogPairKey(match);
+}
+
+function catalogPairKey(match: SearchIdentity): string | null {
   if (!OVERLAPPING_CATALOG_PAIR.has(match.catalog)) return null;
   const dataset = normalizeDatasetKey(match.dataset);
   const canonicalDataset = Object.hasOwn(VERIFIED_MIRROR_DATASET_CANONICAL, dataset)
@@ -140,9 +183,10 @@ function utcSearchDay(value?: string | Date): number {
   return time ? Math.floor(Date.parse(date + 'T' + time + (zone ?? 'Z')) / DAY_MS) : day / DAY_MS;
 }
 
-/** Keep the public date at day or year precision, using the same UTC day as ranking. */
+/** Preserve partial dates and use the same UTC day as ranking for timestamps. */
 export function searchPublicationDay(value: string): string | undefined {
-  if (value.length <= 10) return value || undefined;
+  if (!value) return undefined;
+  if (/^\d{4}(?:-(?:0[1-9]|1[0-2]))?$/.test(value)) return value;
   const day = utcSearchDay(value);
   return Number.isFinite(day) ? new Date(day * DAY_MS).toISOString().slice(0, 10) : undefined;
 }
@@ -186,8 +230,21 @@ export function compareLiveEntries(a: RankedEntry, b: RankedEntry): number {
     cmpNum(a.dampedLiveScore, b.dampedLiveScore) || compareBaseScore(a, b);
 }
 
-function withEditionInfo(match: LiveSearchMatch, source?: LiveSearchMatch): LiveSearchMatch {
-  if (!source || match === source || (!source.groupSize && source.duplicateCount === undefined)) return match;
+function hasCardDetails(match: DdkSearchMatch) {
+  return Boolean(match.date || match.updatedAt || match.asOfDate || match.stage || match.agency || match.excerpt || match.sourceUrl);
+}
+
+function withRecordDetails(match: DdkSearchMatch, source?: DdkSearchMatch): DdkSearchMatch {
+  if (!source || match === source) return match;
+  // A local ID or an Atlas topic can win the link while only the live copy
+  // supplies its evidence. Keep dates and text together from a single edition.
+  const localId = match.identifierMatched && !match.dataset;
+  const atlasPart = match.dataset === 'atlas-concepts' && source.dataset === 'cfr-parts';
+  if ((localId || atlasPart) && !hasCardDetails(match) && hasCardDetails(source)) {
+    const { date, dateKind, updatedAt, asOfDate, stage, agency, excerpt, sourceUrl, subtitle } = source;
+    match = { ...match, date, dateKind, updatedAt, asOfDate, stage, agency, excerpt, sourceUrl, subtitle };
+  }
+  if (!source.groupSize && source.duplicateCount === undefined) return match;
   const counts = (source.duplicateCount ?? -1) > (match.duplicateCount ?? -1) ? source : match;
   return {
     ...match,
@@ -201,7 +258,7 @@ function withEditionInfo(match: LiveSearchMatch, source?: LiveSearchMatch): Live
 
 /** Carry evidence across a change of link, including mirrors outside the newest result window. */
 export function retainSearchEvidence(match: LiveSearchMatch, previous: LiveSearchMatch): LiveSearchMatch {
-  const updated = withEditionInfo(match, previous);
+  const updated = withRecordDetails(match, previous);
   return previous.credits?.length ? { ...updated, credits: mergeCreditsList(updated.credits, previous.credits) } : updated;
 }
 
@@ -257,7 +314,8 @@ function* catalogTurns(entries: readonly LiveEntry[], atCap: (match: LiveSearchM
 }
 
 /**
- * Places local IDs, live primary and secondary IDs, then local aliases and names first. Verified spicygov/spicyregs mirrors deduplicate (preferring native dossiers
+ * Places local IDs, live primary and secondary IDs, then local aliases and names first.
+ * Verified mirrors deduplicate (preferring native dossiers
  * over external table links), repeated titles are damped after pinned/withheld removal, and live
  * results use calibrated tiers or legacy relevance under a soft per-catalog cap. Unpinned local
  * matches take turns against up to `K` live hits (capped at 4) so partial local hits cannot crowd
@@ -267,7 +325,7 @@ export function mergeSearchMatchesSafely(
   fallbackMatches: readonly LiveSearchMatch[],
   liveCandidates: readonly DdkSearchRowCandidate[],
   options: MergeSearchOptions = {}
-): LiveSearchMatch[] {
+): DdkSearchMatch[] {
   const limit = Math.max(1, options.limit ?? DEFAULT_LIVE_LIMIT);
   const maxPerCatalog = Math.max(4, options.maxPerCatalog ?? DEFAULT_MAX_PER_CATALOG);
   const dampRepeatedTitles = options.dampRepeatedTitles ?? true;
@@ -275,18 +333,18 @@ export function mergeSearchMatchesSafely(
   const normQ = query ? normalizeAliasKey(query) : '';
   const seen = new Set<string>();
   const seenMergedMirrors = new Map<string, string>();
-  const merged: LiveSearchMatch[] = [];
+  const merged: DdkSearchMatch[] = [];
   const catalogCounts = new Map<string, number>();
 
-  // Only SpicyEntities people and organizations share their identity with
-  // local profiles. Other tables can reuse the same key for different records.
+  // Only SpicyEntities profiles join local profiles by bare ID.
+  // Other records need a verified table or archetype as well.
   const profiles = new Map(fallbackMatches.filter((m) =>
     !m.externalUrl && /^(org|person):/i.test(m.key) && safeRecordTree(m)
   ).map((m) => [m.key.toLowerCase(), m]));
   const resultKey = (m: LiveSearchMatch) => {
     const id = m.key.toLowerCase();
     if ((!m.externalUrl || m.catalog === 'spicyentities') && profiles.has(id)) return id;
-    return searchResultKey(m);
+    return sharedRecordKey(m) ?? searchResultKey(m);
   };
   const activeCredits = new Map<string, NonNullable<LiveSearchMatch['credits']>>();
   const seenLiveById = new Map<string, LiveEntry>();
@@ -302,13 +360,13 @@ export function mergeSearchMatchesSafely(
     const native = profiles.get(recKey) ?? candidate;
     const live = seenLiveById.get(recKey);
     const source = live?.item.match;
-    const match = toPublicSearchMatch(withEditionInfo(native, source));
+    const match = toPublicSearchMatch(withRecordDetails(native, source));
     if (live?.positive && live.tier === 0) match.liveIdMatch = true;
     if (source?.dataset && !match.dataset && source.catalog === match.catalog) {
       match.dataset = source.dataset;
       match.graphKey = source.graphKey;
     }
-    const mirrorKey = crossCatalogMirrorKey(match);
+    const mirrorKey = catalogPairKey(match);
     if (mirrorKey && seenMergedMirrors.has(mirrorKey) && seenMergedMirrors.get(mirrorKey) !== match.catalog) {
       return false;
     }
@@ -339,7 +397,7 @@ export function mergeSearchMatchesSafely(
   // Both maps and the ordered list refer to this entry. Replace all its ranking
   // signals together, then restore base order before counting repeated titles.
   function replaceNative(existing: LiveEntry, incoming: LiveEntry) {
-    const match = withEditionInfo(incoming.item.match, existing.item.match);
+    const match = withRecordDetails(incoming.item.match, existing.item.match);
     Object.assign(existing, incoming, { item: { ...incoming.item, match } });
     replaced = true;
   }
@@ -351,11 +409,11 @@ export function mergeSearchMatchesSafely(
       const current = existingById.item.match;
       const incoming = entry.item.match;
       if (preferNativeMatch(current, incoming)) replaceNative(existingById, entry);
-      else existingById.item = { ...existingById.item, match: withEditionInfo(current, incoming) };
+      else existingById.item = { ...existingById.item, match: withRecordDetails(current, incoming) };
       recordCredits(recKey, incoming.credits);
       continue;
     }
-    const mirrorKey = crossCatalogMirrorKey(entry.item.match);
+    const mirrorKey = catalogPairKey(entry.item.match);
     const existingMirror = mirrorKey ? seenMirrors.get(mirrorKey) : undefined;
     if (existingMirror && existingMirror.item.match.catalog !== entry.item.match.catalog) {
       const oldRecKey = resultKey(existingMirror.item.match);
@@ -370,7 +428,7 @@ export function mergeSearchMatchesSafely(
         seenLiveById.delete(oldRecKey);
         seenLiveById.set(recKey, existingMirror);
       } else {
-        existingMirror.item = { ...existingMirror.item, match: withEditionInfo(existingMirror.item.match, entry.item.match) };
+        existingMirror.item = { ...existingMirror.item, match: withRecordDetails(existingMirror.item.match, entry.item.match) };
         recordCredits(oldRecKey, entry.item.match.credits);
       }
       continue;
@@ -397,7 +455,7 @@ export function mergeSearchMatchesSafely(
   const eligible = (entry: LiveEntry) => {
     const recKey = resultKey(entry.item.match);
     if (seen.has(recKey)) return false;
-    const mirrorKey = crossCatalogMirrorKey(entry.item.match);
+    const mirrorKey = catalogPairKey(entry.item.match);
     return !(mirrorKey && seenMergedMirrors.has(mirrorKey) && seenMergedMirrors.get(mirrorKey) !== entry.item.match.catalog);
   };
   // IDs are already in base order and never receive a title discount.

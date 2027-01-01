@@ -179,6 +179,12 @@ async function requestCatalog(
   let res = await ask();
   if (!res.redirected && BRIEF_OUTAGE.has(res.status)) {
     await discardBody(res);
+    // Grouping can fail even when the catalog can still return individual rows.
+    // Keep the retry local to this source, including any subsequent GET fallback.
+    if (res.status === 503 && !useSuperIndex && target.searchParams.get('collapseGroups') === 'true') {
+      target.searchParams.set('collapseGroups', 'false');
+      if (body) body.collapseGroups = false;
+    }
     const ceiling = Math.max(0, Math.min(DEFAULT_RETRY_DELAY_MS, options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS));
     await waitForRetry(Math.round(ceiling * (0.5 + Math.random() * 0.5)), deadline);
     res = await ask();

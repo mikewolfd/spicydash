@@ -4,6 +4,7 @@ import { lazy, type ReactNode, Suspense, useState } from 'react';
 import { ChevronDown, ChevronUp, ExternalLink as ExternalLinkIcon, RotateCcw } from 'lucide-react';
 import type { EntityArchetypeId } from '../../types/navigation';
 import type { LiveSearchMatch } from '../../types/entities';
+import type { DdkSearchMatch } from '../../utils/ddkSearchMerge';
 import {
   formatDisplayRecordTitle,
   getArchetypeVisual,
@@ -310,9 +311,41 @@ export function isClearTopMatch(match: LiveSearchMatch, query: string): boolean 
   return queryWords.length > 0 && queryWords.every((word) => titleWords.has(word));
 }
 
+const STAGE_LABELS = new Map([
+  ['final', 'Final Rule'], ['finalrule', 'Final Rule'],
+  ['proposed', 'Proposed Rule'], ['proposedrule', 'Proposed Rule'],
+  ['withdrawn', 'Withdrawn'], ['correction', 'Correction'], ['notice', 'Notice'],
+  ['statute', 'Statute'], ['cfr', 'CFR'],
+]);
+
+function RecordDetails({ match }: { match: DdkSearchMatch }) {
+  const stage = STAGE_LABELS.get(match.stage?.toLowerCase().replace(/[-_\s]/g, '') ?? '');
+  const detail = match.subtitle !== match.excerpt && match.subtitle !== match.archetypeLabel && match.subtitle;
+  const line = [detail, match.updatedAt && `Updated ${match.updatedAt}`, match.asOfDate && `As of ${match.asOfDate}`]
+    .filter(Boolean).join(' · ');
+  return (
+    <>
+      {(stage || match.agency) && (
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-secondary">
+          {stage && <StatusBadge tone="info" inControl>{stage}</StatusBadge>}
+          {match.agency && <span className="wrap-anywhere">{match.agency}</span>}
+        </div>
+      )}
+      {line && <div className="mt-1 text-xs text-ink-secondary">{line}</div>}
+      {match.excerpt && <p className="mt-2 line-clamp-3 wrap-anywhere text-sm text-ink">{match.excerpt}</p>}
+    </>
+  );
+}
+
+function PrimarySourceLink({ url, title }: { url: string; title: string }) {
+  const host = new URL(url).hostname;
+  const label = /\.(gov|mil)$/.test(host) ? 'Official source' : `Source at ${host}`;
+  return <ExternalLink href={url} compact label={label} ariaLabel={`${label} for ${title}`} />;
+}
+
 interface DirectoryMatchCardProps {
   related?: ReactNode;
-  match: LiveSearchMatch;
+  match: DdkSearchMatch;
   rank: number;
   onExpandCollapsedGroups?: () => void;
   /** The clear best match takes the whole row and larger type. */
@@ -327,7 +360,7 @@ function DirectoryMatchCard({ match, rank, related, isTop = false, onOpenArchety
   const displayTitle = formatDisplayRecordTitle(match.title);
   // Some matches open a page of this site that is not a profile, such as a filtered dashboard
   const isInternalUrl = Boolean(match.externalUrl?.startsWith('#/'));
-  const hasRelated = Boolean(related) || Boolean(match.relatedLabel && match.relatedHref) ||
+  const hasRelated = Boolean(related || match.sourceUrl) || Boolean(match.relatedLabel && match.relatedHref) ||
     Boolean(onExpandCollapsedGroups && (match.duplicateCount ?? 0) > 0);
   const linkClass = hasRelated ? MATCH_CARD_BODY_CLASS : isTop ? TOP_MATCH_CARD_CLASS : MATCH_CARD_CLASS;
 
@@ -348,7 +381,7 @@ function DirectoryMatchCard({ match, rank, related, isTop = false, onOpenArchety
           <TitleText text={displayTitle} />
         </div>
         <RecordCredits credits={match.credits} />
-        <div className="mt-1 text-xs text-ink-secondary">{match.subtitle}</div>
+        <RecordDetails match={match} />
         <MatchReason match={match} />
       </div>
       <div className="mt-3 pt-2 border-t border-line-subtle flex items-center justify-between text-xs">
@@ -416,6 +449,7 @@ function DirectoryMatchCard({ match, rank, related, isTop = false, onOpenArchety
     >
       {cardLink}
       <div className="border-t border-line-subtle px-4 py-2">
+        {match.sourceUrl && <PrimarySourceLink url={match.sourceUrl} title={displayTitle} />}
         <RelatedRecordLink match={match} />
         <RelatedEditions match={match} onExpand={onExpandCollapsedGroups} />
         {related}

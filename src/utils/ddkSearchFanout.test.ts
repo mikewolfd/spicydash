@@ -266,6 +266,69 @@ test('a viewer rejecting the pinned descriptor gets a single GET fallback, witho
   }
 });
 
+test('quoted and code searches recover all six catalogs when only ungrouped reads work', async () => {
+  for (const query of ['"clean water"', 'CMS-2442-F']) {
+    const calls = new Map<string, string[]>();
+    const engine = createDdkSearchEngine({
+      fallback, retryDelayMs: 0,
+      fetchImpl: async (input) => {
+        const params = new URL(String(input)).searchParams;
+        const catalog = catalogOf(input);
+        const grouped = params.get('collapseGroups')!;
+        calls.set(catalog, [...(calls.get(catalog) ?? []), grouped]);
+        return grouped === 'false' && params.get('q') === query && params.get('useSuperIndex') === 'false'
+          ? Response.json({ rows: [bill(catalog)] }) : new Response(null, { status: 503 });
+      },
+    });
+    const answer = await engine.search(query, { exact: false });
+    assert.equal(calls.size, 6);
+    assert.equal(answer.matches.length, 6);
+    assert.ok(!answer.degraded);
+    for (const [catalog, flags] of calls) {
+      assert.deepEqual(flags, ['true', 'false']);
+      assert.equal(answer.catalogStatus?.[catalog], 'complete');
+    }
+  }
+});
+
+test('a grouped POST can retry ungrouped without losing the query vector or re-enabling grouping on GET', async () => {
+  const calls: Record<string, unknown>[] = [];
+  const engine = createDdkSearchEngine({
+    fallback, catalogIds: 'spicygov', retryDelayMs: 0, browserEncoder: encoderFixture().options,
+    fetchImpl: async (input, init) => {
+      const params = init?.body ? JSON.parse(String(init.body)) : Object.fromEntries(new URL(String(input)).searchParams);
+      calls.push(params);
+      if (init?.body) return new Response(null, { status: params.collapseGroups ? 503 : 405 });
+      return Response.json({ rows: [bill('recovered')] });
+    },
+  });
+  const answer = await engine.search('water', { exact: false, submitted: true });
+  assert.equal(answer.catalogStatus?.spicygov, 'complete');
+  assert.deepEqual(calls.map((c) => c.collapseGroups), [true, false, 'false']);
+  assert.ok(calls[0].queryVector);
+  assert.deepEqual(calls[1], { ...calls[0], collapseGroups: false });
+});
+
+test('only a grouped catalog 503 changes the collapse flag', async () => {
+  for (const [catalog, status, grouped] of [
+    ['all', 503, true], ['spicygov', 500, true], ['spicygov', 502, true], ['spicygov', 503, false],
+  ] as const) {
+    const flags: (string | null)[] = [];
+    const engine = createDdkSearchEngine({
+      fallback, retryDelayMs: 0,
+      fetchImpl: async (input) => {
+        if (catalogOf(input) === catalog) {
+          flags.push(new URL(String(input)).searchParams.get('collapseGroups'));
+          if (flags.length === 1) return new Response(null, { status });
+        }
+        return Response.json({ rows: [] });
+      },
+    });
+    await engine.search('clean water', { exact: false, collapseGroups: grouped });
+    assert.deepEqual(flags, [String(grouped), String(grouped)]);
+  }
+});
+
 test('bounded jitter spreads transient retries and preserves the original deadline', async (t) => {
   const waits: number[] = [];
   const random = [0, 0.999];

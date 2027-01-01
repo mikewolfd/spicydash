@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { pinnedResultKey, reconcilePinnedRows } from '../hooks/useProgressivePinnedResults.ts';
 import { normalizeDdkSearchResponse } from './ddkSearchEngine.ts';
-import { compareLiveEntries, mergeSearchMatchesSafely, type DdkSearchRowCandidate, type MergeSearchOptions } from './ddkSearchMerge.ts';
+import {
+  compareLiveEntries, crossCatalogMirrorKey, mergeSearchMatchesSafely, type DdkSearchRowCandidate, type MergeSearchOptions,
+} from './ddkSearchMerge.ts';
 import { scoreMatchRelevance, type SearchRankSignals } from './searchRanking.ts';
 
 const today = '2026-01-01';
@@ -175,6 +178,77 @@ test('a native mirror takes its own tier, ID status, score and repeat-title slot
   assert.deepEqual(merged.map((m) => m.key), ['title', 'sibling', 'other', native.match.key]);
   assert.ok(!merged.at(-1)?.liveIdMatch);
   assert.deepEqual(order(mirror, native, hit('other', 0.75, 2)), ['other', native.match.key]);
+});
+
+const viewerRow = (catalogId: string, dataset: string, primaryKey: object, score = 1) => ({
+  title: 'Same title', score, locator: { catalogId, dataset, primaryKey },
+});
+
+test('Atlas and CFR parts use title and part, even if the table fields arrive in reverse order', () => {
+  const atlas = viewerRow('refspec', 'atlas-concepts', { resource: 'urn:ref:cfr-part:42:438' });
+  const part = { ...viewerRow('refspec', 'cfr_parts', { cfr_part: '438', cfr_title: 42 }, 2),
+    stage: 'CFR', asOfDate: '2026-12-11', groupSize: 4, visibility_rank: 0 };
+  const { candidates } = normalizeDdkSearchResponse({ results: [
+    part, atlas,
+    viewerRow('refspec', 'cfr-parts', { cfr_title: 21, cfr_part: '438' }),
+    viewerRow('refspec', 'cfr-parts', { cfr_title: 42, cfr_part: '439' }),
+    viewerRow('refspec', 'atlas-concepts', { resource: 'urn:ref:another-topic:42:438' }),
+  ] });
+  const [table, topic] = candidates.map((c) => c.match);
+  assert.equal(pinnedResultKey(table), pinnedResultKey(topic));
+  assert.ok(crossCatalogMirrorKey(topic));
+  const merged = mergeSearchMatchesSafely([], candidates);
+  assert.equal(merged.length, 4);
+  const native = merged.find((m) => m.key === topic.key)!;
+  assert.equal(native.externalUrl, undefined);
+  assert.equal(native.duplicateCount, 3);
+  assert.equal(native.asOfDate, '2026-12-11');
+  assert.equal(native.stage, 'CFR');
+  assert.deepEqual(native.credits, [{ license: 'CC0-1.0' }]);
+  assert.deepEqual(native.graphKey, [topic.key]);
+  assert.deepEqual(reconcilePinnedRows([table], [native], true), { matches: [native], newCount: 0 });
+  const withheld = normalizeDdkSearchResponse({ results: [atlas, { ...part, withheld: true }] });
+  assert.equal(withheld.candidates.length, 0);
+});
+
+test('the bill ID bridges catalogs, never a matching title, another Congress or a bill section', () => {
+  const bill = '118-hjres-116';
+  const { candidates } = normalizeDdkSearchResponse({ results: [
+    { ...viewerRow('spicygov', 'congress-bills', { bill_id: bill }, 2), publication_date: '2024-03-06' },
+    { ...viewerRow('congressional-tech', 'bills', { bill_id: bill.toUpperCase(), revision: 2 }),
+      publication_date: '2024-04-05', collapsedCount: 4, collapsedCountIsLowerBound: true },
+    viewerRow('spicygov', 'congress-bills', { bill_id: '119-hjres-116' }),
+    viewerRow('spicygov', 'bill-sections', { bill_id: bill, section: 3 }),
+  ] });
+  const pin = { ...candidates[0].match, dataset: undefined, identifierMatched: bill };
+  assert.equal(pinnedResultKey(pin), pinnedResultKey(candidates[0].match));
+  assert.equal(pinnedResultKey(candidates[0].match), pinnedResultKey(candidates[1].match));
+  const merged = mergeSearchMatchesSafely([], candidates);
+  assert.deepEqual(merged.map((m) => m.key).sort(), [bill, bill + '::3', '119-hjres-116']);
+  const winner = merged.find((m) => m.key === bill)!;
+  assert.equal(winner.date, '2024-03-06');
+  assert.equal(winner.duplicateCount, 4);
+  assert.equal(winner.collapsedCountIsLowerBound, true);
+});
+
+test('CRS revisions share one report ID across worker and viewer rows, retaining counts without adding repeated copies', () => {
+  const report = { dataset: 'crs_reports', title: 'Farm Bill Primer', catalog: 'spicygov' };
+  const { candidates } = normalizeDdkSearchResponse({ rows: [
+    { ...report, key: ['IF12024', '2026-04-14'], score: 2, groupSize: 8, collapsedCount: 5 },
+    { ...report, key: 'IF12024::2026-11-18T12:24:26Z', score: 1, collapsedCount: 5 },
+    { ...report, key: 'another-row', report_id: 'IF12024', score: 0.5 },
+    viewerRow('spicygov', 'crs-reports', { report_id: 'IF12024', update_date: '2026-11-18T13:09:55Z' }, 1.5),
+    { ...report, key: ['IF12025', '2026-04-14'] },
+  ] });
+  assert.equal(candidates.length, 5);
+  assert.equal(new Set(candidates.slice(0, 4).map((c) => pinnedResultKey(c.match))).size, 1);
+  const merged = mergeSearchMatchesSafely([], candidates);
+  assert.equal(merged.length, 2);
+  const winner = merged.find((m) => m.key === 'IF12024')!;
+  assert.equal(winner.externalUrl, undefined);
+  assert.deepEqual(winner.graphKey, ['IF12024', '2026-11-18T13:09:55Z']);
+  assert.equal(winner.groupSize, 8);
+  assert.equal(winner.duplicateCount, 5);
 });
 
 test('ordinal ties, UTC timestamps and recency above a legacy score of three', () => {

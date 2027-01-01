@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { LiveSearchMatch } from '../../types/entities';
 import { installTestDom, uninstallTestDom } from '../../test/domSetup';
+import { mergeSearchMatchesSafely, normalizeDdkSearchResponse } from '../../utils/ddkSearchEngine';
 
 const RAYTHEON_MATCHES: LiveSearchMatch[] = [
   {
@@ -113,6 +114,67 @@ describe('SearchDirectoryMatchesSection linked records', () => {
       />
     );
   }
+
+  it('shows stage in words, keeps the excerpt separate and links to the source outside the profile', async () => {
+    const source = 'https://www.federalregister.gov/documents/2024/05/10/2024-08363';
+    const labels = ['Final Rule', 'Proposed Rule', 'Withdrawn', 'Correction', 'Notice', 'Statute', 'CFR'];
+    const { candidates } = normalizeDdkSearchResponse({ rows: labels.map((label, i) => ({
+      dataset: 'federal-register', title: `Water record ${i}`, key: `rule-${i}`,
+      stage: label.toLowerCase().replace(' ', '_'),
+      ...(i === 0 && { agency: 'Environmental Protection Agency', publication_date: '2024-05-10',
+        updatedAt: '2026-11-18T13:09:55Z', source_url: source, excerpt: 'Sets a new limit.', subtitle: 'Drinking water' }),
+    })) });
+    const { container, getByRole, getByText } = await renderMatches(mergeSearchMatchesSafely([], candidates));
+    for (const label of labels) assert.ok(getByText(label));
+    const profile = getByRole('link', { name: /Water record 0.*Open profile/ });
+    assert.match(profile.textContent!, /Environmental Protection Agency/);
+    assert.match(profile.textContent!, /Drinking water/);
+    assert.match(profile.textContent!, /Published 2024-05-10/);
+    assert.match(profile.textContent!, /Updated 2026-11-18/);
+    assert.doesNotMatch(profile.textContent!, /Published 2026-11-18/);
+    assert.equal(getByText('Sets a new limit.').tagName, 'P');
+    assert.equal(container.textContent!.split('Sets a new limit.').length, 2);
+    const official = getByRole('link', { name: /Official source for Water record 0/ });
+    assert.equal(official.getAttribute('href'), source);
+    assert.equal(official.parentElement?.closest('a'), null);
+    assert.equal(official.getAttribute('rel'), 'noopener noreferrer');
+  });
+
+  it('preserves live evidence on a pinned CRS report and never calls an update or a CFR currency date published', async () => {
+    const local: LiveSearchMatch = {
+      key: 'IF12024', title: 'CRS report IF12024', subtitle: 'Opens the record with this official number',
+      catalog: 'spicygov', archetype: 'crs-report', archetypeLabel: 'Report', engineGroup: 'legal-policy',
+      identifierMatched: 'IF12024',
+    };
+    const { candidates } = normalizeDdkSearchResponse({ results: [
+      { title: 'Farm Bill Primer', excerpt: 'Conservation title.', source_url: 'https://www.congress.gov/crs-product/IF12024',
+        locator: { catalogId: 'spicygov', dataset: 'crs-reports',
+          primaryKey: { report_id: 'IF12024', update_date: '2026-11-18T12:24:26Z' } } },
+      { title: 'Managed care', stage: 'CFR', asOfDate: '2026-12-02', dateKind: 'asOf', source_url: 'javascript:void(0)',
+        locator: { catalogId: 'refspec', dataset: 'cfr-parts', primaryKey: { cfr_title: 42, cfr_part: '438' } } },
+    ] });
+    const matches = mergeSearchMatchesSafely([local], candidates);
+    assert.equal(matches.length, 2);
+    const { container, getByRole } = await renderMatches(matches);
+    const report = getByRole('link', { name: /IF12024.*Open profile/ });
+    assert.match(report.textContent!, /Updated 2026-11-18/);
+    assert.match(report.textContent!, /Conservation title/);
+    assert.match(getByRole('link', { name: /Managed care/ }).textContent!, /As of 2026-12-02/);
+    assert.doesNotMatch(container.textContent!, /Published/);
+    assert.equal(container.querySelectorAll('a[target="_blank"]').length, 2);
+  });
+
+  it('renders three CBO table links and zero internal dossier links', async () => {
+    const datasets = ['cbo_cost_estimates', 'cbo_estimate_cards', 'cbo_ten_year_budget'];
+    const { candidates } = normalizeDdkSearchResponse({ rows: datasets.map((dataset) => ({
+      dataset, title: 'Budget forecast', key: '118-hjres-116', catalog: 'spicygov',
+    })) });
+    const { container, getAllByRole } = await renderMatches(mergeSearchMatchesSafely([], candidates));
+    assert.equal(container.querySelectorAll('a[href*="#/entity/"]').length, 0);
+    const links = getAllByRole('link', { name: /Open source table/ });
+    assert.equal(links.length, 3);
+    for (const link of links) assert.match(link.getAttribute('href')!, /^https:\/\/ddk\.spicygov\.ai\/table\?/);
+  });
 
   it('keeps SAM.gov registrations rolled up under a company that shares its name', async () => {
     const { fireEvent, screen } = await import('@testing-library/react');

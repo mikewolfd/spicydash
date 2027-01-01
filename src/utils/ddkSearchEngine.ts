@@ -21,6 +21,7 @@ import type { EntityArchetypeId } from '../types/navigation.ts';
 import { isAllowedDdkEndpointUrl } from './api.ts';
 import { isPlaceholderEntityKey } from './civicPrimitives.ts';
 import { createSearchFanout, type DdkSearchEngineOptions, type LiveBatch, type SearchProgress } from './ddkSearchFanout.ts';
+import { isSafeHttpsHref } from './entities/format.ts';
 import { isFiniteNumber, isNonNegSafeInt, isPlainRecord, isPosSafeInt } from './entities/transport.ts';
 import { fccFilingText, liveCardSubtitle } from './liveCardText.ts';
 import {
@@ -81,7 +82,7 @@ const ARCHETYPE_BY_ID = new Map(ALL_ARCHETYPES.map((spec) => [spec.id, spec]));
 
 const DATASET_ROUTES: Readonly<Record<string, DatasetRouteSpec>> = {
   congress_bills: { keyField: 'bill_id', archetype: 'bill-diff', catalog: 'spicygov', coverageLabel: 'bill titles' },
-  bills: { archetype: 'bill-diff', catalog: 'spicygov', coverageLabel: 'bill titles' },
+  bills: { keyField: 'bill_id', archetype: 'bill-diff', catalog: 'spicygov', otherCatalog: 'congressional-tech', coverageLabel: 'bill titles' },
   scdb_cases: { archetype: 'court-case', catalog: 'spicygov', coverageLabel: 'court cases' },
   court_cases: { archetype: 'court-case', catalog: 'spicygov', coverageLabel: 'court cases' },
   hearing_transcripts: { keyField: 'package_id', archetype: 'hearing-video', catalog: 'spicygov', coverageLabel: 'hearings' },
@@ -105,6 +106,9 @@ const DATASET_ROUTES: Readonly<Record<string, DatasetRouteSpec>> = {
   atlas_concepts: { archetype: 'atlas-concept', catalog: 'refspec', coverageLabel: 'policy topics' },
   gao_reports: { keyField: 'report_id', archetype: 'gao-report', catalog: 'spicygov', coverageLabel: 'GAO reports' },
   crs_reports: { keyField: 'report_id', archetype: 'crs-report', catalog: 'spicygov', coverageLabel: 'CRS reports' },
+  cbo_cost_estimates: tableRoute('spicygov', 'bill-diff', 'CBO cost estimate', 'CBO cost estimates'),
+  cbo_estimate_cards: tableRoute('spicygov', 'bill-diff', 'CBO estimate card', 'CBO estimate cards'),
+  cbo_ten_year_budget: tableRoute('spicygov', 'gao-report', 'CBO ten-year budget outlook', 'CBO budget outlooks'),
   dockets: { archetype: 'docket', catalog: 'spicyregs', coverageLabel: 'rulemaking dockets' },
   fara_foreign_principals: tableRoute('spicygov', 'foreign-principal', 'Foreign client', 'foreign clients'),
   fec_committees: { archetype: 'pac-committee', catalog: 'spicygov', coverageLabel: 'political committees' },
@@ -216,8 +220,18 @@ function joinKeyParts(parts: readonly unknown[]): string {
     .join('::');
 }
 
-function extractKeyText(row: Record<string, unknown>, locator: Record<string, unknown> | null): string {
-  if (locator && isPlainRecord(locator.primaryKey)) return joinKeyParts(Object.values(locator.primaryKey));
+function extractKeyText(row: Record<string, unknown>, locator: Record<string, unknown> | null, dataset: string): string {
+  if (locator && isPlainRecord(locator.primaryKey)) {
+    const pk = locator.primaryKey;
+    if (/^cfr[-_]parts$/i.test(dataset) && 'cfr_title' in pk && 'cfr_part' in pk) {
+      return joinKeyParts([pk.cfr_title, pk.cfr_part]);
+    }
+    return joinKeyParts(Object.values(pk));
+  }
+  if (/^crs[-_]reports$/i.test(dataset)) {
+    const report = row.report_id ?? (isPlainRecord(row.metadata) ? row.metadata.report_id : undefined);
+    if (report !== undefined) return joinKeyParts([report]);
+  }
   if (Array.isArray(row.key)) return joinKeyParts(row.key);
   if (typeof row.key === 'string') return row.key.trim();
   if (typeof row.record_id === 'string' && row.record_id.trim()) return row.record_id.trim();
@@ -260,11 +274,37 @@ function tableUrl(catalog: SearchCatalog, dataset: string, primaryKey: unknown):
   return url.href;
 }
 
+function textOf(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 function extractSnippetText(row: Record<string, unknown>): string {
-  if (typeof row.subtitle === 'string' && row.subtitle.trim()) return row.subtitle.trim();
-  if (isPlainRecord(row.snippet) && typeof row.snippet.text === 'string') return row.snippet.text.trim();
-  if (typeof row.snippet === 'string') return row.snippet.trim();
-  return '';
+  return textOf(row.subtitle) || textOf(row.excerpt) ||
+    textOf(isPlainRecord(row.snippet) ? row.snippet.text : row.snippet);
+}
+
+function cardDates(row: Record<string, unknown>, crsUpdate: unknown) {
+  // Older workers supplied only date. A typed update or currency date must never
+  // become the publication day used by the recency ranking.
+  const dateKind = textOf(row.dateKind);
+  const kind = dateKind.toLowerCase().replace(/[-_ ]/g, '');
+  const legacy = textOf(row.date);
+  const update = textOf(row.updatedAt) || textOf(crsUpdate) ||
+    (/^(?:updated|updatedat|update|updatedate)$/.test(kind) ? legacy : '');
+  const asOf = textOf(row.asOfDate) || (/^(?:asof|asofdate|currency)$/.test(kind) ? legacy : '');
+  const updatedAt = searchPublicationDay(update);
+  const asOfDate = searchPublicationDay(asOf);
+  const legacyDay = searchPublicationDay(legacy);
+  const publicationKind = /^(?:published|publication|publicationdate)$/.test(kind);
+  const untypedPublication = !kind && legacyDay !== updatedAt && legacyDay !== asOfDate;
+  const date = searchPublicationDay(textOf(row.publication_date)) ??
+    (publicationKind || untypedPublication ? legacyDay : undefined);
+  return {
+    ...(date && { date }),
+    ...(updatedAt && { updatedAt }),
+    ...(asOfDate && { asOfDate }),
+    ...(dateKind && { dateKind }),
+  };
 }
 
 function extractDatasetName(row: Record<string, unknown>, locator: Record<string, unknown> | null): string {
@@ -313,7 +353,7 @@ function findMaxExplicitScoreByCatalog(
     if (!isPlainRecord(row) || parseCalibratedRank(row.rank) || !safeRecordTree(row)) continue;
     const locator = isPlainRecord(row.locator) ? row.locator : null;
     const dataset = extractDatasetName(row, locator);
-    const rawKey = extractKeyText(row, locator);
+    const rawKey = extractKeyText(row, locator, dataset);
     if (!dataset || !rawKey || isPlaceholderEntityKey(rawKey)) continue;
     const route = resolveEntityArchetype(dataset, rawKey);
     if (!route) continue;
@@ -380,7 +420,7 @@ export function normalizeDdkSearchResponse(
     if (!isPlainRecord(row)) continue;
     const locator = isPlainRecord(row.locator) ? row.locator : null;
     const dataset = extractDatasetName(row, locator);
-    const rawKey = extractKeyText(row, locator);
+    const rawKey = extractKeyText(row, locator, dataset);
     if (!dataset || !rawKey || isPlaceholderEntityKey(rawKey)) continue;
     const route = resolveEntityArchetype(dataset, rawKey);
     // Versioned tables can have several key fields while the dossier takes just the stable ID.
@@ -399,20 +439,16 @@ export function normalizeDdkSearchResponse(
     const spec = ARCHETYPE_BY_ID.get(route.archetype);
     if (!spec) continue;
 
-    const storedTitle =
-      typeof row.title === 'string' && row.title.trim()
-        ? row.title.trim()
-        : typeof row.name === 'string' && row.name.trim()
-          ? row.name.trim()
-          : '';
+    const storedTitle = textOf(row.title) || textOf(row.name);
     if (!storedTitle) continue;
 
-    const dateText =
-      typeof row.publication_date === 'string'
-        ? row.publication_date.trim()
-        : typeof row.date === 'string'
-          ? row.date.trim()
-          : '';
+    const crsUpdate = route.archetype === 'crs-report' && isPlainRecord(locator?.primaryKey)
+      ? locator.primaryKey.update_date : undefined;
+    const dates = cardDates(row, crsUpdate);
+    const stage = textOf(row.stage);
+    const agency = textOf(row.agency);
+    const excerpt = textOf(row.excerpt);
+    const sourceUrl = textOf(row.source_url);
     const useTable = needsTable(route, key);
     if (useTable && catalog !== route.catalog && catalog !== route.otherCatalog) continue;
     const label = route.tableLabel ?? spec.label;
@@ -424,7 +460,8 @@ export function normalizeDdkSearchResponse(
     const storedText = extractSnippetText(row);
     const isFccNumber = /^fcc[-_]filings$/i.test(dataset) && /^\d+$/.test(storedTitle);
     const { title, text } = isFccNumber ? fccFilingText(storedText, storedTitle) : { title: storedTitle, text: storedText };
-    const subtitle = liveCardSubtitle(text, title, label, dateText);
+    const detail = text === excerpt ? '' : liveCardSubtitle(text, title, '', '');
+    const subtitle = [dates.date && `Published ${dates.date}`, detail].filter(Boolean).join(' · ') || excerpt || label;
     const matchReason =
       isPlainRecord(row.snippet) && typeof row.snippet.text === 'string'
         ? TEXT_ONLY_MATCH
@@ -432,7 +469,6 @@ export function normalizeDdkSearchResponse(
 
     const credits = creditsOf(row, payload.attr_groups);
     const graphKey = graphKeyOf(row, locator);
-    const date = searchPublicationDay(dateText);
     candidates.push({
       score: rawScore,
       coverageLabel: route.coverageLabel,
@@ -448,7 +484,11 @@ export function normalizeDdkSearchResponse(
         engineGroup: spec.engineGroup,
         title,
         subtitle,
-        ...(date && { date }),
+        ...dates,
+        ...(stage && { stage }),
+        ...(agency && { agency }),
+        ...(excerpt && { excerpt }),
+        ...(isSafeHttpsHref(sourceUrl) && { sourceUrl }),
         ...(graphKey && { graphKey }),
         catalog,
         dataset: dataset.trim().toLowerCase().replaceAll('_', '-'),

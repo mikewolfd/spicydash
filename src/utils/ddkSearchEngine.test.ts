@@ -232,6 +232,33 @@ describe('ddk-search-graph-v2 search adapter', () => {
     assert.equal(normalized.candidates[1]?.match.key, '2025-01234');
   });
 
+  it('keeps H6 fields separate from publication and refuses invalid dates and unsafe links', () => {
+    const rule = { dataset: 'federal-register', title: 'Water quality' };
+    const source = 'https://www.federalregister.gov/documents/2024/05/10/2024-08363';
+    const { candidates } = normalizeDdkSearchResponse({ rows: [
+      { ...rule, key: 'notice', stage: 'Notice', agency: ' EPA ', excerpt: ' New limits. ',
+        publication_date: '2024-05-10', updatedAt: '2026-12-01T08:15:00Z', dateKind: 'published', source_url: source },
+      { ...rule, key: 'update', date: '2026-01-12', dateKind: 'updated', source_url: 'javascript:void(0)' },
+      { ...rule, key: 'as-of', dateKind: 'as_of', date: '2025-02-20', source_url: '//example.org' },
+      { ...rule, key: 'invalid', publication_date: '2025-02-29', updatedAt: '2025-13-01', asOfDate: 'yesterday' },
+      { ...rule, key: 'excerpt', excerpt: 'Excerpt alone.', snippet: { text: ' ' } },
+      { ...rule, key: 'touch', date: '2026-01-12', updatedAt: '2026-01-12T10:15:00Z' },
+    ] });
+    const [notice, update, currency, invalid, excerpt, touch] = candidates.map((c) => c.match);
+    assert.deepEqual([notice.stage, notice.agency, notice.excerpt, notice.sourceUrl], ['Notice', 'EPA', 'New limits.', source]);
+    assert.deepEqual([notice.date, notice.updatedAt, notice.dateKind], ['2024-05-10', '2026-12-01', 'published']);
+    assert.equal(update.updatedAt, '2026-01-12');
+    assert.equal(currency.asOfDate, '2025-02-20');
+    assert.equal(invalid.updatedAt, undefined);
+    assert.equal(invalid.asOfDate, undefined);
+    for (const match of [update, currency, invalid, touch]) {
+      assert.equal(match.date, undefined);
+      assert.equal(match.sourceUrl, undefined);
+      assert.doesNotMatch(match.subtitle, /Published/);
+    }
+    assert.equal(excerpt.subtitle, 'Excerpt alone.');
+  });
+
   it('pins exact-name static hits, preserves local correction notes, checks host allowlist, and trips failure cooldown', async () => {
     assert.equal(isAllowedSearchEndpointUrl('https://ddk.spicygov.ai/api/search'), true);
     assert.equal(isAllowedSearchEndpointUrl('https://evil.example/api/search'), false);
@@ -362,6 +389,28 @@ describe('the order of local and live matches', () => {
 });
 
 describe('live catalog routing', () => {
+  it('keeps every CBO hit on its filtered public table, including IDs that look like bills', () => {
+    const tables = [
+      ['cbo-cost-estimates', 'bill_id', '118-hjres-116'],
+      ['cbo-estimate-cards', 'publication_id', '60123'],
+      ['cbo-ten-year-budget', 'source_record_id', '2025/2030 & outlays'],
+    ];
+    for (const [dataset, find, value] of tables) {
+      const results = [dataset, dataset.replaceAll('-', '_')].map((name) => ({
+        title: 'Budget estimate', locator: { catalogId: 'spicygov', dataset: name, primaryKey: { [find]: value } },
+      }));
+      const { candidates } = normalizeDdkSearchResponse({ results });
+      assert.equal(candidates.length, 2, dataset);
+      for (const { match } of candidates) {
+        const url = new URL(match.externalUrl!);
+        assert.equal(url.origin + url.pathname, 'https://ddk.spicygov.ai/table');
+        assert.deepEqual(Object.fromEntries(url.searchParams), { catalog: 'spicygov', dataset, find, is: value });
+        assert.match(match.archetypeLabel, /^CBO /);
+        assert.equal(match.externalLabel, 'Open source table');
+      }
+    }
+  });
+
   // Reduced from the 2026-12-28 all-catalog climate and election responses.
   const results = [
     { title: 'Michael MacCracken', score: 8.928653717041016, snippet: { text: 'Michael MacCracken\nClimate Institute' },
