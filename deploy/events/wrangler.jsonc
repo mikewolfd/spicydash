@@ -1,0 +1,21 @@
+{
+  "name": "spicygov-events",
+  "account_id": "174055408ff1560e60601c4d12c561c4",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-31",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "spicygov.ai/api/e", "zone_name": "spicygov.ai" }],
+  "analytics_engine_datasets": [
+    { "binding": "CIVIC_EVENTS", "dataset": "civic_product_events" }
+  ],
+  // Cloudflare counts these per edge location, so limits are approximate ceilings.
+  "ratelimits": [
+    { "name": "IP_LIMIT", "namespace_id": "7401", "simple": { "limit": 60, "period": 60 } },
+    { "name": "TOTAL_LIMIT", "namespace_id": "7402", "simple": { "limit": 2000, "period": 60 } }
+  ],
+  "observability": {
+    "enabled": true,
+    "traces": { "enabled": true, "head_sampling_rate": 0.05 }
+  }
+}
