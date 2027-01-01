@@ -8,6 +8,7 @@ import {
   MAX_BODY_BYTES,
   normalizeEvent,
   ORIGIN_TO_SITE,
+  sanitizeItemId,
   sanitizeRouteTemplate,
   scrubQuery,
 } from '../deploy/events/worker.js';
@@ -542,4 +543,81 @@ test('runSqlQuery posts FORMAT JSON to Cloudflare Analytics Engine SQL API with 
   assert.equal(calls[0].auth, 'Bearer cf-test-token');
   assert.equal(calls[0].body, 'SELECT 1\nFORMAT JSON');
   assert.deepEqual(result.data, [{ site: 'spicygov', events: 42 }]);
+});
+
+test('worker extractSafeUrlHost handles 3.9 KB dot-run URLs linearly and rejects invalid dot hosts', async () => {
+  const dotUrl = `http://${'.'.repeat(3900)}a`;
+  const startedAt = performance.now();
+  assert.equal(scrubQuery(dotUrl), '[redacted]');
+  const elapsedMs = performance.now() - startedAt;
+  assert.ok(elapsedMs < 20, `Expected <20ms on 3.9 KB dot-run URL, took ${elapsedMs.toFixed(2)}ms`);
+
+  assert.equal(scrubQuery('http://a..b.com/path'), '[redacted]');
+  assert.equal(scrubQuery('http://.example.com/path'), '[redacted]');
+  assert.equal(scrubQuery('http://---.---/path'), '[redacted]');
+  assert.equal(scrubQuery('http://example.com..../path'), 'url:example.com');
+
+  const handler = createHandler();
+  const { env, points } = makeEnv();
+  const res = await handler.fetch(
+    makeRequest({ event: 'search', query_norm: dotUrl, latency_ms: 10, result_count: 0 }),
+    env
+  );
+  assert.equal(res.status, 204);
+  assert.equal(points[0].blobs[5], '[redacted]');
+});
+
+test('worker sanitizeItemId scrubs URLs, queries, fragments, and PII before 96-char cap while preserving civic IDs', () => {
+  for (const preserved of [
+    'federal-agency/epa',
+    'org-a..org-b',
+    'vote.civictechdc.org',
+    'graph_nodes(range)',
+    '48201',
+    'tx/48201',
+    'hr7866-119',
+    'value:desc',
+  ]) {
+    assert.equal(sanitizeItemId(preserved), preserved);
+  }
+
+  assert.equal(
+    sanitizeItemId('federal-agency/https://example.com/secret?token=abc'),
+    'url:example.com'
+  );
+  assert.equal(
+    sanitizeItemId('federal-agency/https%3A%2F%2Fexample.com%2Fsecret%3Ftoken%3Dabc'),
+    'url:example.com'
+  );
+  assert.equal(sanitizeItemId('jane@example.com..123-45-6789'), '[redacted]..[redacted]');
+  assert.equal(sanitizeItemId('org-a..jane@example.com'), 'org-a..[redacted]');
+  assert.equal(sanitizeItemId('https://user:pass@192.168.1.1/admin'), '[redacted]');
+  assert.equal(sanitizeItemId('item/slug?token=secret#frag'), 'item/slug');
+  assert.equal(sanitizeItemId('1600 Pennsylvania Ave'), '[redacted]');
+  assert.equal(sanitizeItemId('zip 20001'), 'zip 200xx');
+  assert.equal(sanitizeItemId('dc/20001-1234'), 'dc/zip:200xx');
+  assert.equal(sanitizeItemId('123456789'), '[redacted]');
+  assert.equal(sanitizeItemId('202-555-0199'), '[redacted]');
+
+  const preTruncated = sanitizeItemId(`${'a'.repeat(90)} https://example.com/secret`);
+  assert.equal(preTruncated, 'url:example.com');
+
+  const emailDotRun = `${'a.'.repeat(1950)}a!@`;
+  const t0 = performance.now();
+  const emailDotOut = sanitizeItemId(emailDotRun);
+  const emailElapsedMs = performance.now() - t0;
+  assert.equal(emailDotOut.length, 96);
+  assert.ok(emailElapsedMs < 20, `Expected <20ms on 3.9 KB email dot-run, took ${emailElapsedMs.toFixed(2)}ms`);
+
+  const point = normalizeEvent(
+    {
+      event: 'view_open',
+      route_template: '/#/entities/six-degrees',
+      item_id: 'jane@example.com..123-45-6789',
+    },
+    'spicygov',
+    'IAD'
+  );
+  assert.ok(point);
+  assert.equal(point.blobs[4], '[redacted]..[redacted]');
 });

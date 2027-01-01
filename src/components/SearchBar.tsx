@@ -211,6 +211,7 @@ export function SearchBar({
                 <SearchSuggestionRow
                   key={item.id}
                   item={item}
+                  rank={idx + 1}
                   optionId={`${listboxId}-opt-${idx}`}
                   isActive={idx === activeIndex}
                   onHover={() => setActiveId(item.id)}

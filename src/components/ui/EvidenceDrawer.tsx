@@ -2,12 +2,30 @@ import { useId, useState, type ReactNode } from 'react';
 import { Modal } from '../Modal';
 import { Button } from './Button';
 
-export function EvidenceDrawer({ title, children, label = title }: { title: string; children: ReactNode; label?: string }) {
+export function EvidenceDrawer({
+  title,
+  children,
+  label = title,
+  onOpen,
+}: {
+  title: string;
+  children: ReactNode;
+  label?: string;
+  onOpen?: () => void;
+}) {
   const id = useId();
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button onClick={() => setOpen(true)} aria-haspopup="dialog">{label}</Button>
+      <Button
+        onClick={() => {
+          onOpen?.();
+          setOpen(true);
+        }}
+        aria-haspopup="dialog"
+      >
+        {label}
+      </Button>
       {open && (
         <Modal side titleId={id} onClose={() => setOpen(false)}>
           <div className="h-full w-full max-w-lg space-y-5 overflow-y-auto bg-paper p-5 text-sm text-ink wrap-anywhere">

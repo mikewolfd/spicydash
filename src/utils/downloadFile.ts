@@ -1,6 +1,7 @@
 import type { InsightDashboard } from '../types/entities';
 import { getStableDashboardTitle } from '../data/dashboardDirectory.ts';
 import { exportKeyFigures } from './ddkBridge.ts';
+import { trackAction } from './telemetry.ts';
 
 export interface CsvFilenameOptions {
   baseTitle: string;
@@ -69,6 +70,12 @@ export function downloadKeyFigures(
     suffix: 'key-figures',
   });
   triggerFileDownload(exportKeyFigures(insight), filename, 'text/csv;charset=utf-8');
+  trackAction({
+    surface: 'export',
+    action_name: 'export_csv',
+    item_id: insight.id,
+    result_count: insight.stats.length,
+  });
   return { filename, rowCount: insight.stats.length };
 }
 

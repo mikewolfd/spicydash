@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { buildCitation, type CitationInput } from '../utils/citation';
+import { trackAction } from '../utils/telemetry';
 import { VerifyAndCiteDrawer } from './VerifyAndCiteDrawer';
 import { CopyButton } from './ui/CopyButton';
 
@@ -16,7 +17,15 @@ export function CopyCitation({ source, coverage, title, recordId }: Pick<Citatio
         label="Copy citation"
         copiedLabel="Citation copied"
         errorLabel="Couldn’t copy"
-        onCopyResult={(ok) => setShowText(!ok)}
+        onCopyResult={(ok) => {
+          setShowText(!ok);
+          trackAction({
+            surface: 'citation',
+            action_name: 'copy_citation',
+            item_id: recordId ?? source?.title ?? title,
+            status: ok ? 'ok' : 'error',
+          });
+        }}
       />
       {showText && (
         <p className="basis-full text-xs leading-relaxed text-ink-secondary break-words select-all">{text()}</p>

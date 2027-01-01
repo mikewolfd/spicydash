@@ -36,16 +36,19 @@ const RESULT_COUNT_EVENT_SET = new Set(['search', 'action']);
 
 const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]+/g;
 const URL_IN_TEXT_RE = /https?:\/\/\S+/i;
+const ENCODED_URL_IN_TEXT_RE = /https?%3a%2f%2f\S+/i;
 const STANDALONE_ZIP_RE = /^(\d{3})\d{2}(?:[-\s]\d{4})?$/;
-const KEYED_ZIP_RE = /\b(zip(?:code)?[=:\s]+)(\d{3})\d{2}(?:[-\s]?\d{4})?\b/g;
+const KEYED_ZIP_RE = /\b(zip(?:code)?[=:\s]+)(\d{3})\d{2}(?:[-\s]?\d{4})?\b/gi;
 const EMBEDDED_ZIP4_RE = /\b(\d{3})\d{2}-\d{4}\b/g;
 const EMAIL_RE = /(?<![a-z0-9._%+-])[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/g;
+const ITEM_EMAIL_RE =
+  /(?<![a-z0-9_%+-])(?<![a-z0-9_%+-]\.)[a-z0-9_%+-]+(?:\.[a-z0-9_%+-]+)*@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi;
 const SSN_DASH_RE = /\b\d{3}-\d{2}-\d{4}\b/g;
 const SSN_PLAIN_RE = /\b\d{9}\b/g;
 const PHONE_RE =
   /(?<!\d)(?:\+?1[-.\s]?)?(?:\([2-9]\d{2}\)[-.\s]?|[2-9]\d{2}[-.\s]?)[2-9]\d{2}[-.\s]?\d{4}(?!\d)/g;
 const STREET_ADDR_RE =
-  /\b(\d{1,5})((?:\s+[a-z0-9.'-]+){1,4})\s+(st|street|ave|avenue|rd|road|blvd|boulevard|dr|drive|ln|lane|ct|court|way|pl|place|pkwy|parkway|cir|circle|ter|terrace|trl|trail)\b\.?/g;
+  /\b(\d{1,5})((?:\s+[a-z0-9.'-]+){1,4})\s+(st|street|ave|avenue|rd|road|blvd|boulevard|dr|drive|ln|lane|ct|court|way|pl|place|pkwy|parkway|cir|circle|ter|terrace|trl|trail)\b\.?/gi;
 const IPV4_HOST_RE = /^\d+(?:\.\d+){3}$/;
 
 const AMBIGUOUS_STREET_SUFFIXES = new Set(['place', 'court', 'drive', 'way', 'trail']);
@@ -187,26 +190,91 @@ function extractSafeUrlHost(urlText) {
     host = new URL(urlText).hostname.toLowerCase();
   } catch {
     // Expected: malformed URL still gets stripped down to hostname-only or redacted.
-    host = urlText
-      .replace(/^https?:\/\//i, '')
-      .replace(/[/?#].*$/, '')
-      .replace(/^.*@/, '')
-      .replace(/:\d+$/, '')
-      .toLowerCase();
+    let stripped = urlText.replace(/^https?:\/\//i, '');
+    const delimIdx = stripped.search(/[/?#]/);
+    if (delimIdx !== -1) stripped = stripped.slice(0, delimIdx);
+    const atIdx = stripped.lastIndexOf('@');
+    if (atIdx !== -1) stripped = stripped.slice(atIdx + 1);
+    const colonIdx = stripped.lastIndexOf(':');
+    if (colonIdx !== -1 && /^\d+$/.test(stripped.slice(colonIdx + 1))) {
+      stripped = stripped.slice(0, colonIdx);
+    }
+    host = stripped.toLowerCase();
   }
   if (!host || host.includes(':') || IPV4_HOST_RE.test(host)) return '[redacted]';
-  const cleanHost = host.replace(/[^a-z0-9.-]/g, '').replace(/\.+$/, '');
-  return cleanHost && !IPV4_HOST_RE.test(cleanHost) ? `url:${cleanHost}`.slice(0, 120) : '[redacted]';
+  let cleanHost = host.replace(/[^a-z0-9.-]/g, '');
+  let end = cleanHost.length;
+  while (end > 0 && cleanHost.charCodeAt(end - 1) === 46) end -= 1;
+  cleanHost = cleanHost.slice(0, end);
+  if (
+    !cleanHost ||
+    cleanHost.startsWith('.') ||
+    cleanHost.includes('..') ||
+    !/[a-z0-9]/.test(cleanHost) ||
+    IPV4_HOST_RE.test(cleanHost)
+  ) {
+    return '[redacted]';
+  }
+  return `url:${cleanHost}`.slice(0, 120);
 }
 
 function redactStreetAddress(match, _houseNum, middleTokens, suffix) {
-  if (AMBIGUOUS_STREET_SUFFIXES.has(suffix)) {
-    const words = middleTokens.trim().split(/\s+/);
+  if (AMBIGUOUS_STREET_SUFFIXES.has(suffix.toLowerCase())) {
+    const words = middleTokens.trim().toLowerCase().split(/\s+/);
     if (words.some((word) => CIVIC_NON_STREET_WORDS.has(word))) {
       return match;
     }
   }
   return '[redacted]';
+}
+
+/**
+ * Defense-in-depth sanitizer for `item_id` applied before 96-char truncation.
+ * Reduces leading/embedded URLs to `url:<host>`, strips `?query`/`#fragment`, and redacts
+ * accidental PII while preserving public civic IDs (`federal-agency/epa`, `org-a..org-b`,
+ * `vote.civictechdc.org`, `graph_nodes(range)`, `48201`, `tx/48201`, `hr7866-119`, `value:desc`).
+ */
+export function sanitizeItemId(raw) {
+  if (typeof raw !== 'string') return '';
+  let text = raw.replace(CONTROL_CHARS_RE, ' ').trim().replace(/\s+/g, ' ');
+  if (!text) return '';
+
+  const urlMatch = URL_IN_TEXT_RE.exec(text);
+  if (urlMatch) {
+    return extractSafeUrlHost(urlMatch[0]).slice(0, 96);
+  }
+
+  const encodedUrlMatch = ENCODED_URL_IN_TEXT_RE.exec(text);
+  if (encodedUrlMatch) {
+    let decoded = encodedUrlMatch[0];
+    try {
+      decoded = decodeURIComponent(encodedUrlMatch[0]);
+    } catch {
+      // Expected: malformed percent-encoding still falls back to safe host extraction or redaction.
+    }
+    return extractSafeUrlHost(decoded).slice(0, 96);
+  }
+
+  const qIdx = text.indexOf('?');
+  const hIdx = text.indexOf('#');
+  const cut =
+    qIdx !== -1 && hIdx !== -1 ? Math.min(qIdx, hIdx) : qIdx !== -1 ? qIdx : hIdx;
+  if (cut !== -1) text = text.slice(0, cut).trimEnd();
+  if (!text) return '';
+
+  text = text.replace(KEYED_ZIP_RE, '$1$2xx').replace(EMBEDDED_ZIP4_RE, 'zip:$1xx');
+  if (text.includes('@')) {
+    text = text.replace(ITEM_EMAIL_RE, '[redacted]');
+  }
+  text = text
+    .replace(SSN_DASH_RE, '[redacted]')
+    .replace(SSN_PLAIN_RE, '[redacted]')
+    .replace(PHONE_RE, '[redacted]')
+    .replace(STREET_ADDR_RE, redactStreetAddress)
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return text.slice(0, 96).trimEnd();
 }
 
 /**
@@ -265,7 +333,7 @@ export function normalizeEvent(raw, site, colo = '') {
 
   const surface = sanitizeText(raw.surface, 48);
   const routeTemplate = sanitizeRouteTemplate(raw.route_template);
-  const itemId = sanitizeText(raw.item_id, 96);
+  const itemId = sanitizeItemId(raw.item_id);
   const enginePath = sanitizeText(raw.engine_path, 40);
   const resultKind = sanitizeText(raw.result_kind, 32);
   const actionName = sanitizeText(raw.action_name, 40);

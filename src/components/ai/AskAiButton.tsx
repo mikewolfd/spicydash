@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from 'react';
 import type { AskAiStarter } from '../../types/askAi';
+import { trackAction } from '../../utils/telemetry';
 
 const AskAiDialog = lazy(() =>
   import('./AskAiDialog').then((module) => ({ default: module.AskAiDialog }))
@@ -21,7 +22,19 @@ export function AskAiButton({ label, className = SECONDARY_BUTTON_CLASS, starter
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className={className}>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => {
+          trackAction({
+            surface: 'ai',
+            action_name: 'ask_ai_open',
+            item_id: starter?.label ?? label,
+          });
+          setOpen(true);
+        }}
+        className={className}
+      >
         {label}
       </button>
       {open && (

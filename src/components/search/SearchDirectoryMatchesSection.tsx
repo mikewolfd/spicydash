@@ -15,6 +15,7 @@ import {
 import { normalizeAliasKey } from '../../utils/searchIntelligence';
 import { normalizeSearchText, TEXT_ONLY_MATCH } from '../../utils/searchMatching';
 import { isStructuredSearchCode } from '../../utils/searchQuery';
+import { classifySearchResultKind, trackResultClick } from '../../utils/telemetry';
 import { pinnedResultKey } from '../../hooks/useProgressivePinnedResults';
 import { Button } from '../ui/Button';
 import { ChipRow } from '../ui/ChipRow';
@@ -131,11 +132,22 @@ function withRolledUpRegistrations(members: LiveSearchMatch[]): LiveSearchMatch[
   return [...byRecord.values()];
 }
 
+function recordDirectoryResultClick(match: LiveSearchMatch, rank: number): void {
+  trackResultClick({
+    surface: 'search',
+    route_template: '/#/search',
+    result_kind: classifySearchResultKind(match.archetype),
+    item_id: `${match.archetype}/${match.key}`,
+    rank,
+  });
+}
+
 interface CorporateRegistrationGroupCardProps {
   related?: ReactNode;
   groupKey: string;
   primary: LiveSearchMatch;
   members: LiveSearchMatch[];
+  rank: number;
   isExpanded: boolean;
   onToggle: (groupKey: string) => void;
   onExpandCollapsedGroups?: () => void;
@@ -147,6 +159,7 @@ function CorporateRegistrationGroupCard({
   groupKey,
   primary,
   members,
+  rank,
   isExpanded,
   onToggle,
   onExpandCollapsedGroups,
@@ -192,6 +205,7 @@ function CorporateRegistrationGroupCard({
                 <a
                   href={regHref}
                   onClick={(e) => {
+                    recordDirectoryResultClick(reg, rank);
                     if (!isPlainLeftClick(e)) return;
                     e.preventDefault();
                     onOpenArchetype(reg.archetype, reg.key, formatDisplayRecordTitle(reg.title));
@@ -299,13 +313,14 @@ export function isClearTopMatch(match: LiveSearchMatch, query: string): boolean 
 interface DirectoryMatchCardProps {
   related?: ReactNode;
   match: LiveSearchMatch;
+  rank: number;
   onExpandCollapsedGroups?: () => void;
   /** The clear best match takes the whole row and larger type. */
   isTop?: boolean;
   onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
 }
 
-function DirectoryMatchCard({ match, related, isTop = false, onOpenArchetype, onExpandCollapsedGroups }: DirectoryMatchCardProps) {
+function DirectoryMatchCard({ match, rank, related, isTop = false, onOpenArchetype, onExpandCollapsedGroups }: DirectoryMatchCardProps) {
   const TypeIcon = getArchetypeVisual(match.archetype, {
     isIdentifier: Boolean(match.identifierMatched),
   }).Icon;
@@ -356,11 +371,22 @@ function DirectoryMatchCard({ match, related, isTop = false, onOpenArchetype, on
   );
 
   const cardLink = isInternalUrl ? (
-    <a href={match.externalUrl} data-record-class={match.archetype} className={linkClass}>
+    <a
+      href={match.externalUrl}
+      data-record-class={match.archetype}
+      onClick={() => recordDirectoryResultClick(match, rank)}
+      className={linkClass}
+    >
       {body}
     </a>
   ) : match.externalUrl ? (
-    <ExternalLink href={match.externalUrl} variant="plain" hideIcon className={linkClass}>
+    <ExternalLink
+      href={match.externalUrl}
+      variant="plain"
+      hideIcon
+      onClick={() => recordDirectoryResultClick(match, rank)}
+      className={linkClass}
+    >
       {body}
     </ExternalLink>
   ) : (
@@ -372,6 +398,7 @@ function DirectoryMatchCard({ match, related, isTop = false, onOpenArchetype, on
       })}
       data-record-class={match.archetype}
       onClick={(e) => {
+        recordDirectoryResultClick(match, rank);
         if (!isPlainLeftClick(e)) return;
         e.preventDefault();
         onOpenArchetype(match.archetype, match.key, displayTitle);
@@ -400,6 +427,7 @@ function DirectoryMatchCard({ match, related, isTop = false, onOpenArchetype, on
 interface PrimaryWithGroupedSamCardProps {
   related?: ReactNode;
   primary: LiveSearchMatch;
+  rank: number;
   onExpandCollapsedGroups?: () => void;
   groupedSams: LiveSearchMatch[];
   groupKey: string;
@@ -411,6 +439,7 @@ interface PrimaryWithGroupedSamCardProps {
 function PrimaryWithGroupedSamCard({
   related,
   primary,
+  rank,
   groupedSams,
   groupKey,
   isExpanded,
@@ -438,6 +467,7 @@ function PrimaryWithGroupedSamCard({
       <a
         href={profileHref}
         onClick={(e) => {
+          recordDirectoryResultClick(primary, rank);
           if (!isPlainLeftClick(e)) return;
           e.preventDefault();
           onOpenArchetype(primary.archetype, primary.key, displayTitle);
@@ -471,6 +501,7 @@ function PrimaryWithGroupedSamCard({
                 <a
                   href={regHref}
                   onClick={(e) => {
+                    recordDirectoryResultClick(reg, rank);
                     if (!isPlainLeftClick(e)) return;
                     e.preventDefault();
                     onOpenArchetype(reg.archetype, reg.key, formatDisplayRecordTitle(reg.title));
@@ -494,6 +525,7 @@ function PrimaryWithGroupedSamCard({
         <a
           href={profileHref}
           onClick={(e) => {
+            recordDirectoryResultClick(primary, rank);
             if (!isPlainLeftClick(e)) return;
             e.preventDefault();
             onOpenArchetype(primary.archetype, primary.key, displayTitle);
@@ -649,6 +681,7 @@ export function SearchDirectoryMatchesSection({
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {displayItems.map((item, idx) => {
             const m = item.primary;
+            const rank = idx + 1;
             const first = !disableTopHighlight && idx === 0 && activeTypeFilter === 'all';
             const related = relatedPanel(m, query, first);
             if (item.isCorporateGroup) {
@@ -657,6 +690,7 @@ export function SearchDirectoryMatchesSection({
                   key={`${item.groupKey}-${idx}`}
                   groupKey={item.groupKey}
                   primary={m}
+                  rank={rank}
                   related={related}
                   members={item.members}
                   onExpandCollapsedGroups={onExpandCollapsedGroups}
@@ -674,6 +708,7 @@ export function SearchDirectoryMatchesSection({
                 <PrimaryWithGroupedSamCard
                   key={`${m.archetype}-${m.key}-${idx}`}
                   primary={m}
+                  rank={rank}
                   related={related}
                   groupedSams={groupedSams}
                   onExpandCollapsedGroups={onExpandCollapsedGroups}
@@ -689,6 +724,7 @@ export function SearchDirectoryMatchesSection({
               <DirectoryMatchCard
                 key={`${pinnedResultKey(m)}-${idx}`}
                 match={m}
+                rank={rank}
                 related={related}
                 onExpandCollapsedGroups={onExpandCollapsedGroups}
                 isTop={first && isClearTopMatch(m, query)}

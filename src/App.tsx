@@ -26,6 +26,7 @@ import {
 } from './utils/destinationModel';
 import { downloadKeyFigures } from './utils/downloadFile';
 import { getTrailsForContext } from './utils/precomputedTrails';
+import { trackAction } from './utils/telemetry';
 
 const DdkEtlDrawer = lazy(() =>
   import('./components/DdkEtlDrawer').then((module) => ({
@@ -187,16 +188,26 @@ export default function App() {
                 data={data}
                 activeInsight={activeInsight}
                 activeTopic={activeTopic}
-                onOpenCatalogDrawer={(tableName, trailId) =>
-                  setEtlDrawer({ open: true, tableName, trailId })
-                }
-                onOpenArchetypeDrawer={({ title, ddkTables }) =>
+                onOpenCatalogDrawer={(tableName, trailId) => {
+                  trackAction({
+                    surface: 'catalog_drawer',
+                    action_name: 'open_drawer',
+                    item_id: tableName ?? trailId ?? activeInsight?.id ?? '',
+                  });
+                  setEtlDrawer({ open: true, tableName, trailId });
+                }}
+                onOpenArchetypeDrawer={({ title, ddkTables }) => {
+                  trackAction({
+                    surface: 'catalog_drawer',
+                    action_name: 'open_drawer',
+                    item_id: ddkTables[0]?.tableName ?? '',
+                  });
                   setEtlDrawer({
                     open: true,
                     tableName: ddkTables[0]?.tableName,
                     record: { title, tables: ddkTables },
-                  })
-                }
+                  });
+                }}
               />
             </GlossaryPageProvider>
           </ErrorBoundary>

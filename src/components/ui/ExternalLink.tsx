@@ -2,6 +2,7 @@ import { Children, isValidElement } from 'react';
 import type { MouseEventHandler, ReactNode } from 'react';
 import { ExternalLink as ExternalLinkIcon } from 'lucide-react';
 import { sanitizeExternalUrl } from '../../utils/civicPrimitives';
+import { trackOutboundClick } from '../../utils/telemetry';
 import { TitleText } from './TitleText';
 
 export interface ExternalLinkProps {
@@ -71,6 +72,10 @@ export function ExternalLink({
   const content = children ?? label ?? safeHref;
   const accessibleText = resolveAccessibleName(content, ariaLabel);
   const shown = typeof content === 'string' && !mono ? <TitleText text={content} /> : content;
+  const handleClick: MouseEventHandler<HTMLAnchorElement> = (event) => {
+    trackOutboundClick(safeHref);
+    onClick?.(event);
+  };
 
   if (variant === 'plain') {
     return (
@@ -80,7 +85,7 @@ export function ExternalLink({
         rel="noopener noreferrer"
         title={title}
         aria-label={accessibleText}
-        onClick={onClick}
+        onClick={handleClick}
         className={className}
       >
         {shown}
@@ -106,7 +111,7 @@ export function ExternalLink({
       rel="noopener noreferrer"
       title={title}
       aria-label={accessibleText}
-      onClick={onClick}
+      onClick={handleClick}
       className={`inline-flex items-center gap-1.5 ${variantClasses} ${
         mono ? 'font-mono civic-id-wrap' : 'font-sans'
       } font-medium ${className}`.trim()}

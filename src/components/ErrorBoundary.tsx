@@ -1,5 +1,9 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { isModuleLoadError, uncachedPageUrl } from '../utils/moduleLoadError';
+import {
+  isModuleLoadError,
+  uncachedPageUrl,
+} from '../utils/moduleLoadError';
+import { trackClientError } from '../utils/telemetry';
 import { AsyncState } from './ui/AsyncState';
 
 interface ErrorBoundaryProps {
@@ -34,6 +38,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error('[ErrorBoundary] Caught rendering error:', error, info.componentStack);
+    trackClientError({
+      surface: 'error_boundary',
+      action_name: isModuleLoadError(error) ? 'chunk_load' : 'render_error',
+      status: error.name || 'Error',
+    });
   }
 
   componentDidUpdate(prevProps: ErrorBoundaryProps): void {

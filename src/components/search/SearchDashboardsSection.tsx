@@ -5,6 +5,7 @@ import {
   buildDestinationHref,
   isPlainLeftClick,
 } from '../../utils/destinationModel';
+import { trackResultClick } from '../../utils/telemetry';
 import { CardInsight } from '../ui/CardInsight';
 
 export interface SearchDashboardsSectionProps {
@@ -49,11 +50,18 @@ export function SearchDashboardsSection({
         </span>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {matchingTopics.map((topic) => (
+        {matchingTopics.map((topic, idx) => (
           <a
             key={topic.id}
             href={buildDestinationHref({ kind: 'topic', topicId: topic.id })}
             onClick={(e) => {
+              trackResultClick({
+                surface: 'search',
+                route_template: '/#/search',
+                result_kind: 'topic',
+                item_id: topic.id,
+                rank: idx + 1,
+              });
               if (!isPlainLeftClick(e)) return;
               e.preventDefault();
               onOpenTopic(topic);
@@ -79,7 +87,7 @@ export function SearchDashboardsSection({
           </a>
         ))}
 
-        {matchingInsights.map((insight) => {
+        {matchingInsights.map((insight, idx) => {
           const pVis = getPillarVisual(insight.pillar);
           const PillarIcon = pVis.Icon;
           return (
@@ -87,6 +95,13 @@ export function SearchDashboardsSection({
               key={insight.id}
               href={buildDestinationHref({ kind: 'dashboard', insightId: insight.id })}
               onClick={(e) => {
+                trackResultClick({
+                  surface: 'search',
+                  route_template: '/#/search',
+                  result_kind: 'dashboard',
+                  item_id: insight.id,
+                  rank: matchingTopics.length + idx + 1,
+                });
                 if (!isPlainLeftClick(e)) return;
                 e.preventDefault();
                 onOpenInsight(insight);

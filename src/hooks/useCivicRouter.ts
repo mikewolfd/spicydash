@@ -28,6 +28,7 @@ import {
   resolveBackLabel,
   resolveDocumentTitle,
 } from './routeLabels';
+import { describeAppView, trackViewOpen } from '../utils/telemetry';
 import { useScrollRestoration } from './useScrollRestoration';
 import { preserveWidgetParamsOnHash } from './useUrlWidgetParams';
 
@@ -397,6 +398,23 @@ function useAddressChanges(args: {
   ]);
 }
 
+function useTrackViewOpen(view: AppViewState): void {
+  const lastTrackedViewKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    const info = describeAppView(view);
+    const key = `${info.routeTemplate}\0${info.itemId}`;
+    if (lastTrackedViewKeyRef.current === key) return;
+    const isInitial = lastTrackedViewKeyRef.current === null;
+    lastTrackedViewKeyRef.current = key;
+    trackViewOpen({
+      surface: info.surface,
+      route_template: info.routeTemplate,
+      item_id: info.itemId,
+      ...(isInitial ? {} : { referrer_kind: 'internal' }),
+    });
+  }, [view]);
+}
+
 function buildEntitiesViewState(next: {
   tab: EntitiesTab;
   entityId?: string;
@@ -433,6 +451,7 @@ export function useCivicRouter({
   const scroll = useScrollRestoration();
 
   useFocusAfterNavigation({ view, mainRef, pendingScrollTargetRef, lastNavWasPopRef });
+  useTrackViewOpen(view);
 
   useEffect(() => {
     document.title = resolveDocumentTitle(view, insightsById, topicsById, { pageTitle });

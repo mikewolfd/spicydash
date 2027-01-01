@@ -12,9 +12,11 @@ import {
   buildDestinationHref,
   isPlainLeftClick,
 } from '../../utils/destinationModel';
+import { classifySearchResultKind, trackResultClick } from '../../utils/telemetry';
 
 export interface SearchSuggestionRowProps {
   item: SearchDropdownItem;
+  rank?: number;
   optionId: string;
   isActive: boolean;
   onHover: () => void;
@@ -24,6 +26,7 @@ export interface SearchSuggestionRowProps {
 
 export function SearchSuggestionRow({
   item,
+  rank = 1,
   optionId,
   isActive,
   onHover,
@@ -78,6 +81,22 @@ export function SearchSuggestionRow({
           }
         }}
         onClick={(e) => {
+          trackResultClick({
+            surface: 'search_suggest',
+            result_kind:
+              item.kind === 'insight'
+                ? 'dashboard'
+                : item.kind === 'topic'
+                  ? 'topic'
+                  : classifySearchResultKind(item.archetype),
+            item_id:
+              item.kind === 'insight'
+                ? item.insight.id
+                : item.kind === 'topic'
+                  ? item.topic.id
+                  : `${item.archetype}/${item.entityKey}`,
+            rank,
+          });
           if (isExternal) {
             onClose();
             return;

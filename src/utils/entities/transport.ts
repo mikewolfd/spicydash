@@ -19,6 +19,7 @@ import type {
 } from '../../types/spicyEntities.ts';
 import { strictBrowserFetch } from '../api.ts';
 import { discardBody } from '../ddkFetch.ts';
+import { trackParquetError, trackParquetRead } from '../telemetry.ts';
 import { exactParsers } from './exactParquet.ts';
 
 export { ARCHIVE_KEY_RE, parseEvidenceLocator } from './evidenceSources.ts';
@@ -373,15 +374,34 @@ async function fetchVerifiedArtifact(
   return bytes;
 }
 
+async function observeParquetOp<T>(
+  label: string,
+  signal: AbortSignal | undefined,
+  readBytes: () => number,
+  run: () => Promise<T>
+): Promise<T> {
+  const startedAt = Date.now();
+  try {
+    const result = await run();
+    trackParquetRead(label, Date.now() - startedAt, readBytes());
+    return result;
+  } catch (error) {
+    if (!signal?.aborted) trackParquetError(label, error, readBytes());
+    throw error;
+  }
+}
+
 /** Fetch, verify and decode a pinned ZSTD Parquet artifact, with its row count checked too. */
 export async function readVerifiedParquet(
   artifact: PublicationArtifactPin,
   expectedOrigin: string,
   options: ClientRequestOptions & { columns?: string[]; label?: string } = {}
 ): Promise<DecodedParquetResult> {
-  return decodeParquetBuffer(await fetchVerifiedArtifact(artifact, expectedOrigin, options), {
-    columns: options.columns,
-    expectedRows: artifact.rows,
+  let bytesRead = 0;
+  return observeParquetOp(options.label ?? artifact.path, options.signal, () => bytesRead, async () => {
+    const bytes = await fetchVerifiedArtifact(artifact, expectedOrigin, options);
+    bytesRead = bytes.byteLength;
+    return decodeParquetBuffer(bytes, { columns: options.columns, expectedRows: artifact.rows });
   });
 }
 
@@ -393,38 +413,42 @@ export async function readVerifiedColumns(
   onRun: ColumnRunReader,
   options: ClientRequestOptions & { label?: string; optionalColumns?: readonly string[] } = {}
 ): Promise<Record<string, string>> {
-  const bytes = await fetchVerifiedArtifact(artifact, expectedOrigin, options);
-  const file = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-  const metadata = await parquetMetadataAsync(file, { geoparquet: false });
-  if (Number(metadata.num_rows) !== artifact.rows) {
-    throw new SpicyEntitiesClientError(
-      `Parquet row count mismatch (expected ${artifact.rows}, footer reported ${metadata.num_rows})`,
-      'integrity'
-    );
-  }
-  if (artifact.rows > 0) {
-    const optional = intersectSchemaColumns(metadata, options.optionalColumns) ?? [];
-    // hyparquet does not await its chunk callbacks. Surface validation failures on this read.
-    let failure: { cause: unknown } | undefined;
-    await parquetRead({
-      file,
-      metadata,
-      compressors,
-      parsers: exactParsers,
-      geoparquet: false,
-      columns: [...columns, ...optional],
-      onChunk: (chunk) => {
-        if (failure) return;
-        try {
-          onRun(chunk.columnName, chunk.columnData, chunk.rowStart);
-        } catch (cause) {
-          failure = { cause };
-        }
-      },
-    });
-    if (failure) throw failure.cause;
-  }
-  return extractKeyValueMetadata(metadata);
+  let bytesRead = 0;
+  return observeParquetOp(options.label ?? artifact.path, options.signal, () => bytesRead, async () => {
+    const bytes = await fetchVerifiedArtifact(artifact, expectedOrigin, options);
+    bytesRead = bytes.byteLength;
+    const file = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    const metadata = await parquetMetadataAsync(file, { geoparquet: false });
+    if (Number(metadata.num_rows) !== artifact.rows) {
+      throw new SpicyEntitiesClientError(
+        `Parquet row count mismatch (expected ${artifact.rows}, footer reported ${metadata.num_rows})`,
+        'integrity'
+      );
+    }
+    if (artifact.rows > 0) {
+      const optional = intersectSchemaColumns(metadata, options.optionalColumns) ?? [];
+      // hyparquet does not await its chunk callbacks. Surface validation failures on this read.
+      let failure: { cause: unknown } | undefined;
+      await parquetRead({
+        file,
+        metadata,
+        compressors,
+        parsers: exactParsers,
+        geoparquet: false,
+        columns: [...columns, ...optional],
+        onChunk: (chunk) => {
+          if (failure) return;
+          try {
+            onRun(chunk.columnName, chunk.columnData, chunk.rowStart);
+          } catch (cause) {
+            failure = { cause };
+          }
+        },
+      });
+      if (failure) throw failure.cause;
+    }
+    return extractKeyValueMetadata(metadata);
+  });
 }
 
 async function readBoundedResponseBody(
@@ -613,38 +637,36 @@ export async function readBoundedParquetRows(
     maxRangeBudgetBytes: options.maxRangeBudgetBytes,
     label: options.label,
   });
-  const metadata = await parquetMetadataAsync(asyncBuf, { geoparquet: false });
-  const numRows = Number(metadata.num_rows);
-  if (!Number.isSafeInteger(numRows) || numRows < 0) {
-    throw new SpicyEntitiesClientError('Invalid Parquet num_rows in file metadata', 'integrity');
-  }
-  if (numRows !== artifact.rows) {
-    throw new SpicyEntitiesClientError(
-      `Parquet row count mismatch (expected ${artifact.rows}, footer reported ${numRows})`,
-      'integrity'
-    );
-  }
-  const keyValueMetadata = extractKeyValueMetadata(metadata);
-  if (numRows === 0) {
-    return { metadata, keyValueMetadata, rows: [], bytesRead: asyncBuf.bytesRead };
-  }
-  const rowStart = Math.max(0, Math.trunc(options.rowStart ?? 0));
-  const rowEnd = Math.min(numRows, Math.trunc(options.rowEnd ?? Math.min(numRows, rowStart + 5000)));
-  if (rowEnd <= rowStart) {
-    return { metadata, keyValueMetadata, rows: [], bytesRead: asyncBuf.bytesRead };
-  }
-  const resolvedColumns = intersectSchemaColumns(metadata, options.columns);
-  const rows = (await parquetReadObjects({
-    file: asyncBuf,
-    metadata,
-    compressors,
-    parsers: exactParsers,
-    columns: resolvedColumns,
-    rowStart,
-    rowEnd,
-    geoparquet: false,
-  })) as Record<string, unknown>[];
-  return { metadata, keyValueMetadata, rows, bytesRead: asyncBuf.bytesRead };
+  return observeParquetOp(options.label ?? artifact.path, options.signal, () => asyncBuf.bytesRead, async () => {
+    const metadata = await parquetMetadataAsync(asyncBuf, { geoparquet: false });
+    const numRows = Number(metadata.num_rows);
+    if (!Number.isSafeInteger(numRows) || numRows < 0) {
+      throw new SpicyEntitiesClientError('Invalid Parquet num_rows in file metadata', 'integrity');
+    }
+    if (numRows !== artifact.rows) {
+      throw new SpicyEntitiesClientError(
+        `Parquet row count mismatch (expected ${artifact.rows}, footer reported ${numRows})`,
+        'integrity'
+      );
+    }
+    const keyValueMetadata = extractKeyValueMetadata(metadata);
+    const rowStart = Math.max(0, Math.trunc(options.rowStart ?? 0));
+    const rowEnd = Math.min(numRows, Math.trunc(options.rowEnd ?? Math.min(numRows, rowStart + 5000)));
+    const rows =
+      numRows === 0 || rowEnd <= rowStart
+        ? []
+        : ((await parquetReadObjects({
+            file: asyncBuf,
+            metadata,
+            compressors,
+            parsers: exactParsers,
+            columns: intersectSchemaColumns(metadata, options.columns),
+            rowStart,
+            rowEnd,
+            geoparquet: false,
+          })) as Record<string, unknown>[]);
+    return { metadata, keyValueMetadata, rows, bytesRead: asyncBuf.bytesRead };
+  });
 }
 
 type ColumnRunReader = (column: string, values: ArrayLike<unknown>, rowStart: number) => void;
@@ -678,21 +700,30 @@ export async function openRangeParquet(
   expectedOrigin: string,
   options: Omit<BoundedRangeReadOptions, 'columns' | 'rowStart' | 'rowEnd'> & { metadata?: FileMetaData } = {}
 ): Promise<RangeParquetFile> {
+  const label = options.label ?? artifact.path;
   const rawBuf = createBoundedRangeAsyncBuffer(artifact, expectedOrigin, options);
   const file = cachedAsyncBuffer(rawBuf, { minSize: 0 });
-  const metadata =
-    options.metadata ??
-    (await parquetMetadataAsync(file, { geoparquet: false, initialFetchSize: 64 * 1024 }));
-  const numRows = Number(metadata.num_rows);
-  if (!Number.isSafeInteger(numRows) || numRows < 0) {
-    throw new SpicyEntitiesClientError('Invalid Parquet num_rows in file metadata', 'integrity');
-  }
-  if (numRows !== artifact.rows) {
-    throw new SpicyEntitiesClientError(
-      `Parquet row count mismatch (expected ${artifact.rows}, footer reported ${numRows})`,
-      'integrity'
-    );
-  }
+  const loadFooter = async () => {
+    const meta = options.metadata ?? (await parquetMetadataAsync(file, { geoparquet: false, initialFetchSize: 64 * 1024 }));
+    const numRows = Number(meta.num_rows);
+    if (!Number.isSafeInteger(numRows) || numRows < 0) {
+      throw new SpicyEntitiesClientError('Invalid Parquet num_rows in file metadata', 'integrity');
+    }
+    if (numRows !== artifact.rows) {
+      throw new SpicyEntitiesClientError(
+        `Parquet row count mismatch (expected ${artifact.rows}, footer reported ${numRows})`,
+        'integrity'
+      );
+    }
+    return meta;
+  };
+  const metadata = options.metadata
+    ? await loadFooter()
+    : await observeParquetOp(label, options.signal, () => rawBuf.bytesRead, loadFooter);
+  const observeRange = <T>(run: () => Promise<T>) => {
+    const startBytes = rawBuf.bytesRead;
+    return observeParquetOp(label, options.signal, () => rawBuf.bytesRead - startBytes, run);
+  };
   const base = { file, metadata, compressors, parsers: exactParsers, geoparquet: false };
   return {
     metadata,
@@ -700,31 +731,32 @@ export async function openRangeParquet(
       return rawBuf.bytesRead;
     },
     readRuns: (columns, range, onRun) =>
-      parquetRead({
-        ...base,
-        columns,
-        ...range,
-        onChunk: (chunk) => onRun(chunk.columnName, chunk.columnData, chunk.rowStart),
-      }),
+      observeRange(() =>
+        parquetRead({ ...base, columns, ...range, onChunk: (c) => onRun(c.columnName, c.columnData, c.rowStart) })
+      ),
     readRows: (columns, range) =>
-      parquetReadObjects({ ...base, columns: intersectSchemaColumns(metadata, columns), ...range }),
+      observeRange(() => parquetReadObjects({ ...base, columns: intersectSchemaColumns(metadata, columns), ...range })),
     findRows: (column, values, columns) =>
-      parquetReadObjects({
-        ...base,
-        columns: intersectSchemaColumns(metadata, columns),
-        filter: { [column]: { $in: [...values] } },
-        // Reads the few pages that can hold the values, and not the whole column of a block.
-        useOffsetIndex: true,
-        usePageIndex: true,
-      }),
-    readRow: async (row, columns) =>
-      (await parquetReadObjects({
-        ...base,
-        columns: intersectSchemaColumns(metadata, columns),
-        rowStart: row,
-        rowEnd: row + 1,
-        useOffsetIndex: true,
-      }))[0],
+      observeRange(() =>
+        parquetReadObjects({
+          ...base,
+          columns: intersectSchemaColumns(metadata, columns),
+          filter: { [column]: { $in: [...values] } },
+          // Reads the few pages that can hold the values, and not the whole column of a block.
+          useOffsetIndex: true,
+          usePageIndex: true,
+        })
+      ),
+    readRow: (row, columns) =>
+      observeRange(async () =>
+        (await parquetReadObjects({
+          ...base,
+          columns: intersectSchemaColumns(metadata, columns),
+          rowStart: row,
+          rowEnd: row + 1,
+          useOffsetIndex: true,
+        }))[0]
+      ),
   };
 }
 

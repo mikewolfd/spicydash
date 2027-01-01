@@ -7,6 +7,7 @@ import {
   buildCivicCsvFilename,
   triggerFileDownload,
 } from '../../utils/downloadFile';
+import { trackAction } from '../../utils/telemetry';
 import { PhoneTableTools } from '../blocks/table/PhoneTableTools';
 import { SortSelect } from '../blocks/table/SortSelect';
 import { Button } from '../ui/Button';
@@ -49,6 +50,12 @@ export function EvidenceTableControls({
         filename,
         'text/csv;charset=utf-8'
       );
+      trackAction({
+        surface: 'export',
+        action_name: 'export_csv',
+        item_id: tbl.id,
+        result_count: matchingRows.length,
+      });
       const rowCount = matchingRows.length.toLocaleString('en-US');
       const total =
         typeof tbl.totalMatches === 'number' && tbl.totalMatches > matchingRows.length

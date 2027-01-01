@@ -1,5 +1,6 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { browserEncoderConfig } from '../config/search';
+import { SEARCH_SETTLE_IDLE_MS } from '../config/telemetry';
 import type {
   InsightDashboard,
   MultiCatalogSearchResponse,
@@ -10,6 +11,15 @@ import type { NameAnswer } from '../types/nameLookup';
 import { VERIFIED_SEARCH_EXAMPLES } from '../data/searchAliases';
 import { groupDirectoryMatches } from '../utils/searchMatching';
 import { findSitePages } from '../utils/sitePages';
+import {
+  isTelemetryEnabled,
+  newSearchId,
+  registerPendingSearch,
+  resetActiveSearchForQuery,
+  restoreActiveSearch,
+  scrubClientQuery,
+  trackSearch,
+} from '../utils/telemetry';
 import { useProgressivePinnedResults } from './useProgressivePinnedResults';
 import { useSearchRequest } from './searchRequests';
 import { useSlowLoading } from './useSlowLoading';
@@ -136,6 +146,95 @@ export function useSearchResults(
   );
   const hasResults =
     matchingTopics.length + matchingInsights.length + liveMatches.length + meta.nameAnswers.length > 0;
+  const totalResultCount =
+    matchingTopics.length + matchingInsights.length + liveMatches.length + meta.nameAnswers.length;
+
+  const initialMountQueryRef = useRef(trimmedQuery);
+  if (trimmedQuery !== initialMountQueryRef.current && initialMountQueryRef.current !== '') {
+    initialMountQueryRef.current = '';
+  }
+  const searchTimingRef = useRef({ requestKey: '', startedAt: Date.now() });
+  if (searchTimingRef.current.requestKey !== requestKey) {
+    searchTimingRef.current = { requestKey, startedAt: Date.now() };
+  }
+  const lastEmittedRef = useRef<{ queryNorm: string; searchId: string; settledAt: number } | null>(null);
+  if (trimmedQuery.length < MIN_QUERY_CHARS) {
+    lastEmittedRef.current = null;
+  }
+
+  useLayoutEffect(() => {
+    const queryNorm = scrubClientQuery(trimmedQuery);
+    const last = lastEmittedRef.current;
+    if (last && queryNorm === last.queryNorm) {
+      restoreActiveSearch(last.queryNorm, last.searchId, last.settledAt);
+    } else {
+      resetActiveSearchForQuery(trimmedQuery);
+    }
+  }, [trimmedQuery]);
+
+  const settled =
+    trimmedQuery.length >= MIN_QUERY_CHARS &&
+    !loading &&
+    !meta.livePending &&
+    (Boolean(response) || Boolean(error));
+  const hasLiveCatalog = Boolean(
+    meta.catalogStatus &&
+      Object.values(meta.catalogStatus).some((s) => s === 'complete' || s === 'partial')
+  );
+  const enginePath = hasLiveCatalog ? 'ddk-search' : 'static-index';
+  const searchStatus = error
+    ? 'error'
+    : meta.degraded
+      ? 'degraded'
+      : totalResultCount === 0
+        ? 'zero'
+        : 'ok';
+  const immediateSearch =
+    Boolean(options.submitted) ||
+    (trimmedQuery.length >= MIN_QUERY_CHARS && trimmedQuery === initialMountQueryRef.current);
+
+  useLayoutEffect(() => {
+    if (!settled || !isTelemetryEnabled()) {
+      registerPendingSearch(null);
+      return undefined;
+    }
+    const queryNorm = scrubClientQuery(trimmedQuery);
+    if (!queryNorm || lastEmittedRef.current?.queryNorm === queryNorm) {
+      registerPendingSearch(null);
+      return undefined;
+    }
+    const settledAt = Date.now();
+    const latencyMs = Math.max(0, settledAt - searchTimingRef.current.startedAt);
+    const searchId = newSearchId();
+    const emit = () => {
+      if (lastEmittedRef.current?.queryNorm === queryNorm) return;
+      lastEmittedRef.current = { queryNorm, searchId, settledAt };
+      trackSearch({
+        surface: 'search',
+        route_template: '/#/search',
+        query_norm: queryNorm,
+        engine_path: enginePath,
+        status: searchStatus,
+        search_id: searchId,
+        latency_ms: latencyMs,
+        result_count: totalResultCount,
+        startedAt: settledAt,
+      });
+    };
+    if (immediateSearch) {
+      emit();
+      return undefined;
+    }
+    registerPendingSearch(emit);
+    const timer = setTimeout(() => {
+      registerPendingSearch(null);
+      emit();
+    }, SEARCH_SETTLE_IDLE_MS);
+    return () => {
+      clearTimeout(timer);
+      registerPendingSearch(null);
+    };
+  }, [settled, trimmedQuery, enginePath, searchStatus, totalResultCount, immediateSearch]);
 
   const searchLoading = loading || pinned.waiting || (meta.livePending && !hasResults);
   const searchSlow = useSlowLoading(searchLoading);
