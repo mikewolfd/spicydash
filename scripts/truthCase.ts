@@ -22,6 +22,7 @@ export interface SiteView {
 /** The source, read without the server's helpers. */
 export interface SourceView {
   asOf?(): Promise<string>;
+  hasTable?(table: string, catalog?: SourceCatalogName): Promise<boolean>;
   rows(table: string, columns: string[], catalog?: SourceCatalogName): Promise<SourceRow[]>;
   /** For tables too long to keep: only the rows that `keep` accepts. */
   select(table: string, columns: string[], keep: (row: SourceRow) => boolean, catalog?: SourceCatalogName): Promise<SourceRow[]>;

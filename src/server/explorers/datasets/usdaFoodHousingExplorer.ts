@@ -3,16 +3,17 @@ import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import type { CivicDestination } from '../../../types/navigation.ts';
 import { asOptionalNumber as optNum, asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
+import { scanReleaseTable } from '../../core/parquetSlice.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import { postalAreaName } from '../../placeNames.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 import {
-  COA_SUPPRESSION_COLS, COA_SUPPRESSION_TABLE, hasManifestTable, stateAbbrFromFips, statePlaceDestination,
+  COA_SUPPRESSION_COLS, COA_SUPPRESSION_TABLE, hasManifestTable, statePlaceDestination,
 } from '../../usdaFarmFood.ts';
 import {
-  buildSuppressionShareMap, COA_LIVESTOCK_COLS, COA_LIVESTOCK_TABLE,
-  describeExitRiskStatus, extractCorporateHousingOrg, formatLivestockValueAndBounds, formatRdProgram,
-  formatTenantHouseholdsCell, labelExitCohort, labelLivestockSpecies, RD_ACTIVE_COLS, RD_ACTIVE_TABLE,
+  COA_LIVESTOCK_COLS, COA_LIVESTOCK_TABLE, describeExitRiskStatus, extractCorporateHousingOrgs,
+  formatRdProgram, formatTenantHouseholdsCell, labelExitCohort, latestRdSnapshotRows,
+  LIVESTOCK_METRICS, pivotLivestockByCountySpecies, RD_ACTIVE_COLS, RD_ACTIVE_TABLE,
   RD_EXITS_COLS, RD_EXITS_TABLE, RD_TENANTS_COLS, RD_TENANTS_TABLE,
 } from '../../usdaFoodHousing.ts';
 import {
@@ -40,11 +41,12 @@ function buildHousingCellLinks(stateAbbr: string, orgName: string, lookup?: Comp
 }
 
 export function transformHousingExitExplorerRows(
-  exits: readonly Record<string, unknown>[],
-  active: readonly Record<string, unknown>[],
-  tenants: readonly Record<string, unknown>[],
+  exitsRaw: readonly Record<string, unknown>[],
+  activeRaw: readonly Record<string, unknown>[],
+  tenantsRaw: readonly Record<string, unknown>[],
   lookup?: CompanyLookup
 ): ExplorerRow[] {
+  const [exits, active, tenants] = [latestRdSnapshotRows(exitsRaw), latestRdSnapshotRows(activeRaw), latestRdSnapshotRows(tenantsRaw)];
   const activeById = new Map(active.map((r) => [s(r.project_mfis_id), r]));
   const tenantById = new Map(tenants.map((r) => [s(r.project_mfis_id), r]));
   return exits
@@ -52,24 +54,26 @@ export function transformHousingExitExplorerRows(
       const id = s(r.project_mfis_id);
       const act = activeById.get(id);
       const stateAbbr = s(r.state_abbr || act?.state_abbr).toUpperCase();
-      const org = extractCorporateHousingOrg(act);
+      const orgs = extractCorporateHousingOrgs(act);
       const exitYear = optNum(r.estimated_exit_year);
       const units = optNum(r.total_units);
       const cohort = labelExitCohort(r.exit_cohort);
-      const links = buildHousingCellLinks(stateAbbr, org, lookup);
+      const links = buildHousingCellLinks(stateAbbr, orgs.primary, lookup);
       return {
-        unstacked: r.is_unstacked_profit_motivated_expiring === true, exitYear: exitYear ?? 9999, units: units ?? 0,
+        unstacked: r.is_unstacked_profit_motivated_expiring === true || act?.is_unstacked_profit_motivated === true,
+        exitYear: exitYear ?? 9999, units: units ?? 0,
         row: {
           id: `rd-exit-exp-${id || idx}`, _filterVal: cohort, ...(stateAbbr ? { _extraFilterVals: [stateAbbr] } : {}),
           cells: {
             property: normalizeDisplayName(s(act?.project_name)) || `Property ${id || idx + 1}`,
             state: stateAbbr ? postalAreaName(stateAbbr) : NOT_REPORTED,
             program: formatRdProgram(r.program_type ?? act?.program_type),
-            organization: org || 'Withheld or individual',
+            organization: orgs.primary || 'Withheld or individual',
             exitYear: exitYear ? String(exitYear) : NOT_REPORTED, cohort,
             units: units === null ? NOT_REPORTED : Math.round(units).toLocaleString('en-US'),
-            risk: describeExitRiskStatus(r), tenants: formatTenantHouseholdsCell(tenantById.get(id)),
+            risk: describeExitRiskStatus(r, act), tenants: formatTenantHouseholdsCell(tenantById.get(id)),
           },
+          ...(orgs.manager ? { cellSubtext: { organization: `Managed by ${orgs.manager}` } } : {}),
           ...(links ? { cellDestinations: links } : {}),
           sortValues: reportedSortValues({ exitYear, units }),
         },
@@ -79,15 +83,15 @@ export function transformHousingExitExplorerRows(
     .map((x) => x.row);
 }
 
-export function transformFarmworkerHousingExplorerRows(active: readonly Record<string, unknown>[], lookup?: CompanyLookup): ExplorerRow[] {
-  return active
+export function transformFarmworkerHousingExplorerRows(activeRaw: readonly Record<string, unknown>[], lookup?: CompanyLookup): ExplorerRow[] {
+  return latestRdSnapshotRows(activeRaw)
     .filter((r) => s(r.program_type) === '514')
     .map((r, idx): { row: ExplorerRow; units: number } => {
       const stateAbbr = s(r.state_abbr).toUpperCase();
-      const org = extractCorporateHousingOrg(r);
+      const orgs = extractCorporateHousingOrgs(r);
       const units = optNum(r.total_units);
       const raUnits = optNum(r.rental_assistance_units);
-      const links = buildHousingCellLinks(stateAbbr, org, lookup);
+      const links = buildHousingCellLinks(stateAbbr, orgs.primary, lookup);
       return {
         units: units ?? 0,
         row: {
@@ -96,11 +100,12 @@ export function transformFarmworkerHousingExplorerRows(active: readonly Record<s
             property: normalizeDisplayName(s(r.project_name)) || `Property ${s(r.project_mfis_id) || idx + 1}`,
             state: stateAbbr ? postalAreaName(stateAbbr) : NOT_REPORTED,
             county: normalizeDisplayName(s(r.county_name || r.city)) || NOT_REPORTED,
-            organization: org || 'Withheld or individual',
+            organization: orgs.primary || 'Withheld or individual',
             units: units === null ? NOT_REPORTED : Math.round(units).toLocaleString('en-US'),
             raUnits: raUnits === null ? NOT_REPORTED : Math.round(raUnits).toLocaleString('en-US'),
             status: r.is_unstacked_profit_motivated === true ? 'Unstacked profit-motivated' : r.has_stacked_lihtc === true ? 'Stacked with tax credits' : normalizeDisplayName(s(r.profit_type_code)) || NOT_REPORTED,
           },
+          ...(orgs.manager ? { cellSubtext: { organization: `Managed by ${orgs.manager}` } } : {}),
           ...(links ? { cellDestinations: links } : {}),
           sortValues: reportedSortValues({ units, raUnits }),
         },
@@ -114,60 +119,54 @@ export function transformLivestockExplorerRows(
   livestock: readonly Record<string, unknown>[],
   suppression: readonly Record<string, unknown>[]
 ): ExplorerRow[] {
-  const shares = buildSuppressionShareMap(suppression);
-  const latestYear = Math.max(0, ...livestock.map((r) => optNum(r.census_year) ?? 0));
-  return livestock
-    .filter((r) => latestYear === 0 || optNum(r.census_year) === latestYear)
-    .map((r, idx): { row: ExplorerRow; val: number } => {
-      const fips = s(r.state_fips).padStart(2, '0');
-      const stateAbbr = stateAbbrFromFips(fips);
-      const species = s(r.species).toLowerCase();
-      const speciesLabel = labelLivestockSpecies(species);
-      const supPct = shares.get(`${fips}:${species}`) ?? shares.get(`00:${species}`);
-      const { value, bounds } = formatLivestockValueAndBounds(r);
-      const dest = statePlaceDestination(stateAbbr);
-      const numeric = r.is_suppressed === true ? null : optNum(r.value_num);
-      return {
-        val: numeric ?? -1,
-        row: {
-          id: `livestock-exp-${s(r.county_geo_key)}-${species}-${s(r.metric_code)}-${idx}`,
-          _filterVal: speciesLabel, ...(stateAbbr ? { _extraFilterVals: [stateAbbr] } : {}),
-          cells: {
-            county: normalizeDisplayName(s(r.county_name)) || s(r.county_geo_key),
-            state: stateAbbr ? postalAreaName(stateAbbr) : NOT_REPORTED,
-            species: speciesLabel, measure: s(r.metric_code).replace(/_/g, ' ') || NOT_REPORTED,
-            value, bounds, suppression: supPct === undefined ? NOT_REPORTED : `${supPct.toFixed(1)}% of counties`,
-          },
-          ...(dest ? { cellDestinations: { state: dest } } : {}),
-          sortValues: reportedSortValues({ value: numeric }),
-        },
-      };
-    })
-    .sort((a, b) => b.val - a.val || a.row.cells.county.localeCompare(b.row.cells.county))
-    .map((x) => x.row);
+  return pivotLivestockByCountySpecies(livestock, suppression).map((item): ExplorerRow => {
+    const dest = statePlaceDestination(item.stateAbbr);
+    return {
+      id: `livestock-exp-${item.geoKey}-${item.species}`,
+      _filterVal: item.speciesLabel, ...(item.stateAbbr ? { _extraFilterVals: [item.stateAbbr] } : {}),
+      cells: {
+        county: item.county, state: item.stateAbbr ? postalAreaName(item.stateAbbr) : NOT_REPORTED,
+        species: item.speciesLabel, threshold: item.threshold,
+        share: item.shareCell, head: item.headCell, bounds: item.boundsCell, suppression: item.suppressedCountyShare,
+      },
+      ...(dest ? { cellDestinations: { state: dest } } : {}),
+      sortValues: reportedSortValues({ share: item.sharePct, head: item.headCount, suppression: item.suppressedCountySharePct }),
+    };
+  });
 }
 
 export async function loadUsdaFoodHousingExplorer(ctx: ExplorerLoaderContext): Promise<ExplorerDataset> {
   const tab = ctx.requestedTab && USDA_FOOD_HOUSING_TABS.some((t) => t.id === ctx.requestedTab) ? ctx.requestedTab : 'housing-exits';
   if (tab === 'livestock') {
-    const [livestock, suppression] = await Promise.all([
-      hasManifestTable(ctx.manifest, COA_LIVESTOCK_TABLE)
-        ? readExplorerSliceRows(ctx.manifest, COA_LIVESTOCK_TABLE, COA_LIVESTOCK_COLS, 25_000, 25_000, { maxFullRows: 250_000 }) : Promise.resolve([]),
+    let latestYear = 0;
+    const livestockKept: Record<string, unknown>[] = [];
+    const [suppression] = await Promise.all([
       hasManifestTable(ctx.manifest, COA_SUPPRESSION_TABLE)
         ? readExplorerSliceRows(ctx.manifest, COA_SUPPRESSION_TABLE, COA_SUPPRESSION_COLS, 15_000, 15_000) : Promise.resolve([]),
+      hasManifestTable(ctx.manifest, COA_LIVESTOCK_TABLE)
+        ? scanReleaseTable(ctx.manifest, COA_LIVESTOCK_TABLE, COA_LIVESTOCK_COLS, (batch) => {
+            for (const r of batch) {
+              if (!LIVESTOCK_METRICS.has(s(r.metric_code))) continue;
+              const yr = optNum(r.census_year) ?? 0;
+              if (yr < latestYear) continue;
+              if (yr > latestYear) { latestYear = yr; livestockKept.length = 0; }
+              livestockKept.push(r);
+            }
+          }) : Promise.resolve(),
     ]);
-    const rows = transformLivestockExplorerRows(livestock, suppression);
+    const rows = transformLivestockExplorerRows(livestockKept, suppression);
     return {
-      title: TITLE, subtitle: 'County livestock concentration from the Census of Agriculture with derived (D) bounds and state suppression share.',
+      title: TITLE, subtitle: `${latestYear || 'Latest'} Census of Agriculture county livestock concentration with derived (D) bounds and state suppression share.`,
       searchPlaceholder: 'Search a county, state or livestock species…', sourceTable: COA_LIVESTOCK_TABLE, tabs: USDA_FOOD_HOUSING_TABS,
       activeTab: 'livestock', filterLabel: 'Livestock species', filterOptions: topFilterOptions(rows.map((r) => r._filterVal ?? '')),
-      sourceTotalRows: ctx.tableCount(COA_LIVESTOCK_TABLE) ?? 0, scannedRows: livestock.length, rows,
-      scopeNote: livestock.length === 0 ? 'Livestock concentration records are pending publication in this data release.'
-        : 'Suppressed (D) county totals are never replaced with zero and show deterministic bounds where published operation size bins allow.',
+      sourceTotalRows: ctx.tableCount(COA_LIVESTOCK_TABLE) ?? 0, scannedRows: livestockKept.length, rows,
+      scopeNote: livestockKept.length === 0 ? 'Livestock concentration records are pending publication in this data release.'
+        : 'Suppressed (D) county headcounts are never replaced with zero and show deterministic bounds where published operation size bins allow.',
       columns: [
         { key: 'county', label: 'County' }, { key: 'state', label: 'State' }, { key: 'species', label: 'Livestock' },
-        { key: 'measure', label: 'Measure' }, { key: 'value', label: 'Value', align: 'right', mono: true },
-        { key: 'bounds', label: 'Derived bounds', mono: true }, { key: 'suppression', label: 'State (D) share', align: 'right', mono: true },
+        { key: 'threshold', label: 'Large-tier threshold' }, { key: 'share', label: 'Large-tier share', align: 'right', mono: true },
+        { key: 'head', label: 'Total herd or birds', align: 'right', mono: true }, { key: 'bounds', label: 'Derived bounds', mono: true },
+        { key: 'suppression', label: 'State (D) share', align: 'right', mono: true },
       ],
     };
   }

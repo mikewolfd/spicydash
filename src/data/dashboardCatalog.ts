@@ -25,6 +25,8 @@ export interface DashboardCatalogEntry {
   relatedSlugs: readonly string[];
   searchKeywords: readonly string[];
   featured?: boolean;
+  /** True for staged dashboards whose upstream tables may not yet be published in the current release. */
+  optional?: boolean;
   coverageNote?: { label: string; scopeText: string; kind: 'stale' | 'partial' | 'scope' };
 }
 
@@ -141,6 +143,7 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
     legacyIds: ['insight-usda-farm-food'],
     relatedSlugs: ['food-chain-and-rural-housing', 'federal-budget', 'awards-and-leases'],
     searchKeywords: ['usda', 'farm subsidies', 'crop insurance', 'rma', 'snap', 'food stamps', 'food aid', 'fns', 'fna', 'census of agriculture'],
+    optional: true,
   },
   // 2. Elections & lobbying (3)
   {
@@ -235,6 +238,7 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
     legacyIds: ['insight-usda-food-housing'],
     relatedSlugs: ['farm-subsidies-and-food-access', 'company-ownership-and-boards', 'awards-and-leases'],
     searchKeywords: ['usda', 'rural housing', 'section 515', 'section 514', 'farmworker housing', 'livestock concentration', 'meatpacking', 'rural development'],
+    optional: true,
   },
   // 4. Ethics & disclosures (2)
   {
@@ -457,4 +461,10 @@ export function getDashboardGroupForEntry(idOrSlug: string | undefined): Dashboa
 
 export function getDashboardsInGroup(groupId: DashboardGroupId): DashboardCatalogEntry[] {
   return DASHBOARD_CATALOG.filter((entry) => entry.groupId === groupId);
+}
+
+/** True only when every dashboard backed by `sourceId` is marked `optional: true`. */
+export function isOptionalSourceInsight(sourceId: string): boolean {
+  const entries = DASHBOARD_CATALOG.filter((e) => e.primaryLegacyId === sourceId || e.legacyIds.includes(sourceId));
+  return entries.length > 0 && entries.every((e) => e.optional === true);
 }

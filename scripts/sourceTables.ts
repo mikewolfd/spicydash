@@ -42,6 +42,7 @@ const BATCH_ROWS = 100_000;
 export interface SourceTables {
   releaseId: string;
   asOf?: string;
+  hasTable(table: string): boolean;
   rowCount(table: string): number;
   /**
    * Calls `visit` for every row of the table. Returns the number of rows read, which
@@ -100,6 +101,7 @@ export async function openSourceTables(catalog: SourceCatalogName = 'spicygov'):
     if (!files || files.length === 0) throw new Error(`The ${catalog} release has no table "${table}"`);
     return files;
   };
+  const hasTable = (table: string): boolean => (tables.get(table)?.length ?? 0) > 0;
   const rowCount = (table: string) => filesOf(table).reduce((sum, f) => sum + f.rows, 0);
 
   const scan: SourceTables['scan'] = async (table, columns, visit) => {
@@ -128,6 +130,7 @@ export async function openSourceTables(catalog: SourceCatalogName = 'spicygov'):
   return {
     releaseId: held ?? pointer.release_id ?? '',
     ...(asOf ? { asOf } : {}),
+    hasTable,
     rowCount,
     scan,
     select: async (table, columns, keep) => {

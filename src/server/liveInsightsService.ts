@@ -10,6 +10,7 @@ import { TtlCache } from '../utils/ttlCache.ts';
 import {
   DASHBOARD_CATALOG,
   DASHBOARD_CATALOG_BY_SLUG,
+  isOptionalSourceInsight,
 } from '../data/dashboardCatalog.ts';
 import {
   CORE_INSIGHT_IDS,
@@ -122,6 +123,15 @@ async function computeCachedSourceInsight(
       const data = EXTENDED_LIVE_INSIGHT_IDS.has(sourceId)
         ? await buildExtendedLiveInsight(base, manifest, sources)
         : await computeSingleInsight(sourceId, manifest, sources);
+      if (data.pending === true && isOptionalSourceInsight(sourceId)) {
+        return {
+          ...data,
+          ddkTables: [],
+          releaseId: data.releaseId ?? manifest.releaseId,
+          title: base.title,
+          kicker: base.kicker,
+        };
+      }
       return withCardFigures({
         ...data,
         ddkTables: sources.describe(data),
@@ -193,7 +203,7 @@ export function assembleDashboard(
   if (!base) return null;
   const merged = buildCanonicalDashboardFromParts(slug, base, parts);
   if (!merged) return null;
-  const insight = withReaderText(withCardFigures(merged));
+  const insight = withReaderText(merged.pending ? merged : withCardFigures(merged));
   const missingParts = getRequiredLegacyIdsForSlug(slug)
     .filter((id) => !parts.has(id))
     .map((id) => BASE_BY_ID.get(id)?.title ?? 'One source');

@@ -15,23 +15,20 @@ export const COA_SUPPRESSION_TABLE = 'usda_coa_suppression_ledger';
 export const COA_COUNTY_CORE_TABLE = 'usda_coa_county_core';
 
 export const RMA_SUMMARY_COLS = [
-  'county_fips', 'commodity_year', 'state_fips', 'state_abbr', 'county_name', 'county_geo_vintage',
-  'is_residual_all_other_county', 'insured_acres', 'subsidy_amount_usd', 'producer_paid_premium_usd',
-  'indemnity_amount_usd', 'net_farmer_benefit_usd', 'loss_ratio_5yr_rolling', 'top_cause_of_loss_desc',
+  'county_fips', 'commodity_year', 'state_abbr', 'county_name', 'is_residual_all_other_county',
+  'insured_acres', 'subsidy_amount_usd', 'indemnity_amount_usd', 'loss_ratio_5yr_rolling', 'top_cause_of_loss_desc',
 ];
 export const SNAP_MONTHLY_COLS = [
   'state_fips', 'state_abbr', 'state_name', 'fiscal_year', 'calendar_year', 'calendar_month',
-  'report_month_date', 'program_status', 'households_participating', 'persons_participating',
-  'benefits_cost_usd', 'cost_per_person_usd', 'agency_slug',
+  'report_month_date', 'program_status', 'persons_participating', 'benefits_cost_usd', 'cost_per_person_usd', 'agency_slug',
 ];
-export const SNAP_RETAILERS_COLS = ['state_abbr', 'store_type_group'];
+export const SNAP_RETAILERS_COLS = ['store_type_group'];
 export const COA_SUPPRESSION_COLS = [
-  'state_fips', 'census_year', 'state_abbr', 'commodity_group', 'metric_code',
-  'counties_reporting_ops', 'counties_suppressed_d', 'suppressed_county_share', 'suppressed_farm_share',
+  'state_fips', 'census_year', 'commodity_group', 'counties_reporting_ops', 'counties_suppressed_d', 'suppressed_county_share',
 ];
 export const COA_COUNTY_CORE_COLS = [
   'county_geo_key', 'census_year', 'nass_geo_grain', 'state_fips', 'county_name',
-  'coa_methodology_era', 'metric_code', 'unit_desc', 'value_num', 'value_sentinel', 'is_suppressed',
+  'metric_code', 'unit_desc', 'value_num', 'value_sentinel', 'is_suppressed',
 ];
 
 export const USDA_FARM_FOOD_NOTES = {
@@ -50,6 +47,16 @@ const STATE_ABBR_BY_FIPS: Readonly<Record<string, string>> = Object.fromEntries(
   Object.entries(US_STATE_BY_ABBR).map(([abbr, info]) => [info.fips, abbr])
 );
 
+/** Linear maximum avoiding V8 argument-spread stack overflows on 100k+ row tables. */
+export function maxNumber<T>(rows: readonly T[], get: (row: T) => number | null): number {
+  let best = 0;
+  for (const row of rows) {
+    const val = get(row);
+    if (val !== null && val > best) best = val;
+  }
+  return best;
+}
+
 export function stateAbbrFromFips(fips: unknown): string {
   return STATE_ABBR_BY_FIPS[s(fips).padStart(2, '0')] ?? '';
 }
@@ -61,6 +68,11 @@ export function statePlaceDestination(rawAbbr: unknown): CivicDestination | unde
 
 export function hasManifestTable(manifest: Pick<ExtendedManifestView, 'byTableName' | 'tableRowCounts'>, table: string): boolean {
   return Boolean(manifest.byTableName[table]?.url && Number.isSafeInteger(manifest.tableRowCounts[table]));
+}
+
+export function numericCoaValue(row: Record<string, unknown> | undefined): number | null {
+  if (!row || row.is_suppressed === true || s(row.value_sentinel).toLowerCase() === 'd') return null;
+  return optNum(row.value_num);
 }
 
 export function formatCoaMetricCell(row: Record<string, unknown> | undefined, currency = false): string {
@@ -105,19 +117,20 @@ export interface RmaAggregate {
   latestSubsidyUsd: number;
   latestInsuredAcres: number;
   residualCountLatestYear: number;
+  statesWithNamedLatestCounties: ReadonlySet<string>;
   byState: RmaStateSummary[];
   topCounties: RmaCountyRank[];
 }
 
 export function summarizeRmaSubsidies(rows: readonly Record<string, unknown>[]): RmaAggregate | null {
-  const years = rows.map((r) => optNum(r.commodity_year)).filter((y): y is number => y !== null && y > 0);
-  if (years.length === 0) return null;
-  const latestYear = Math.max(...years);
+  const latestYear = maxNumber(rows, (r) => optNum(r.commodity_year));
+  if (latestYear <= 0) return null;
   const windowStartYear = latestYear - 4;
   let latestSubsidyUsd = 0;
   let latestInsuredAcres = 0;
   let residualCountLatestYear = 0;
   const states = new Map<string, RmaStateSummary>();
+  const statesWithNamedLatestCounties = new Set<string>();
   const counties: RmaCountyRank[] = [];
 
   for (const r of rows) {
@@ -139,6 +152,7 @@ export function summarizeRmaSubsidies(rows: readonly Record<string, unknown>[]):
     latestSubsidyUsd += subsidy;
     if (acres !== null) latestInsuredAcres += acres;
     if (isResidual) { residualCountLatestYear += 1; continue; }
+    if (stateAbbr) statesWithNamedLatestCounties.add(stateAbbr);
     counties.push({
       countyFips: s(r.county_fips), countyName: normalizeDisplayName(s(r.county_name)) || s(r.county_fips),
       stateAbbr, commodityYear: yr, subsidyUsd: subsidy, insuredAcres: acres,
@@ -146,8 +160,8 @@ export function summarizeRmaSubsidies(rows: readonly Record<string, unknown>[]):
     });
   }
   return {
-    latestYear, windowStartYear, latestSubsidyUsd, latestInsuredAcres, residualCountLatestYear,
-    byState: [...states.values()].sort((a, b) => b.subsidy5yrUsd - a.subsidy5yrUsd || a.stateAbbr.localeCompare(b.stateAbbr)),
+    latestYear, windowStartYear, latestSubsidyUsd, latestInsuredAcres, residualCountLatestYear, statesWithNamedLatestCounties,
+    byState: [...states.values()].sort((a, b) => b.latestYearSubsidyUsd - a.latestYearSubsidyUsd || b.subsidy5yrUsd - a.subsidy5yrUsd || a.stateAbbr.localeCompare(b.stateAbbr)),
     topCounties: counties.sort((a, b) => b.subsidyUsd - a.subsidyUsd || a.countyFips.localeCompare(b.countyFips)),
   };
 }
@@ -157,7 +171,7 @@ export interface SnapAggregate {
   monthsReported: number;
   annualizedBenefitsUsd: number;
   avgMonthlyPersons: number;
-  byStateLatestFyUsd: Record<string, number>;
+  byStateAnnualizedUsd: Record<string, number>;
   napTerritories: string[];
   hasFnaRename: boolean;
 }
@@ -165,33 +179,44 @@ export interface SnapAggregate {
 export function summarizeSnapMonthly(rows: readonly Record<string, unknown>[]): SnapAggregate | null {
   const stateRows = rows.filter((r) => s(r.state_fips) !== '00');
   const active = stateRows.filter((r) => s(r.program_status) === 'snap_active');
-  if (active.length === 0) return null;
-  const latestFy = Math.max(...active.map((r) => optNum(r.fiscal_year) ?? 0));
+  const latestFy = maxNumber(active, (r) => optNum(r.fiscal_year));
+  if (latestFy <= 0) return null;
   const fyRows = active.filter((r) => optNum(r.fiscal_year) === latestFy);
-  const byMonth = new Map<string, { benefits: number; persons: number }>();
-  const byState = new Map<string, number>();
-
+  const byMonth = new Map<string, { benefits: number; persons: number; states: Set<string> }>();
   for (const r of fyRows) {
     const key = `${optNum(r.calendar_year) ?? 0}-${String(optNum(r.calendar_month) ?? 0).padStart(2, '0')}`;
-    const cur = byMonth.get(key) ?? { benefits: 0, persons: 0 };
-    const ben = optNum(r.benefits_cost_usd) ?? 0;
-    cur.benefits += ben;
+    const cur = byMonth.get(key) ?? { benefits: 0, persons: 0, states: new Set<string>() };
+    cur.benefits += optNum(r.benefits_cost_usd) ?? 0;
     cur.persons += optNum(r.persons_participating) ?? 0;
-    byMonth.set(key, cur);
     const abbr = s(r.state_abbr).toUpperCase();
-    if (abbr) byState.set(abbr, (byState.get(abbr) ?? 0) + ben);
+    if (abbr) cur.states.add(abbr);
+    byMonth.set(key, cur);
   }
-  const months = [...byMonth.values()];
-  const totalBen = months.reduce((sum, m) => sum + m.benefits, 0);
+  const peakStates = maxNumber([...byMonth.values()], (m) => m.states.size);
+  const minStates = Math.ceil(peakStates * 0.8);
+  const completeKeys = new Set([...byMonth.entries()].filter(([, m]) => peakStates === 0 || m.states.size >= minStates).map(([k]) => k));
+  const completeMonths = [...completeKeys].map((k) => byMonth.get(k)!);
+  const byState = new Map<string, { sum: number; months: number }>();
+  for (const r of fyRows) {
+    const key = `${optNum(r.calendar_year) ?? 0}-${String(optNum(r.calendar_month) ?? 0).padStart(2, '0')}`;
+    const abbr = s(r.state_abbr).toUpperCase();
+    if (!completeKeys.has(key) || !abbr) continue;
+    const st = byState.get(abbr) ?? { sum: 0, months: 0 };
+    st.sum += optNum(r.benefits_cost_usd) ?? 0;
+    st.months += 1;
+    byState.set(abbr, st);
+  }
+  const totalBen = completeMonths.reduce((sum, m) => sum + m.benefits, 0);
   const napTerritories = [...new Set(
-    stateRows.filter((r) => s(r.program_status) === 'not_applicable_nap_block_grant').map((r) => s(r.state_abbr).toUpperCase()).filter(Boolean)
+    stateRows.filter((r) => optNum(r.fiscal_year) === latestFy && s(r.program_status) === 'not_applicable_nap_block_grant')
+      .map((r) => s(r.state_abbr).toUpperCase()).filter(Boolean)
   )].sort();
   return {
-    latestFy, monthsReported: months.length,
-    annualizedBenefitsUsd: months.length > 0 ? (totalBen / months.length) * 12 : 0,
-    avgMonthlyPersons: months.length > 0 ? months.reduce((sum, m) => sum + m.persons, 0) / months.length : 0,
-    byStateLatestFyUsd: Object.fromEntries(byState), napTerritories,
-    hasFnaRename: fyRows.some((r) => s(r.agency_slug).toLowerCase() === 'fna'),
+    latestFy, monthsReported: completeMonths.length,
+    annualizedBenefitsUsd: completeMonths.length > 0 ? (totalBen / completeMonths.length) * 12 : 0,
+    avgMonthlyPersons: completeMonths.length > 0 ? completeMonths.reduce((sum, m) => sum + m.persons, 0) / completeMonths.length : 0,
+    byStateAnnualizedUsd: Object.fromEntries([...byState.entries()].map(([k, v]) => [k, v.months > 0 ? (v.sum / v.months) * 12 : 0])),
+    napTerritories, hasFnaRename: fyRows.some((r) => s(r.agency_slug).toLowerCase() === 'fna'),
   };
 }
 
@@ -217,21 +242,28 @@ export function summarizeSnapRetailers(rows: readonly Record<string, unknown>[])
 export interface CoaSuppressionAggregate {
   censusYear: number;
   suppressedCountySharePct: number | null;
+  byState: Array<{ stateAbbr: string; stateName: string; sharePct: number }>;
 }
 
 export function summarizeCoaSuppression(rows: readonly Record<string, unknown>[]): CoaSuppressionAggregate | null {
-  const years = rows.map((r) => optNum(r.census_year)).filter((y): y is number => y !== null && y > 0);
-  if (years.length === 0) return null;
-  const censusYear = Math.max(...years);
+  const censusYear = maxNumber(rows, (r) => optNum(r.census_year));
+  if (censusYear <= 0) return null;
   const yearRows = rows.filter((r) => optNum(r.census_year) === censusYear);
-  const preferred = yearRows.filter((r) => /^(?:sales_total|all_farms)$/i.test(s(r.commodity_group)));
-  const pool = preferred.length > 0 ? preferred : yearRows;
+  const salesTotal = yearRows.filter((r) => s(r.commodity_group).toLowerCase() === 'sales_total');
+  const allFarms = salesTotal.length > 0 ? salesTotal : yearRows.filter((r) => s(r.commodity_group).toLowerCase() === 'all_farms');
+  const pool = allFarms.length > 0 ? allFarms : yearRows;
+  const statePool = pool.filter((r) => s(r.state_fips) !== '00');
+  const byState = statePool.flatMap((r) => {
+    const share = optNum(r.suppressed_county_share);
+    const abbr = stateAbbrFromFips(r.state_fips);
+    return share !== null && abbr ? [{ stateAbbr: abbr, stateName: postalAreaName(abbr), sharePct: share <= 1 ? share * 100 : share }] : [];
+  }).sort((a, b) => b.sharePct - a.sharePct || a.stateAbbr.localeCompare(b.stateAbbr));
   const national = pool.find((r) => s(r.state_fips) === '00');
   if (national) {
     const share = optNum(national.suppressed_county_share);
-    return { censusYear, suppressedCountySharePct: share === null ? null : share <= 1 ? share * 100 : share };
+    return { censusYear, suppressedCountySharePct: share === null ? null : share <= 1 ? share * 100 : share, byState };
   }
-  const rep = pool.reduce((sum, r) => sum + (optNum(r.counties_reporting_ops) ?? 0), 0);
-  const sup = pool.reduce((sum, r) => sum + (optNum(r.counties_suppressed_d) ?? 0), 0);
-  return { censusYear, suppressedCountySharePct: rep > 0 ? (sup / rep) * 100 : null };
+  const rep = statePool.reduce((sum, r) => sum + (optNum(r.counties_reporting_ops) ?? 0), 0);
+  const sup = statePool.reduce((sum, r) => sum + (optNum(r.counties_suppressed_d) ?? 0), 0);
+  return { censusYear, suppressedCountySharePct: rep > 0 ? (sup / rep) * 100 : null, byState };
 }

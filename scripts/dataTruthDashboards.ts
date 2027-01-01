@@ -189,21 +189,47 @@ export function buildDashboardTruthCases(
     {
       covers: 'farm-subsidies-and-food-access',
       what: 'federal crop insurance subsidies in the latest reinsurance year',
-      shown: dashboardFigure('farm-subsidies-and-food-access', /^\d{4} crop insurance subsidies$/),
+      shown: async (site) => {
+        const dash = await site.dashboard('farm-subsidies-and-food-access');
+        return dash.pending ? { kind: 'text', text: 'pending' } : figure(dash.stats, /^\d{4} crop insurance subsidies$/);
+      },
       truth: async (source) => {
+        if (source.hasTable && !(await source.hasTable('usda_rma_county_year_summary'))) return 'pending';
         const rows = await source.rows('usda_rma_county_year_summary', ['commodity_year', 'subsidy_amount_usd']);
-        const year = Math.max(...rows.map((r) => Number(r.commodity_year)));
+        let year = 0;
+        for (const r of rows) {
+          const y = Number(r.commodity_year);
+          if (y > year) year = y;
+        }
         return rows.filter((r) => Number(r.commodity_year) === year).reduce((sum, r) => sum + Number(r.subsidy_amount_usd ?? 0), 0);
       },
     },
     {
       covers: 'food-chain-and-rural-housing',
       what: 'Section 515 and 514 units projected to exit from 2026 through 2030',
-      shown: dashboardFigure('food-chain-and-rural-housing', 'Expiring rural units (2026–2030)'),
-      truth: async (source) =>
-        (await source.rows('usda_rd_mfh_program_exits', ['exit_cohort', 'total_units']))
-          .filter((r) => asText(r.exit_cohort) === '2026_2030')
-          .reduce((sum, r) => sum + Number(r.total_units ?? 0), 0),
+      shown: async (site) => {
+        const dash = await site.dashboard('food-chain-and-rural-housing');
+        return dash.pending ? { kind: 'text', text: 'pending' } : figure(dash.stats, 'Expiring rural units (2026–2030)');
+      },
+      truth: async (source) => {
+        if (source.hasTable && !(await source.hasTable('usda_rd_mfh_program_exits'))) return 'pending';
+        const rows = await source.rows('usda_rd_mfh_program_exits', ['snapshot_date', 'project_mfis_id', 'exit_cohort', 'total_units']);
+        let latestSnap = '';
+        for (const r of rows) {
+          const snap = day(r.snapshot_date);
+          if (snap > latestSnap) latestSnap = snap;
+        }
+        const seen = new Set<string>();
+        let total = 0;
+        for (const r of rows) {
+          if (latestSnap && day(r.snapshot_date) !== latestSnap) continue;
+          const id = asText(r.project_mfis_id);
+          if (id && seen.has(id)) continue;
+          if (id) seen.add(id);
+          if (asText(r.exit_cohort) === '2026_2030') total += Number(r.total_units ?? 0);
+        }
+        return total;
+      },
     },
     {
       covers: 'topic health',

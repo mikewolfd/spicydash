@@ -2,11 +2,12 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import { asOptionalNumber as optNum, asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
+import { scanReleaseTable } from '../../core/parquetSlice.ts';
 import { postalAreaName } from '../../placeNames.ts';
 import { fmtReportedCount, fmtReportedUsd, NOT_REPORTED } from '../../reportedText.ts';
 import {
-  COA_COUNTY_CORE_COLS, COA_COUNTY_CORE_TABLE, formatCoaMetricCell, hasManifestTable,
-  RMA_SUMMARY_COLS, RMA_SUMMARY_TABLE, SNAP_MONTHLY_COLS, SNAP_MONTHLY_TABLE,
+  COA_COUNTY_CORE_COLS, COA_COUNTY_CORE_TABLE, formatCoaMetricCell, hasManifestTable, maxNumber,
+  numericCoaValue, RMA_SUMMARY_COLS, RMA_SUMMARY_TABLE, SNAP_MONTHLY_COLS, SNAP_MONTHLY_TABLE,
   stateAbbrFromFips, statePlaceDestination, USDA_FARM_FOOD_NOTES,
 } from '../../usdaFarmFood.ts';
 import {
@@ -26,7 +27,7 @@ const COUNTY_METRICS = new Set([
 ]);
 
 export function transformRmaSubsidyExplorerRows(raw: readonly Record<string, unknown>[]): ExplorerRow[] {
-  const latestYear = Math.max(0, ...raw.map((r) => optNum(r.commodity_year) ?? 0));
+  const latestYear = maxNumber(raw, (r) => optNum(r.commodity_year));
   const recent = latestYear > 0 ? raw.filter((r) => optNum(r.commodity_year) === latestYear) : [...raw];
   return recent
     .filter((r) => r.is_residual_all_other_county !== true && !s(r.county_fips).endsWith('999'))
@@ -64,7 +65,7 @@ export function transformRmaSubsidyExplorerRows(raw: readonly Record<string, unk
 
 export function transformSnapMonthlyExplorerRows(raw: readonly Record<string, unknown>[]): ExplorerRow[] {
   const stateRows = raw.filter((r) => s(r.state_fips) !== '00');
-  const latestFy = Math.max(0, ...stateRows.map((r) => optNum(r.fiscal_year) ?? 0));
+  const latestFy = maxNumber(stateRows, (r) => optNum(r.fiscal_year));
   const recent = latestFy > 0 ? stateRows.filter((r) => optNum(r.fiscal_year) === latestFy) : stateRows;
   return recent
     .map((r, idx): { row: ExplorerRow; period: string; benefits: number } => {
@@ -99,7 +100,7 @@ export function transformSnapMonthlyExplorerRows(raw: readonly Record<string, un
 
 export function transformCoaCountyExplorerRows(raw: readonly Record<string, unknown>[]): ExplorerRow[] {
   const filtered = raw.filter((r) => COUNTY_METRICS.has(s(r.metric_code)));
-  const latestYear = Math.max(0, ...filtered.map((r) => optNum(r.census_year) ?? 0));
+  const latestYear = maxNumber(filtered, (r) => optNum(r.census_year));
   const grouped = new Map<string, { meta: Record<string, unknown>; m: Record<string, Record<string, unknown>> }>();
   for (const r of filtered) {
     if (latestYear > 0 && optNum(r.census_year) !== latestYear) continue;
@@ -115,7 +116,7 @@ export function transformCoaCountyExplorerRows(raw: readonly Record<string, unkn
       const grain = s(meta.nass_geo_grain);
       const tag = grain === 'nass_ak_ag_area' ? ' (Alaska ag area)' : grain === 'nass_pr_ag_region' ? ' (Puerto Rico ag region)' : '';
       const sales = m.market_value_sold_total_usd;
-      const salesNum = sales && !sales.is_suppressed && s(sales.value_sentinel).toLowerCase() !== 'd' ? optNum(sales.value_num) : null;
+      const salesNum = numericCoaValue(sales);
       const dest = statePlaceDestination(stateAbbr);
       return {
         salesNum: salesNum ?? -1,
@@ -129,10 +130,8 @@ export function transformCoaCountyExplorerRows(raw: readonly Record<string, unkn
           },
           ...(dest ? { cellDestinations: { state: dest } } : {}),
           sortValues: reportedSortValues({
-            farms: m.farm_operations_count?.is_suppressed ? null : optNum(m.farm_operations_count?.value_num),
-            acres: m.land_in_farms_acres?.is_suppressed ? null : optNum(m.land_in_farms_acres?.value_num),
-            midpoint: m.macdonald_midpoint_acres?.is_suppressed ? null : optNum(m.macdonald_midpoint_acres?.value_num),
-            sales: salesNum,
+            farms: numericCoaValue(m.farm_operations_count), acres: numericCoaValue(m.land_in_farms_acres),
+            midpoint: numericCoaValue(m.macdonald_midpoint_acres), sales: salesNum,
           }),
         },
       };
@@ -162,15 +161,27 @@ export async function loadUsdaFarmFoodExplorer(ctx: ExplorerLoaderContext): Prom
     };
   }
   if (tab === 'counties') {
-    const raw = hasManifestTable(ctx.manifest, COA_COUNTY_CORE_TABLE)
-      ? await readExplorerSliceRows(ctx.manifest, COA_COUNTY_CORE_TABLE, COA_COUNTY_CORE_COLS, 25_000, 25_000, { maxFullRows: 250_000 }) : [];
-    const rows = transformCoaCountyExplorerRows(raw);
+    let latestYear = 0;
+    const kept: Record<string, unknown>[] = [];
+    if (hasManifestTable(ctx.manifest, COA_COUNTY_CORE_TABLE)) {
+      await scanReleaseTable(ctx.manifest, COA_COUNTY_CORE_TABLE, COA_COUNTY_CORE_COLS, (batch) => {
+        for (const r of batch) {
+          if (!COUNTY_METRICS.has(s(r.metric_code))) continue;
+          const yr = optNum(r.census_year) ?? 0;
+          if (yr < latestYear) continue;
+          if (yr > latestYear) { latestYear = yr; kept.length = 0; }
+          kept.push(r);
+        }
+      });
+    }
+    const rows = transformCoaCountyExplorerRows(kept);
+    const yearLabel = latestYear > 0 ? String(latestYear) : 'Latest';
     return {
-      title: TITLE, subtitle: '2022 Census of Agriculture farms, farmland, MacDonald midpoint size and sales by county.',
+      title: TITLE, subtitle: `${yearLabel} Census of Agriculture farms, farmland, MacDonald midpoint size and sales by county.`,
       searchPlaceholder: 'Search a county or state…', sourceTable: COA_COUNTY_CORE_TABLE, tabs: USDA_FARM_FOOD_TABS,
       activeTab: 'counties', filterLabel: 'State', filterOptions: topFilterOptions(rows.map((r) => r._filterVal ?? ''), 60),
-      sourceTotalRows: ctx.tableCount(COA_COUNTY_CORE_TABLE) ?? 0, scannedRows: raw.length, rows,
-      scopeNote: raw.length === 0 ? 'Census of Agriculture county profiles are pending publication in this data release.'
+      sourceTotalRows: ctx.tableCount(COA_COUNTY_CORE_TABLE) ?? 0, scannedRows: kept.length, rows,
+      scopeNote: kept.length === 0 ? 'Census of Agriculture county profiles are pending publication in this data release.'
         : 'Values marked (D) are withheld for privacy and never counted as zero. Alaska agricultural areas and Puerto Rico agricultural regions are kept separate from Census county codes.',
       columns: [
         { key: 'county', label: 'County or ag area' }, { key: 'state', label: 'State' },

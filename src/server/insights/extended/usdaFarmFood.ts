@@ -8,7 +8,7 @@ import {
   RMA_SUMMARY_COLS, RMA_SUMMARY_TABLE, SNAP_MONTHLY_COLS, SNAP_MONTHLY_TABLE,
   SNAP_RETAILERS_COLS, SNAP_RETAILERS_TABLE, statePlaceDestination,
   summarizeCoaSuppression, summarizeRmaSubsidies, summarizeSnapMonthly, summarizeSnapRetailers,
-  USDA_FARM_FOOD_NOTES, type RetailersAggregate, type RmaAggregate, type SnapAggregate,
+  USDA_FARM_FOOD_NOTES, type CoaSuppressionAggregate, type RetailersAggregate, type RmaAggregate, type SnapAggregate,
 } from '../../usdaFarmFood.ts';
 import { countStat, percentStat, rankedBars, usdStat } from '../insightStats.ts';
 import type { ExtendedInsightContext } from './extendedHelpers.ts';
@@ -31,7 +31,7 @@ export interface UsdaFarmFoodInput {
 
 function buildPendingFarmFood(base: InsightDashboard, releaseId: string, updatedDate: string): InsightDashboard {
   return {
-    ...base, releaseId, updatedDate, dataSource: 'directory',
+    ...base, releaseId, updatedDate, dataSource: 'directory', pending: true, cardStats: [],
     cardHeadline: 'USDA crop insurance and SNAP food assistance files are pending publication',
     plainSummary: 'These USDA public files are not yet published in the current release. Once published, this dashboard shows crop insurance subsidies, monthly SNAP benefits, active authorized stores and county privacy-suppression rates.',
     takeaways: Object.values(USDA_FARM_FOOD_NOTES), stats: [], tables: [],
@@ -46,46 +46,62 @@ function buildPendingFarmFood(base: InsightDashboard, releaseId: string, updated
 function buildFarmFoodChart(
   rma: RmaAggregate | null,
   snap: SnapAggregate | null,
-  retailers: RetailersAggregate | null
+  retailers: RetailersAggregate | null,
+  suppression: CoaSuppressionAggregate | null
 ): ComparisonChartSection {
-  const snapByState = snap?.byStateLatestFyUsd ?? {};
+  const snapByState = snap?.byStateAnnualizedUsd ?? {};
   if (rma && rma.byState.length > 0) {
     const top = rma.byState.slice(0, 10);
-    const hasSnap = top.some((st) => (snapByState[st.stateAbbr] ?? 0) > 0);
+    const hasSnap = Boolean(snap && top.some((st) => (snapByState[st.stateAbbr] ?? 0) > 0));
+    const monthsNote = snap ? `${snap.monthsReported} complete reporting ${snap.monthsReported === 1 ? 'month' : 'months'}` : '';
     return {
       id: 'usda-farm-food-state-comparison',
       variant: hasSnap ? 'vertical-grouped' : 'horizontal',
-      title: `Top states by five-year crop insurance subsidies (${rma.windowStartYear} to ${rma.latestYear})`,
+      title: `Top states by ${rma.latestYear} crop insurance subsidies`,
       subtitle: hasSnap
-        ? 'Five-year federal crop insurance taxpayer subsidies beside latest fiscal year SNAP food benefits reported for each state.'
-        : 'Five-year federal crop insurance taxpayer subsidies by state, including pooled county 999 rows in state totals.',
+        ? `${rma.latestYear} annual federal crop insurance subsidies beside annualized FY ${snap?.latestFy ?? ''} SNAP food benefits (${monthsNote}).`
+        : `${rma.latestYear} annual federal crop insurance taxpayer subsidies by state, including pooled county 999 rows in state totals.`,
       sourceTable: RMA_SUMMARY_TABLE,
-      primarySeriesName: 'Crop insurance subsidies (5 yr)',
-      ...(hasSnap ? { secondarySeriesName: `SNAP benefits (FY ${snap?.latestFy ?? ''})` } : {}),
+      primarySeriesName: `Crop insurance subsidies (${rma.latestYear})`,
+      ...(hasSnap ? { secondarySeriesName: `Annualized SNAP benefits (FY ${snap?.latestFy ?? ''})` } : {}),
       unit: 'usd',
       points: top.map((st) => ({
-        label: st.stateName, primaryValue: st.subsidy5yrUsd, primaryLabel: formatUsdCompact(st.subsidy5yrUsd),
+        label: st.stateName, primaryValue: st.latestYearSubsidyUsd, primaryLabel: formatUsdCompact(st.latestYearSubsidyUsd),
         ...(hasSnap ? { secondaryValue: snapByState[st.stateAbbr] ?? 0, secondaryLabel: formatUsdCompact(snapByState[st.stateAbbr] ?? 0) } : {}),
-        tableFilter: { tab: 'subsidies', filter: st.stateAbbr },
+        ...(rma.statesWithNamedLatestCounties.has(st.stateAbbr) ? { tableFilter: { tab: 'subsidies', filter: st.stateAbbr } } : {}),
       })),
     };
   }
-  if (snap) {
+  if (snap && Object.keys(snapByState).length > 0) {
     const top = Object.entries(snapByState).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 10);
     return {
       id: 'usda-farm-food-state-comparison', variant: 'horizontal',
-      title: `Top states by reported SNAP benefits (FY ${snap.latestFy})`,
-      subtitle: 'Latest fiscal year SNAP food benefits by state. Territories on NAP block grants are excluded.',
-      sourceTable: SNAP_MONTHLY_TABLE, primarySeriesName: 'SNAP benefits', unit: 'usd',
+      title: `Top states by annualized SNAP benefits (FY ${snap.latestFy})`,
+      subtitle: `Annualized from ${snap.monthsReported} complete reporting ${snap.monthsReported === 1 ? 'month' : 'months'} in FY ${snap.latestFy}. Territories on NAP block grants are excluded.`,
+      sourceTable: SNAP_MONTHLY_TABLE, primarySeriesName: 'Annualized SNAP benefits', unit: 'usd',
       points: top.map(([abbr, usd]) => ({ label: abbr, primaryValue: usd, primaryLabel: formatUsdCompact(usd), tableFilter: { tab: 'snap', filter: abbr } })),
     };
   }
+  if (retailers && retailers.byGroup.length > 0) {
+    return {
+      id: 'usda-farm-food-state-comparison', variant: 'horizontal',
+      title: 'Active SNAP-authorized food retailers by store type',
+      subtitle: 'Point-in-time active USDA authorized retailer counts grouped by store format.',
+      sourceTable: SNAP_RETAILERS_TABLE, primarySeriesName: 'Active stores', unit: 'count',
+      points: retailers.byGroup.slice(0, 8).map((g) => ({ label: g.label, primaryValue: g.count, primaryLabel: g.count.toLocaleString('en-US') })),
+    };
+  }
+  const supStates = suppression?.byState.slice(0, 10) ?? [];
   return {
     id: 'usda-farm-food-state-comparison', variant: 'horizontal',
-    title: 'Active SNAP-authorized food retailers by store type',
-    subtitle: 'Point-in-time active USDA authorized retailer counts grouped by store format.',
-    sourceTable: SNAP_RETAILERS_TABLE, primarySeriesName: 'Active stores', unit: 'count',
-    points: (retailers?.byGroup ?? []).slice(0, 8).map((g) => ({ label: g.label, primaryValue: g.count, primaryLabel: g.count.toLocaleString('en-US') })),
+    title: `States with highest ${suppression?.censusYear ?? ''} county farm privacy suppression`,
+    subtitle: 'Share of reporting county farm-value cells withheld (D) by USDA to protect individual farms.',
+    sourceTable: COA_SUPPRESSION_TABLE, primarySeriesName: 'Suppressed county share', unit: 'percent',
+    points: supStates.length > 0
+      ? supStates.map((st) => ({ label: st.stateName, primaryValue: st.sharePct, primaryLabel: `${st.sharePct.toFixed(1)}%` }))
+      : suppression?.suppressedCountySharePct != null
+        ? [{ label: 'United States', primaryValue: suppression.suppressedCountySharePct, primaryLabel: `${suppression.suppressedCountySharePct.toFixed(1)}%` }]
+        : [],
   };
 }
 
@@ -137,8 +153,6 @@ export function transformUsdaFarmFood(
   const snap = summarizeSnapMonthly(input.snapRows);
   const retailers = summarizeSnapRetailers(input.retailerRows);
   const suppression = summarizeCoaSuppression(input.suppressionRows);
-  if (!rma && !snap && !retailers && !suppression) return buildPendingFarmFood(base, releaseId, updatedDate);
-
   const stats: KeyStat[] = [];
   if (rma) {
     stats.push(usdStat({
@@ -153,7 +167,7 @@ export function transformUsdaFarmFood(
     stats.push(usdStat({
       key: 'snap-benefits', label: `FY ${snap.latestFy} SNAP benefits (annualized)`, value: snap.annualizedBenefitsUsd,
       periodLabel: `FY ${snap.latestFy}`,
-      plainNote: `${Math.round(snap.avgMonthlyPersons).toLocaleString('en-US')} average people per month across ${snap.monthsReported} reported ${snap.monthsReported === 1 ? 'month' : 'months'}`,
+      plainNote: `${Math.round(snap.avgMonthlyPersons).toLocaleString('en-US')} average people per month across ${snap.monthsReported} complete reporting ${snap.monthsReported === 1 ? 'month' : 'months'}`,
       scopeNote: `${snap.napTerritories.length > 0 ? `${snap.napTerritories.join(', ')} use NAP block grants` : 'Active SNAP jurisdictions'}${fna}`,
       stafferNote: `${SNAP_MONTHLY_TABLE} · fiscal_year ${snap.latestFy}`,
     }));
@@ -176,17 +190,20 @@ export function transformUsdaFarmFood(
       stafferNote: `${COA_SUPPRESSION_TABLE} · census_year ${suppression.censusYear}`,
     }));
   }
+  const comparisonChart = buildFarmFoodChart(rma, snap, retailers, suppression);
+  if (stats.length === 0 || comparisonChart.points.length === 0) return buildPendingFarmFood(base, releaseId, updatedDate);
 
   const headline = [
     rma ? `Taxpayers paid ${formatUsdCompact(rma.latestSubsidyUsd)} in federal crop insurance subsidies in ${rma.latestYear}` : '',
     snap ? `SNAP food aid ran at ${formatUsdCompact(snap.annualizedBenefitsUsd)} a year in FY ${snap.latestFy}` : '',
-  ].filter(Boolean).join(', while ') || `${retailers?.totalStores.toLocaleString('en-US') ?? 'Active'} SNAP food retailers are listed by USDA`;
+  ].filter(Boolean).join(', while ')
+    || (retailers ? `${retailers.totalStores.toLocaleString('en-US')} SNAP food retailers are listed by USDA`
+      : `${suppression?.suppressedCountySharePct?.toFixed(1) ?? '0'}% of reporting county farm-value cells were withheld (D) in ${suppression?.censusYear ?? ''}`);
 
   return {
     ...base, releaseId, updatedDate, dataSource: 'live',
     cardHeadline: headline, cardSummary: `${headline}.`,
-    takeaways: Object.values(USDA_FARM_FOOD_NOTES), stats,
-    comparisonChart: buildFarmFoodChart(rma, snap, retailers),
+    takeaways: Object.values(USDA_FARM_FOOD_NOTES), stats, comparisonChart,
     tables: rma && rma.topCounties.length > 0 ? [buildTopCountiesTable(rma, input.rmaCoverage)] : [],
   };
 }
@@ -206,8 +223,7 @@ export async function buildUsdaFarmFoodInsight(ctx: ExtendedInsightContext): Pro
           allowSampled: true, sampleReason: 'Preview of active SNAP retail stores when store rows exceed the full-scan ceiling.',
         }) : Promise.resolve(null),
     hasManifestTable(ctx.manifest, COA_SUPPRESSION_TABLE)
-      ? ctx.read(COA_SUPPRESSION_TABLE, COA_SUPPRESSION_COLS, SUPPRESSION_CEILING)
-      : Promise.resolve(null),
+      ? ctx.read(COA_SUPPRESSION_TABLE, COA_SUPPRESSION_COLS, SUPPRESSION_CEILING) : Promise.resolve(null),
   ]);
   return transformUsdaFarmFood(ctx.base, ctx.releaseId, ctx.updatedDate, {
     rmaRows: rma?.rows ?? [], snapRows: snap?.rows ?? [], retailerRows: retailers?.rows ?? [], suppressionRows: suppression?.rows ?? [],
