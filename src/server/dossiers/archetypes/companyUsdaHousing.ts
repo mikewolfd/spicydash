@@ -2,7 +2,7 @@
 import type { CoverageState } from '../../../types/coverage.ts';
 import type { DdkTableRef } from '../../../types/navigation.ts';
 import type { DataTableSection, KeyStat } from '../../../types/visualizations.ts';
-import { asOptionalNumber as optNum, asString as s } from '../../../utils/civicPrimitives.ts';
+import { asOptionalNumber as optNum, asString as s, isPlaceholderEntityKey } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { US_STATE_BY_ABBR } from '../../../utils/districtParser.ts';
 import { countOf } from '../../../utils/joinNames.ts';
@@ -14,14 +14,21 @@ import { normalizeLegalName } from './legalNames.ts';
 const MAX_ROWS_SHOWN = 30;
 const SECTION_ID = 'corp-usda-rd-housing';
 
+function cleanUsdaHousingOrgName(raw: unknown): string {
+  const trimmed = s(raw);
+  return trimmed && !isPlaceholderEntityKey(trimmed) ? trimmed : '';
+}
+
 function housingCompanyKeys(row: Record<string, unknown>): string[] {
   const keys: string[] = [];
-  if (row.borrower_is_organization === true && typeof row.borrower_name === 'string' && row.borrower_name.trim()) {
-    const key = kindKey('org', normalizeLegalName(row.borrower_name));
+  const borrower = row.borrower_is_organization === true ? cleanUsdaHousingOrgName(row.borrower_name) : '';
+  const manager = row.management_agent_redacted_pii === false ? cleanUsdaHousingOrgName(row.management_agent_name) : '';
+  if (borrower) {
+    const key = kindKey('org', normalizeLegalName(borrower));
     if (key) keys.push(key);
   }
-  if (row.management_agent_redacted_pii === false && typeof row.management_agent_name === 'string' && row.management_agent_name.trim()) {
-    const key = kindKey('org', normalizeLegalName(row.management_agent_name));
+  if (manager) {
+    const key = kindKey('org', normalizeLegalName(manager));
     if (key) keys.push(key);
   }
   return [...new Set(keys)];
@@ -30,6 +37,7 @@ function housingCompanyKeys(row: Record<string, unknown>): string[] {
 export const USDA_RD_HOUSING_BY_COMPANY: FiledTable = {
   table: 'usda_rd_mfh_active_projects',
   keyColumn: 'company-name',
+  optional: true,
   columns: [
     'project_mfis_id', 'snapshot_date', 'county_fips', 'state_abbr', 'county_name',
     'city', 'project_name', 'borrower_id', 'borrower_name', 'borrower_is_organization',
@@ -48,26 +56,21 @@ export interface CompanyUsdaHousingSection {
 }
 
 function isCorporateHousingRow(row: RawDossierRow): boolean {
-  const orgBorrower = row.borrower_is_organization === true && Boolean(s(row.borrower_name));
-  const orgManager = row.management_agent_redacted_pii === false && Boolean(s(row.management_agent_name));
+  const orgBorrower = row.borrower_is_organization === true && Boolean(cleanUsdaHousingOrgName(row.borrower_name));
+  const orgManager = row.management_agent_redacted_pii === false && Boolean(cleanUsdaHousingOrgName(row.management_agent_name));
   return orgBorrower || orgManager;
 }
 
 function formatHousingProgram(raw: unknown): string {
   const code = s(raw);
-  if (code === '515' || code === '514' || code === '516') return `Section ${code}`;
-  return code || 'Not reported';
+  return code === '515' || code === '514' || code === '516' ? `Section ${code}` : code || 'Not reported';
 }
 
 function describeHousingRole(row: RawDossierRow, normalizedTarget: string): string {
-  const isBorrower =
-    row.borrower_is_organization === true &&
-    Boolean(s(row.borrower_name)) &&
-    (!normalizedTarget || normalizeLegalName(s(row.borrower_name)) === normalizedTarget);
-  const isManager =
-    row.management_agent_redacted_pii === false &&
-    Boolean(s(row.management_agent_name)) &&
-    (!normalizedTarget || normalizeLegalName(s(row.management_agent_name)) === normalizedTarget);
+  const borrower = row.borrower_is_organization === true ? cleanUsdaHousingOrgName(row.borrower_name) : '';
+  const manager = row.management_agent_redacted_pii === false ? cleanUsdaHousingOrgName(row.management_agent_name) : '';
+  const isBorrower = Boolean(borrower) && (!normalizedTarget || normalizeLegalName(borrower) === normalizedTarget);
+  const isManager = Boolean(manager) && (!normalizedTarget || normalizeLegalName(manager) === normalizedTarget);
   if (isBorrower && isManager) return 'Borrower and manager';
   if (isBorrower) return 'Borrower';
   if (isManager) return 'Management agent';
@@ -91,10 +94,7 @@ export function buildCompanyUsdaHousing(
   if (eligible.length === 0) return undefined;
   const target = companyName ? normalizeLegalName(companyName) : '';
   const totalUnits = eligible.reduce((sum, r) => sum + (optNum(r.total_units) ?? 0), 0);
-  const shown =
-    eligible.length > MAX_ROWS_SHOWN
-      ? `Showing the ${MAX_ROWS_SHOWN} largest of ${eligible.length.toLocaleString('en-US')} properties. `
-      : '';
+  const shown = eligible.length > MAX_ROWS_SHOWN ? `Showing the ${MAX_ROWS_SHOWN} largest of ${eligible.length.toLocaleString('en-US')} properties. ` : '';
   return {
     tables: [{
       id: SECTION_ID,
@@ -105,10 +105,8 @@ export function buildCompanyUsdaHousing(
       scopeNote: `${shown}Matched by normalized organization name because USDA housing files do not include SEC or SAM company IDs. Properties held under another spelling, a subsidiary or an individual’s name are excluded, and personal management names are withheld for privacy.`,
       ...(coverage ? { coverage } : {}),
       columns: [
-        { key: 'property', label: 'Property' },
-        { key: 'location', label: 'Location' },
-        { key: 'program', label: 'Program', mono: true },
-        { key: 'role', label: 'Listed role' },
+        { key: 'property', label: 'Property' }, { key: 'location', label: 'Location' },
+        { key: 'program', label: 'Program', mono: true }, { key: 'role', label: 'Listed role' },
         { key: 'units', label: 'Units', align: 'right', mono: true },
         { key: 'raUnits', label: 'Rental assistance', align: 'right', mono: true },
         { key: 'status', label: 'Financing status' },
@@ -122,9 +120,7 @@ export function buildCompanyUsdaHousing(
           id: `usda-rd-${s(r.project_mfis_id) || idx}`,
           cells: {
             property: normalizeDisplayName(s(r.project_name)) || 'Not named',
-            location,
-            program: formatHousingProgram(r.program_type),
-            role: describeHousingRole(r, target),
+            location, program: formatHousingProgram(r.program_type), role: describeHousingRole(r, target),
             units: units === null ? 'Not reported' : Math.round(units).toLocaleString('en-US'),
             raUnits: raUnits === null ? 'Not reported' : Math.round(raUnits).toLocaleString('en-US'),
             status: describeHousingStatus(r),
@@ -153,8 +149,9 @@ export function buildCompanyUsdaHousing(
 }
 
 export async function readCompanyUsdaHousing(name: string): Promise<CompanyUsdaHousingSection | undefined> {
-  const key = kindKey('org', normalizeLegalName(name));
+  const clean = cleanUsdaHousingOrgName(name);
+  const key = clean ? kindKey('org', normalizeLegalName(clean)) : '';
   if (!key) return undefined;
   const { rows, coverage } = await readFiledRows(USDA_RD_HOUSING_BY_COMPANY, [key]);
-  return buildCompanyUsdaHousing(rows, coverage, name);
+  return buildCompanyUsdaHousing(rows, coverage, clean);
 }

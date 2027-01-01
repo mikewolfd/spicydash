@@ -130,24 +130,28 @@ async function measureSource(
 
 /**
  * How far back each main source goes, how recent it is, and how many records each year holds.
+ * Optional staged sources whose tables are not yet in the live catalog are omitted cleanly until published.
  */
 export async function getSourcesIndex(): Promise<SourcesPayload> {
   const [manifest, copies] = await Promise.all([getLiveManifest(), getPublishedCopiesOrNone()]);
   const asOf = today();
-  const sources: SourceCoverage[] = new Array(SOURCE_GUIDES.length);
+  const activeGuides = SOURCE_GUIDES.filter(
+    (guide) => !guide.optional || Boolean(manifest.byTableName[guide.records.table]?.url)
+  );
+  const sources: SourceCoverage[] = new Array(activeGuides.length);
   let next = 0;
   await Promise.all(
     Array.from({ length: CONCURRENT_SOURCES }, async () => {
-      while (next < SOURCE_GUIDES.length) {
+      while (next < activeGuides.length) {
         const index = next++;
-        sources[index] = await measureSource(SOURCE_GUIDES[index], manifest, copies, asOf);
+        sources[index] = await measureSource(activeGuides[index], manifest, copies, asOf);
       }
     })
   );
   return { asOf, updatedDate: manifest.updatedDate, sources };
 }
 
-/** One source with its tables, or null when there is no such source. */
+/** One source with its tables, or null when there is no such source (or an optional staged source is not yet live). */
 export async function getSourceDetail(id: string): Promise<SourceDetailPayload | null> {
   const guide = getSourceGuide(id);
   if (!guide) return null;
@@ -159,11 +163,12 @@ export async function getSourceDetail(id: string): Promise<SourceDetailPayload |
       return new Map();
     }),
   ]);
+  if (guide.optional && !manifest.byTableName[guide.records.table]?.url) return null;
   const asOf = today();
   const tables = [guide.records.table, ...guide.otherTables].flatMap((tableName) => {
     const rowCount = manifest.byTableName[tableName]?.rowCount;
     if (rowCount === undefined) {
-      logDegradedRead('sources', tableName, 'not listed in the catalog');
+      if (!guide.optional) logDegradedRead('sources', tableName, 'not listed in the catalog');
       return [];
     }
     return [{ tableName, rowCount, note: notes.get(tableName) ?? null }];

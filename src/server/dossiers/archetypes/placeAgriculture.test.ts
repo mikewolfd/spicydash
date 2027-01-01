@@ -18,15 +18,19 @@ const placeOf = (key: string) => {
 };
 
 describe('place agriculture enrichment', () => {
-  it('registers direct-read sorted lookup tables with expected key columns', () => {
+  it('registers direct-read sorted optional lookup tables with expected key columns', () => {
     assert.equal(USDA_CD118_PROFILES.inKeyOrder, true);
+    assert.equal(USDA_CD118_PROFILES.optional, true);
     assert.equal(USDA_CD118_PROFILES.keyColumn, 'cd_geoid_118');
     assert.equal(USDA_SNAP_STATE_MONTHLY.inKeyOrder, true);
+    assert.equal(USDA_SNAP_STATE_MONTHLY.optional, true);
     assert.equal(USDA_SNAP_STATE_MONTHLY.keyColumn, 'state_fips');
     assert.equal(USDA_COA_STATE_SERIES.inKeyOrder, true);
+    assert.equal(USDA_COA_STATE_SERIES.optional, true);
     assert.equal(USDA_COA_STATE_SERIES.keyColumn, 'state_fips');
     assert.equal(USDA_RMA_COUNTY_SUMMARY.inKeyOrder, true);
     assert.equal(USDA_RMA_COUNTY_SUMMARY.neverCopied, true);
+    assert.equal(USDA_RMA_COUNTY_SUMMARY.optional, true);
   });
 
   it('preserves (D) disclosure suppression as text (never 0) and keeps blank_zero distinct on district pages', () => {
@@ -119,6 +123,7 @@ describe('place agriculture enrichment', () => {
 
     const trend = result.tables.find((t) => t.id === 'state-agriculture-trend');
     assert.ok(trend);
+    assert.equal(trend.title, 'Farming trend, 2002 to 2022');
     assert.match(trend.scopeNote ?? '', /capture-recapture coverage adjustment in 2012/);
     assert.deepEqual(
       trend.rows.map((r) => [r.cells.year, r.cells.farms, r.cells.midpoint, r.cells.era]),
@@ -127,6 +132,18 @@ describe('place agriculture enrichment', () => {
         ['2022', '86,911', '1,180', '2012–2022 capture-recapture'],
       ]
     );
+  });
+
+  it('titles a single-year 2022 canary profile accurately without claiming a 2002-2022 trend', () => {
+    const result = buildPlaceAgriculture(placeOf('IA'), {
+      cdRows: [],
+      snapRows: [],
+      coaStateRows: [
+        { state_fips: '19', census_year: 2022, state_abbr: 'IA', coa_methodology_era: '2012_2022_capture_recapture', metric_group: 'farms', metric_code: 'farm_operations_count', unit_desc: 'operations', value_num: 86911, value_sentinel: 'numeric', is_suppressed: false },
+      ],
+    });
+    assert.equal(result.tables[0].title, 'Farming profile, 2022');
+    assert.equal(result.ddkTables[0].plainRole, 'USDA Census of Agriculture state profile (2022)');
   });
 
   it('discloses NAP block-grant status (never 0 SNAP recipients) for Puerto Rico', () => {

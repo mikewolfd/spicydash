@@ -206,16 +206,28 @@ export async function joinTo(table: string, manifest: CatalogManifestCache, dire
   return join ? (rows) => rows.map(join).filter((row) => row !== undefined) : (rows) => rows;
 }
 
+/** Resolves a lookup entry in the catalog; optional staged tables return undefined while unpublished. */
+export function resolveLookupEntry(
+  manifest: CatalogManifestCache,
+  { table, keyColumn, columns, shape, optional }: LookupTable
+): Omit<PublishedLookup, 'files' | 'congressRange'> | undefined {
+  const entry = manifest.byTableName[table];
+  if (!entry) {
+    if (optional) {
+      console.log(`[publish] skipping optional table ${table} (not yet in the catalog)`);
+      return undefined;
+    }
+    throw new Error(`The catalog has no table ${table}`);
+  }
+  return { table, keyColumn, columns: shape?.columns ?? columns, sources: sourcesOf(entry), totalRows: entry.rowCount };
+}
+
 export async function buildLookupFiles(files: SiteFiles, directory: JoinSource): Promise<void> {
   const manifest = await getLiveManifest();
   const published: PublishedLookup[] = [];
-  const describe = ({ table, keyColumn, columns, shape }: LookupTable) => {
-    const entry = manifest.byTableName[table];
-    if (!entry) throw new Error(`The catalog has no table ${table}`);
-    return { table, keyColumn, columns: shape?.columns ?? columns, sources: sourcesOf(entry), totalRows: entry.rowCount };
-  };
   for (const lookup of LOOKUP_TABLES) {
-    const description = describe(lookup);
+    const description = resolveLookupEntry(manifest, lookup);
+    if (!description) continue;
     const blocks = lookup.inKeyOrder ? await listSourceBlocks(manifest, lookup) : undefined;
     if (!blocks && lookup.neverCopied) continue;
     let count = 0;
@@ -236,7 +248,8 @@ export async function buildLookupFiles(files: SiteFiles, directory: JoinSource):
     });
   }
   for (const lookup of FILED_TABLES) {
-    const description = describe(lookup);
+    const description = resolveLookupEntry(manifest, lookup);
+    if (!description) continue;
     const { rows, coverage, summary } = await readTableToFile(lookup);
     const joined = await joinTo(lookup.table, manifest, directory);
     const count = Math.ceil(rows.length / (lookup.rowsPerFile ?? ROWS_IN_A_FILE));

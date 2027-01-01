@@ -14,27 +14,27 @@ SET VARIABLE spicygov_manifest_url = (
   FROM read_json('https://data.spicygov.ai/ddk-catalogs/spicy-regs/current.json')
 );
 SET VARIABLE rma_summary_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'usda_rma_county_year_summary'
 );
 SET VARIABLE snap_monthly_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'usda_fns_snap_state_monthly'
 );
 SET VARIABLE snap_retailer_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'usda_fns_snap_retailers'
 );
 SET VARIABLE ruca_tract_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'usda_ers_ruca_2020_tracts'
 );
 SET VARIABLE snap_policy_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'usda_ers_snap_policy'
 );
@@ -44,11 +44,12 @@ WITH rma_recent AS (
     state_fips,
     state_abbr,
     sum(subsidy_amount_usd) AS rma_subsidy_5yr_usd,
+    sum(total_premium_usd) AS rma_total_premium_5yr_usd,
     sum(producer_paid_premium_usd) AS rma_producer_premium_5yr_usd,
     sum(indemnity_amount_usd) AS rma_indemnity_5yr_usd,
     sum(net_farmer_benefit_usd) AS rma_net_farmer_benefit_5yr_usd,
     sum(insured_acres) AS rma_insured_acres_only_5yr,
-    avg(loss_ratio_5yr_rolling) AS avg_county_loss_ratio_5yr
+    sum(indemnity_amount_usd) / nullif(sum(total_premium_usd), 0) AS rma_loss_ratio_5yr_weighted
   FROM read_parquet(getvariable('rma_summary_urls'))
   WHERE commodity_year BETWEEN 2021 AND 2025
     AND NOT is_residual_all_other_county
@@ -105,7 +106,7 @@ SELECT
   s.program_status,
   round(r.rma_subsidy_5yr_usd / 1e6, 2) AS rma_subsidy_5yr_m_usd,
   round(r.rma_indemnity_5yr_usd / 1e6, 2) AS rma_indemnity_5yr_m_usd,
-  round(r.avg_county_loss_ratio_5yr, 3) AS avg_county_loss_ratio_5yr,
+  round(r.rma_loss_ratio_5yr_weighted, 3) AS rma_loss_ratio_5yr_weighted,
   round(s.snap_benefits_5yr_usd / 1e6, 2) AS snap_benefits_5yr_m_usd,
   round(s.snap_avg_monthly_persons) AS snap_avg_monthly_persons,
   m.active_snap_stores,

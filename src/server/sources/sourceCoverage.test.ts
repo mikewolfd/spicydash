@@ -5,6 +5,8 @@ import { DASHBOARD_CATALOG_BY_SLUG, DASHBOARD_GROUPS } from '../../data/dashboar
 import { SOURCE_GUIDES } from '../../data/sourceRegistry.ts';
 import { findSourceTable } from '../../utils/sourceTableNames.ts';
 import type { ExtendedManifestView } from '../core/parquetSlice.ts';
+import { countDegradedReads } from '../logger.ts';
+import { getLiveManifest } from '../manifestService.ts';
 import { describePublishedCopy, readPublishedCopies } from './catalogPublication.ts';
 import { getSourceDetail, getSourcesIndex } from './sourceCoverageService.ts';
 import { createYearTally, readSourceDate, tallyColumnByYear, tallyDistinctRecords, tallyRecords } from './yearTally.ts';
@@ -144,9 +146,28 @@ describe('the date a copy was published', () => {
 });
 
 describe('sources service', () => {
-  it('gives each source its own state, so one bad file does not fail the page', async () => {
+  it('gives each source its own state, omits absent optional staged sources cleanly, and fails closed on missing core sources', async () => {
+    const beforeDegraded = { ...countDegradedReads() };
     const { sources } = await getSourcesIndex();
-    assert.equal(sources.length, SOURCE_GUIDES.length);
+    const afterDegraded = countDegradedReads();
+    const newlyDegradedKeys = Object.keys(afterDegraded).filter((k) => (afterDegraded[k] ?? 0) > (beforeDegraded[k] ?? 0));
+    const requiredGuides = SOURCE_GUIDES.filter((g) => !g.optional);
+    const optionalGuides = SOURCE_GUIDES.filter((g) => g.optional);
+    assert.ok(optionalGuides.length >= 5);
+    assert.equal(sources.length, requiredGuides.length);
+    for (const staged of optionalGuides) {
+      assert.equal(sources.some((s) => s.id === staged.id), false, `${staged.id} should be omitted until live`);
+      assert.equal(
+        newlyDegradedKeys.some((k) => k.includes(staged.records.table)),
+        false,
+        `${staged.id} must not log degraded reads while unpublished`
+      );
+    }
+    assert.equal(
+      newlyDegradedKeys.some((k) => k.includes('sources/nominations:')),
+      true,
+      'missing required core source must still log degraded read'
+    );
     const state = (id: string) => {
       const found = sources.find((s) => s.id === id);
       return [found?.recordCount, found?.dateState];
@@ -158,13 +179,41 @@ describe('sources service', () => {
     assert.deepEqual(state('nominations'), [null, 'unreadable']);
   });
 
-  it('describes one source with its tables, and knows nothing of others', async () => {
+  it('describes one source with its tables, returns null for unpublished optional sources, and knows nothing of others', async () => {
     const detail = await getSourceDetail('agency-lawsuits');
     assert.equal(detail?.coverage.publishedOn, '2026-12-21');
     assert.deepEqual(detail?.tables, [
       { tableName: 'court_dockets', rowCount: 6, note: 'Suits of type 899.' },
     ]);
+    const beforeDegraded = { ...countDegradedReads() };
+    assert.equal(await getSourceDetail('usda-fns-snap'), null);
+    const afterDegraded = countDegradedReads();
+    const newlyDegradedKeys = Object.keys(afterDegraded).filter((k) => (afterDegraded[k] ?? 0) > (beforeDegraded[k] ?? 0));
+    assert.deepEqual(newlyDegradedKeys, []);
     assert.equal(await getSourceDetail('no-such-source'), null);
+  });
+
+  it('includes an optional staged source as soon as its primary table appears in the live manifest', async () => {
+    const prev = FAKE_JSON['m.json'];
+    FAKE_JSON['current.json'] = { release_id: 'r2', release_manifest: { remote_key: 'm.json' } };
+    FAKE_JSON['m.json'] = {
+      logical_tables: [
+        ...((prev as { logical_tables: unknown[] }).logical_tables),
+        { table_name: 'usda_fns_snap_state_monthly', members: [{ url: 'https://data.spicygov.ai/snap.parquet', rows: 6_000_000 }] },
+      ],
+    };
+    try {
+      await getLiveManifest(true);
+      const { sources } = await getSourcesIndex();
+      const snap = sources.find((s) => s.id === 'usda-fns-snap');
+      assert.deepEqual([snap?.recordCount, snap?.dateState], [6_000_000, 'too-large']);
+      const detail = await getSourceDetail('usda-fns-snap');
+      assert.deepEqual(detail?.tables, [{ tableName: 'usda_fns_snap_state_monthly', rowCount: 6_000_000, note: null }]);
+    } finally {
+      FAKE_JSON['current.json'] = { release_id: 'r1', release_manifest: { remote_key: 'm.json' } };
+      FAKE_JSON['m.json'] = prev;
+      await getLiveManifest(true);
+    }
   });
 });
 

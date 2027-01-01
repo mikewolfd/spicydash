@@ -17,17 +17,17 @@ SET VARIABLE spicygov_manifest_url = (
   FROM read_json('https://data.spicygov.ai/ddk-catalogs/spicy-regs/current.json')
 );
 SET VARIABLE rd_active_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'usda_rd_mfh_active_projects'
 );
 SET VARIABLE rma_col_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'usda_rma_cause_of_loss_monthly'
 );
 SET VARIABLE ers_poverty_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'usda_ers_poverty_area_2025'
 );

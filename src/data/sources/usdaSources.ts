@@ -8,6 +8,7 @@ const REFERENCE = 'courts-and-reference';
 export const USDA_SOURCES: readonly SourceGuide[] = [
   {
     id: 'usda-rma-crop-insurance',
+    optional: true,
     name: 'Federal crop insurance subsidies and losses',
     publisher: 'USDA Risk Management Agency',
     officialUrl: 'https://www.rma.usda.gov/tools-reports/summary-of-business',
@@ -31,6 +32,7 @@ export const USDA_SOURCES: readonly SourceGuide[] = [
   },
   {
     id: 'usda-fns-snap',
+    optional: true,
     name: 'SNAP food assistance and authorized food stores',
     publisher: 'USDA Food and Nutrition Service',
     officialUrl: 'https://www.fns.usda.gov/pd/supplemental-nutrition-assistance-program-snap',
@@ -59,6 +61,7 @@ export const USDA_SOURCES: readonly SourceGuide[] = [
   },
   {
     id: 'usda-rd-rural-housing',
+    optional: true,
     name: 'USDA Section 515 and 514 rural affordable housing',
     publisher: 'USDA Rural Development',
     officialUrl: 'https://www.sc.egov.usda.gov/data/MFH.html',
@@ -85,6 +88,7 @@ export const USDA_SOURCES: readonly SourceGuide[] = [
   },
   {
     id: 'usda-census-of-agriculture',
+    optional: true,
     name: 'Census of Agriculture farm and livestock profiles',
     publisher: 'USDA National Agricultural Statistics Service',
     officialUrl: 'https://www.nass.usda.gov/AgCensus/',
@@ -120,6 +124,7 @@ export const USDA_SOURCES: readonly SourceGuide[] = [
   },
   {
     id: 'usda-ers-rural-indicators',
+    optional: true,
     name: 'USDA rural typology, farm income and food-access indicators',
     publisher: 'USDA Economic Research Service',
     officialUrl: 'https://www.ers.usda.gov/data-products/',

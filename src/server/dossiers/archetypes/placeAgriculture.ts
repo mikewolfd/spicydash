@@ -17,19 +17,19 @@ const EMPTY_AGRICULTURE: PlaceAgricultureSection = { tables: [], stats: [], ddkT
 const COA_ERA_LABELS: Record<string, string> = { '2002_2007_pre_cr': 'Pre-2012 method', '2012_2022_capture_recapture': '2012–2022 capture-recapture' };
 
 export const USDA_CD118_PROFILES: LookupTable = {
-  table: 'usda_coa_cd118_profiles', keyColumn: 'cd_geoid_118', inKeyOrder: true,
+  table: 'usda_coa_cd118_profiles', keyColumn: 'cd_geoid_118', inKeyOrder: true, optional: true,
   columns: ['cd_geoid_118', 'census_year', 'state_fips', 'state_abbr', 'district_label', 'is_retrojected_boundary_state', 'section_group', 'metric_code', 'metric_label', 'unit_desc', 'value_num', 'value_sentinel', 'is_suppressed'],
 };
 export const USDA_SNAP_STATE_MONTHLY: LookupTable = {
-  table: 'usda_fns_snap_state_monthly', keyColumn: 'state_fips', inKeyOrder: true,
+  table: 'usda_fns_snap_state_monthly', keyColumn: 'state_fips', inKeyOrder: true, optional: true,
   columns: ['state_fips', 'state_abbr', 'fiscal_year', 'calendar_year', 'calendar_month', 'program_status', 'households_participating', 'persons_participating', 'benefits_cost_usd', 'cost_per_person_usd', 'agency_slug'],
 };
 export const USDA_COA_STATE_SERIES: LookupTable = {
-  table: 'usda_coa_state_series', keyColumn: 'state_fips', inKeyOrder: true,
+  table: 'usda_coa_state_series', keyColumn: 'state_fips', inKeyOrder: true, optional: true,
   columns: ['state_fips', 'census_year', 'state_abbr', 'coa_methodology_era', 'metric_group', 'metric_code', 'unit_desc', 'value_num', 'value_sentinel', 'is_suppressed'],
 };
 export const USDA_RMA_COUNTY_SUMMARY: LookupTable = {
-  table: 'usda_rma_county_year_summary', keyColumn: 'county_fips', inKeyOrder: true, neverCopied: true,
+  table: 'usda_rma_county_year_summary', keyColumn: 'county_fips', inKeyOrder: true, neverCopied: true, optional: true,
   columns: ['county_fips', 'commodity_year', 'state_fips', 'state_abbr', 'county_name', 'county_geo_vintage', 'is_residual_all_other_county', 'insured_acres', 'subsidy_amount_usd', 'producer_paid_premium_usd', 'indemnity_amount_usd', 'net_farmer_benefit_usd', 'loss_ratio_5yr_rolling', 'top_cause_of_loss_desc'],
 };
 
@@ -143,11 +143,14 @@ function buildStateCoaSection(place: ParsedDistrictQuery, coaRows: RawDossierRow
   const years = Array.from(new Set(rows.map((r) => optNum(r.census_year)).filter((y): y is number => y !== null))).sort((a, b) => a - b);
   if (years.length === 0) return EMPTY_AGRICULTURE;
   const pick = (yr: number, code: string) => rows.find((r) => optNum(r.census_year) === yr && s(r.metric_code) === code);
+  const firstYr = years[0];
   const latestYr = years[years.length - 1];
   const latestFarms = pick(latestYr, 'farm_operations_count');
   const midpointText = formatAgMetricValue(pick(latestYr, 'macdonald_midpoint_acres'));
   const farmsNum = latestFarms && !latestFarms.is_suppressed && s(latestFarms.value_sentinel).toLowerCase() !== 'd' ? optNum(latestFarms.value_num) : null;
   const napNote = isNap ? ' For food assistance, this territory operates a separate NAP block grant (“--” in USDA SNAP tables).' : '';
+  const spanTitle = years.length === 1 ? `Farming profile, ${latestYr}` : `Farming trend, ${firstYr} to ${latestYr}`;
+  const spanRole = years.length === 1 ? `USDA Census of Agriculture state profile (${latestYr})` : `USDA Census of Agriculture state series (${firstYr}–${latestYr})`;
   return {
     stats: [{
       label: 'Farms in state', value: formatAgMetricValue(latestFarms), numericValue: farmsNum ?? undefined,
@@ -157,7 +160,7 @@ function buildStateCoaSection(place: ParsedDistrictQuery, coaRows: RawDossierRow
       stafferNote: 'usda_coa_state_series, metric_code farm_operations_count and macdonald_midpoint_acres.',
     }],
     tables: [{
-      id: 'state-agriculture-trend', title: 'Farming trend, 2002 to 2022',
+      id: 'state-agriculture-trend', title: spanTitle,
       subtitle: `Five-year USDA Census of Agriculture totals for ${place.stateName}.`,
       sourceTable: USDA_COA_STATE_SERIES.table, ...(coverage ? { coverage } : {}),
       scopeNote: `USDA adopted capture-recapture coverage adjustment in 2012, so 2002–2007 counts are not directly comparable with 2012–2022. Values marked (D) are withheld for privacy.${napNote}`,
@@ -178,7 +181,7 @@ function buildStateCoaSection(place: ParsedDistrictQuery, coaRows: RawDossierRow
         };
       }),
     }],
-    ddkTables: [{ tableName: USDA_COA_STATE_SERIES.table, plainRole: 'USDA Census of Agriculture state series (2002–2022)' }],
+    ddkTables: [{ tableName: USDA_COA_STATE_SERIES.table, plainRole: spanRole }],
   };
 }
 

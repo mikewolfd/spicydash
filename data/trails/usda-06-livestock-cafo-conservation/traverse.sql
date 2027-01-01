@@ -7,6 +7,8 @@
 --      [bounds_lb, bounds_ub] only when is_derived_bound = true.
 --   2. State-level suppressed_county_share from usda_coa_suppression_ledger is always shown alongside
 --      county concentration so missing-not-at-random (D) gaps stay visible.
+--   3. Sums epa_tri_releases.total_releases_pounds (Float64) across both Pounds and Grams-converted
+--      releases, and queries usaspending_transactions directly to prevent multi-archive fan-out.
 INSTALL httpfs; LOAD httpfs;
 
 SET VARIABLE spicygov_manifest_url = (
@@ -14,37 +16,32 @@ SET VARIABLE spicygov_manifest_url = (
   FROM read_json('https://data.spicygov.ai/ddk-catalogs/spicy-regs/current.json')
 );
 SET VARIABLE coa_livestock_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'usda_coa_livestock_concentration'
 );
 SET VARIABLE coa_state_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'usda_coa_state_series'
 );
 SET VARIABLE coa_suppression_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'usda_coa_suppression_ledger'
 );
-SET VARIABLE awards_urls = (
-  SELECT list_transform(t.members, m -> m.url)
-  FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
-  WHERE t.table_name = 'usaspending_awards'
-);
 SET VARIABLE tx_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'usaspending_transactions'
 );
 SET VARIABLE tri_fac_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'epa_tri_facilities'
 );
 SET VARIABLE tri_rel_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'epa_tri_releases'
 );
@@ -84,13 +81,10 @@ state_suppression AS (
 nrcs_state_awards AS (
   SELECT
     tx.recipient_state_code AS state_abbr,
-    count(DISTINCT a.award_key) AS nrcs_award_count,
+    count(DISTINCT tx.award_key) AS nrcs_award_count,
     sum(tx.federal_action_obligation) AS nrcs_obligations_usd
-  FROM read_parquet(getvariable('awards_urls')) AS a
-  JOIN read_parquet(getvariable('tx_urls')) AS tx
-    ON tx.award_key = a.award_key
-   AND tx.awarding_agency_code = a.awarding_agency_code
-  WHERE a.awarding_agency_code = '012'
+  FROM read_parquet(getvariable('tx_urls')) AS tx
+  WHERE tx.awarding_agency_code = '012'
     AND (
       lower(coalesce(tx.raw_cells_json, '')) LIKE '%natural resources conservation%'
       OR lower(coalesce(tx.raw_cells_json, '')) LIKE '%eqip%'
@@ -102,12 +96,12 @@ tri_county AS (
   SELECT
     f.state AS state_abbr,
     upper(trim(f.county)) AS county_upper,
-    sum(r.total_releases) AS tri_total_releases_lbs
+    sum(r.total_releases_pounds) AS tri_total_releases_lbs
   FROM read_parquet(getvariable('tri_fac_urls')) AS f
   JOIN read_parquet(getvariable('tri_rel_urls')) AS r
     ON r.reporting_year = f.reporting_year
    AND r.tri_facility_id = f.tri_facility_id
-  WHERE r.unit_of_measure = 'Pounds'
+  WHERE r.total_releases_pounds IS NOT NULL
   GROUP BY f.state, upper(trim(f.county))
 )
 SELECT

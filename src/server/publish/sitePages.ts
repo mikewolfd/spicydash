@@ -1,7 +1,6 @@
 /** Writes every published file that is not a record: home, dashboards, topics, sources and tables. */
 import { ALL_ARCHETYPES } from '../../data/archetypeRegistry.ts';
 import { DASHBOARD_CATALOG } from '../../data/dashboardCatalog.ts';
-import { SOURCE_GUIDES } from '../../data/sourceRegistry.ts';
 import { packConnections, packNeighborhoods } from '../../utils/connectionFile.ts';
 import { fetchLiveDdkIndex } from '../../utils/ddkBridge.ts';
 import { cutExplorer } from '../../utils/explorerBlocks.ts';
@@ -148,8 +147,9 @@ async function buildTopics(data: MultiCatalogDataCache, page: PageBuilder): Prom
 }
 
 async function buildSources(page: PageBuilder): Promise<void> {
-  await page('sources', () => getSourcesIndex());
-  for (const { id } of SOURCE_GUIDES) await page(`sources/${id}`, () => getSourceDetail(id));
+  const index = await getSourcesIndex();
+  await page('sources', async () => index);
+  for (const { id } of index.sources) await page(`sources/${id}`, () => getSourceDetail(id));
 }
 
 /** Every part of the site that a reader can open without naming a record. */

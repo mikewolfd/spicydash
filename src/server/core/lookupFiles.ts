@@ -39,6 +39,8 @@ export interface LookupTable {
   onlyFromLookup?: boolean;
   /** For a key that brings a page rows from many files, which then have to be small. */
   rowsPerFile?: number;
+  /** Staged table that may not yet exist in the published catalog; skipped cleanly during publish until live. */
+  optional?: boolean;
 }
 
 /**

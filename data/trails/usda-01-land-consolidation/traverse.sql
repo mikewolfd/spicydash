@@ -15,17 +15,17 @@ SET VARIABLE spicygov_manifest_url = (
   FROM read_json('https://data.spicygov.ai/ddk-catalogs/spicy-regs/current.json')
 );
 SET VARIABLE coa_county_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'usda_coa_county_core'
 );
 SET VARIABLE coa_state_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'usda_coa_state_series'
 );
 SET VARIABLE coa_suppression_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'usda_coa_suppression_ledger'
 );
@@ -98,4 +98,4 @@ LEFT JOIN suppression_2022 AS sup
   ON sup.state_fips = s22.state_fips
 WHERE s22.census_year = 2022
 ORDER BY s22.macdonald_midpoint_acres DESC NULLS LAST, s22.state_abbr
-LIMIT 50;
+LIMIT 60;

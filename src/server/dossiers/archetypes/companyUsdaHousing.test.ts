@@ -23,6 +23,21 @@ describe('company USDA rural housing enrichment', () => {
       management_agent_name: 'TONY PUETZ',
     });
     assert.deepEqual(personalKeys, []);
+    assert.equal(USDA_RD_HOUSING_BY_COMPANY.optional, true);
+  });
+
+  it('rejects undefined/null flags, whitespace-only names, and placeholder keys (N/A, UNKNOWN)', () => {
+    const badRows = [
+      { borrower_is_organization: undefined, borrower_name: 'ACME LLC', management_agent_redacted_pii: undefined, management_agent_name: 'BETA LLC' },
+      { borrower_is_organization: null, borrower_name: 'ACME LLC', management_agent_redacted_pii: null, management_agent_name: 'BETA LLC' },
+      { borrower_is_organization: true, borrower_name: '   ', management_agent_redacted_pii: false, management_agent_name: '\t\n' },
+      { borrower_is_organization: true, borrower_name: 'N/A', management_agent_redacted_pii: false, management_agent_name: 'UNKNOWN' },
+      { borrower_is_organization: true, borrower_name: 'None', management_agent_redacted_pii: false, management_agent_name: 'Not Available' },
+    ];
+    for (const row of badRows) {
+      assert.deepEqual(USDA_RD_HOUSING_BY_COMPANY.keysOf(row), []);
+    }
+    assert.equal(buildCompanyUsdaHousing(badRows), undefined);
   });
 
   it('builds Section 515 and 514 table sorted by units with state links, stacking status and scope note', () => {

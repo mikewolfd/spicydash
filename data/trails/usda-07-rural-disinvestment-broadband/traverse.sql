@@ -3,6 +3,7 @@
 -- and peer civic voting-access context from the dad_data (eavs-clc) catalog.
 -- Example query for DuckDB. The site does not run or read this file.
 -- Resolves live Parquet URLs from current SpicyGov and dad_data catalog pointers (no hardcoded release hashes).
+-- Queries usaspending_transactions directly to avoid multi-archive award fan-out.
 INSTALL httpfs; LOAD httpfs;
 
 SET VARIABLE spicygov_manifest_url = (
@@ -14,32 +15,27 @@ SET VARIABLE dad_pointer_release = (
   FROM read_json('https://dad.spicygov.ai/ddk-catalogs/eavs-clc/current.json')
 );
 SET VARIABLE coa_county_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'usda_coa_county_core'
 );
 SET VARIABLE coa_state_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'usda_coa_state_series'
 );
 SET VARIABLE ruca_zip_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'usda_ers_ruca_2020_zips'
 );
 SET VARIABLE far_zip_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'usda_ers_far_2020_zips'
 );
-SET VARIABLE awards_urls = (
-  SELECT list_transform(t.members, m -> m.url)
-  FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
-  WHERE t.table_name = 'usaspending_awards'
-);
 SET VARIABLE tx_urls = (
-  SELECT list_transform(t.members, m -> m.url)
+  SELECT list_transform(t.members, lambda m: m.url)
   FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
   WHERE t.table_name = 'usaspending_transactions'
 );
@@ -78,13 +74,10 @@ state_frontier_zips AS (
 reconnect_awards AS (
   SELECT
     tx.recipient_state_code AS state_abbr,
-    count(DISTINCT a.award_key) AS rd_reconnect_awards,
+    count(DISTINCT tx.award_key) AS rd_reconnect_awards,
     sum(tx.federal_action_obligation) AS rd_reconnect_obligations_usd
-  FROM read_parquet(getvariable('awards_urls')) AS a
-  JOIN read_parquet(getvariable('tx_urls')) AS tx
-    ON tx.award_key = a.award_key
-   AND tx.awarding_agency_code = a.awarding_agency_code
-  WHERE a.awarding_agency_code = '012'
+  FROM read_parquet(getvariable('tx_urls')) AS tx
+  WHERE tx.awarding_agency_code = '012'
     AND lower(coalesce(tx.raw_cells_json, '')) LIKE '%reconnect%'
   GROUP BY tx.recipient_state_code
 )
