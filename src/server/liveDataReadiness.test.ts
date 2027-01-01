@@ -63,7 +63,7 @@ test('every one of the 28 dashboards is reachable by its slug and by no source i
 
 test('trails without a live graph claim no matches, figures or archives', () => {
   const trails = buildAllPrecomputedTrails(null);
-  assert.equal(trails.length, 12);
+  assert.equal(trails.length, 15);
   for (const trail of trails) {
     assert.deepEqual(trail.topMatches, []);
     assert.deepEqual(trail.headlineMetrics, []);

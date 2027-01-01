@@ -59,9 +59,16 @@ import {
   POLITICAL_GROUPS_BY_WORD,
 } from '../dossiers/archetypes/nonprofit527Dossier.ts';
 import { SEC_ENFORCEMENT_BY_COMPANY } from '../dossiers/archetypes/companyEnforcement.ts';
+import { USDA_RD_HOUSING_BY_COMPANY } from '../dossiers/archetypes/companyUsdaHousing.ts';
 import { OIRA_MEETINGS } from '../dossiers/archetypes/oiraMeetings.ts';
 import { FEC_COMMITTEES, OUTSIDE_SPENDING } from '../dossiers/archetypes/pacCommitteeDossier.ts';
 import { DRUG_SPENDING } from '../dossiers/archetypes/partDDrugDossier.ts';
+import {
+  USDA_CD118_PROFILES,
+  USDA_COA_STATE_SERIES,
+  USDA_RMA_COUNTY_SUMMARY,
+  USDA_SNAP_STATE_MONTHLY,
+} from '../dossiers/archetypes/placeAgriculture.ts';
 import {
   PLACE_CENSUS,
   PLACE_ELECTIONS,
@@ -119,6 +126,10 @@ export const LOOKUP_TABLES: readonly LookupTable[] = [
   MEDICARE_PROVIDERS,
   INDUSTRY_PAYMENTS,
   TRANSCRIPTS,
+  USDA_CD118_PROFILES,
+  USDA_SNAP_STATE_MONTHLY,
+  USDA_COA_STATE_SERIES,
+  USDA_RMA_COUNTY_SUMMARY,
   ...JUDGE_CAREER_LOOKUPS,
   ...OFFICE_SPENDING_LOOKUPS,
   ...DEFINED_LOOKUPS,
@@ -151,6 +162,7 @@ export const FILED_TABLES: readonly FiledTable<unknown>[] = [
   OIRA_REVIEWS,
   OIRA_MEETINGS,
   SEC_ENFORCEMENT_BY_COMPANY,
+  USDA_RD_HOUSING_BY_COMPANY,
   MAJOR_RULE_REPORTS,
   FOREIGN_PRINCIPALS,
   FARA_REGISTRANTS,

@@ -37,6 +37,10 @@ import {
   readElectionResults,
   type PlaceElectionResult,
 } from './placeElections.ts';
+import {
+  readPlaceAgriculture,
+  type PlaceAgricultureSection,
+} from './placeAgriculture.ts';
 
 const BUILDINGS_SHOWN = 30;
 
@@ -443,7 +447,8 @@ export function transformPlaceDistrictDossier(
   leasesCoverage?: CoverageState,
   today: string = congressionalDay(),
   memberRows: RawDossierRow[] = [],
-  electionYearsHeld: ElectionYears = findElectionYears(fecRows)
+  electionYearsHeld: ElectionYears = findElectionYears(fecRows),
+  agriculture?: PlaceAgricultureSection
 ): LiveArchetypeDossier | null {
   const place = parsePlaceKey(key);
   if (!place) return null;
@@ -460,7 +465,8 @@ export function transformPlaceDistrictDossier(
   );
   const leasesHere = leaseRows.filter((l) => isInPlace(place, s(l.state), s(l.congressional_district)));
   const current = selectCurrentLeases(leasesHere, today);
-  if (!census.length && !elections.length && !leasesHere.length) return null;
+  const hasAgriculture = Boolean(agriculture?.tables.length || agriculture?.stats.length);
+  if (!census.length && !elections.length && !leasesHere.length && !hasAgriculture) return null;
 
   const title = isDistrict
     ? s(census[0]?.name).replace(/\s*\(\d+\w{2} Congress\)/i, '') || place.displayLabel
@@ -483,6 +489,7 @@ export function transformPlaceDistrictDossier(
       : []),
     ...buildElectionTables(elections, electionYears, isDistrict),
     ...(current.leaseCount > 0 ? [buildLeaseTable(current, today)] : []),
+    ...(agriculture?.tables ?? []),
   ];
 
   return {
@@ -542,6 +549,7 @@ export function transformPlaceDistrictDossier(
         plainNote: 'Leases for space the federal government rents through GSA.',
         stafferNote: 'gsa_iolp_leases by state and congressional_district (full table read).',
       },
+      ...(agriculture?.stats ?? []),
     ],
     relationships: [],
     tables,
@@ -550,6 +558,7 @@ export function transformPlaceDistrictDossier(
       { tableName: 'fec_election_results', plainRole: 'Official federal election returns' },
       { tableName: 'gsa_iolp_leases', plainRole: 'GSA federal office lease inventory' },
       { tableName: 'members', plainRole: 'Current members of Congress', filterHint: `roster = 'current' AND current_term_state = '${place.stateAbbr}'` },
+      ...(agriculture?.ddkTables ?? []),
     ],
   };
 }
@@ -562,11 +571,12 @@ export async function buildPlaceDistrictDossier(
   const place = parsePlaceKey(key);
   if (!place) return null;
   const placeKey = placeKeyOf(place);
-  const [census, elections, leases, members] = await Promise.all([
+  const [census, elections, leases, members, agriculture] = await Promise.all([
     readFiledRows(PLACE_CENSUS, [placeKey]),
     readFiledRows(PLACE_ELECTIONS, [placeKey]),
     readFiledRows(PLACE_LEASES, [placeKey]),
     readFiledRows(PLACE_MEMBERS, [place.stateAbbr]),
+    readPlaceAgriculture(place),
   ]);
   const dossier = transformPlaceDistrictDossier(
     spec,
@@ -579,7 +589,8 @@ export async function buildPlaceDistrictDossier(
     leases.coverage,
     undefined,
     members.rows,
-    elections.summary
+    elections.summary,
+    agriculture
   );
   if (!dossier) {
     requireReadableSource(census, 'Census district figures');

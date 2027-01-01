@@ -1,0 +1,152 @@
+import type { SourceGuide } from '../../types/sources.ts';
+
+const BUDGET = 'budget-and-spending';
+const COMPANIES = 'companies-and-ownership';
+const REFERENCE = 'courts-and-reference';
+
+/** USDA farm subsidies, nutrition assistance, rural housing, agricultural census and rural indicators. */
+export const USDA_SOURCES: readonly SourceGuide[] = [
+  {
+    id: 'usda-rma-crop-insurance',
+    name: 'Federal crop insurance subsidies and losses',
+    publisher: 'USDA Risk Management Agency',
+    officialUrl: 'https://www.rma.usda.gov/tools-reports/summary-of-business',
+    groupId: BUDGET,
+    about: 'County-level federal crop insurance policies, taxpayer premium subsidies, farmer-paid premiums, indemnities and weather causes of loss since 1989.',
+    records: {
+      table: 'usda_rma_county_year_summary',
+      dateColumn: 'commodity_year',
+      singular: 'county-year record',
+      plural: 'county-year records',
+      countedBy: 'county-year summaries by reinsurance year',
+      earliestYear: 1989,
+    },
+    otherTables: ['usda_rma_sob_county_crop', 'usda_rma_cause_of_loss_monthly'],
+    knownLimits: [
+      'Acreage totals include only policies measured in acres; policies measured in clams, trees, vines or colonies are kept separate so insured acres are not inflated.',
+      'County code 999 groups smaller counties as “All Other Counties” and is kept separate from county rankings.',
+      'Connecticut shifted from eight legacy counties (through 2023) to nine planning regions starting in 2024.',
+    ],
+    dashboards: [],
+  },
+  {
+    id: 'usda-fns-snap',
+    name: 'SNAP food assistance and authorized food stores',
+    publisher: 'USDA Food and Nutrition Service',
+    officialUrl: 'https://www.fns.usda.gov/pd/supplemental-nutrition-assistance-program-snap',
+    groupId: BUDGET,
+    about: 'Monthly state SNAP households, participants and benefit spending since FY1969, active SNAP-authorized retail stores, and child-nutrition area eligibility.',
+    records: {
+      table: 'usda_fns_snap_state_monthly',
+      dateColumn: 'report_month_date',
+      singular: 'state-month report',
+      plural: 'state-month reports',
+      countedBy: 'state reports by calendar month',
+      earliestYear: 1969,
+    },
+    otherTables: ['usda_fns_snap_retailers', 'usda_fns_cacfp_sfsp_eligibility'],
+    knownLimits: [
+      'Puerto Rico, American Samoa and the Northern Mariana Islands operate separate Nutrition Assistance Program block grants rather than monthly SNAP and appear as “--” in USDA tables.',
+      'USDA renamed the Food and Nutrition Service (FNS) to the Food and Nutrition Administration (FNA) on June 24, 2026.',
+      'The active retailer list is a current point-in-time directory and does not show historical store openings or closures.',
+    ],
+    dashboards: [],
+    shownOn: {
+      text: 'State pages summarize recent monthly SNAP participation and note where territories use NAP block grants.',
+      href: '#/entity/place-district/IA',
+      linkText: 'See a state page',
+    },
+  },
+  {
+    id: 'usda-rd-rural-housing',
+    name: 'USDA Section 515 and 514 rural affordable housing',
+    publisher: 'USDA Rural Development',
+    officialUrl: 'https://www.sc.egov.usda.gov/data/MFH.html',
+    groupId: COMPANIES,
+    about: 'Active Section 515 rural rental and Section 514 farmworker housing properties, projected affordability exit schedules, ownership transfers and privacy-protected tenant summaries.',
+    records: {
+      table: 'usda_rd_mfh_active_projects',
+      dateColumn: 'snapshot_date',
+      singular: 'housing property',
+      plural: 'housing properties',
+      countedBy: 'active properties by snapshot date',
+      earliestYear: 1970,
+    },
+    otherTables: ['usda_rd_mfh_program_exits', 'usda_rd_mfh_transfers', 'usda_rd_mfh_tenant_summary'],
+    knownLimits: [
+      'Tenant demographic and income figures are withheld for every property with fewer than 11 households to protect resident privacy.',
+      'Personal human names in management fields and phone numbers embedded in street addresses are removed.',
+      'USDA housing records do not carry SEC or SAM company IDs, so company pages match corporate borrowers and management agents by legal name.',
+    ],
+    dashboards: [],
+    shownOn: {
+      text: 'Company pages list active Section 515 and 514 properties matched by corporate borrower or management agent name.',
+    },
+  },
+  {
+    id: 'usda-census-of-agriculture',
+    name: 'Census of Agriculture farm and livestock profiles',
+    publisher: 'USDA National Agricultural Statistics Service',
+    officialUrl: 'https://www.nass.usda.gov/AgCensus/',
+    groupId: REFERENCE,
+    about: 'Five-year county, state and 118th congressional district profiles of U.S. farms, farmland consolidation, livestock concentration, producer demographics and disclosure suppression rates.',
+    records: {
+      table: 'usda_coa_county_core',
+      dateColumn: 'census_year',
+      singular: 'county metric',
+      plural: 'county metrics',
+      countedBy: 'county farm metrics by census year',
+      earliestYear: 2002,
+    },
+    otherTables: [
+      'usda_coa_cd118_profiles',
+      'usda_coa_producer_demographics',
+      'usda_coa_livestock_concentration',
+      'usda_coa_state_series',
+      'usda_coa_suppression_ledger',
+    ],
+    knownLimits: [
+      'Values marked (D) are withheld by USDA to prevent identifying individual farms and are never replaced with zero.',
+      'USDA introduced capture-recapture coverage adjustment in 2012, so 2002 and 2007 counts are not directly comparable with 2012 through 2022.',
+      'Alaska agricultural areas and Puerto Rico agricultural regions do not match standard Census county FIPS codes and are kept separate.',
+      'Congressional district profiles reflect 118th Congress boundaries; court-ordered redistricting later changed maps in AL, GA, LA, NC and NY.',
+    ],
+    dashboards: [],
+    shownOn: {
+      text: 'State and congressional district pages show Census of Agriculture farm profiles alongside Census population estimates.',
+      href: '#/entity/place-district/IA-04',
+      linkText: 'See a district page',
+    },
+  },
+  {
+    id: 'usda-ers-rural-indicators',
+    name: 'USDA rural typology, farm income and food-access indicators',
+    publisher: 'USDA Economic Research Service',
+    officialUrl: 'https://www.ers.usda.gov/data-products/',
+    groupId: REFERENCE,
+    about: 'State farm income accounts since 1910 alongside county economic typology, rural-urban commuting codes (RUCA), frontier ZIP codes (FAR), poverty areas, store access (SRAM) and state SNAP policy rules.',
+    records: {
+      table: 'usda_ers_farm_income',
+      dateColumn: 'year',
+      singular: 'state financial figure',
+      plural: 'state financial figures',
+      countedBy: 'farm income figures by calendar year',
+      earliestYear: 1910,
+    },
+    otherTables: [
+      'usda_ers_county_typology_2025',
+      'usda_ers_ruca_2020_tracts',
+      'usda_ers_ruca_2020_zips',
+      'usda_ers_far_2020_zips',
+      'usda_ers_poverty_area_2025',
+      'usda_ers_sram_2025',
+      'usda_ers_snap_policy',
+    ],
+    knownLimits: [
+      'The ERS SNAP Policy Database ends in December 2020 and should not be projected into later years.',
+      'State farm income covers the 50 states and the national total; the District of Columbia is not reported separately.',
+      'Corrupt Connecticut county assignments in the September 2025 ERS Poverty Area file are flagged and excluded from county matching.',
+    ],
+    dashboards: [],
+  },
+];
