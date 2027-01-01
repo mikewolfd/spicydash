@@ -274,30 +274,30 @@ function tableUrl(catalog: SearchCatalog, dataset: string, primaryKey: unknown):
   return url.href;
 }
 
-function textOf(value: unknown): string {
+function trimmedSearchText(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
 function extractSnippetText(row: Record<string, unknown>): string {
-  return textOf(row.subtitle) || textOf(row.excerpt) ||
-    textOf(isPlainRecord(row.snippet) ? row.snippet.text : row.snippet);
+  return trimmedSearchText(row.subtitle) || trimmedSearchText(row.excerpt) ||
+    trimmedSearchText(isPlainRecord(row.snippet) ? row.snippet.text : row.snippet);
 }
 
 function cardDates(row: Record<string, unknown>, crsUpdate: unknown) {
   // Older workers supplied only date. A typed update or currency date must never
   // become the publication day used by the recency ranking.
-  const dateKind = textOf(row.dateKind);
+  const dateKind = trimmedSearchText(row.dateKind);
   const kind = dateKind.toLowerCase().replace(/[-_ ]/g, '');
-  const legacy = textOf(row.date);
-  const update = textOf(row.updatedAt) || textOf(crsUpdate) ||
+  const legacy = trimmedSearchText(row.date);
+  const update = trimmedSearchText(row.updatedAt) || trimmedSearchText(crsUpdate) ||
     (/^(?:updated|updatedat|update|updatedate)$/.test(kind) ? legacy : '');
-  const asOf = textOf(row.asOfDate) || (/^(?:asof|asofdate|currency)$/.test(kind) ? legacy : '');
+  const asOf = trimmedSearchText(row.asOfDate) || (/^(?:asof|asofdate|currency)$/.test(kind) ? legacy : '');
   const updatedAt = searchPublicationDay(update);
   const asOfDate = searchPublicationDay(asOf);
   const legacyDay = searchPublicationDay(legacy);
   const publicationKind = /^(?:published|publication|publicationdate)$/.test(kind);
   const untypedPublication = !kind && legacyDay !== updatedAt && legacyDay !== asOfDate;
-  const date = searchPublicationDay(textOf(row.publication_date)) ??
+  const date = searchPublicationDay(trimmedSearchText(row.publication_date)) ??
     (publicationKind || untypedPublication ? legacyDay : undefined);
   return {
     ...(date && { date }),
@@ -439,16 +439,16 @@ export function normalizeDdkSearchResponse(
     const spec = ARCHETYPE_BY_ID.get(route.archetype);
     if (!spec) continue;
 
-    const storedTitle = textOf(row.title) || textOf(row.name);
+    const storedTitle = trimmedSearchText(row.title) || trimmedSearchText(row.name);
     if (!storedTitle) continue;
 
     const crsUpdate = route.archetype === 'crs-report' && isPlainRecord(locator?.primaryKey)
       ? locator.primaryKey.update_date : undefined;
     const dates = cardDates(row, crsUpdate);
-    const stage = textOf(row.stage);
-    const agency = textOf(row.agency);
-    const excerpt = textOf(row.excerpt);
-    const sourceUrl = textOf(row.source_url);
+    const stage = trimmedSearchText(row.stage);
+    const agency = trimmedSearchText(row.agency);
+    const excerpt = trimmedSearchText(row.excerpt);
+    const sourceUrl = trimmedSearchText(row.source_url);
     const useTable = needsTable(route, key);
     if (useTable && catalog !== route.catalog && catalog !== route.otherCatalog) continue;
     const label = route.tableLabel ?? spec.label;

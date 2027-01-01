@@ -136,7 +136,7 @@ describe('SearchDirectoryMatchesSection linked records', () => {
     assert.equal(container.textContent!.split('Sets a new limit.').length, 2);
     const official = getByRole('link', { name: /Official source for Water record 0/ });
     assert.equal(official.getAttribute('href'), source);
-    assert.equal(official.parentElement?.closest('a'), null);
+    assert.ok(official.parentElement?.closest('a') === null);
     assert.equal(official.getAttribute('rel'), 'noopener noreferrer');
   });
 
