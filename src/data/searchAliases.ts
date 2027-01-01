@@ -436,6 +436,45 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
       },
     ],
   },
+  {
+    alias: 'snap',
+    sourceNote: 'Maps to the farm subsidies, crop insurance and SNAP food aid dashboard and Agriculture and Food policy area.',
+    targets: [
+      {
+        query: 'Agriculture and Food',
+        preferredTitle: 'Farm subsidies, crop insurance and food aid',
+        insightId: 'farm-subsidies-and-food-access',
+        topicId: 'agriculture-and-food',
+        sourceNote: 'USDA monthly SNAP participation, benefits, and authorized food stores.',
+      },
+    ],
+  },
+  {
+    alias: 'crop insurance',
+    sourceNote: 'Maps to the USDA crop insurance subsidies and SNAP food aid dashboard.',
+    targets: [
+      {
+        query: 'Agriculture and Food',
+        preferredTitle: 'Farm subsidies, crop insurance and food aid',
+        insightId: 'farm-subsidies-and-food-access',
+        topicId: 'agriculture-and-food',
+        sourceNote: 'USDA Risk Management Agency county crop insurance subsidies and losses.',
+      },
+    ],
+  },
+  {
+    alias: 'section 515',
+    sourceNote: 'Maps to the USDA rural affordable housing and food-chain concentration dashboard.',
+    targets: [
+      {
+        query: 'Housing and Community Development',
+        preferredTitle: 'Rural affordable housing and food-chain concentration',
+        insightId: 'food-chain-and-rural-housing',
+        topicId: 'housing-and-community-development',
+        sourceNote: 'USDA Rural Development Section 515 and 514 multifamily housing exit schedules.',
+      },
+    ],
+  },
 ];
 
 export interface IntentModifier {

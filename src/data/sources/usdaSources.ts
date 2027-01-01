@@ -28,7 +28,7 @@ export const USDA_SOURCES: readonly SourceGuide[] = [
       'County code 999 groups smaller counties as “All Other Counties” and is kept separate from county rankings.',
       'Connecticut shifted from eight legacy counties (through 2023) to nine planning regions starting in 2024.',
     ],
-    dashboards: [],
+    dashboards: ['farm-subsidies-and-food-access'],
   },
   {
     id: 'usda-fns-snap',
@@ -52,7 +52,7 @@ export const USDA_SOURCES: readonly SourceGuide[] = [
       'USDA renamed the Food and Nutrition Service (FNS) to the Food and Nutrition Administration (FNA) on June 24, 2026.',
       'The active retailer list is a current point-in-time directory and does not show historical store openings or closures.',
     ],
-    dashboards: [],
+    dashboards: ['farm-subsidies-and-food-access'],
     shownOn: {
       text: 'State pages summarize recent monthly SNAP participation and note where territories use NAP block grants.',
       href: '#/entity/place-district/IA',
@@ -81,7 +81,7 @@ export const USDA_SOURCES: readonly SourceGuide[] = [
       'Personal human names in management fields and phone numbers embedded in street addresses are removed.',
       'USDA housing records do not carry SEC or SAM company IDs, so company pages match corporate borrowers and management agents by legal name.',
     ],
-    dashboards: [],
+    dashboards: ['food-chain-and-rural-housing'],
     shownOn: {
       text: 'Company pages list active Section 515 and 514 properties matched by corporate borrower or management agent name.',
     },
@@ -115,7 +115,7 @@ export const USDA_SOURCES: readonly SourceGuide[] = [
       'Alaska agricultural areas and Puerto Rico agricultural regions do not match standard Census county FIPS codes and are kept separate.',
       'Congressional district profiles reflect 118th Congress boundaries; court-ordered redistricting later changed maps in AL, GA, LA, NC and NY.',
     ],
-    dashboards: [],
+    dashboards: ['farm-subsidies-and-food-access', 'food-chain-and-rural-housing'],
     shownOn: {
       text: 'State and congressional district pages show Census of Agriculture farm profiles alongside Census population estimates.',
       href: '#/entity/place-district/IA-04',
@@ -152,6 +152,6 @@ export const USDA_SOURCES: readonly SourceGuide[] = [
       'State farm income covers the 50 states and the national total; the District of Columbia is not reported separately.',
       'Corrupt Connecticut county assignments in the September 2025 ERS Poverty Area file are flagged and excluded from county matching.',
     ],
-    dashboards: [],
+    dashboards: ['farm-subsidies-and-food-access'],
   },
 ];

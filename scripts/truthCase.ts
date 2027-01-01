@@ -2,6 +2,7 @@
 import type { InsightDashboard, LiveArchetypeDossier } from '../src/types/entities.ts';
 import type { GraphEdgeRecord } from '../src/types/graph.ts';
 import type { EntityArchetypeId } from '../src/types/navigation.ts';
+import type { KeyStat } from '../src/types/visualizations.ts';
 import type { Shown, Truth } from './dataTruth.ts';
 import type { SourceCatalogName, SourceRow } from './sourceTables.ts';
 
@@ -43,3 +44,44 @@ export const listed = (v: unknown): string[] =>
   (Array.isArray(v) ? v : []).map((item: unknown) =>
     asText(item && typeof item === 'object' && 'element' in item ? item.element : item).toLowerCase()
   );
+
+/** A date as the site prints it ("Dec 21, 2026" or "2026-12-21"), as YYYY-MM-DD; other text stays as it is. */
+export function printedDay(shown: string): string {
+  const time = Date.parse(`${shown} UTC`);
+  return Number.isNaN(time) ? shown : new Date(time).toISOString().slice(0, 10);
+}
+
+export const latest = (days: string[]): string => days.filter(Boolean).sort().at(-1) ?? '';
+
+export function figure(stats: KeyStat[] | undefined, label: string | RegExp): Shown | null {
+  const stat = stats?.find((s) => (typeof label === 'string' ? s.label === label : label.test(s.label)));
+  return stat ? { kind: 'figure', text: stat.value, numericValue: stat.numericValue } : null;
+}
+
+/** The newest year in which each of the four quarters has at least half as many reports as the busiest one. */
+export function latestFullYear(rows: SourceRow[]): number {
+  const quarters = new Map<number, Map<string, number>>();
+  for (const r of rows) {
+    const ofYear = quarters.get(Number(r.filing_year)) ?? new Map<string, number>();
+    ofYear.set(asText(r.filing_period), (ofYear.get(asText(r.filing_period)) ?? 0) + 1);
+    quarters.set(Number(r.filing_year), ofYear);
+  }
+  const full = [...quarters].filter(([, counts]) => {
+    const busiest = Math.max(...counts.values());
+    return [...counts.values()].filter((n) => n * 2 >= busiest).length === 4;
+  });
+  return Math.max(...full.map(([year]) => year));
+}
+
+/** Counted without keeping the rows, so a table can outgrow the limit on kept ones. */
+export const rowTotal = (table: string, column: string, catalog?: SourceCatalogName) => async (source: SourceView) => {
+  let total = 0;
+  await source.select(table, [column], () => {
+    total++;
+    return false;
+  }, catalog);
+  return total;
+};
+
+export const rowsWhere = (table: string, column: string, value: string) => async (source: SourceView) =>
+  (await source.rows(table, [column])).filter((r) => asText(r[column]) === value).length;

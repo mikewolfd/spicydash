@@ -47,9 +47,9 @@ function listFilesRecursive(dir: string): string[] {
   return out;
 }
 
-test('every one of the 28 dashboards is reachable by its slug and by no source id', () => {
-  assert.equal(DASHBOARD_CATALOG.length, 28);
-  assert.equal(new Set(DASHBOARD_CATALOG.map((entry) => entry.slug)).size, 28);
+test('every one of the 30 dashboards is reachable by its slug and by no source id', () => {
+  assert.equal(DASHBOARD_CATALOG.length, 30);
+  assert.equal(new Set(DASHBOARD_CATALOG.map((entry) => entry.slug)).size, 30);
   for (const { slug, legacyIds } of DASHBOARD_CATALOG) {
     assert.equal(isValidInsightId(slug), true, slug);
     for (const id of legacyIds) assert.equal(isValidInsightId(id), false, id);
@@ -57,7 +57,7 @@ test('every one of the 28 dashboards is reachable by its slug and by no source i
       assert.ok(SOURCE_IDS.has(id), `${slug} is built from unknown source "${id}"`);
     }
   }
-  assert.equal(EXTENDED_LIVE_INSIGHT_IDS.size, 18);
+  assert.equal(EXTENDED_LIVE_INSIGHT_IDS.size, 20);
   for (const id of EXTENDED_LIVE_INSIGHT_IDS) assert.equal(isValidInsightId(id), false, id);
 });
 

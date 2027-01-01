@@ -33,8 +33,8 @@ export const DASHBOARD_GROUPS: readonly DashboardGroupDefinition[] = [
     id: 'budget-and-spending',
     title: 'Budget & spending',
     shortTitle: 'Budget & spending',
-    summary: 'How the federal government raises money, borrows, awards grants, leases space, and funds congressional offices.',
-    dashboardSlugs: ['federal-budget', 'awards-and-leases', 'house-office-spending'],
+    summary: 'How the federal government raises money, borrows, awards grants, leases space, pays farm and food aid, and funds congressional offices.',
+    dashboardSlugs: ['federal-budget', 'awards-and-leases', 'house-office-spending', 'farm-subsidies-and-food-access'],
   },
   {
     id: 'elections-and-lobbying',
@@ -47,8 +47,8 @@ export const DASHBOARD_GROUPS: readonly DashboardGroupDefinition[] = [
     id: 'companies-and-ownership',
     title: 'Companies & ownership',
     shortTitle: 'Companies & ownership',
-    summary: 'Parent-subsidiary trees, board seats, SEC corporate reports, SEC cases, bankruptcy filings and health care facilities.',
-    dashboardSlugs: ['company-ownership-and-boards', 'sec-corporate-reports', 'sec-enforcement-actions', 'bankruptcy-filings', 'healthcare-provider-ownership'],
+    summary: 'Parent-subsidiary trees, board seats, SEC reports and cases, bankruptcies, health care facilities, rural housing and livestock concentration.',
+    dashboardSlugs: ['company-ownership-and-boards', 'sec-corporate-reports', 'sec-enforcement-actions', 'bankruptcy-filings', 'healthcare-provider-ownership', 'food-chain-and-rural-housing'],
   },
   {
     id: 'ethics-and-disclosures',
@@ -99,7 +99,7 @@ export const DASHBOARD_GROUPS: readonly DashboardGroupDefinition[] = [
 ];
 
 export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
-  // 1. Budget & spending (3)
+  // 1. Budget & spending (4)
   {
     slug: 'federal-budget',
     groupId: 'budget-and-spending',
@@ -131,6 +131,16 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
     legacyIds: ['insight-office-spending'],
     relatedSlugs: ['federal-budget', 'hearings-and-witnesses', 'scorecards-and-votes'],
     searchKeywords: ['house', 'senate', 'mra', 'office spending', 'disbursements', 'allowances', 'committee reports'],
+  },
+  {
+    slug: 'farm-subsidies-and-food-access',
+    groupId: 'budget-and-spending',
+    title: 'Farm subsidies, crop insurance and food aid',
+    cardSummary: 'How much do taxpayers spend on crop insurance subsidies and SNAP food aid, and how does store access differ across counties?',
+    primaryLegacyId: 'insight-usda-farm-food',
+    legacyIds: ['insight-usda-farm-food'],
+    relatedSlugs: ['food-chain-and-rural-housing', 'federal-budget', 'awards-and-leases'],
+    searchKeywords: ['usda', 'farm subsidies', 'crop insurance', 'rma', 'snap', 'food stamps', 'food aid', 'fns', 'fna', 'census of agriculture'],
   },
   // 2. Elections & lobbying (3)
   {
@@ -164,7 +174,7 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
     relatedSlugs: ['lobbying-and-outside-spending', 'executive-orders-and-statements', 'former-officials-and-data-flags'],
     searchKeywords: ['fara', 'foreign agent', 'foreign principals', 'doj', 'foreign lobbying'],
   },
-  // 3. Companies & ownership (5)
+  // 3. Companies & ownership (6)
   {
     slug: 'company-ownership-and-boards',
     groupId: 'companies-and-ownership',
@@ -215,6 +225,16 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
     legacyIds: ['insight-provider-ownership'],
     relatedSlugs: ['clinician-industry-payments', 'medicare-medicaid-drugs', 'company-ownership-and-boards'],
     searchKeywords: ['healthcare', 'hospital', 'ownership', 'nursing home', 'facility sales', 'CMS', 'Medicare', 'Medicaid'],
+  },
+  {
+    slug: 'food-chain-and-rural-housing',
+    groupId: 'companies-and-ownership',
+    title: 'Rural affordable housing and food-chain concentration',
+    cardSummary: 'Which USDA rural and farmworker apartments face expiring affordability limits, and where is livestock production most concentrated?',
+    primaryLegacyId: 'insight-usda-food-housing',
+    legacyIds: ['insight-usda-food-housing'],
+    relatedSlugs: ['farm-subsidies-and-food-access', 'company-ownership-and-boards', 'awards-and-leases'],
+    searchKeywords: ['usda', 'rural housing', 'section 515', 'section 514', 'farmworker housing', 'livestock concentration', 'meatpacking', 'rural development'],
   },
   // 4. Ethics & disclosures (2)
   {

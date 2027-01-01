@@ -186,6 +186,9 @@ export const CASES: SearchBenchmarkCase[] = [
         : '(no matches)',
     };
   }},
+  { id: 81, query: 'SNAP', category: 'Dashboard intent', offline: 'alias topic/agriculture-and-food + dashboard/farm-subsidies-and-food-access', expectDescription: 'Farm subsidies, crop insurance and food aid dashboard', check: (_r, _t, d) => ({ ok: d.some((x) => /crop insurance|food aid/i.test(x)), actual: d[0] ?? '(none)' }) },
+  { id: 82, query: 'crop insurance', category: 'Dashboard intent', offline: 'alias topic/agriculture-and-food + dashboard/farm-subsidies-and-food-access', expectDescription: 'Farm subsidies, crop insurance and food aid dashboard', check: (_r, _t, d) => ({ ok: d.some((x) => /crop insurance/i.test(x)), actual: d[0] ?? '(none)' }) },
+  { id: 83, query: 'Section 515', category: 'Dashboard intent', offline: 'alias topic/housing-and-community-development + dashboard/food-chain-and-rural-housing', expectDescription: 'Rural affordable housing and food-chain concentration dashboard', check: (_r, _t, d) => ({ ok: d.some((x) => /rural affordable housing/i.test(x)), actual: d[0] ?? '(none)' }) },
 ];
 
 /** The dashboard an intent word such as "contracts" leads to, if the site has one. */

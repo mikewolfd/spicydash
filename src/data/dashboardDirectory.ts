@@ -59,6 +59,8 @@ const DASHBOARD_PART_SEEDS: readonly DashboardPartSeed[] = [
   { id: 'insight-sec-enforcement', pillar: 'courts', kicker: 'Courts · SEC enforcement releases' },
   { id: 'insight-topic-atlas', pillar: 'reference', kicker: 'Reference · Policy vocabularies' },
   { id: 'insight-catalog-integrity', pillar: 'reference', kicker: 'Reference · Public identifiers' },
+  { id: 'insight-usda-farm-food', pillar: 'fiscal', kicker: 'Fiscal · USDA RMA + SNAP + Ag Census' },
+  { id: 'insight-usda-food-housing', pillar: 'money', kicker: 'Housing & Food · USDA Rural Development + Ag Census' },
 ];
 
 /**

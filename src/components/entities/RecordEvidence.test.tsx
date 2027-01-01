@@ -126,8 +126,8 @@ describe('public record safeguards', () => {
   });
 
   it('limits exceptions to the three affected dashboards and renders the links in order', () => {
-    assert.equal(DASHBOARD_CATALOG.length, 28);
-    assert.equal(getDashboardsInGroup('companies-and-ownership').length, 5);
+    assert.equal(DASHBOARD_CATALOG.length, 30);
+    assert.equal(getDashboardsInGroup('companies-and-ownership').length, 6);
     const expected = new Map([['awards-and-leases', 'Awards Tab: 7 of 112 Agencies'], ['bankruptcy-filings', '2022 Snapshot'],
       ['medicare-medicaid-drugs', 'Gross Pre-Rebate']]);
     for (const { slug, coverageNote } of DASHBOARD_CATALOG) {

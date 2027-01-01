@@ -241,4 +241,24 @@ export const MONEY_TERMS: GlossaryEntry[] = [
     term: 'Net patient revenue',
     definition: 'What a hospital expects to be paid for care after discounts and other reductions are taken off its list prices.',
   },
+  {
+    term: 'Section 515',
+    definition: 'A USDA Rural Development direct-loan program financing affordable rural rental apartments, alongside Section 514 farmworker housing. Affordability limits end when loans mature unless renewed.',
+    forms: ['Section 514'],
+  },
+  {
+    term: 'Crop insurance subsidy',
+    definition: 'The taxpayer-funded share of a farmer’s federal crop insurance premium paid by the USDA Risk Management Agency, separate from disaster indemnities paid after a loss.',
+    forms: ['crop insurance subsidies'],
+  },
+  {
+    term: 'MacDonald midpoint',
+    definition: 'The farm size at which half of all farmland acres sit on larger farms and half on smaller farms, showing land concentration better than a simple average.',
+    forms: ['MacDonald midpoint farm size'],
+  },
+  {
+    term: 'Disclosure suppression (D)',
+    definition: 'USDA withholds a county figure marked (D) when publishing it would reveal data for an individual farm. Withheld values are never counted as zero.',
+    forms: ['withheld for privacy (D)'],
+  },
 ];

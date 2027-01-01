@@ -88,6 +88,12 @@ export const DASHBOARD_MEANINGS: Readonly<Record<string, DashboardMeaning>> = {
       about(figure('total-allowance'), (value, stat) => `All House offices together have ${value}${stat.periodLabel ? ` for ${stat.periodLabel}` : ''}.`),
     ],
   },
+  'farm-subsidies-and-food-access': {
+    text: 'Crop insurance subsidies pay part of farmers’ premiums, while SNAP helps households buy groceries at authorized stores. Insured acres count only acreage policies, and withheld farm figures marked (D) are never replaced with zero.',
+    facts: (figure) => [
+      about(figure('snap-retailers'), (value) => `USDA lists ${value} active food retailers authorized to accept SNAP.`),
+    ],
+  },
   'lobbying-and-outside-spending': {
     text: 'Lobbying means paying people to press lawmakers and officials for a decision. Outside spending pays for election messages that a candidate’s own campaign does not run.',
     facts: (figure) => [
@@ -115,6 +121,12 @@ export const DASHBOARD_MEANINGS: Readonly<Record<string, DashboardMeaning>> = {
   },
   'healthcare-provider-ownership': {
     text: 'A company can control a facility through another owner or manage it without owning it. A missing match cannot rule out an owner or an exclusion.',
+  },
+  'food-chain-and-rural-housing': {
+    text: 'When a USDA rural rental loan matures, affordability limits can end unless the property has stacked tax credits or nonprofit ownership. Tenant details stay withheld under 11 households, and livestock figures appear beside USDA privacy-suppression bounds.',
+    facts: (figure) => [
+      about(figure('unstacked-profit-exits'), (value) => `${value} expiring units are profit-motivated without stacked tax credits.`),
+    ],
   },
   'bankruptcy-filings': {
     text: 'About 99 in 100 of these cases were filed from 1986 to September 2022. The records come from a court archive copied on September 19, 2022, and have not been updated since, so they cannot show recent trends.',
