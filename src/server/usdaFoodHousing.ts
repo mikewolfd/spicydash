@@ -3,7 +3,7 @@ import { asOptionalNumber as optNum, asString as s, formatIsoDate, isPlaceholder
 import { normalizeDisplayName } from '../utils/displayNormalization.ts';
 import { postalAreaName } from './placeNames.ts';
 import { NOT_REPORTED } from './reportedText.ts';
-import { maxNumber, stateAbbrFromFips } from './usdaFarmFood.ts';
+import { isCoaWithheld, maxNumber, numericCoaValue, stateAbbrFromFips } from './usdaFarmFood.ts';
 
 export const RD_EXITS_TABLE = 'usda_rd_mfh_program_exits';
 export const RD_ACTIVE_TABLE = 'usda_rd_mfh_active_projects';
@@ -22,7 +22,7 @@ export const RD_ACTIVE_COLS = [
 export const RD_TENANTS_COLS = ['project_mfis_id', 'snapshot_date', 'household_count', 'is_k_suppressed'];
 export const COA_LIVESTOCK_COLS = [
   'county_geo_key', 'census_year', 'state_fips', 'county_name', 'species', 'metric_code',
-  'large_tier_threshold_desc', 'value_num', 'value_sentinel', 'is_suppressed', 'bounds_lb', 'bounds_ub',
+  'large_tier_threshold_desc', 'value_num', 'value_sentinel', 'is_suppressed', 'is_derived_bound', 'bounds_lb', 'bounds_ub',
 ];
 export const LIVESTOCK_METRICS = new Set(['inventory_head', 'sales_head', 'large_tier_head_share_pct']);
 export const TENANT_SUPPRESSED_LABEL = 'Withheld (<11 households)';
@@ -120,7 +120,7 @@ export function summarizeHousingExits(
   tenantsRaw: readonly Record<string, unknown>[]
 ): HousingExitAggregate | null {
   const [exits, active, tenants] = [latestRdSnapshotRows(exitsRaw), latestRdSnapshotRows(activeRaw), latestRdSnapshotRows(tenantsRaw)];
-  if (exits.length === 0 && active.length === 0 && tenants.length === 0) return null;
+  if (exits.length === 0 && active.length === 0) return null;
   const activeById = new Map<string, Record<string, unknown>>();
   const stateUnits = new Map<string, number>();
   let farmworkerProperties = 0;
@@ -183,11 +183,10 @@ export function summarizeHousingExits(
 export interface PivotedLivestockRow {
   geoKey: string; county: string; stateAbbr: string; species: string; speciesLabel: string; threshold: string;
   sharePct: number | null; shareCell: string; headCount: number | null; headCell: string;
-  boundsCell: string; boundMidpoint: number | null; suppressedCountySharePct: number | null; suppressedCountyShare: string;
+  countBasis: string; countWithheld: boolean; boundsCell: string; suppressedCountySharePct: number | null; suppressedCountyShare: string;
 }
 
-export function buildSuppressionShareMap(suppressionRows: readonly Record<string, unknown>[]): Map<string, number> {
-  const latestYear = maxNumber(suppressionRows, (r) => optNum(r.census_year));
+function buildSuppressionShareMap(suppressionRows: readonly Record<string, unknown>[], latestYear: number): Map<string, number> {
   const out = new Map<string, number>();
   for (const r of suppressionRows) {
     if (latestYear > 0 && optNum(r.census_year) !== latestYear) continue;
@@ -204,8 +203,8 @@ export function pivotLivestockByCountySpecies(
   livestockRows: readonly Record<string, unknown>[],
   suppressionRows: readonly Record<string, unknown>[]
 ): PivotedLivestockRow[] {
-  const shares = buildSuppressionShareMap(suppressionRows);
   const latestYear = maxNumber(livestockRows, (r) => optNum(r.census_year));
+  const shares = buildSuppressionShareMap(suppressionRows, latestYear);
   const groups = new Map<string, { meta: Record<string, unknown>; shareRow?: Record<string, unknown>; headRow?: Record<string, unknown>; threshold: string }>();
   for (const r of livestockRows) {
     if (latestYear > 0 && optNum(r.census_year) !== latestYear) continue;
@@ -215,31 +214,30 @@ export function pivotLivestockByCountySpecies(
     const g = groups.get(`${geoKey}::${species}`) ?? { meta: r, threshold: '' };
     const code = s(r.metric_code);
     if (code === 'large_tier_head_share_pct') g.shareRow = r;
-    else if (code === 'inventory_head') g.headRow = r;
-    else if (code === 'sales_head' && !g.headRow) g.headRow = r;
+    else if (code === (species === 'broilers' || species === 'turkeys' ? 'sales_head' : 'inventory_head')) g.headRow = r;
     if (!g.threshold && s(r.large_tier_threshold_desc)) g.threshold = s(r.large_tier_threshold_desc);
     groups.set(`${geoKey}::${species}`, g);
   }
   return [...groups.entries()].map(([key, { meta, shareRow, headRow, threshold }]): PivotedLivestockRow => {
     const [geoKey, species] = key.split('::');
     const fips = s(meta.state_fips).padStart(2, '0');
-    const headSup = Boolean(headRow && (headRow.is_suppressed === true || s(headRow.value_sentinel).toLowerCase() === 'd'));
-    const shareSup = Boolean(shareRow && (shareRow.is_suppressed === true || s(shareRow.value_sentinel).toLowerCase() === 'd'));
-    const sharePct = shareRow && !shareSup ? optNum(shareRow.value_num) : null;
-    const headCount = headRow && !headSup ? optNum(headRow.value_num) : null;
+    const headSup = isCoaWithheld(headRow);
+    const shareSup = isCoaWithheld(shareRow);
+    const sharePct = numericCoaValue(shareRow);
+    const headCount = numericCoaValue(headRow);
     const [lb, ub] = [optNum(headRow?.bounds_lb), optNum(headRow?.bounds_ub)];
-    const hasBounds = headSup && lb !== null && ub !== null && ub >= lb;
-    const supPct = shares.get(`${fips}:${species}`) ?? shares.get(`00:${species}`) ?? null;
+    const hasBounds = headSup && headRow?.is_derived_bound === true && lb !== null && lb >= 0 && ub !== null && ub >= lb;
+    const supPct = shares.get(`${fips}:${species}`) ?? null;
     return {
       geoKey, county: normalizeDisplayName(s(meta.county_name)) || geoKey, stateAbbr: stateAbbrFromFips(fips),
       species, speciesLabel: labelLivestockSpecies(species), threshold: threshold || NOT_REPORTED,
       sharePct, shareCell: sharePct !== null ? `${sharePct.toFixed(1)}%` : headSup || shareSup ? 'Withheld for privacy (D)' : NOT_REPORTED,
       headCount, headCell: headSup ? 'Withheld for privacy (D)' : headCount !== null ? `${Math.round(headCount).toLocaleString('en-US')} head` : NOT_REPORTED,
-      boundsCell: hasBounds ? `[${Math.round(lb).toLocaleString('en-US')}, ${Math.round(ub).toLocaleString('en-US')}] head` : headSup ? 'Bounds unavailable' : 'Published',
-      boundMidpoint: hasBounds ? (lb + ub) / 2 : null,
+      boundsCell: hasBounds ? `[${Math.round(lb).toLocaleString('en-US')}, ${Math.round(ub).toLocaleString('en-US')}] head` : headSup ? 'Bounds unavailable' : headCount === null ? NOT_REPORTED : 'Published',
+      countWithheld: headSup, countBasis: species === 'broilers' || species === 'turkeys' ? 'Sold during year' : 'Inventory on census day',
       suppressedCountySharePct: supPct, suppressedCountyShare: supPct === null ? NOT_REPORTED : `${supPct.toFixed(1)}% of counties`,
     };
-  }).sort((a, b) => (b.sharePct ?? -1) - (a.sharePct ?? -1) || (b.boundMidpoint ?? -1) - (a.boundMidpoint ?? -1) || a.county.localeCompare(b.county));
+  }).sort((a, b) => (b.sharePct ?? -1) - (a.sharePct ?? -1) || a.county.localeCompare(b.county));
 }
 
 export const summarizeLivestockConcentration = (

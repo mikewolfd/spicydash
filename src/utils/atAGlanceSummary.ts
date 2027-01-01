@@ -89,9 +89,9 @@ export const DASHBOARD_MEANINGS: Readonly<Record<string, DashboardMeaning>> = {
     ],
   },
   'farm-subsidies-and-food-access': {
-    text: 'Crop insurance subsidies pay part of farmers’ premiums, while SNAP helps households buy groceries at authorized stores. Insured acres count only acreage policies, and withheld farm figures marked (D) are never replaced with zero.',
+    text: 'Crop insurance follows the crop year. SNAP follows monthly state reports. The programs cover different people and periods.',
     facts: (figure) => [
-      about(figure('snap-retailers'), (value) => `USDA lists ${value} active food retailers authorized to accept SNAP.`),
+      about(figure('snap-retailers'), (value) => `USDA lists ${value} storefronts authorized to accept SNAP. The list gives no redemption amounts.`),
     ],
   },
   'lobbying-and-outside-spending': {
@@ -123,9 +123,9 @@ export const DASHBOARD_MEANINGS: Readonly<Record<string, DashboardMeaning>> = {
     text: 'A company can control a facility through another owner or manage it without owning it. A missing match cannot rule out an owner or an exclusion.',
   },
   'food-chain-and-rural-housing': {
-    text: 'When a USDA rural rental loan matures, affordability limits can end unless the property has stacked tax credits or nonprofit ownership. Tenant details stay withheld under 11 households, and livestock figures appear beside USDA privacy-suppression bounds.',
+    text: 'To check which rents could change, look up each property’s use restrictions and Section 521 rental assistance. USDA withholds tenant details at properties with fewer than 11 households.',
     facts: (figure) => [
-      about(figure('unstacked-profit-exits'), (value) => `${value} expiring units are profit-motivated without stacked tax credits.`),
+      about(figure('unstacked-profit-exits'), (value) => `${value} units have for-profit owners and no additional housing tax credits.`),
     ],
   },
   'bankruptcy-filings': {

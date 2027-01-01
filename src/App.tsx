@@ -1,3 +1,4 @@
+import { isDashboardLoaded } from './data/dashboardDirectory';
 import { SISTER_SITES } from './data/sisterSites';
 import { ENTITIES_PAGE_NAME, SITE_INDEPENDENCE_NOTE } from './data/siteName';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
@@ -137,7 +138,7 @@ export default function App() {
 
   const viewedInsight =
     view.kind === 'insight' ? data.insightsById.get(view.insightId) ?? null : null;
-  const activeInsight = viewedInsight?.dataSource === 'live' ? viewedInsight : null;
+  const activeInsight = isDashboardLoaded(viewedInsight) ? viewedInsight : null;
   const activeTopic =
     view.kind === 'topic' ? data.topicsById.get(view.topicId) ?? null : null;
 

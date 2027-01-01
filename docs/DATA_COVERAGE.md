@@ -34,7 +34,7 @@ Record pages read the data in the reader's browser, so every visitor downloads w
 ## Reads that can return part of a table
 
 <!-- generated: capped reads -->
-41 different reads in the code can return part of a table. Written by `npx tsx scripts/generate-data-coverage.ts`; do not edit by hand.
+40 different reads in the code can return part of a table. Written by `npx tsx scripts/generate-data-coverage.ts`; do not edit by hand.
 
 | File | Helper | Table | Row limit |
 | --- | --- | --- | ---: |
@@ -70,7 +70,6 @@ Record pages read the data in the reader's browser, so every visitor downloads w
 | `src/server/explorers/datasets/providerIntegrityExplorer.ts` | `readExplorerSliceRows` | `cms_medicare_provider` | (SAMPLE_ROWS), (SAMPLE_ROWS) |
 | `src/server/explorers/datasets/providerIntegrityExplorer.ts` | `readExplorerSliceRows` | `cms_open_payments_summaries` | (SAMPLE_ROWS), (SAMPLE_ROWS) |
 | `src/server/explorers/datasets/secEnforcementExplorer.ts` | `readExplorerSliceRows` | `(SEC_ENFORCEMENT_TABLE)` | (undefined), (undefined) |
-| `src/server/explorers/datasets/usdaFarmFoodExplorer.ts` | `readExplorerSliceRows` | `(RMA_SUMMARY_TABLE)` | 25,000 |
 | `src/server/explorers/datasets/usdaFarmFoodExplorer.ts` | `readExplorerSliceRows` | `(SNAP_MONTHLY_TABLE)` | 15,000 |
 | `src/server/explorers/datasets/usdaFoodHousingExplorer.ts` | `readExplorerSliceRows` | `(COA_SUPPRESSION_TABLE)` | 15,000 |
 | `src/server/explorers/datasets/usdaFoodHousingExplorer.ts` | `readExplorerSliceRows` | `(RD_ACTIVE_TABLE)` | 25,000 |

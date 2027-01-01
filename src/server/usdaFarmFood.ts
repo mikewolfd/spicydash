@@ -16,7 +16,7 @@ export const COA_COUNTY_CORE_TABLE = 'usda_coa_county_core';
 
 export const RMA_SUMMARY_COLS = [
   'county_fips', 'commodity_year', 'state_abbr', 'county_name', 'is_residual_all_other_county',
-  'insured_acres', 'subsidy_amount_usd', 'indemnity_amount_usd', 'loss_ratio_5yr_rolling', 'top_cause_of_loss_desc',
+  'insured_acres', 'subsidy_amount_usd', 'indemnity_amount_usd', 'total_premium_usd', 'producer_paid_premium_usd', 'top_cause_of_loss_desc',
 ];
 export const SNAP_MONTHLY_COLS = [
   'state_fips', 'state_abbr', 'state_name', 'fiscal_year', 'calendar_year', 'calendar_month',
@@ -31,14 +31,7 @@ export const COA_COUNTY_CORE_COLS = [
   'metric_code', 'unit_desc', 'value_num', 'value_sentinel', 'is_suppressed',
 ];
 
-export const USDA_FARM_FOOD_NOTES = {
-  acres: 'Insured acres include only policies measured in acres; policies measured in clams, trees, vines or colonies leave insured acres blank.',
-  residual: 'County code 999 ("All Other Counties") is included in state totals and excluded from county rankings.',
-  snapPolicy: 'The ERS SNAP Policy Database ends in December 2020 and is not projected into later years.',
-  nap: 'Puerto Rico, American Samoa and the Northern Mariana Islands run separate NAP block grants rather than monthly SNAP.',
-  fnaRename: 'USDA renamed the Food and Nutrition Service (FNS) to the Food and Nutrition Administration (FNA) on June 24, 2026.',
-};
-
+export const LAST_SETTLED_CROP_YEAR = 2024;
 const STORE_GROUPS: Readonly<Record<string, string>> = {
   convenience: 'Convenience stores', dollar_combo_other: 'Dollar and combo stores', grocery: 'Grocery stores',
   super_store: 'Superstores', supermarket: 'Supermarkets', farmers_market: 'Farmers markets', specialty_other: 'Specialty and other stores',
@@ -70,15 +63,23 @@ export function hasManifestTable(manifest: Pick<ExtendedManifestView, 'byTableNa
   return Boolean(manifest.byTableName[table]?.url && Number.isSafeInteger(manifest.tableRowCounts[table]));
 }
 
+function coaStatus(row: Record<string, unknown>): string {
+  return row.is_suppressed === true ? 'd' : s(row.value_sentinel).toLowerCase().replace(/[()]/g, '');
+}
+
+export function isCoaWithheld(row: Record<string, unknown> | undefined): boolean {
+  return !!row && coaStatus(row) === 'd';
+}
+
 export function numericCoaValue(row: Record<string, unknown> | undefined): number | null {
-  if (!row || row.is_suppressed === true || s(row.value_sentinel).toLowerCase() === 'd') return null;
+  if (!row || ['d', 'z', 'lower_bound_ge_2000'].includes(coaStatus(row))) return null;
   return optNum(row.value_num);
 }
 
 export function formatCoaMetricCell(row: Record<string, unknown> | undefined, currency = false): string {
   if (!row) return NOT_REPORTED;
-  const sentinel = s(row.value_sentinel).toLowerCase();
-  if (row.is_suppressed === true || sentinel === 'd') return 'Withheld for privacy (D)';
+  const sentinel = coaStatus(row);
+  if (sentinel === 'd') return 'Withheld for privacy (D)';
   if (sentinel === 'z') return 'Less than half unit (Z)';
   if (sentinel === 'blank_zero') return '0';
   if (sentinel === 'lower_bound_ge_2000') return '2,000+';
@@ -86,6 +87,7 @@ export function formatCoaMetricCell(row: Record<string, unknown> | undefined, cu
   if (num === null) return NOT_REPORTED;
   const unit = s(row.unit_desc).toLowerCase();
   if (currency || /\$|usd|dollar/.test(unit)) return formatUsdCompact(/1,?000|thousand/.test(unit) ? num * 1_000 : num);
+  if (/pct|%|percent/.test(unit)) return `${num.toFixed(1)}%`;
   return Math.round(num).toLocaleString('en-US');
 }
 
@@ -97,8 +99,6 @@ export function labelStoreTypeGroup(raw: unknown): string {
 export interface RmaStateSummary {
   stateAbbr: string;
   stateName: string;
-  subsidy5yrUsd: number;
-  indemnity5yrUsd: number;
   latestYearSubsidyUsd: number;
 }
 export interface RmaCountyRank {
@@ -108,12 +108,12 @@ export interface RmaCountyRank {
   commodityYear: number;
   subsidyUsd: number;
   insuredAcres: number | null;
-  lossRatio5yr: number | null;
+  lossRatio: number | null;
   topCause: string;
 }
 export interface RmaAggregate {
   latestYear: number;
-  windowStartYear: number;
+  preliminary: boolean;
   latestSubsidyUsd: number;
   latestInsuredAcres: number;
   residualCountLatestYear: number;
@@ -122,10 +122,30 @@ export interface RmaAggregate {
   topCounties: RmaCountyRank[];
 }
 
+// Prefer the last settled year. An open-only release can still report premiums.
+export function rmaDisplayYear(rows: readonly Record<string, unknown>[], previous = 0): number {
+  let latest = previous;
+  let settled = previous <= LAST_SETTLED_CROP_YEAR ? previous : 0;
+  for (const row of rows) {
+    const year = optNum(row.commodity_year) ?? 0;
+    if (year > latest) latest = year;
+    if (year <= LAST_SETTLED_CROP_YEAR && year > settled) settled = year;
+  }
+  return settled || latest;
+}
+
+export function rmaLossRatio(row: Record<string, unknown>): number | null {
+  const year = optNum(row.commodity_year);
+  const claims = optNum(row.indemnity_amount_usd);
+  const premium = optNum(row.total_premium_usd);
+  return year !== null && year <= LAST_SETTLED_CROP_YEAR && claims !== null && premium !== null && premium > 0
+    ? claims / premium : null;
+}
+
 export function summarizeRmaSubsidies(rows: readonly Record<string, unknown>[]): RmaAggregate | null {
-  const latestYear = maxNumber(rows, (r) => optNum(r.commodity_year));
+  const latestYear = rmaDisplayYear(rows);
   if (latestYear <= 0) return null;
-  const windowStartYear = latestYear - 4;
+  const preliminary = latestYear > LAST_SETTLED_CROP_YEAR;
   let latestSubsidyUsd = 0;
   let latestInsuredAcres = 0;
   let residualCountLatestYear = 0;
@@ -135,20 +155,16 @@ export function summarizeRmaSubsidies(rows: readonly Record<string, unknown>[]):
 
   for (const r of rows) {
     const yr = optNum(r.commodity_year);
-    if (yr === null || yr < windowStartYear) continue;
+    if (yr !== latestYear) continue;
     const stateAbbr = s(r.state_abbr).toUpperCase();
     const subsidy = optNum(r.subsidy_amount_usd) ?? 0;
-    const indemnity = optNum(r.indemnity_amount_usd) ?? 0;
     const acres = optNum(r.insured_acres);
     const isResidual = r.is_residual_all_other_county === true || s(r.county_fips).endsWith('999');
     if (stateAbbr) {
-      const cur = states.get(stateAbbr) ?? { stateAbbr, stateName: postalAreaName(stateAbbr), subsidy5yrUsd: 0, indemnity5yrUsd: 0, latestYearSubsidyUsd: 0 };
-      cur.subsidy5yrUsd += subsidy;
-      cur.indemnity5yrUsd += indemnity;
-      if (yr === latestYear) cur.latestYearSubsidyUsd += subsidy;
+      const cur = states.get(stateAbbr) ?? { stateAbbr, stateName: postalAreaName(stateAbbr), latestYearSubsidyUsd: 0 };
+      cur.latestYearSubsidyUsd += subsidy;
       states.set(stateAbbr, cur);
     }
-    if (yr !== latestYear) continue;
     latestSubsidyUsd += subsidy;
     if (acres !== null) latestInsuredAcres += acres;
     if (isResidual) { residualCountLatestYear += 1; continue; }
@@ -156,12 +172,12 @@ export function summarizeRmaSubsidies(rows: readonly Record<string, unknown>[]):
     counties.push({
       countyFips: s(r.county_fips), countyName: normalizeDisplayName(s(r.county_name)) || s(r.county_fips),
       stateAbbr, commodityYear: yr, subsidyUsd: subsidy, insuredAcres: acres,
-      lossRatio5yr: optNum(r.loss_ratio_5yr_rolling), topCause: normalizeDisplayName(s(r.top_cause_of_loss_desc)) || NOT_REPORTED,
+      lossRatio: rmaLossRatio(r), topCause: preliminary ? 'Preliminary' : normalizeDisplayName(s(r.top_cause_of_loss_desc)) || NOT_REPORTED,
     });
   }
   return {
-    latestYear, windowStartYear, latestSubsidyUsd, latestInsuredAcres, residualCountLatestYear, statesWithNamedLatestCounties,
-    byState: [...states.values()].sort((a, b) => b.latestYearSubsidyUsd - a.latestYearSubsidyUsd || b.subsidy5yrUsd - a.subsidy5yrUsd || a.stateAbbr.localeCompare(b.stateAbbr)),
+    latestYear, preliminary, latestSubsidyUsd, latestInsuredAcres, residualCountLatestYear, statesWithNamedLatestCounties,
+    byState: [...states.values()].sort((a, b) => b.latestYearSubsidyUsd - a.latestYearSubsidyUsd || a.stateAbbr.localeCompare(b.stateAbbr)),
     topCounties: counties.sort((a, b) => b.subsidyUsd - a.subsidyUsd || a.countyFips.localeCompare(b.countyFips)),
   };
 }
@@ -169,9 +185,9 @@ export function summarizeRmaSubsidies(rows: readonly Record<string, unknown>[]):
 export interface SnapAggregate {
   latestFy: number;
   monthsReported: number;
-  annualizedBenefitsUsd: number;
+  avgMonthlyBenefitsUsd: number;
   avgMonthlyPersons: number;
-  byStateAnnualizedUsd: Record<string, number>;
+  byStateMonthlyUsd: Record<string, number>;
   napTerritories: string[];
   hasFnaRename: boolean;
 }
@@ -213,9 +229,9 @@ export function summarizeSnapMonthly(rows: readonly Record<string, unknown>[]): 
   )].sort();
   return {
     latestFy, monthsReported: completeMonths.length,
-    annualizedBenefitsUsd: completeMonths.length > 0 ? (totalBen / completeMonths.length) * 12 : 0,
+    avgMonthlyBenefitsUsd: completeMonths.length > 0 ? totalBen / completeMonths.length : 0,
     avgMonthlyPersons: completeMonths.length > 0 ? completeMonths.reduce((sum, m) => sum + m.persons, 0) / completeMonths.length : 0,
-    byStateAnnualizedUsd: Object.fromEntries([...byState.entries()].map(([k, v]) => [k, v.months > 0 ? (v.sum / v.months) * 12 : 0])),
+    byStateMonthlyUsd: Object.fromEntries([...byState.entries()].map(([k, v]) => [k, v.months > 0 ? v.sum / v.months : 0])),
     napTerritories, hasFnaRename: fyRows.some((r) => s(r.agency_slug).toLowerCase() === 'fna'),
   };
 }

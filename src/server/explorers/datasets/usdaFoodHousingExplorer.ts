@@ -1,4 +1,5 @@
 /** Tabbed explorer for USDA Section 515/514 housing exits, farmworker housing and county livestock concentration. */
+import { USDA_LIMITS } from '../../../data/sources/usdaSources.ts';
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import type { CivicDestination } from '../../../types/navigation.ts';
 import { asOptionalNumber as optNum, asString as s } from '../../../utils/civicPrimitives.ts';
@@ -23,12 +24,12 @@ import {
 import { getExplorerEntityLookup, type ExplorerEntityLookup } from '../explorerEntityLinking.ts';
 
 export const USDA_FOOD_HOUSING_TABS: DashboardExplorerTab[] = [
-  { id: 'housing-exits', label: 'Expiring rural housing', sourceTable: RD_EXITS_TABLE },
+  { id: 'housing-exits', label: 'Rural housing loan exits', sourceTable: RD_EXITS_TABLE },
   { id: 'farmworker-housing', label: 'Section 514 farmworker housing', sourceTable: RD_ACTIVE_TABLE },
   { id: 'livestock', label: 'Livestock concentration', sourceTable: COA_LIVESTOCK_TABLE },
 ];
 
-const TITLE = 'Rural affordable housing and food-chain concentration';
+const TITLE = 'Rural affordable housing · Livestock concentration';
 type CompanyLookup = Pick<ExplorerEntityLookup, 'resolveCompany'>;
 
 function buildHousingCellLinks(stateAbbr: string, orgName: string, lookup?: CompanyLookup): Record<string, CivicDestination> | undefined {
@@ -126,7 +127,7 @@ export function transformLivestockExplorerRows(
       _filterVal: item.speciesLabel, ...(item.stateAbbr ? { _extraFilterVals: [item.stateAbbr] } : {}),
       cells: {
         county: item.county, state: item.stateAbbr ? postalAreaName(item.stateAbbr) : NOT_REPORTED,
-        species: item.speciesLabel, threshold: item.threshold,
+        species: item.speciesLabel, basis: item.countBasis, threshold: item.threshold,
         share: item.shareCell, head: item.headCell, bounds: item.boundsCell, suppression: item.suppressedCountyShare,
       },
       ...(dest ? { cellDestinations: { state: dest } } : {}),
@@ -163,11 +164,11 @@ export async function loadUsdaFoodHousingExplorer(ctx: ExplorerLoaderContext): P
       activeTab: 'livestock', filterLabel: 'Livestock species', filterOptions: topFilterOptions(rows.map((r) => r._filterVal ?? '')),
       sourceTotalRows: ctx.tableCount(COA_LIVESTOCK_TABLE) ?? 0, scannedRows: scanned, rows,
       scopeNote: livestockKept.length === 0 ? 'Livestock concentration records are pending publication in this data release.'
-        : 'Suppressed (D) county headcounts are never replaced with zero and show deterministic bounds where published operation size bins allow.',
+        : `USDA withholds (D) for privacy. Where possible, published figures give a range. ${USDA_LIMITS.livestock}`,
       columns: [
         { key: 'county', label: 'County' }, { key: 'state', label: 'State' }, { key: 'species', label: 'Livestock' },
         { key: 'threshold', label: 'Large-tier threshold' }, { key: 'share', label: 'Large-tier share', align: 'right', mono: true },
-        { key: 'head', label: 'Total herd or birds', align: 'right', mono: true }, { key: 'bounds', label: 'Derived bounds', mono: true },
+        { key: 'basis', label: 'Count period' }, { key: 'head', label: 'Animal count', align: 'right', mono: true }, { key: 'bounds', label: 'Derived bounds', mono: true },
         { key: 'suppression', label: 'State (D) share', align: 'right', mono: true },
       ],
     };
@@ -183,11 +184,11 @@ export async function loadUsdaFoodHousingExplorer(ctx: ExplorerLoaderContext): P
       activeTab: 'farmworker-housing', filterLabel: 'State', filterOptions: topFilterOptions(rows.map((r) => r._filterVal ?? ''), 60),
       sourceTotalRows: ctx.tableCount(RD_ACTIVE_TABLE) ?? 0, scannedRows: active.length, rows,
       scopeNote: active.length === 0 ? 'Section 514 farmworker housing records are pending publication in this data release.'
-        : 'Personal management names and street-address phone numbers are withheld; only corporate borrowers and corporate managers are displayed.',
+        : USDA_LIMITS.farmLabor,
       columns: [
         { key: 'property', label: 'Property' }, { key: 'state', label: 'State' }, { key: 'county', label: 'County or city' },
         { key: 'organization', label: 'Corporate owner or manager' }, { key: 'units', label: 'Units', align: 'right', mono: true },
-        { key: 'raUnits', label: 'Rental assistance', align: 'right', mono: true }, { key: 'status', label: 'Financing status' },
+        { key: 'raUnits', label: 'Units authorized for rental assistance', align: 'right', mono: true }, { key: 'status', label: 'Financing status' },
       ],
     };
   }
@@ -199,12 +200,12 @@ export async function loadUsdaFoodHousingExplorer(ctx: ExplorerLoaderContext): P
   const lookup = exits.length > 0 ? getExplorerEntityLookup(await getMultiCatalogData()) : undefined;
   const rows = transformHousingExitExplorerRows(exits, active, tenants, lookup);
   return {
-    title: TITLE, subtitle: 'USDA Section 515 and 514 rural rental properties sorted by unstacked profit-motivated risk and projected exit year.',
+    title: TITLE, subtitle: 'Section 515 and 514 projected loan payoffs. For-profit properties without additional housing tax credits appear first.',
     searchPlaceholder: 'Search a property, state or corporate owner…', sourceTable: RD_EXITS_TABLE, tabs: USDA_FOOD_HOUSING_TABS,
     activeTab: 'housing-exits', filterLabel: 'Exit period', filterOptions: topFilterOptions(rows.map((r) => r._filterVal ?? '')),
     sourceTotalRows: ctx.tableCount(RD_EXITS_TABLE) ?? 0, scannedRows: exits.length, rows,
     scopeNote: exits.length === 0 ? 'USDA rural housing exit schedules are pending publication in this data release.'
-      : 'Tenant household counts under 11 are withheld for privacy. Personal management names and phone numbers are removed.',
+      : `${USDA_LIMITS.housing} Tenant details stay private below 11 households.`,
     columns: [
       { key: 'property', label: 'Property' }, { key: 'state', label: 'State' }, { key: 'program', label: 'Program', mono: true },
       { key: 'organization', label: 'Corporate owner or manager' }, { key: 'exitYear', label: 'Exit year', mono: true },

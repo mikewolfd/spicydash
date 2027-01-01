@@ -1,133 +1,69 @@
--- Trail USDA-06: County livestock concentration (large-tier shares and deterministic [bounds_lb, bounds_ub]
--- on (D)-suppressed counties) paired with USDA NRCS conservation awards and EPA TRI releases.
--- Example query for DuckDB. The site does not run or read this file.
--- Resolves live Parquet URLs from the current SpicyGov catalog pointer (no hardcoded release hashes).
--- Caveats:
---   1. Suppressed (D) county headcounts keep value_num = NULL and report Yi et al. (2021) deterministic
---      [bounds_lb, bounds_ub] only when is_derived_bound = true.
---   2. State-level suppressed_county_share from usda_coa_suppression_ledger is always shown alongside
---      county concentration so missing-not-at-random (D) gaps stay visible.
---   3. Sums epa_tri_releases.total_releases_pounds (Float64) across both Pounds and Grams-converted
---      releases, and queries usaspending_transactions directly to prevent multi-archive fan-out.
-INSTALL httpfs; LOAD httpfs;
+-- Trail USDA-06 · Livestock concentration and recovery of withheld (D) ranges
+-- National Agricultural Statistics Service (NASS) farm size brackets differ
+-- from the Large concentrated animal feeding operation (CAFO) thresholds in
+-- 40 CFR § 122.23(b)(4). Animal type, weight and waste handling matter.
+-- Broiler and turkey sales over a year cannot measure point-in-time inventory.
+--
+-- Live animal production (NAICS 112) is outside the ordinary EPCRA § 313
+-- Toxics Release Inventory industry list. The 2018 FARM Act covers a separate
+-- animal-waste air reporting provision. For Clean Water Act compliance use
+-- EPA ECHO National Pollutant Discharge Elimination System (NPDES) CAFO
+-- permits and enforcement records, with verified facility identifiers.
+-- USAspending agency 012 obligations lack EQIP practice detail. Use Natural
+-- Resources Conservation Service (NRCS) RCA practice codes for conservation:
+-- 366 anaerobic digester, 359 waste treatment lagoon, 313 waste storage,
+-- 340 cover crop and 391 riparian forest buffer. Neither source is joined here.
+-- Standalone DuckDB example. The site does not execute this file.
+LOAD httpfs;
 
 SET VARIABLE spicygov_manifest_url = (
   SELECT 'https://data.spicygov.ai/' || ltrim(release_manifest.remote_key, '/')
   FROM read_json('https://data.spicygov.ai/ddk-catalogs/spicy-regs/current.json')
 );
-SET VARIABLE coa_livestock_urls = (
-  SELECT list_transform(t.members, lambda m: m.url)
-  FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
-  WHERE t.table_name = 'usda_coa_livestock_concentration'
+CREATE OR REPLACE TEMP TABLE trail_files AS
+SELECT t.table_name, list_transform(t.members, lambda m: m.url) AS urls
+FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t);
+SET VARIABLE livestock_urls = (
+  SELECT coalesce(first(urls), error('Pending publication: usda_coa_livestock_concentration'))
+  FROM trail_files WHERE table_name = 'usda_coa_livestock_concentration'
 );
-SET VARIABLE coa_state_urls = (
-  SELECT list_transform(t.members, lambda m: m.url)
-  FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
-  WHERE t.table_name = 'usda_coa_state_series'
-);
-SET VARIABLE coa_suppression_urls = (
-  SELECT list_transform(t.members, lambda m: m.url)
-  FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
-  WHERE t.table_name = 'usda_coa_suppression_ledger'
-);
-SET VARIABLE tx_urls = (
-  SELECT list_transform(t.members, lambda m: m.url)
-  FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
-  WHERE t.table_name = 'usaspending_transactions'
-);
-SET VARIABLE tri_fac_urls = (
-  SELECT list_transform(t.members, lambda m: m.url)
-  FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
-  WHERE t.table_name = 'epa_tri_facilities'
-);
-SET VARIABLE tri_rel_urls = (
-  SELECT list_transform(t.members, lambda m: m.url)
-  FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
-  WHERE t.table_name = 'epa_tri_releases'
+SET VARIABLE suppression_urls = (
+  SELECT coalesce(first(urls), error('Pending publication: usda_coa_suppression_ledger'))
+  FROM trail_files WHERE table_name = 'usda_coa_suppression_ledger'
 );
 
-WITH state_codes AS (
-  SELECT DISTINCT state_fips, state_abbr
-  FROM read_parquet(getvariable('coa_state_urls'))
-  WHERE state_fips <> '00'
-),
-livestock_2022 AS (
-  SELECT
-    county_geo_key,
-    county_fips_2020,
-    state_fips,
-    county_name,
-    species,
-    max(large_tier_threshold_desc) AS large_tier_threshold,
-    max(CASE WHEN metric_code = 'inventory_head' THEN value_num END) AS inventory_head,
-    max(CASE WHEN metric_code = 'inventory_head' THEN is_suppressed END) AS inventory_is_suppressed_d,
-    max(CASE WHEN metric_code = 'inventory_head' AND is_derived_bound THEN bounds_lb END) AS inventory_bounds_lb,
-    max(CASE WHEN metric_code = 'inventory_head' AND is_derived_bound THEN bounds_ub END) AS inventory_bounds_ub,
-    max(CASE WHEN metric_code = 'large_tier_head_share_pct' THEN value_num END) AS large_tier_head_share_pct
-  FROM read_parquet(getvariable('coa_livestock_urls'))
+-- Retain each agricultural geography even if there is no county FIPS code.
+-- Keep (D) unknown, (Z) below reporting precision and missing bounds distinct.
+WITH livestock AS (
+  SELECT county_geo_key, county_fips_2020, state_fips, county_name, census_year, species,
+         large_tier_threshold_desc, metric_code, value_sentinel,
+         coalesce(is_suppressed, false) OR upper(coalesce(value_sentinel, '')) IN ('D', '(D)') AS withheld,
+         CASE WHEN upper(coalesce(value_sentinel, '')) NOT IN ('Z', '(Z)') THEN value_num END AS value_num,
+         is_derived_bound, bounds_lb, bounds_ub
+  FROM read_parquet(getvariable('livestock_urls'))
   WHERE census_year = 2022
-    AND species IN ('cattle_on_feed', 'hogs_pigs', 'broilers', 'cattle_milk_cows')
-  GROUP BY county_geo_key, county_fips_2020, state_fips, county_name, species
-),
-state_suppression AS (
-  SELECT
-    state_fips,
-    commodity_group AS species,
-    max(suppressed_county_share) AS state_suppressed_county_share
-  FROM read_parquet(getvariable('coa_suppression_urls'))
-  WHERE census_year = 2022
-  GROUP BY state_fips, commodity_group
-),
-nrcs_state_awards AS (
-  SELECT
-    tx.recipient_state_code AS state_abbr,
-    count(DISTINCT tx.award_key) AS nrcs_award_count,
-    sum(tx.federal_action_obligation) AS nrcs_obligations_usd
-  FROM read_parquet(getvariable('tx_urls')) AS tx
-  WHERE tx.awarding_agency_code = '012'
-    AND (
-      lower(coalesce(tx.raw_cells_json, '')) LIKE '%natural resources conservation%'
-      OR lower(coalesce(tx.raw_cells_json, '')) LIKE '%eqip%'
-      OR lower(coalesce(tx.raw_cells_json, '')) LIKE '%ewp%'
-    )
-  GROUP BY tx.recipient_state_code
-),
-tri_county AS (
-  SELECT
-    f.state AS state_abbr,
-    upper(trim(f.county)) AS county_upper,
-    sum(r.total_releases_pounds) AS tri_total_releases_lbs
-  FROM read_parquet(getvariable('tri_fac_urls')) AS f
-  JOIN read_parquet(getvariable('tri_rel_urls')) AS r
-    ON r.reporting_year = f.reporting_year
-   AND r.tri_facility_id = f.tri_facility_id
-  WHERE r.total_releases_pounds IS NOT NULL
-  GROUP BY f.state, upper(trim(f.county))
+), counts AS (
+  SELECT *, withheld AND is_derived_bound AND bounds_lb >= 0 AND bounds_ub >= bounds_lb AS has_bounds
+  FROM livestock
+  WHERE metric_code = CASE WHEN species IN ('broilers', 'turkeys') THEN 'sales_head' ELSE 'inventory_head' END
+), shares AS (
+  SELECT county_geo_key, census_year, species, large_tier_threshold_desc,
+         CASE WHEN NOT withheld THEN value_num END AS large_tier_share_pct,
+         value_sentinel AS share_status
+  FROM livestock WHERE metric_code = 'large_tier_head_share_pct'
+), ledger AS (
+  SELECT state_fips, census_year, commodity_group AS species,
+         round(100 * suppressed_county_share, 1) AS state_counties_withheld_pct
+  FROM read_parquet(getvariable('suppression_urls')) WHERE census_year = 2022
 )
-SELECT
-  l.county_geo_key,
-  l.county_fips_2020,
-  sc.state_abbr,
-  l.county_name,
-  l.species,
-  l.large_tier_threshold,
-  round(l.inventory_head) AS inventory_head,
-  l.inventory_is_suppressed_d,
-  round(l.inventory_bounds_lb) AS inventory_bounds_lb,
-  round(l.inventory_bounds_ub) AS inventory_bounds_ub,
-  round(l.large_tier_head_share_pct, 1) AS large_tier_head_share_pct,
-  round(100.0 * s.state_suppressed_county_share, 1) AS state_suppressed_county_share_pct,
-  round(coalesce(t.tri_total_releases_lbs, 0), 1) AS county_tri_releases_lbs,
-  coalesce(n.nrcs_award_count, 0) AS state_nrcs_awards,
-  round(coalesce(n.nrcs_obligations_usd, 0) / 1e6, 2) AS state_nrcs_obligations_m_usd
-FROM livestock_2022 AS l
-LEFT JOIN state_codes AS sc
-  ON sc.state_fips = l.state_fips
-LEFT JOIN state_suppression AS s
-  ON s.state_fips = l.state_fips AND s.species = l.species
-LEFT JOIN tri_county AS t
-  ON t.state_abbr = sc.state_abbr AND t.county_upper = upper(trim(l.county_name))
-LEFT JOIN nrcs_state_awards AS n
-  ON n.state_abbr = sc.state_abbr
-ORDER BY coalesce(l.inventory_head, l.inventory_bounds_ub, 0) DESC, l.county_geo_key
-LIMIT 50;
+SELECT c.county_geo_key, c.county_fips_2020, c.state_fips, c.county_name, c.census_year, c.species,
+       c.metric_code AS count_basis, c.value_sentinel AS count_status,
+       CASE WHEN NOT c.withheld THEN c.value_num END AS published_count,
+       CASE WHEN c.has_bounds THEN c.bounds_lb END AS recovered_lower_bound,
+       CASE WHEN c.has_bounds THEN c.bounds_ub END AS recovered_upper_bound,
+       coalesce(s.large_tier_threshold_desc, c.large_tier_threshold_desc) AS nass_size_bracket,
+       s.large_tier_share_pct, s.share_status, l.state_counties_withheld_pct
+FROM counts c
+LEFT JOIN shares s USING (county_geo_key, census_year, species)
+LEFT JOIN ledger l ON l.state_fips = c.state_fips AND l.census_year = c.census_year AND l.species = c.species
+ORDER BY c.species, c.state_fips, c.county_geo_key;

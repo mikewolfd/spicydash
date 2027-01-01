@@ -27,7 +27,9 @@ export interface DashboardCatalogEntry {
   featured?: boolean;
   /** True for staged dashboards whose upstream tables may not yet be published in the current release. */
   optional?: boolean;
-  coverageNote?: { label: string; scopeText: string; kind: 'stale' | 'partial' | 'scope' };
+  coverageNote?: { label: string; scopeText: string; kind: 'stale' | 'partial' | 'scope' | 'warning' };
+  /** Independent starting points for a dashboard with more than one subject. */
+  sections?: readonly { title: string; description: string; tab: string }[];
 }
 
 export const DASHBOARD_GROUPS: readonly DashboardGroupDefinition[] = [
@@ -35,7 +37,7 @@ export const DASHBOARD_GROUPS: readonly DashboardGroupDefinition[] = [
     id: 'budget-and-spending',
     title: 'Budget & spending',
     shortTitle: 'Budget & spending',
-    summary: 'How the federal government raises money, borrows, awards grants, leases space, pays farm and food aid, and funds congressional offices.',
+    summary: 'How the federal government raises money, borrows, awards grants, leases space, helps pay crop insurance premiums and grocery bills, and funds congressional offices.',
     dashboardSlugs: ['federal-budget', 'awards-and-leases', 'house-office-spending', 'farm-subsidies-and-food-access'],
   },
   {
@@ -137,12 +139,20 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
   {
     slug: 'farm-subsidies-and-food-access',
     groupId: 'budget-and-spending',
-    title: 'Farm subsidies, crop insurance and food aid',
-    cardSummary: 'How much do taxpayers spend on crop insurance subsidies and SNAP food aid, and how does store access differ across counties?',
+    title: 'Federal crop insurance and food aid',
+    cardSummary: 'How much does USDA pay toward crop insurance in each county? How much SNAP food aid goes to each state each month?',
+    coverageNote: {
+      kind: 'warning', label: 'Farm coverage is limited to federal crop insurance',
+      scopeText: 'This page excludes Farm Service Agency (FSA) Title I payments for Agriculture Risk Coverage (ARC) and Price Loss Coverage (PLC), Title II conservation payments and ad hoc disaster aid.',
+    },
+    sections: [
+      { title: 'Crop insurance by county', tab: 'subsidies', description: 'Federal subsidies pay part of a producer’s premium. Insurers pay claims for covered crop losses. Crop years 2025–2026 are preliminary.' },
+      { title: 'Food aid by state', tab: 'snap', description: 'The Supplemental Nutrition Assistance Program (SNAP) helps households buy groceries. State monthly totals cannot tell you how much a county received.' },
+    ],
     primaryLegacyId: 'insight-usda-farm-food',
     legacyIds: ['insight-usda-farm-food'],
     relatedSlugs: ['food-chain-and-rural-housing', 'federal-budget', 'awards-and-leases'],
-    searchKeywords: ['usda', 'farm subsidies', 'crop insurance', 'rma', 'snap', 'food stamps', 'food aid', 'fns', 'fna', 'census of agriculture'],
+    searchKeywords: ['usda', 'premium subsidies', 'crop insurance', 'rma', 'snap', 'food stamps', 'food aid', 'fns', 'fna', 'census of agriculture'],
     optional: true,
   },
   // 2. Elections & lobbying (3)
@@ -232,12 +242,16 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
   {
     slug: 'food-chain-and-rural-housing',
     groupId: 'companies-and-ownership',
-    title: 'Rural affordable housing and food-chain concentration',
-    cardSummary: 'Which USDA rural and farmworker apartments face expiring affordability limits, and where is livestock production most concentrated?',
+    title: 'Rural affordable housing · Livestock concentration',
+    cardSummary: 'When do rural rental loans end? In a separate view, how concentrated is livestock production by county?',
+    sections: [
+      { title: 'Rural housing preservation', tab: 'housing-exits', description: 'Find projected loan exits for Section 515 rural rentals and Section 514 farmworker housing. Rent limits may continue after payoff.' },
+      { title: 'Livestock concentration', tab: 'livestock', description: 'See the share of animals on large farms by county and species. The 2022 census supports estimates for some withheld counts. It cannot identify permitted facilities.' },
+    ],
     primaryLegacyId: 'insight-usda-food-housing',
     legacyIds: ['insight-usda-food-housing'],
     relatedSlugs: ['farm-subsidies-and-food-access', 'company-ownership-and-boards', 'awards-and-leases'],
-    searchKeywords: ['usda', 'rural housing', 'section 515', 'section 514', 'farmworker housing', 'livestock concentration', 'meatpacking', 'rural development'],
+    searchKeywords: ['usda', 'rural housing', 'section 515', 'section 514', 'farmworker housing', 'livestock concentration', 'rural development'],
     optional: true,
   },
   // 4. Ethics & disclosures (2)

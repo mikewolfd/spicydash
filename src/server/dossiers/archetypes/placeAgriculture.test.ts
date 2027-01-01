@@ -56,6 +56,11 @@ describe('place agriculture enrichment', () => {
           value_num: 0, value_sentinel: 'blank_zero', is_suppressed: false,
         },
         {
+          cd_geoid_118: '1904', census_year: 2022, state_fips: '19', state_abbr: 'IA',
+          metric_code: 'hired_labor_workers', metric_label: 'Workers', unit_desc: 'people',
+          value_num: 1120, value_sentinel: 'numeric', is_suppressed: false,
+        },
+        {
           cd_geoid_118: '1903', census_year: 2022, state_fips: '19', state_abbr: 'IA',
           district_label: 'IA-03', is_retrojected_boundary_state: false, section_group: 'farms',
           metric_code: 'farm_operations_count', metric_label: 'Other district', unit_desc: 'operations',
@@ -70,7 +75,9 @@ describe('place agriculture enrichment', () => {
     const table = result.tables[0];
     assert.equal(table.id, 'district-agriculture');
     assert.equal(table.title, 'Farming in this congressional district');
-    assert.equal(table.rows.length, 3);
+    assert.equal(table.rows.length, 4);
+    assert.match(table.scopeNote ?? '', /modeled estimates.*AL, GA, LA, NC and NY.*payroll jobs/);
+    assert.equal(table.rows.find((row) => row.cells.metric === 'Hired labor payroll jobs')?.cells.unit, 'Jobs');
     const byMetric = new Map(table.rows.map((r) => [r.cells.metric, r.cells.value]));
     assert.equal(byMetric.get('Farms'), '34,210');
     assert.equal(byMetric.get('Broilers sold'), 'Withheld for privacy (D)');
@@ -115,7 +122,7 @@ describe('place agriculture enrichment', () => {
     const snapStat = result.stats.find((s) => s.label === 'SNAP food assistance');
     assert.equal(snapStat?.value, '265,000 people/mo');
     assert.equal(snapStat?.unit, '$50M/mo in benefits');
-    assert.match(snapStat?.scopeNote ?? '', /FY 2026 monthly average.*renamed FNS to FNA/);
+    assert.match(snapStat?.scopeNote ?? '', /FY 2026 monthly average.*Food and Nutrition Administration.*June 24, 2026/);
 
     const farmStat = result.stats.find((s) => s.label === 'Farms in state');
     assert.equal(farmStat?.value, '86,911');
@@ -123,7 +130,7 @@ describe('place agriculture enrichment', () => {
 
     const trend = result.tables.find((t) => t.id === 'state-agriculture-trend');
     assert.ok(trend);
-    assert.equal(trend.title, 'Farming trend, 2002 to 2022');
+    assert.equal(trend.title, 'Farming profiles, 2002 to 2022');
     assert.match(trend.scopeNote ?? '', /capture-recapture coverage adjustment in 2012/);
     assert.deepEqual(
       trend.rows.map((r) => [r.cells.year, r.cells.farms, r.cells.midpoint, r.cells.era]),

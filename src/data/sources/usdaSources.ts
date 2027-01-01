@@ -4,7 +4,29 @@ const BUDGET = 'budget-and-spending';
 const COMPANIES = 'companies-and-ownership';
 const REFERENCE = 'courts-and-reference';
 
-/** USDA farm subsidies, nutrition assistance, rural housing, agricultural census and rural indicators. */
+export const USDA_FARM_FOOD_NOTES = {
+  settlement: 'Crop years 2025–2026 are preliminary. Claims can still change. A 10-year loss ratio needs 10 consecutive settled crop years.',
+  losses: 'The actuarial loss ratio divides claim payments by total premiums. Monthly crop losses can overlap. Never add them across causes or months.',
+  acres: 'Insured acres cover only policies measured in acres. USDA reports trees, vines, clams and colonies separately.',
+  residual: 'County code 999 (“All Other Counties”) counts toward state totals only.',
+  stores: 'The directory counts authorized storefronts. It gives no SNAP redemption dollars.',
+  snapPolicy: 'State SNAP policy history ends in December 2020. Use it only as a pre-2021 baseline.',
+  nap: 'Puerto Rico, American Samoa and the Northern Mariana Islands run separate Nutrition Assistance Program (NAP) block grants.',
+  fnaRename: 'USDA renamed the Food and Nutrition Service (FNS) to the Food and Nutrition Administration (FNA) on June 24, 2026.',
+};
+
+export const USDA_LIMITS = {
+  baseline: 'The verified baseline is 2022. The 2002–2017 series is pending. In the Great Plains especially, 2,000+ acres gives a lower bound, so it cannot establish a precise midpoint.',
+  district: 'These are modeled estimates for 118th Congress districts. New maps superseded those boundaries in AL, GA, LA, NC and NY.',
+  jobs: 'Hired labor counts payroll jobs. One person can hold several jobs. Dividing payroll by the count cannot establish earnings per person.',
+  livestock: 'Farm size brackets alone cannot identify a large concentrated animal feeding operation (CAFO) under EPA rules. Broiler and turkey figures count birds sold over the year, separately from animals on hand on census day.',
+  housing: 'Loan payoff alone cannot establish when rents may rise. Check restrictive-use provisions and any continuing Section 521 rental assistance.',
+  farmLabor: 'Some H-2A workers can qualify under the 2018 amendment to 42 U.S.C. § 1484. A job in the county gives no evidence that a worker lives at a Section 514 property.',
+  commuting: 'Rural-Urban Commuting Area (RUCA) codes describe commuting by census tract. Check Medicare rural eligibility separately with the Health Resources and Services Administration’s Federal Office of Rural Health Policy (HRSA FORHP).',
+  zip: 'ZIP Code Tabulation Areas can omit PO Box and General Delivery ZIPs, leaving out Indian Country and frontier voters. Use census tracts for rural context.',
+  income: 'The Economic Research Service (ERS) marks 2025–2026 farm income as forecasts.',
+};
+
 export const USDA_SOURCES: readonly SourceGuide[] = [
   {
     id: 'usda-rma-crop-insurance',
@@ -13,7 +35,7 @@ export const USDA_SOURCES: readonly SourceGuide[] = [
     publisher: 'USDA Risk Management Agency',
     officialUrl: 'https://www.rma.usda.gov/tools-reports/summary-of-business',
     groupId: BUDGET,
-    about: 'County-level federal crop insurance policies, taxpayer premium subsidies, farmer-paid premiums, indemnities and weather causes of loss since 1989.',
+    about: 'County crop insurance policies, federal premium subsidies, producer premiums and payments for covered crop losses. The archive here excludes Title I commodity payments, Title II conservation and ad hoc disaster aid.',
     records: {
       table: 'usda_rma_county_year_summary',
       dateColumn: 'commodity_year',
@@ -24,8 +46,11 @@ export const USDA_SOURCES: readonly SourceGuide[] = [
     },
     otherTables: ['usda_rma_sob_county_crop', 'usda_rma_cause_of_loss_monthly'],
     knownLimits: [
-      'Acreage totals include only policies measured in acres; policies measured in clams, trees, vines or colonies are kept separate so insured acres are not inflated.',
-      'County code 999 groups smaller counties as “All Other Counties” and is kept separate from county rankings.',
+      USDA_FARM_FOOD_NOTES.settlement,
+      USDA_FARM_FOOD_NOTES.losses,
+      'Claim payments minus producer premiums leave out damaged crops and production costs. Read the difference with total liability, producer premiums and the loss ratio. It cannot measure farm profit.',
+      USDA_FARM_FOOD_NOTES.acres,
+      USDA_FARM_FOOD_NOTES.residual,
       'Connecticut shifted from eight legacy counties (through 2023) to nine planning regions starting in 2024.',
     ],
     dashboards: ['farm-subsidies-and-food-access'],
@@ -48,9 +73,9 @@ export const USDA_SOURCES: readonly SourceGuide[] = [
     },
     otherTables: ['usda_fns_snap_retailers', 'usda_fns_cacfp_sfsp_eligibility'],
     knownLimits: [
-      'Puerto Rico, American Samoa and the Northern Mariana Islands operate separate Nutrition Assistance Program block grants rather than monthly SNAP and appear as “--” in USDA tables.',
-      'USDA renamed the Food and Nutrition Service (FNS) to the Food and Nutrition Administration (FNA) on June 24, 2026.',
-      'The active retailer list is a current point-in-time directory and does not show historical store openings or closures.',
+      USDA_FARM_FOOD_NOTES.nap,
+      USDA_FARM_FOOD_NOTES.fnaRename,
+      USDA_FARM_FOOD_NOTES.stores,
     ],
     dashboards: ['farm-subsidies-and-food-access'],
     shownOn: {
@@ -66,7 +91,7 @@ export const USDA_SOURCES: readonly SourceGuide[] = [
     publisher: 'USDA Rural Development',
     officialUrl: 'https://www.sc.egov.usda.gov/data/MFH.html',
     groupId: COMPANIES,
-    about: 'Active Section 515 rural rental and Section 514 farmworker housing properties, projected affordability exit schedules, ownership transfers and privacy-protected tenant summaries.',
+    about: 'Active Section 515 rural rental and Section 514 farmworker housing properties, projected final loan payoff dates, ownership transfers and privacy-protected tenant summaries.',
     records: {
       table: 'usda_rd_mfh_active_projects',
       dateColumn: 'snapshot_date',
@@ -77,6 +102,8 @@ export const USDA_SOURCES: readonly SourceGuide[] = [
     },
     otherTables: ['usda_rd_mfh_program_exits', 'usda_rd_mfh_transfers', 'usda_rd_mfh_tenant_summary'],
     knownLimits: [
+      USDA_LIMITS.housing,
+      USDA_LIMITS.farmLabor,
       'Tenant demographic and income figures are withheld for every property with fewer than 11 households to protect resident privacy.',
       'Personal human names in management fields and phone numbers embedded in street addresses are removed.',
       'USDA housing records do not carry SEC or SAM company IDs, so company pages match corporate borrowers and management agents by legal name.',
@@ -93,14 +120,14 @@ export const USDA_SOURCES: readonly SourceGuide[] = [
     publisher: 'USDA National Agricultural Statistics Service',
     officialUrl: 'https://www.nass.usda.gov/AgCensus/',
     groupId: REFERENCE,
-    about: 'Five-year county, state and 118th congressional district profiles of U.S. farms, farmland consolidation, livestock concentration, producer demographics and disclosure suppression rates.',
+    about: 'The 2022 Census of Agriculture describes farm size, sales, livestock and producers by county, state and congressional district.',
     records: {
       table: 'usda_coa_county_core',
       dateColumn: 'census_year',
       singular: 'county metric',
       plural: 'county metrics',
       countedBy: 'county farm metrics by census year',
-      earliestYear: 2002,
+      earliestYear: 2022,
     },
     otherTables: [
       'usda_coa_cd118_profiles',
@@ -113,7 +140,10 @@ export const USDA_SOURCES: readonly SourceGuide[] = [
       'Values marked (D) are withheld by USDA to prevent identifying individual farms and are never replaced with zero.',
       'USDA introduced capture-recapture coverage adjustment in 2012, so 2002 and 2007 counts are not directly comparable with 2012 through 2022.',
       'Alaska agricultural areas and Puerto Rico agricultural regions do not match standard Census county FIPS codes and are kept separate.',
-      'Congressional district profiles reflect 118th Congress boundaries; court-ordered redistricting later changed maps in AL, GA, LA, NC and NY.',
+      USDA_LIMITS.baseline,
+      USDA_LIMITS.district,
+      USDA_LIMITS.jobs,
+      USDA_LIMITS.livestock,
     ],
     dashboards: ['farm-subsidies-and-food-access', 'food-chain-and-rural-housing'],
     shownOn: {
@@ -129,7 +159,7 @@ export const USDA_SOURCES: readonly SourceGuide[] = [
     publisher: 'USDA Economic Research Service',
     officialUrl: 'https://www.ers.usda.gov/data-products/',
     groupId: REFERENCE,
-    about: 'State farm income accounts since 1910 alongside county economic typology, rural-urban commuting codes (RUCA), frontier ZIP codes (FAR), poverty areas, store access (SRAM) and state SNAP policy rules.',
+    about: 'State farm income, county economies, commuting patterns, remote areas, poverty and historical SNAP policies. The SNAP-authorized Retailer Access Map (SRAM) measures store access by census tract.',
     records: {
       table: 'usda_ers_farm_income',
       dateColumn: 'year',
@@ -148,8 +178,12 @@ export const USDA_SOURCES: readonly SourceGuide[] = [
       'usda_ers_snap_policy',
     ],
     knownLimits: [
-      'The ERS SNAP Policy Database ends in December 2020 and should not be projected into later years.',
-      'State farm income covers the 50 states and the national total; the District of Columbia is not reported separately.',
+      USDA_FARM_FOOD_NOTES.snapPolicy,
+      USDA_LIMITS.income,
+      USDA_LIMITS.commuting,
+      USDA_LIMITS.zip,
+      'For wetlands after 2014, look for Agricultural Conservation Easement Program Wetland Reserve Easements (ACEP-WRE), which succeeded the Wetlands Reserve Program (WRP).',
+      'State farm income covers the 50 states and the national total. The District of Columbia is not reported separately.',
       'Corrupt Connecticut county assignments in the September 2025 ERS Poverty Area file are flagged and excluded from county matching.',
     ],
     dashboards: ['farm-subsidies-and-food-access'],

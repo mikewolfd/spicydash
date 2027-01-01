@@ -59,8 +59,8 @@ const DASHBOARD_PART_SEEDS: readonly DashboardPartSeed[] = [
   { id: 'insight-sec-enforcement', pillar: 'courts', kicker: 'Courts · SEC enforcement releases' },
   { id: 'insight-topic-atlas', pillar: 'reference', kicker: 'Reference · Policy vocabularies' },
   { id: 'insight-catalog-integrity', pillar: 'reference', kicker: 'Reference · Public identifiers' },
-  { id: 'insight-usda-farm-food', pillar: 'fiscal', kicker: 'Fiscal · USDA RMA + SNAP + Ag Census' },
-  { id: 'insight-usda-food-housing', pillar: 'money', kicker: 'Housing & Food · USDA Rural Development + Ag Census' },
+  { id: 'insight-usda-farm-food', pillar: 'fiscal', kicker: 'USDA · Crop insurance and SNAP' },
+  { id: 'insight-usda-food-housing', pillar: 'money', kicker: 'USDA · Rural Development and Census of Agriculture' },
 ];
 
 /**
@@ -156,6 +156,12 @@ export const PUBLISHED_DASHBOARDS: InsightDashboard[] = DASHBOARD_CATALOG.map(
 
 export const DASHBOARD_DIRECTORY_BY_SLUG: ReadonlyMap<string, InsightDashboard> =
   new Map(PUBLISHED_DASHBOARDS.map((entry) => [entry.id, entry]));
+
+/** A pending response confirms that the source files are still unpublished.
+ * Only the initial directory entry needs to wait for a response. */
+export function isDashboardLoaded(dashboard: InsightDashboard | null | undefined): boolean {
+  return dashboard?.dataSource === 'live' || dashboard?.pending === true;
+}
 
 export function isKnownDashboardId(id: string | undefined): boolean {
   if (!id) return false;

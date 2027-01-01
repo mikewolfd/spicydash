@@ -438,11 +438,11 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
   },
   {
     alias: 'snap',
-    sourceNote: 'Maps to the farm subsidies, crop insurance and SNAP food aid dashboard and Agriculture and Food policy area.',
+    sourceNote: 'Maps to the federal crop insurance and food aid dashboard and Agriculture and Food policy area.',
     targets: [
       {
         query: 'Agriculture and Food',
-        preferredTitle: 'Farm subsidies, crop insurance and food aid',
+        preferredTitle: 'Federal crop insurance and food aid',
         insightId: 'farm-subsidies-and-food-access',
         topicId: 'agriculture-and-food',
         sourceNote: 'USDA monthly SNAP participation, benefits, and authorized food stores.',
@@ -455,7 +455,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
     targets: [
       {
         query: 'Agriculture and Food',
-        preferredTitle: 'Farm subsidies, crop insurance and food aid',
+        preferredTitle: 'Federal crop insurance and food aid',
         insightId: 'farm-subsidies-and-food-access',
         topicId: 'agriculture-and-food',
         sourceNote: 'USDA Risk Management Agency county crop insurance subsidies and losses.',
@@ -464,11 +464,11 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
   },
   {
     alias: 'section 515',
-    sourceNote: 'Maps to the USDA rural affordable housing and food-chain concentration dashboard.',
+    sourceNote: 'Maps to the rural housing preservation view.',
     targets: [
       {
         query: 'Housing and Community Development',
-        preferredTitle: 'Rural affordable housing and food-chain concentration',
+        preferredTitle: 'Rural affordable housing · Livestock concentration',
         insightId: 'food-chain-and-rural-housing',
         topicId: 'housing-and-community-development',
         sourceNote: 'USDA Rural Development Section 515 and 514 multifamily housing exit schedules.',

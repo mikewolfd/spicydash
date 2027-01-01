@@ -188,19 +188,22 @@ export function buildDashboardTruthCases(
     { covers: 'policy-topic-vocabularies', what: 'Relationships', shown: dashboardFigure('policy-topic-vocabularies', 'Relationships'), truth: rowTotal('atlas-relations', 'statement_id', 'refspec') },
     {
       covers: 'farm-subsidies-and-food-access',
-      what: 'federal crop insurance subsidies in the latest reinsurance year',
+      what: 'federal crop insurance subsidies in the latest settled crop year, or a labeled preliminary year if none has settled',
       shown: async (site) => {
         const dash = await site.dashboard('farm-subsidies-and-food-access');
-        return dash.pending ? { kind: 'text', text: 'pending' } : figure(dash.stats, /^\d{4} crop insurance subsidies$/);
+        return !dash.stats.some((stat) => stat.key === 'rma-subsidies') ? { kind: 'text', text: 'pending' } : figure(dash.stats, /^\d{4} crop insurance subsidies( \(preliminary\))?$/);
       },
       truth: async (source) => {
         if (source.hasTable && !(await source.hasTable('usda_rma_county_year_summary'))) return 'pending';
         const rows = await source.rows('usda_rma_county_year_summary', ['commodity_year', 'subsidy_amount_usd']);
-        let year = 0;
+        let latest = 0;
+        let settled = 0;
         for (const r of rows) {
           const y = Number(r.commodity_year);
-          if (y > year) year = y;
+          if (y > latest) latest = y;
+          if (y <= 2024 && y > settled) settled = y;
         }
+        const year = settled || latest;
         return rows.filter((r) => Number(r.commodity_year) === year).reduce((sum, r) => sum + Number(r.subsidy_amount_usd ?? 0), 0);
       },
     },
@@ -209,7 +212,7 @@ export function buildDashboardTruthCases(
       what: 'Section 515 and 514 units projected to exit from 2026 through 2030',
       shown: async (site) => {
         const dash = await site.dashboard('food-chain-and-rural-housing');
-        return dash.pending ? { kind: 'text', text: 'pending' } : figure(dash.stats, 'Expiring rural units (2026–2030)');
+        return !dash.stats.some((stat) => stat.key === 'exits-2026-2030') ? { kind: 'text', text: 'pending' } : figure(dash.stats, 'Units at projected loan exit (2026–2030)');
       },
       truth: async (source) => {
         if (source.hasTable && !(await source.hasTable('usda_rd_mfh_program_exits'))) return 'pending';

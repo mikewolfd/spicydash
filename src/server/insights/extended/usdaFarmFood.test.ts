@@ -16,7 +16,7 @@ import {
 import { assembleAllDashboards, assembleDashboard } from '../../liveInsightsService.ts';
 import { countDegradedReads } from '../../logger.ts';
 import type { CatalogManifestCache } from '../../manifestService.ts';
-import { maxNumber, summarizeCoaSuppression, summarizeRmaSubsidies, summarizeSnapMonthly } from '../../usdaFarmFood.ts';
+import { maxNumber, rmaDisplayYear, summarizeCoaSuppression, summarizeRmaSubsidies, summarizeSnapMonthly } from '../../usdaFarmFood.ts';
 import { getRequiredLegacyIdsForSlug } from '../mergedInsights.ts';
 import { buildExtendedLiveInsight } from './registry.ts';
 import { buildUsdaFarmFoodInsight, transformUsdaFarmFood } from './usdaFarmFood.ts';
@@ -32,7 +32,7 @@ const EMPTY_MANIFEST: ExtendedManifestView = {
   tableRowCounts: {},
 };
 
-test('transformUsdaFarmFood enforces Acres-only insured acres, excludes county 999, aligns annual scales, and discloses SNAP/NAP/FNA/2020 limits', () => {
+test('transformUsdaFarmFood enforces Acres-only insured acres, excludes county 999, keeps monthly state food aid separate, and discloses SNAP/NAP/FNA/2020 limits', () => {
   const out = transformUsdaFarmFood(base, 'rel-usda', 'Jan 01, 2027', {
     rmaRows: [
       {
@@ -80,19 +80,23 @@ test('transformUsdaFarmFood enforces Acres-only insured acres, excludes county 9
   assert.equal(out.stats.length, 4);
   assert.equal(out.stats[0].numericValue, 50_000_000);
   assert.match(out.stats[0].plainNote, /270,000 insured acres/);
-  // Complete month 7 only: (48M + 500M) * 12 = $6.576B; preliminary month 8 excluded.
-  assert.equal(out.stats[1].numericValue, 6_576_000_000);
-  assert.match(out.stats[1].plainNote, /1 complete reporting month/);
+  // July has both states. Do not annualize or include the partial August return.
+  assert.equal(out.stats[1].numericValue, 548_000_000);
+  assert.match(out.stats[1].plainNote, /1 reporting month/);
   assert.match(out.stats[1].scopeNote ?? '', /PR use NAP block grants/);
   assert.doesNotMatch(out.stats[1].scopeNote ?? '', /\bAS\b/);
   assert.match(out.stats[1].scopeNote ?? '', /FNA/);
   assert.equal(out.stats[2].numericValue, 3);
   assert.equal(out.stats[3].value, '12%');
-  // Chart compares 2025 annual subsidies vs annualized FY 2026 SNAP, disclosing complete reporting months.
-  assert.match(out.comparisonChart.subtitle, /1 complete reporting month/);
+  assert.match(out.comparisonChart.title, /2025.*preliminary/);
+  assert.equal(out.comparisonChart.secondarySeriesName, undefined);
+  assert.equal(out.supportingCharts?.[0].sourceTable, 'usda_fns_snap_state_monthly');
+  assert.match(out.supportingCharts?.[0].subtitle ?? '', /1 reporting month/);
+  assert.equal(out.supportingCharts?.[0].points.find((p) => p.label === 'IA')?.primaryValue, 48_000_000);
   const iaBar = out.comparisonChart.points.find((p) => p.label === 'Iowa');
   assert.equal(iaBar?.primaryValue, 45_000_000);
-  assert.equal(iaBar?.secondaryValue, 576_000_000);
+  assert.equal(iaBar?.secondaryValue, undefined);
+  assert.equal(out.tables[0].rows[0].cells.lossRatio, 'Not reported');
   assert.deepEqual(iaBar?.tableFilter, { tab: 'subsidies', filter: 'IA' });
   const akBar = out.comparisonChart.points.find((p) => p.label === 'Alaska');
   assert.equal(akBar?.tableFilter, undefined);
@@ -137,9 +141,31 @@ test('maxNumber and summarizeRmaSubsidies handle 150,000 rows without V8 argumen
   }));
   assert.equal(maxNumber(big, (r) => r.commodity_year), 2025);
   const summary = summarizeRmaSubsidies(big);
-  assert.equal(summary?.latestYear, 2025);
-  assert.equal(summary?.latestSubsidyUsd, 100);
+  assert.equal(summary?.latestYear, 2024);
+  assert.equal(summary?.latestSubsidyUsd, 149_999 * 100);
   assert.equal(summarizeSnapMonthly([]), null);
+});
+
+test('the county explorer pairs the difference with liability, premiums and the actuarial ratio only for settled years', () => {
+  const settled = {
+    county_fips: '19163', commodity_year: 2024, state_abbr: 'IA', county_name: 'SCOTT',
+    total_liability_usd: 750, indemnity_amount_usd: 30, producer_paid_premium_usd: 20, total_premium_usd: 50,
+  };
+  const open = { ...settled, commodity_year: 2026 };
+  assert.equal(rmaDisplayYear([open], rmaDisplayYear([settled])), 2024);
+  assert.equal(rmaDisplayYear([settled], rmaDisplayYear([open])), 2024);
+  const [row] = transformRmaSubsidyExplorerRows([open, settled]);
+  assert.equal(row.cells.year, '2024');
+  assert.equal(row.cells.settlement, 'Settled');
+  assert.equal(row.sortValues?.liability, 750);
+  assert.equal(row.sortValues?.producerPremium, 20);
+  assert.equal(row.sortValues?.lossRatio, 0.6);
+  assert.equal(row.sortValues?.indemnity_minus_producer_premium, 10);
+  for (const incomplete of [open, { ...settled, total_premium_usd: 0 }, { ...settled, total_liability_usd: null }]) {
+    const [hidden] = transformRmaSubsidyExplorerRows([incomplete]);
+    assert.equal(hidden.cells.indemnity_minus_producer_premium, 'Not reported');
+    assert.equal(hidden.sortValues?.indemnity_minus_producer_premium, undefined);
+  }
 });
 
 test('explorer transforms link states, enforce value_sentinel (D) across all sortValues, and pass IA-11/IA-13d checks', () => {
@@ -168,7 +194,9 @@ test('explorer transforms link states, enforce value_sentinel (D) across all sor
   assert.match(ak.cells.county, /\(Alaska ag area\)$/);
   assert.equal(ak.cells.farms, 'Withheld for privacy (D)');
   assert.equal(ak.sortValues?.farms, undefined);
-  assert.equal(countyRows.find((r) => r.id.includes('pr_ag:72001'))?.cells.midpoint, '2,000+');
+  const capped = countyRows.find((r) => r.id.includes('pr_ag:72001'));
+  assert.equal(capped?.cells.midpoint, '2,000+');
+  assert.equal(capped?.sortValues?.midpoint, undefined);
 });
 
 test('unpublished Wave 2B integration: buildExtendedLiveInsight + assembleAllDashboards succeed with 0 degraded reads while non-optional dashboards fail closed', async () => {

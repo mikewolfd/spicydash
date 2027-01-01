@@ -169,20 +169,20 @@ const FACILITY_OWNERS = ask(
   'Use CMS sales filings. Keep possible identity matches separate.'
 );
 const CROP_INSURANCE_LOSSES = ask(
-  'Which counties received the most federal crop insurance subsidies over the past five years?',
-  'Use "usda-rma-county-year-summary". Leave out county code 999 from county rankings, and use insured_acres only for policies measured in acres.'
+  'Which counties had the largest crop insurance premium subsidies in the last settled year?',
+  'Use "usda-rma-county-year-summary". Use settled years through 2024 and exclude county code 999. Count only acreage policies for insured acres. Never sum monthly losses across causes or months.'
 );
 const SNAP_AND_STORES = ask(
-  'How have monthly SNAP benefits and active food stores shifted across states?',
-  'Use "usda-fns-snap-state-monthly" and "usda-fns-snap-retailers". Note that Puerto Rico, American Samoa and the Northern Mariana Islands use NAP block grants, and USDA renamed FNS to FNA in June 2026.'
+  'How much SNAP aid did each state report last month, and how many stores can accept SNAP now?',
+  'Use "usda-fns-snap-state-monthly" and "usda-fns-snap-retailers". Keep monthly state benefits separate from the authorized store count, which gives no redemption dollars. Identify territories with separate block grants.'
 );
 const RURAL_HOUSING_EXITS = ask(
-  'Which rural apartment properties face expiring USDA affordability limits before 2035 without stacked tax credits?',
-  'Use "usda-rd-mfh-program-exits" and "usda-rd-mfh-active-projects" with is_unstacked_profit_motivated_expiring = true. Keep properties under 11 households withheld for privacy.'
+  'Which for-profit rural rental properties could leave USDA loan programs by 2035 without additional housing tax credits?',
+  'Use "usda-rd-mfh-program-exits" and "usda-rd-mfh-active-projects" with is_unstacked_profit_motivated_expiring = true. Keep tenant details private below 11 households. Check use restrictions and Section 521 rental assistance before inferring a rent change.'
 );
 const LIVESTOCK_BOUNDS = ask(
   'Where is large-tier livestock production most concentrated, and how many counties are withheld for privacy?',
-  'Use "usda-coa-livestock-concentration" with "usda-coa-suppression-ledger". Never replace (D) cells with zero; report derived bounds and state suppression share.'
+  'Use "usda-coa-livestock-concentration" with "usda-coa-suppression-ledger". Keep withheld (D) values blank. Report ranges and state withholding rates. Separate poultry sales from inventory. Census farm sizes cannot identify permitted facilities.'
 );
 
 /**

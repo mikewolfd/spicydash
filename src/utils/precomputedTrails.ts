@@ -59,8 +59,8 @@ const DATASET_DISPLAY_LABELS: Record<string, string> = {
   'congressional-tech.members': 'Members of Congress',
   'congressional-tech.bills': 'Bills in hearing records',
   'congressional-tech.committees': 'Congressional committee roster',
-  'spicygov.usda-rma-county-year-summary': 'USDA crop insurance subsidies by county',
-  'spicygov.usda-coa-cd118-profiles': 'Census of Agriculture by congressional district',
+  'spicygov.usda-rma-county-year-summary': 'County crop insurance premiums covered by USDA',
+  'spicygov.usda-coa-cd118-profiles': 'Modeled farm estimates for the 118th Congress map',
   'spicygov.usda-rd-mfh-active-projects': 'USDA rural affordable housing properties',
   'spicygov.usda-fns-snap-state-monthly': 'Monthly SNAP food assistance by state',
   'spicygov.census-acs-county-observations': 'Census Bureau county population and income',
@@ -520,9 +520,9 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     id: 'trail-usda-crop-insurance-counties',
     title: 'Crop insurance subsidies and county income',
     question:
-      'How do county crop insurance subsidies compare with local population and income?',
+      'How much did USDA pay toward crop insurance premiums in each county, and what was local household income?',
     plainSteps: [
-      'USDA crop insurance subsidies by county',
+      'County crop insurance premiums covered by USDA',
       'Census Bureau county population and income',
     ],
     fromDataset: 'spicygov.usda-rma-county-year-summary',
@@ -536,9 +536,9 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     id: 'trail-usda-farm-districts-census',
     title: 'Farming and population by congressional district',
     question:
-      'Which congressional districts have the largest farm economies alongside Census estimates?',
+      'What did the 2022 farm census estimate for each district on the 118th Congress map?',
     plainSteps: [
-      'Census of Agriculture by congressional district',
+      'Modeled farm estimates for the 118th Congress map',
       'Census Bureau congressional district estimates',
     ],
     fromDataset: 'spicygov.usda-coa-cd118-profiles',
@@ -552,7 +552,7 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     id: 'trail-usda-rural-housing-counties',
     title: 'Rural affordable housing and county demographics',
     question:
-      'Which counties hold USDA Section 515 and 514 apartments alongside Census county estimates?',
+      'Which counties have Section 515 rural rentals or Section 514 farmworker housing?',
     plainSteps: [
       'USDA rural affordable housing properties',
       'Census Bureau county population and income',

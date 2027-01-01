@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { PUBLISHED_DASHBOARDS, isKnownDashboardId } from '../data/dashboardDirectory';
+import { PUBLISHED_DASHBOARDS, isDashboardLoaded, isKnownDashboardId } from '../data/dashboardDirectory';
 import type { PrecomputedTrail } from '../types/catalog';
 import type { InsightDashboard, TopicLens } from '../types/entities';
 import type { StaleDataNotice } from '../types/navigation';
@@ -114,8 +114,7 @@ function useSingleDashboard(
 ) {
   const [retryNonce, setRetryNonce] = useState(0);
   const [failure, setFailure] = useState<{ id: string; message: string; retryable: boolean } | null>(null);
-  const isLoaded = dashboardId !== null && insightsById.get(dashboardId)?.dataSource === 'live';
-  const isMissing = dashboardId !== null && !isLoaded;
+  const isMissing = dashboardId !== null && !isDashboardLoaded(insightsById.get(dashboardId));
 
   useEffect(() => {
     if (!isMissing) return;

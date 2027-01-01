@@ -1,113 +1,88 @@
--- Trail USDA-05: Rural affordable housing cliff — unstacked profit-motivated Section 515/514
--- units expiring in 2026-2030 and 2031-2035 overlapped with ERS 2025 county typology and
--- state-level CMS hospital ownership transfers (CHOWs) and HCRIS hospital cost reports.
--- Example query for DuckDB. The site does not run or read this file.
--- Resolves live Parquet URLs from the current SpicyGov catalog pointer (no hardcoded release hashes).
--- Caveats:
---   1. Tenant demographics for properties under 11 households remain suppressed (k >= 11) in
---      usda_rd_mfh_tenant_summary and are never imputed.
---   2. hospital_cost_reports covers the historical HCRIS snapshot while cms_provider_chows covers
---      recent Medicare/Medicaid facility ownership changes (filtered here to hospital CHOWs and
---      aggregated separately from HCRIS via deduplicated CCN-to-state enrollments to prevent join blowup).
-INSTALL httpfs; LOAD httpfs;
+-- Trail USDA-05 · Rural housing exits and community anchor fragility
+-- These are leads for checking community stability. Ownership changes do not
+-- establish hospital closure, debt or insolvency. For hospital loans, check USDA
+-- Rural Development Community Facilities (Assistance Listing Number, ALN 10.766)
+-- and borrower financial statements. State context must not be summed by county.
+-- Section 515/514 exit dates estimate final loan payoff. Verify restrictive-use
+-- provisions and Section 521 rental assistance separately. No tenant details.
+-- Standalone DuckDB example. The site does not execute this file.
+LOAD httpfs;
 
 SET VARIABLE spicygov_manifest_url = (
   SELECT 'https://data.spicygov.ai/' || ltrim(release_manifest.remote_key, '/')
   FROM read_json('https://data.spicygov.ai/ddk-catalogs/spicy-regs/current.json')
 );
-SET VARIABLE rd_exits_urls = (
-  SELECT list_transform(t.members, lambda m: m.url)
-  FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
-  WHERE t.table_name = 'usda_rd_mfh_program_exits'
+CREATE OR REPLACE TEMP TABLE trail_files AS
+SELECT t.table_name, list_transform(t.members, lambda m: m.url) AS urls
+FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t);
+SET VARIABLE exits_urls = (
+  SELECT coalesce(first(urls), error('Pending publication: usda_rd_mfh_program_exits'))
+  FROM trail_files WHERE table_name = 'usda_rd_mfh_program_exits'
 );
-SET VARIABLE ers_typology_urls = (
-  SELECT list_transform(t.members, lambda m: m.url)
-  FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
-  WHERE t.table_name = 'usda_ers_county_typology_2025'
+SET VARIABLE typology_urls = (
+  SELECT coalesce(first(urls), error('Pending publication: usda_ers_county_typology_2025'))
+  FROM trail_files WHERE table_name = 'usda_ers_county_typology_2025'
 );
-SET VARIABLE cms_chows_urls = (
-  SELECT list_transform(t.members, lambda m: m.url)
-  FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
-  WHERE t.table_name = 'cms_provider_chows'
+SET VARIABLE chows_urls = (
+  SELECT coalesce(first(urls), error('Pending publication: cms_provider_chows'))
+  FROM trail_files WHERE table_name = 'cms_provider_chows'
 );
-SET VARIABLE cms_enroll_urls = (
-  SELECT list_transform(t.members, lambda m: m.url)
-  FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
-  WHERE t.table_name = 'cms_provider_enrollments'
+SET VARIABLE enroll_urls = (
+  SELECT coalesce(first(urls), error('Pending publication: cms_provider_enrollments'))
+  FROM trail_files WHERE table_name = 'cms_provider_enrollments'
 );
-SET VARIABLE hcris_urls = (
-  SELECT list_transform(t.members, lambda m: m.url)
-  FROM read_json(getvariable('spicygov_manifest_url')), unnest(logical_tables) AS u(t)
-  WHERE t.table_name = 'hospital_cost_reports'
+SET VARIABLE reports_urls = (
+  SELECT coalesce(first(urls), error('Pending publication: hospital_cost_reports'))
+  FROM trail_files WHERE table_name = 'hospital_cost_reports'
 );
 
-WITH expiring_counties AS (
-  SELECT
-    county_fips,
-    state_abbr,
-    count(DISTINCT project_mfis_id) FILTER (WHERE exit_cohort = '2026_2030') AS props_2026_2030,
-    sum(total_units) FILTER (WHERE exit_cohort = '2026_2030') AS units_2026_2030,
-    count(DISTINCT project_mfis_id) FILTER (WHERE exit_cohort = '2031_2035') AS props_2031_2035,
-    sum(total_units) FILTER (WHERE exit_cohort = '2031_2035') AS units_2031_2035,
-    sum(total_units) FILTER (WHERE is_unstacked_profit_motivated_expiring) AS unstacked_profit_expiring_units,
-    sum(rental_assistance_units) AS expiring_ra_units
-  FROM read_parquet(getvariable('rd_exits_urls'))
-  WHERE exit_cohort IN ('2026_2030', '2031_2035')
-    AND county_fips <> '00000'
-  GROUP BY county_fips, state_abbr
-),
-typology_county AS (
-  SELECT
-    coalesce(county_fips_2022, county_fips) AS county_fips,
-    max(county_name) AS county_name,
-    string_agg(attribute_code, ', ' ORDER BY attribute_code) FILTER (
-      WHERE value_sentinel = 'numeric' AND value_num = 1
-    ) AS active_typology_flags
-  FROM read_parquet(getvariable('ers_typology_urls'))
+-- County housing by projected exit period. Count one record per property in
+-- the latest snapshot and preserve unmatched county classifications.
+WITH latest AS (
+  SELECT DISTINCT snapshot_date, project_mfis_id, county_fips, state_abbr, program_type,
+         exit_cohort, total_units, is_unstacked_profit_motivated_expiring
+  FROM read_parquet(getvariable('exits_urls'))
+  QUALIFY snapshot_date = max(snapshot_date) OVER ()
+), housing AS (
+  SELECT snapshot_date, county_fips, state_abbr, program_type, exit_cohort,
+         count(*) AS properties, sum(total_units) AS units,
+         sum(CASE WHEN is_unstacked_profit_motivated_expiring THEN total_units
+                  WHEN NOT is_unstacked_profit_motivated_expiring THEN 0 END) AS for_profit_units_without_tax_credits
+  FROM latest
+  WHERE exit_cohort IN ('2026_2030', '2031_2035') AND county_fips <> '00000'
+    AND program_type IN ('514', '515')
+  GROUP BY ALL
+), typology AS (
+  SELECT coalesce(county_fips_2022, county_fips) AS county_key, max(county_name) AS county_name,
+         string_agg(DISTINCT attribute_code, ', ' ORDER BY attribute_code)
+           FILTER (value_sentinel = 'numeric' AND value_num = 1) AS active_typology_flags
+  FROM read_parquet(getvariable('typology_urls'))
   WHERE geo_vintage = '2022_modern'
-  GROUP BY coalesce(county_fips_2022, county_fips)
-),
-ccn_state AS (
-  SELECT DISTINCT ccn, state AS state_abbr
-  FROM read_parquet(getvariable('cms_enroll_urls'))
-  WHERE ccn IS NOT NULL AND state IS NOT NULL
-),
-state_cms_chows AS (
-  SELECT
-    cs.state_abbr,
-    count(DISTINCT c.chow_id) FILTER (WHERE c.provider_type = 'hospital') AS state_hospital_chow_events,
-    count(DISTINCT c.chow_id) FILTER (WHERE c.provider_type = 'snf') AS state_snf_chow_events
-  FROM read_parquet(getvariable('cms_chows_urls')) AS c
-  JOIN ccn_state AS cs
-    ON cs.ccn = c.ccn
-  GROUP BY cs.state_abbr
-),
-state_hcris_reports AS (
-  SELECT
-    cs.state_abbr,
-    count(DISTINCT h.report_id) AS state_hcris_hospital_reports
-  FROM read_parquet(getvariable('hcris_urls')) AS h
-  JOIN ccn_state AS cs
-    ON cs.ccn = h.ccn
-  GROUP BY cs.state_abbr
+  GROUP BY county_key
 )
-SELECT
-  ex.county_fips,
-  ex.state_abbr,
-  t.county_name,
-  ex.props_2026_2030,
-  coalesce(ex.units_2026_2030, 0) AS units_2026_2030,
-  ex.props_2031_2035,
-  coalesce(ex.units_2031_2035, 0) AS units_2031_2035,
-  coalesce(ex.unstacked_profit_expiring_units, 0) AS unstacked_profit_expiring_units,
-  coalesce(ex.expiring_ra_units, 0) AS expiring_ra_units,
-  t.active_typology_flags,
-  coalesce(ch.state_hospital_chow_events, 0) AS state_hospital_chow_events,
-  coalesce(ch.state_snf_chow_events, 0) AS state_snf_chow_events,
-  coalesce(hr.state_hcris_hospital_reports, 0) AS state_hcris_hospital_reports
-FROM expiring_counties AS ex
-LEFT JOIN typology_county AS t ON t.county_fips = ex.county_fips
-LEFT JOIN state_cms_chows AS ch ON ch.state_abbr = ex.state_abbr
-LEFT JOIN state_hcris_reports AS hr ON hr.state_abbr = ex.state_abbr
-ORDER BY unstacked_profit_expiring_units DESC, units_2026_2030 DESC
-LIMIT 50;
+SELECT h.*, t.county_name, t.active_typology_flags
+FROM housing h LEFT JOIN typology t ON t.county_key = h.county_fips
+ORDER BY h.state_abbr, h.county_fips, h.program_type, h.exit_cohort;
+
+-- State context only. Exclude provider numbers mapped to multiple states.
+-- A cost report is a filing, not an outstanding balance. Keep the two
+-- reporting periods visible and leave unknown state coverage blank.
+WITH provider_state AS (
+  SELECT ccn, min(state) AS state_abbr
+  FROM read_parquet(getvariable('enroll_urls'))
+  WHERE ccn IS NOT NULL AND state IS NOT NULL
+  GROUP BY ccn HAVING count(DISTINCT state) = 1
+), changes AS (
+  SELECT s.state_abbr, count(DISTINCT c.chow_id) AS hospital_ownership_changes,
+         min(c.effective_date) AS first_change, max(c.effective_date) AS last_change
+  FROM read_parquet(getvariable('chows_urls')) c JOIN provider_state s USING (ccn)
+  WHERE c.provider_type = 'hospital'
+  GROUP BY s.state_abbr
+), reports AS (
+  SELECT s.state_abbr, count(DISTINCT h.report_id) AS hospital_cost_reports,
+         min(h.fiscal_end) AS first_fiscal_end, max(h.fiscal_end) AS last_fiscal_end
+  FROM read_parquet(getvariable('reports_urls')) h JOIN provider_state s USING (ccn)
+  GROUP BY s.state_abbr
+)
+SELECT * FROM changes FULL OUTER JOIN reports USING (state_abbr)
+ORDER BY state_abbr;

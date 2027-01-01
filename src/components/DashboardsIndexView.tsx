@@ -4,6 +4,7 @@ import {
   DASHBOARD_GROUPS,
   getDashboardsInGroup,
 } from '../data/dashboardCatalog';
+import { isDashboardLoaded } from '../data/dashboardDirectory';
 import { dashboardGroupSectionId } from '../hooks/useCivicRouter';
 import type { LiveDdkIndex } from '../types/catalog';
 import { GENERAL_AI_QUESTIONS } from '../utils/aiQuestions';
@@ -37,7 +38,7 @@ export function DashboardsIndexView({
 }: DashboardsIndexViewProps) {
   const liveInsights = new Map(
     search.insights
-      .filter((insight) => insight.dataSource === 'live')
+      .filter(isDashboardLoaded)
       .map((insight) => [insight.id, insight])
   );
 

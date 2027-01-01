@@ -95,7 +95,7 @@ const SAMPLE_LIVESTOCK = [
   {
     county_geo_key: '19163', census_year: 2022, state_fips: '19', county_name: 'SCOTT', species: 'broilers',
     metric_code: 'sales_head', large_tier_threshold_desc: '100,000+ broilers', value_num: null, value_sentinel: 'D',
-    is_suppressed: true, bounds_lb: 45_000, bounds_ub: 88_000,
+    is_suppressed: true, is_derived_bound: true, bounds_lb: 45_000, bounds_ub: 88_000,
   },
 ];
 
@@ -136,9 +136,12 @@ test('transformUsdaFoodHousing deduplicates multi-snapshot RD rows, classifies 2
   // Pivoted livestock table pairs published large_tier_head_share_pct with inventory_head & (D) headcount bounds.
   const sioux = out.tables[1].rows.find((r) => r.cells.county === 'Sioux');
   assert.equal(sioux?.cells.share, '94.2%');
+  assert.equal(out.supportingCharts?.[0].id, 'usda-livestock-chart');
+  assert.equal(sioux?.cells.basis, 'Inventory on census day');
   assert.equal(sioux?.cells.head, '1,240,000 head');
   assert.equal(sioux?.cells.threshold, '1,000+ head');
   const scott = out.tables[1].rows.find((r) => r.cells.county === 'Scott');
+  assert.equal(scott?.cells.basis, 'Sold during year');
   assert.equal(scott?.cells.share, 'Withheld for privacy (D)');
   assert.equal(scott?.cells.head, 'Withheld for privacy (D)');
   assert.equal(scott?.cells.bounds, '[45,000, 88,000] head');
@@ -157,6 +160,7 @@ test('zero-property cohorts omit tableFilter and partial publishes never emit em
     exitRows: [], activeRows: SAMPLE_ACTIVE, tenantRows: [], livestockRows: [], suppressionRows: [],
   });
   assert.equal(activeOnly.dataSource, 'live');
+  assert.deepEqual(activeOnly.stats.map((item) => item.key), ['farmworker-housing']);
   assert.ok(activeOnly.comparisonChart.points.length > 0);
   assert.doesNotThrow(() => withCardFigures(activeOnly));
 
@@ -191,6 +195,19 @@ test('explorer transforms dedupe snapshots, index corporate managers for Appears
 
   const livestockRows = transformLivestockExplorerRows(SAMPLE_LIVESTOCK, SAMPLE_SUPPRESSION);
   assert.equal(livestockRows.length, 2);
+  const redacted = transformLivestockExplorerRows([
+    { ...SAMPLE_LIVESTOCK[0], value_sentinel: '(D)' },
+    { ...SAMPLE_LIVESTOCK[1], value_sentinel: '(Z)' },
+  ], []);
+  assert.equal(redacted[0].cells.head, 'Withheld for privacy (D)');
+  assert.equal(redacted[0].sortValues?.share, undefined);
+  const [poultry] = transformLivestockExplorerRows([
+    { ...SAMPLE_LIVESTOCK[2], is_derived_bound: false },
+    { ...SAMPLE_LIVESTOCK[2], metric_code: 'inventory_head', is_suppressed: false, value_sentinel: 'numeric', value_num: 45 },
+  ], []);
+  assert.equal(poultry.cells.basis, 'Sold during year');
+  assert.equal(poultry.cells.head, 'Withheld for privacy (D)');
+  assert.equal(poultry.cells.bounds, 'Bounds unavailable');
   assert.equal(livestockRows[0].sortValues?.share, 94.2);
   assert.equal(livestockRows[0].sortValues?.head, 1_240_000);
   assert.equal(livestockRows[1].sortValues?.share, undefined);
@@ -202,12 +219,12 @@ test('explorer transforms dedupe snapshots, index corporate managers for Appears
     {
       county_geo_key: '19119', census_year: 2022, state_fips: '19', county_name: 'LYON', species: 'hogs_pigs',
       metric_code: 'inventory_head', large_tier_threshold_desc: '1,000+ head', value_num: null, value_sentinel: 'D',
-      is_suppressed: true, bounds_lb: 120_000, bounds_ub: 240_000,
+      is_suppressed: true, is_derived_bound: true, bounds_lb: 120_000, bounds_ub: 240_000,
     },
     {
       county_geo_key: '19119', census_year: 2022, state_fips: '19', county_name: 'LYON', species: 'hogs_pigs',
       metric_code: 'sales_head', large_tier_threshold_desc: null, value_num: null, value_sentinel: 'D',
-      is_suppressed: true, bounds_lb: null, bounds_ub: null,
+      is_suppressed: true, is_derived_bound: true, bounds_lb: null, bounds_ub: null,
     },
   ], SAMPLE_SUPPRESSION);
   assert.equal(hogPrecedence.length, 1);

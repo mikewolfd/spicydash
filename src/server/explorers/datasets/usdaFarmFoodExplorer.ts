@@ -1,4 +1,5 @@
 /** Tabbed explorer for USDA crop insurance subsidies, monthly SNAP food aid and county farm profiles. */
+import { USDA_FARM_FOOD_NOTES, USDA_LIMITS } from '../../../data/sources/usdaSources.ts';
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import { asOptionalNumber as optNum, asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
@@ -7,8 +8,8 @@ import { postalAreaName } from '../../placeNames.ts';
 import { fmtReportedCount, fmtReportedUsd, NOT_REPORTED } from '../../reportedText.ts';
 import {
   COA_COUNTY_CORE_COLS, COA_COUNTY_CORE_TABLE, formatCoaMetricCell, hasManifestTable, maxNumber,
-  numericCoaValue, RMA_SUMMARY_COLS, RMA_SUMMARY_TABLE, SNAP_MONTHLY_COLS, SNAP_MONTHLY_TABLE,
-  stateAbbrFromFips, statePlaceDestination, USDA_FARM_FOOD_NOTES,
+  LAST_SETTLED_CROP_YEAR, numericCoaValue, rmaDisplayYear, rmaLossRatio, RMA_SUMMARY_COLS, RMA_SUMMARY_TABLE, SNAP_MONTHLY_COLS, SNAP_MONTHLY_TABLE,
+  stateAbbrFromFips, statePlaceDestination,
 } from '../../usdaFarmFood.ts';
 import {
   readExplorerSliceRows, reportedSortValues, topFilterOptions,
@@ -21,41 +22,48 @@ export const USDA_FARM_FOOD_TABS: DashboardExplorerTab[] = [
   { id: 'counties', label: 'County farm profiles', sourceTable: COA_COUNTY_CORE_TABLE },
 ];
 
-const TITLE = 'Farm subsidies, crop insurance and food aid';
+const TITLE = 'Federal crop insurance and food aid';
 const COUNTY_METRICS = new Set([
-  'farm_operations_count', 'land_in_farms_acres', 'macdonald_midpoint_acres', 'market_value_sold_total_usd', 'govt_payments_total_usd',
+  'farm_operations_count', 'land_in_farms_acres', 'macdonald_midpoint_acres', 'market_value_sold_total_usd',
 ]);
 
 export function transformRmaSubsidyExplorerRows(raw: readonly Record<string, unknown>[]): ExplorerRow[] {
-  const latestYear = maxNumber(raw, (r) => optNum(r.commodity_year));
-  const recent = latestYear > 0 ? raw.filter((r) => optNum(r.commodity_year) === latestYear) : [...raw];
+  const latestYear = rmaDisplayYear(raw);
+  const recent = raw.filter((r) => optNum(r.commodity_year) === latestYear);
   return recent
     .filter((r) => r.is_residual_all_other_county !== true && !s(r.county_fips).endsWith('999'))
-    .map((r, idx): { row: ExplorerRow; subsidy: number } => {
+    .map((r): { row: ExplorerRow; subsidy: number } => {
       const stateAbbr = s(r.state_abbr).toUpperCase();
       const subsidy = optNum(r.subsidy_amount_usd) ?? 0;
       const indemnity = optNum(r.indemnity_amount_usd);
       const acres = optNum(r.insured_acres);
-      const lossRatio = optNum(r.loss_ratio_5yr_rolling);
-      const year = optNum(r.commodity_year);
+      const year = latestYear;
+      const preliminary = year > LAST_SETTLED_CROP_YEAR;
+      const liability = optNum(r.total_liability_usd);
+      const producerPremium = optNum(r.producer_paid_premium_usd);
+      const lossRatio = rmaLossRatio(r);
+      const difference = liability !== null && producerPremium !== null && indemnity !== null && lossRatio !== null
+        ? indemnity - producerPremium : null;
       const dest = statePlaceDestination(stateAbbr);
       return {
         subsidy,
         row: {
-          id: `rma-exp-${s(r.county_fips)}-${year ?? idx}`,
+          id: `rma-exp-${s(r.county_fips)}-${year}`,
           _filterVal: stateAbbr || NOT_REPORTED,
           cells: {
             county: normalizeDisplayName(s(r.county_name)) || s(r.county_fips),
             state: stateAbbr ? postalAreaName(stateAbbr) : NOT_REPORTED,
-            year: year ? String(year) : NOT_REPORTED,
+            year: String(year), settlement: preliminary ? 'Preliminary' : 'Settled',
             subsidy: fmtReportedUsd(r.subsidy_amount_usd),
             indemnity: fmtReportedUsd(indemnity),
+            liability: fmtReportedUsd(liability), producerPremium: fmtReportedUsd(producerPremium),
+            indemnity_minus_producer_premium: fmtReportedUsd(difference),
             acres: acres === null ? 'Not measured in acres' : Math.round(acres).toLocaleString('en-US'),
             lossRatio: lossRatio === null ? NOT_REPORTED : lossRatio.toFixed(2),
-            cause: normalizeDisplayName(s(r.top_cause_of_loss_desc)) || NOT_REPORTED,
+            cause: preliminary ? 'Preliminary' : normalizeDisplayName(s(r.top_cause_of_loss_desc)) || NOT_REPORTED,
           },
           ...(dest ? { cellDestinations: { state: dest } } : {}),
-          sortValues: reportedSortValues({ subsidy, indemnity, acres, lossRatio, year }),
+          sortValues: reportedSortValues({ subsidy, indemnity, liability, producerPremium, indemnity_minus_producer_premium: difference, acres, lossRatio, year }),
         },
       };
     })
@@ -99,11 +107,9 @@ export function transformSnapMonthlyExplorerRows(raw: readonly Record<string, un
 }
 
 export function transformCoaCountyExplorerRows(raw: readonly Record<string, unknown>[]): ExplorerRow[] {
-  const filtered = raw.filter((r) => COUNTY_METRICS.has(s(r.metric_code)));
-  const latestYear = maxNumber(filtered, (r) => optNum(r.census_year));
+  const filtered = raw.filter((r) => optNum(r.census_year) === 2022 && COUNTY_METRICS.has(s(r.metric_code)));
   const grouped = new Map<string, { meta: Record<string, unknown>; m: Record<string, Record<string, unknown>> }>();
   for (const r of filtered) {
-    if (latestYear > 0 && optNum(r.census_year) !== latestYear) continue;
     const key = s(r.county_geo_key);
     if (!key) continue;
     const entry = grouped.get(key) ?? { meta: r, m: {} };
@@ -161,7 +167,6 @@ export async function loadUsdaFarmFoodExplorer(ctx: ExplorerLoaderContext): Prom
     };
   }
   if (tab === 'counties') {
-    let latestYear = 0;
     let scanned = 0;
     const kept: Record<string, unknown>[] = [];
     if (hasManifestTable(ctx.manifest, COA_COUNTY_CORE_TABLE)) {
@@ -169,22 +174,18 @@ export async function loadUsdaFarmFoodExplorer(ctx: ExplorerLoaderContext): Prom
         scanned += batch.length;
         for (const r of batch) {
           if (!COUNTY_METRICS.has(s(r.metric_code))) continue;
-          const yr = optNum(r.census_year) ?? 0;
-          if (yr < latestYear) continue;
-          if (yr > latestYear) { latestYear = yr; kept.length = 0; }
-          kept.push(r);
+          if (optNum(r.census_year) === 2022) kept.push(r);
         }
       });
     }
     const rows = transformCoaCountyExplorerRows(kept);
-    const yearLabel = latestYear > 0 ? String(latestYear) : 'Latest';
     return {
-      title: TITLE, subtitle: `${yearLabel} Census of Agriculture farms, farmland, MacDonald midpoint size and sales by county.`,
+      title: TITLE, subtitle: '2022 Census of Agriculture farm counts, acres, midpoint farm size and sales by county.',
       searchPlaceholder: 'Search a county or state…', sourceTable: COA_COUNTY_CORE_TABLE, tabs: USDA_FARM_FOOD_TABS,
       activeTab: 'counties', filterLabel: 'State', filterOptions: topFilterOptions(rows.map((r) => r._filterVal ?? ''), 60),
       sourceTotalRows: ctx.tableCount(COA_COUNTY_CORE_TABLE) ?? 0, scannedRows: scanned, rows,
       scopeNote: kept.length === 0 ? 'Census of Agriculture county profiles are pending publication in this data release.'
-        : 'Values marked (D) are withheld for privacy and never counted as zero. Alaska agricultural areas and Puerto Rico agricultural regions are kept separate from Census county codes.',
+        : `${USDA_LIMITS.baseline} USDA withholds (D) for privacy. Alaska and Puerto Rico use separate agricultural areas.`,
       columns: [
         { key: 'county', label: 'County or ag area' }, { key: 'state', label: 'State' },
         { key: 'farms', label: 'Farms', align: 'right', mono: true }, { key: 'acres', label: 'Land in farms', align: 'right', mono: true },
@@ -192,20 +193,35 @@ export async function loadUsdaFarmFoodExplorer(ctx: ExplorerLoaderContext): Prom
       ],
     };
   }
-  const raw = hasManifestTable(ctx.manifest, RMA_SUMMARY_TABLE)
-    ? await readExplorerSliceRows(ctx.manifest, RMA_SUMMARY_TABLE, RMA_SUMMARY_COLS, 25_000, 25_000) : [];
+  const raw: Record<string, unknown>[] = [];
+  let selectedYear = 0;
+  let scannedRows = 0;
+  if (hasManifestTable(ctx.manifest, RMA_SUMMARY_TABLE)) {
+    // A tail sample could exclude entire counties or the last settled year.
+    await scanReleaseTable(ctx.manifest, RMA_SUMMARY_TABLE, RMA_SUMMARY_COLS, (batch) => {
+      scannedRows += batch.length;
+      const year = rmaDisplayYear(batch, selectedYear);
+      if (year !== selectedYear) raw.length = 0;
+      selectedYear = year;
+      for (const row of batch) if (optNum(row.commodity_year) === year) raw.push(row);
+    }, undefined, ['total_liability_usd']);
+  }
   const rows = transformRmaSubsidyExplorerRows(raw);
   return {
-    title: TITLE, subtitle: 'Latest reinsurance year county federal crop insurance subsidies, indemnities and insured acres.',
+    title: TITLE, subtitle: 'County crop insurance for the latest settled year available. Open years are marked preliminary.',
     searchPlaceholder: 'Search a county, state or weather cause…', sourceTable: RMA_SUMMARY_TABLE, tabs: USDA_FARM_FOOD_TABS,
     activeTab: 'subsidies', filterLabel: 'State', filterOptions: topFilterOptions(rows.map((r) => r._filterVal ?? ''), 60),
-    sourceTotalRows: ctx.tableCount(RMA_SUMMARY_TABLE) ?? 0, scannedRows: raw.length, rows,
+    sourceTotalRows: ctx.tableCount(RMA_SUMMARY_TABLE) ?? 0, scannedRows, rows,
     scopeNote: raw.length === 0 ? 'Crop insurance county summaries are pending publication in this data release.'
-      : `${USDA_FARM_FOOD_NOTES.acres} ${USDA_FARM_FOOD_NOTES.residual}`,
+      : `${USDA_FARM_FOOD_NOTES.settlement} ${USDA_FARM_FOOD_NOTES.losses} Claims minus producer premiums omit crop damage and costs, so they cannot measure profit. ${USDA_FARM_FOOD_NOTES.acres} ${USDA_FARM_FOOD_NOTES.residual}`,
     columns: [
       { key: 'county', label: 'County' }, { key: 'state', label: 'State' }, { key: 'year', label: 'Year', mono: true },
+      { key: 'settlement', label: 'Crop year status' },
       { key: 'subsidy', label: 'Federal subsidy', align: 'right', mono: true }, { key: 'indemnity', label: 'Indemnities', align: 'right', mono: true },
-      { key: 'acres', label: 'Insured acres', align: 'right', mono: true }, { key: 'lossRatio', label: '5-yr loss ratio', align: 'right', mono: true },
+      { key: 'liability', label: 'Total liability', align: 'right', mono: true },
+      { key: 'producerPremium', label: 'Producer-paid premium', align: 'right', mono: true },
+      { key: 'indemnity_minus_producer_premium', label: 'Indemnity minus producer premium', align: 'right', mono: true },
+      { key: 'acres', label: 'Insured acres', align: 'right', mono: true }, { key: 'lossRatio', label: 'Loss ratio', align: 'right', mono: true },
       { key: 'cause', label: 'Top cause of loss' },
     ],
   };

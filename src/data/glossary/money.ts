@@ -243,12 +243,12 @@ export const MONEY_TERMS: GlossaryEntry[] = [
   },
   {
     term: 'Section 515',
-    definition: 'A USDA Rural Development direct-loan program financing affordable rural rental apartments, alongside Section 514 farmworker housing. Affordability limits end when loans mature unless renewed.',
+    definition: 'USDA lends money for rural rental homes under Section 515 and farmworker housing under Section 514. Rent limits and rental assistance may continue after loan payoff.',
     forms: ['Section 514'],
   },
   {
     term: 'Crop insurance subsidy',
-    definition: 'The taxpayer-funded share of a farmer’s federal crop insurance premium paid by the USDA Risk Management Agency, separate from disaster indemnities paid after a loss.',
+    definition: 'The taxpayer-funded share of a farmer’s federal crop insurance premium paid by the USDA Risk Management Agency, separate from a claim payment for a covered crop loss.',
     forms: ['crop insurance subsidies'],
   },
   {

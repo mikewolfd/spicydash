@@ -146,6 +146,36 @@ describe('page parts', () => {
     assert.doesNotMatch(document.body.textContent ?? '', /insight-gao-recommendation/);
   });
 
+  it('opens the selected USDA subject without carrying filters between programs', async () => {
+    const { render, fireEvent } = await import('@testing-library/react');
+    const { InsightDashboardView } = await import('./InsightDashboardView');
+    globalThis.fetch = (async () => mockJsonResponse({ error: 'not used' }, 503)) as typeof fetch;
+    for (const [slug, sections] of [
+      ['farm-subsidies-and-food-access', [['Crop insurance by county', 'subsidies'], ['Food aid by state', 'snap']]],
+      ['food-chain-and-rural-housing', [['Rural housing preservation', 'housing-exits'], ['Livestock concentration', 'livestock']]],
+    ] as const) {
+      const insight = PUBLISHED_DASHBOARDS.find((item) => item.id === slug);
+      assert.ok(insight);
+      const opened: unknown[] = [];
+      const view = render(
+        <InsightDashboardView
+          insight={insight}
+          explorer={{ query: 'previous search', filter: 'IA', page: 3 }}
+          onExplore={(request) => opened.push(request)}
+          onSubmitSearch={() => undefined}
+          onOpenCatalogDrawer={() => undefined}
+          liveDdkIndex={null}
+        />
+      );
+      for (const [title, tab] of sections) {
+        assert.ok(view.getByRole('region', { name: title }));
+        fireEvent.click(view.getByRole('button', { name: `Explore ${title}` }));
+        assert.deepEqual(opened.at(-1), { tab, query: '', filter: 'all', page: 1 });
+      }
+      view.unmount();
+    }
+  });
+
   it('keeps tables without a chart behind "Show the data", and does not re-add the print listener', async () => {
     const { render, screen, fireEvent } = await import('@testing-library/react');
     const { InsightDashboardView } = await import('./InsightDashboardView');

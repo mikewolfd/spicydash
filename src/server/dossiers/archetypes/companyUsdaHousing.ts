@@ -108,7 +108,7 @@ export function buildCompanyUsdaHousing(
         { key: 'property', label: 'Property' }, { key: 'location', label: 'Location' },
         { key: 'program', label: 'Program', mono: true }, { key: 'role', label: 'Listed role' },
         { key: 'units', label: 'Units', align: 'right', mono: true },
-        { key: 'raUnits', label: 'Rental assistance', align: 'right', mono: true },
+        { key: 'raUnits', label: 'Units authorized for rental assistance', align: 'right', mono: true },
         { key: 'status', label: 'Financing status' },
       ],
       rows: eligible.slice(0, MAX_ROWS_SHOWN).map((r, idx) => {
