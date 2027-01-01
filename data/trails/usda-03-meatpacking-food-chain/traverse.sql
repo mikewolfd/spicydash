@@ -1,4 +1,4 @@
--- Trail USDA-03 · Meatpacking federal procurement, lobbying and chemical releases
+-- Trail USDA-03 · Meatpacking federal procurement, lobbying and chemical releases (FSIS MPI, OSHA and WHD pending)
 -- Pending: USDA Food Safety and Inspection Service meat, poultry and egg
 -- inspection directory (FSIS MPI), Occupational Safety and Health Administration
 -- (OSHA) inspections and Wage and Hour Division (WHD) cases. This cannot

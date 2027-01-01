@@ -170,7 +170,7 @@ const FACILITY_OWNERS = ask(
 );
 const CROP_INSURANCE_LOSSES = ask(
   'Which counties had the largest crop insurance premium subsidies in the last settled year?',
-  'Use "usda-rma-county-year-summary". Use settled years through 2024 and exclude county code 999. Count only acreage policies for insured acres. Never sum monthly losses across causes or months.'
+  'Use "usda-rma-county-year-summary". Use years marked settled. If the flag is missing, use years through 2024. Exclude county code 999. Count only acreage policies for insured acres. Never sum monthly losses across causes or months.'
 );
 const SNAP_AND_STORES = ask(
   'How much SNAP aid did each state report last month, and how many stores can accept SNAP now?',
@@ -182,7 +182,7 @@ const RURAL_HOUSING_EXITS = ask(
 );
 const LIVESTOCK_BOUNDS = ask(
   'Where is large-tier livestock production most concentrated, and how many counties are withheld for privacy?',
-  'Use "usda-coa-livestock-concentration" with "usda-coa-suppression-ledger". Keep withheld (D) values blank. Report ranges and state withholding rates. Separate poultry sales from inventory. Census farm sizes cannot identify permitted facilities.'
+  'Use "usda-coa-livestock-concentration" with "usda-coa-suppression-ledger". Keep withheld (D) values blank. Report ranges and state withholding rates. Separate annual broiler sales from census-day inventory for other species, including turkeys. Census farm sizes cannot identify permitted facilities.'
 );
 
 /**

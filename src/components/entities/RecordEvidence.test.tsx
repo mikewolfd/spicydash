@@ -136,6 +136,7 @@ describe('public record safeguards', () => {
       assert.equal(coverageNote?.label, expected.get(slug));
       if (slug === 'farm-subsidies-and-food-access') {
         assert.match(markup, /role="note".*Title I .*ARC.*PLC.*Title II.*disaster aid/);
+        assert.doesNotMatch(markup, /aria-live/);
       }
       if (!expected.has(slug)) assert.equal(markup, '', slug);
     }

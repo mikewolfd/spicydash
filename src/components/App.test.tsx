@@ -211,6 +211,11 @@ describe('App', () => {
     const headline = await screen.findByText('FY 2025 federal spending totaled $7.01T');
     assert.equal(headline.closest('a')?.getAttribute('href'), '#/dashboard/federal-budget');
     assert.ok(screen.queryByText('Largest group') === null);
+    const farm = screen.getByRole('heading', { name: 'Federal crop insurance and food aid' }).closest('a');
+    assert.ok(farm);
+    assert.match(farm.textContent ?? '', /Farm coverage is limited to federal crop insurance/);
+    assert.doesNotMatch(farm.textContent ?? '', /Agriculture Risk Coverage/);
+    assert.ok(farm.querySelector('a, button, [role="note"], [aria-live]') === null);
   });
 
   it('moves focus to a dashboard group and keeps it in the address', async () => {

@@ -195,13 +195,14 @@ export function buildDashboardTruthCases(
       },
       truth: async (source) => {
         if (source.hasTable && !(await source.hasTable('usda_rma_county_year_summary'))) return 'pending';
-        const rows = await source.rows('usda_rma_county_year_summary', ['commodity_year', 'subsidy_amount_usd']);
+        const rows = await source.rows('usda_rma_county_year_summary', ['commodity_year', 'subsidy_amount_usd', 'is_settled_crop_year']);
         let latest = 0;
         let settled = 0;
         for (const r of rows) {
           const y = Number(r.commodity_year);
           if (y > latest) latest = y;
-          if (y <= 2024 && y > settled) settled = y;
+          const isSettled = typeof r.is_settled_crop_year === 'boolean' ? r.is_settled_crop_year : y <= 2024;
+          if (isSettled && y > settled) settled = y;
         }
         const year = settled || latest;
         return rows.filter((r) => Number(r.commodity_year) === year).reduce((sum, r) => sum + Number(r.subsidy_amount_usd ?? 0), 0);

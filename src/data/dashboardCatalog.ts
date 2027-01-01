@@ -146,7 +146,7 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
       scopeText: 'This page excludes Farm Service Agency (FSA) Title I payments for Agriculture Risk Coverage (ARC) and Price Loss Coverage (PLC), Title II conservation payments and ad hoc disaster aid.',
     },
     sections: [
-      { title: 'Crop insurance by county', tab: 'subsidies', description: 'Federal subsidies pay part of a producer’s premium. Insurers pay claims for covered crop losses. Crop years 2025–2026 are preliminary.' },
+      { title: 'Crop insurance by county', tab: 'subsidies', description: 'Federal subsidies pay part of a producer’s premium. Insurers pay claims for covered crop losses. Treat 2025–2026 as preliminary unless USDA marks the crop year settled.' },
       { title: 'Food aid by state', tab: 'snap', description: 'The Supplemental Nutrition Assistance Program (SNAP) helps households buy groceries. State monthly totals cannot tell you how much a county received.' },
     ],
     primaryLegacyId: 'insight-usda-farm-food',

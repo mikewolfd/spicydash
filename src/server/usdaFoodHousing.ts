@@ -211,10 +211,11 @@ export function pivotLivestockByCountySpecies(
     const geoKey = s(r.county_geo_key);
     const species = s(r.species).toLowerCase();
     if (!geoKey || !species) continue;
-    const g = groups.get(`${geoKey}::${species}`) ?? { meta: r, threshold: '' };
     const code = s(r.metric_code);
+    if (code !== 'large_tier_head_share_pct' && code !== (species === 'broilers' ? 'sales_head' : 'inventory_head')) continue;
+    const g = groups.get(`${geoKey}::${species}`) ?? { meta: r, threshold: '' };
     if (code === 'large_tier_head_share_pct') g.shareRow = r;
-    else if (code === (species === 'broilers' || species === 'turkeys' ? 'sales_head' : 'inventory_head')) g.headRow = r;
+    else g.headRow = r;
     if (!g.threshold && s(r.large_tier_threshold_desc)) g.threshold = s(r.large_tier_threshold_desc);
     groups.set(`${geoKey}::${species}`, g);
   }
@@ -234,7 +235,7 @@ export function pivotLivestockByCountySpecies(
       sharePct, shareCell: sharePct !== null ? `${sharePct.toFixed(1)}%` : headSup || shareSup ? 'Withheld for privacy (D)' : NOT_REPORTED,
       headCount, headCell: headSup ? 'Withheld for privacy (D)' : headCount !== null ? `${Math.round(headCount).toLocaleString('en-US')} head` : NOT_REPORTED,
       boundsCell: hasBounds ? `[${Math.round(lb).toLocaleString('en-US')}, ${Math.round(ub).toLocaleString('en-US')}] head` : headSup ? 'Bounds unavailable' : headCount === null ? NOT_REPORTED : 'Published',
-      countWithheld: headSup, countBasis: species === 'broilers' || species === 'turkeys' ? 'Sold during year' : 'Inventory on census day',
+      countWithheld: headSup, countBasis: species === 'broilers' ? 'Sold during year' : 'Inventory on census day',
       suppressedCountySharePct: supPct, suppressedCountyShare: supPct === null ? NOT_REPORTED : `${supPct.toFixed(1)}% of counties`,
     };
   }).sort((a, b) => (b.sharePct ?? -1) - (a.sharePct ?? -1) || a.county.localeCompare(b.county));

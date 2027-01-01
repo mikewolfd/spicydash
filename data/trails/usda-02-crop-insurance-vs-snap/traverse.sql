@@ -3,8 +3,9 @@
 -- Do not divide one by the other or allocate state benefits to counties.
 -- USDA Risk Management Agency (RMA) premium subsidies exclude Farm Service Agency
 -- Title I ARC/PLC payments, Title II conservation and ad hoc disaster aid.
--- Crop years 2025–2026 remain open. Never sum monthly cause_of_loss_monthly
--- figures across perils or months. Only the annual summary supplies the ratio.
+-- Use RMA's settlement flag. Without it, treat 2025–2026 and later crop
+-- years as preliminary. Never add cause_of_loss_monthly across perils or
+-- months. Only the annual summary supplies the ratio.
 -- Standalone DuckDB example. The site does not execute this file.
 LOAD httpfs;
 
@@ -26,12 +27,17 @@ SET VARIABLE snap_urls = (
 
 -- 1. Named counties. The dollar difference ignores crop damage, revenue and
 -- production costs. It cannot measure farm profit. Liability is coverage at risk.
-WITH annual AS (
+-- Older files lack the flag. The empty branch adds a nullable column
+-- by name without adding rows, even if every file predates the flag.
+WITH rma AS (
+  SELECT * FROM read_parquet(getvariable('rma_urls'), union_by_name = true)
+  UNION ALL BY NAME SELECT NULL::BOOLEAN AS is_settled_crop_year WHERE FALSE
+), annual AS (
   SELECT county_fips, county_name, state_abbr, commodity_year,
-         commodity_year <= 2024 AS is_settled_crop_year,
-         subsidy_amount_usd, total_liability_usd, producer_paid_premium_usd,
+         coalesce(is_settled_crop_year, commodity_year <= 2024) AS is_settled_crop_year,
+         subsidy_amount_usd, liability_amount_usd, producer_paid_premium_usd,
          total_premium_usd, indemnity_amount_usd
-  FROM read_parquet(getvariable('rma_urls'))
+  FROM rma
   WHERE NOT is_residual_all_other_county AND right(county_fips, 3) <> '999'
 ), history AS (
   SELECT *,
@@ -46,9 +52,9 @@ WITH annual AS (
 )
 SELECT state_abbr, county_fips, county_name, commodity_year,
        CASE WHEN is_settled_crop_year THEN 'settled' ELSE 'preliminary' END AS settlement_status,
-       subsidy_amount_usd, total_liability_usd, producer_paid_premium_usd,
+       subsidy_amount_usd, liability_amount_usd, producer_paid_premium_usd,
        total_premium_usd, indemnity_amount_usd,
-       CASE WHEN is_settled_crop_year AND total_premium_usd > 0 AND total_liability_usd IS NOT NULL
+       CASE WHEN is_settled_crop_year AND total_premium_usd > 0 AND liability_amount_usd IS NOT NULL
             THEN indemnity_amount_usd - producer_paid_premium_usd END AS indemnity_minus_producer_premium,
        CASE WHEN is_settled_crop_year AND total_premium_usd > 0
             THEN indemnity_amount_usd / total_premium_usd END AS loss_ratio,

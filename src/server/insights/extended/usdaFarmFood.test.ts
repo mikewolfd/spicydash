@@ -16,7 +16,7 @@ import {
 import { assembleAllDashboards, assembleDashboard } from '../../liveInsightsService.ts';
 import { countDegradedReads } from '../../logger.ts';
 import type { CatalogManifestCache } from '../../manifestService.ts';
-import { maxNumber, rmaDisplayYear, summarizeCoaSuppression, summarizeRmaSubsidies, summarizeSnapMonthly } from '../../usdaFarmFood.ts';
+import { maxNumber, rmaDisplayPeriod, RMA_SUMMARY_COLS, summarizeCoaSuppression, summarizeRmaSubsidies, summarizeSnapMonthly } from '../../usdaFarmFood.ts';
 import { getRequiredLegacyIdsForSlug } from '../mergedInsights.ts';
 import { buildExtendedLiveInsight } from './registry.ts';
 import { buildUsdaFarmFoodInsight, transformUsdaFarmFood } from './usdaFarmFood.ts';
@@ -149,11 +149,12 @@ test('maxNumber and summarizeRmaSubsidies handle 150,000 rows without V8 argumen
 test('the county explorer pairs the difference with liability, premiums and the actuarial ratio only for settled years', () => {
   const settled = {
     county_fips: '19163', commodity_year: 2024, state_abbr: 'IA', county_name: 'SCOTT',
-    total_liability_usd: 750, indemnity_amount_usd: 30, producer_paid_premium_usd: 20, total_premium_usd: 50,
+    liability_amount_usd: 750, indemnity_amount_usd: 30, producer_paid_premium_usd: 20, total_premium_usd: 50,
   };
   const open = { ...settled, commodity_year: 2026 };
-  assert.equal(rmaDisplayYear([open], rmaDisplayYear([settled])), 2024);
-  assert.equal(rmaDisplayYear([settled], rmaDisplayYear([open])), 2024);
+  assert.ok(RMA_SUMMARY_COLS.includes('liability_amount_usd'));
+  assert.equal(rmaDisplayPeriod([open], rmaDisplayPeriod([settled])).year, 2024);
+  assert.equal(rmaDisplayPeriod([settled], rmaDisplayPeriod([open])).year, 2024);
   const [row] = transformRmaSubsidyExplorerRows([open, settled]);
   assert.equal(row.cells.year, '2024');
   assert.equal(row.cells.settlement, 'Settled');
@@ -161,11 +162,45 @@ test('the county explorer pairs the difference with liability, premiums and the 
   assert.equal(row.sortValues?.producerPremium, 20);
   assert.equal(row.sortValues?.lossRatio, 0.6);
   assert.equal(row.sortValues?.indemnity_minus_producer_premium, 10);
-  for (const incomplete of [open, { ...settled, total_premium_usd: 0 }, { ...settled, total_liability_usd: null }]) {
+  for (const incomplete of [open, { ...settled, total_premium_usd: 0 }, { ...settled, liability_amount_usd: null }]) {
     const [hidden] = transformRmaSubsidyExplorerRows([incomplete]);
     assert.equal(hidden.cells.indemnity_minus_producer_premium, 'Not reported');
     assert.equal(hidden.sortValues?.indemnity_minus_producer_premium, undefined);
   }
+});
+
+test('producer settlement flags override the cutoff in both directions across batches', async () => {
+  const older = {
+    commodity_year: 2024, county_fips: '19163', state_abbr: 'IA', is_settled_crop_year: false,
+    subsidy_amount_usd: 30, liability_amount_usd: 750, indemnity_amount_usd: 30,
+    producer_paid_premium_usd: 20, total_premium_usd: 50,
+  };
+  const settled = { ...older, commodity_year: 2025, is_settled_crop_year: true, subsidy_amount_usd: 45 };
+  const open = { ...older, commodity_year: 2026, is_settled_crop_year: null };
+  const rows = [older, settled, open];
+  assert.deepEqual(rmaDisplayPeriod([open], rmaDisplayPeriod([settled])), { year: 2025, settled: true });
+  assert.deepEqual(rmaDisplayPeriod([open], rmaDisplayPeriod([older])), { year: 2026, settled: false });
+  const summary = summarizeRmaSubsidies(rows);
+  assert.equal(summary?.latestYear, 2025);
+  assert.equal(summary?.preliminary, false);
+  assert.equal(summary?.topCounties[0].lossRatio, 0.6);
+  assert.equal(summarizeRmaSubsidies([older])?.preliminary, true);
+  const [reported] = transformRmaSubsidyExplorerRows(rows);
+  assert.equal(reported.cells.settlement, 'Settled');
+  assert.equal(reported.sortValues?.indemnity_minus_producer_premium, 10);
+  const [withheld] = transformRmaSubsidyExplorerRows([older]);
+  assert.equal(withheld.cells.settlement, 'Preliminary');
+  assert.equal(withheld.sortValues?.lossRatio, undefined);
+  assert.equal(withheld.sortValues?.indemnity_minus_producer_premium, undefined);
+  const check = TRUTH_CASES.find((tc) => tc.covers === 'farm-subsidies-and-food-access');
+  assert.ok(check);
+  assert.equal(await check.truth({
+    rows: async (_table, columns) => {
+      assert.ok(columns.includes('is_settled_crop_year'));
+      return rows;
+    },
+    select: async () => [],
+  }), 45);
 });
 
 test('explorer transforms link states, enforce value_sentinel (D) across all sortValues, and pass IA-11/IA-13d checks', () => {

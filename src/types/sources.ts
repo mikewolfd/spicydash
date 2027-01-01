@@ -6,6 +6,8 @@ export interface SourceGuide {
   publisher: string;
   /** Left out when there is no single publisher. */
   officialUrl?: string;
+  /** Published references and dated findings, independent of the latest site figures. */
+  primarySources?: readonly { label: string; reference: string; url: string; note?: string }[];
   /** Subject group, shared with the dashboards. */
   groupId: string;
   /** What the source holds, in one or two sentences. */

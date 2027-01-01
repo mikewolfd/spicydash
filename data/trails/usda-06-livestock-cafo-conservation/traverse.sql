@@ -2,7 +2,8 @@
 -- National Agricultural Statistics Service (NASS) farm size brackets differ
 -- from the Large concentrated animal feeding operation (CAFO) thresholds in
 -- 40 CFR § 122.23(b)(4). Animal type, weight and waste handling matter.
--- Broiler and turkey sales over a year cannot measure point-in-time inventory.
+-- Broiler counts measure birds sold during the year. Cattle, hogs, layers
+-- and turkeys use inventory on census day. Keep those measures separate.
 --
 -- Live animal production (NAICS 112) is outside the ordinary EPCRA § 313
 -- Toxics Release Inventory industry list. The 2018 FARM Act covers a separate
@@ -45,7 +46,7 @@ WITH livestock AS (
 ), counts AS (
   SELECT *, withheld AND is_derived_bound AND bounds_lb >= 0 AND bounds_ub >= bounds_lb AS has_bounds
   FROM livestock
-  WHERE metric_code = CASE WHEN species IN ('broilers', 'turkeys') THEN 'sales_head' ELSE 'inventory_head' END
+  WHERE metric_code = CASE WHEN species = 'broilers' THEN 'sales_head' ELSE 'inventory_head' END
 ), shares AS (
   SELECT county_geo_key, census_year, species, large_tier_threshold_desc,
          CASE WHEN NOT withheld THEN value_num END AS large_tier_share_pct,

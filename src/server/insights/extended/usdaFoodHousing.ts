@@ -229,7 +229,7 @@ export function transformUsdaFoodHousing(
   return {
     ...base, releaseId, updatedDate, dataSource: 'live',
     cardHeadline: headline, cardSummary: `${headline}.`, stats, comparisonChart,
-    takeaways: housing ? HOUSING_TAKEAWAYS : [USDA_LIMITS.livestock],
+    takeaways: [...(housing ? HOUSING_TAKEAWAYS : []), ...(livestock.length ? [USDA_LIMITS.livestock] : [])],
     supportingCharts: housing && livestock.length ? [buildLivestockChart(livestock)].filter((chart) => chart.points.length) : [],
     tables: [
       ...(housing && housing.topExpiring.length > 0 ? [buildExpiringPropertiesTable(housing, input.exitCoverage)] : []),

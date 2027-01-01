@@ -37,7 +37,7 @@ export function Notice({
   return (
     <div
       role={effectiveRole}
-      aria-live={effectiveRole === 'alert' ? 'assertive' : 'polite'}
+      aria-live={effectiveRole === 'note' ? undefined : effectiveRole === 'alert' ? 'assertive' : 'polite'}
       className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-md border px-4 py-3 font-sans text-sm ${NOTICE_STYLES[tone]} ${className}`.trim()}
     >
       <div className="flex items-start gap-2.5 min-w-0">

@@ -81,8 +81,35 @@ describe('source pages', () => {
     assert.ok(screen.getByText('There are no documents for 1995 to 2024.'));
     assert.ok(screen.getByText('Newer copy waiting'));
     assert.ok(!screen.queryByText('federal_register_documents'));
+    assert.ok(!screen.queryByRole('region', { name: 'Primary sources' }));
     fireEvent.click(screen.getByRole('button', { name: /Show the data/, expanded: false }));
     assert.ok(screen.getByText('Catalog note: Daily issues.'));
+  });
+
+  it('keeps rural housing references and dated counts available without live figures', async () => {
+    globalThis.fetch = (async () => mockJsonResponse({ error: 'not published' }, 404)) as typeof fetch;
+    const { render, screen, within } = await import('@testing-library/react');
+    const guide = getSourceGuide('usda-rd-rural-housing');
+    assert.ok(guide);
+    render(
+      <SourceDetailView {...SEARCH} guide={guide} backLabel="Back" onBack={() => undefined} onGoHome={() => undefined} />
+    );
+    await screen.findByText('Could not load the figures for this source');
+    const sources = screen.getByRole('region', { name: 'Primary sources' });
+    const links = within(sources).getAllByRole('link');
+    assert.deepEqual(links.map((link) => link.getAttribute('href')), [
+      'https://www.govinfo.gov/content/pkg/USCODE-2024-title42/html/USCODE-2024-title42-chap8A-subchapIII-sec1485.htm',
+      'https://www.sc.egov.usda.gov/data/files/MFH_Section_515/ActiveProjects/USDA-RUR.PDF#page=2',
+      'https://www.sc.egov.usda.gov/data/files/MFH/USDA%20Multifamily%20Housing%20Program%20Exit%20Data_Data%20Dictionary-May%202023.pdf#page=2',
+    ]);
+    for (const link of links) {
+      assert.equal(link.getAttribute('target'), '_blank');
+      assert.equal(link.getAttribute('rel'), 'noopener noreferrer');
+    }
+    const [statute, active, exits] = within(sources).getAllByRole('listitem');
+    assert.match(statute.textContent ?? '', /42 U\.S\.C\. § 1485\(a\)/);
+    assert.match(active.textContent ?? '', /Public Data Dictionary, p\. 2 · April 2016.*December 17, 2026.*12,380.*395,556.*455 Section 514.*309,628.*773.*fewer than 11/);
+    assert.match(exits.textContent ?? '', /Program Exit Data Dictionary, p\. 2 · May 2023.*September 30, 2026.*12,372.*1,402.*2026–2030.*2,604.*2031–2035/);
   });
 
   it('offers a retry when the figures cannot be loaded, and keeps the limits', async () => {

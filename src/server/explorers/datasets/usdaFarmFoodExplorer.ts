@@ -8,7 +8,8 @@ import { postalAreaName } from '../../placeNames.ts';
 import { fmtReportedCount, fmtReportedUsd, NOT_REPORTED } from '../../reportedText.ts';
 import {
   COA_COUNTY_CORE_COLS, COA_COUNTY_CORE_TABLE, formatCoaMetricCell, hasManifestTable, maxNumber,
-  LAST_SETTLED_CROP_YEAR, numericCoaValue, rmaDisplayYear, rmaLossRatio, RMA_SUMMARY_COLS, RMA_SUMMARY_TABLE, SNAP_MONTHLY_COLS, SNAP_MONTHLY_TABLE,
+  isSettledCropYear, numericCoaValue, readRmaDisplayRows, rmaDisplayPeriod, rmaLossRatio, RMA_SUMMARY_TABLE,
+  SNAP_MONTHLY_COLS, SNAP_MONTHLY_TABLE,
   stateAbbrFromFips, statePlaceDestination,
 } from '../../usdaFarmFood.ts';
 import {
@@ -28,7 +29,7 @@ const COUNTY_METRICS = new Set([
 ]);
 
 export function transformRmaSubsidyExplorerRows(raw: readonly Record<string, unknown>[]): ExplorerRow[] {
-  const latestYear = rmaDisplayYear(raw);
+  const { year: latestYear } = rmaDisplayPeriod(raw);
   const recent = raw.filter((r) => optNum(r.commodity_year) === latestYear);
   return recent
     .filter((r) => r.is_residual_all_other_county !== true && !s(r.county_fips).endsWith('999'))
@@ -38,8 +39,8 @@ export function transformRmaSubsidyExplorerRows(raw: readonly Record<string, unk
       const indemnity = optNum(r.indemnity_amount_usd);
       const acres = optNum(r.insured_acres);
       const year = latestYear;
-      const preliminary = year > LAST_SETTLED_CROP_YEAR;
-      const liability = optNum(r.total_liability_usd);
+      const preliminary = !isSettledCropYear(r);
+      const liability = optNum(r.liability_amount_usd);
       const producerPremium = optNum(r.producer_paid_premium_usd);
       const lossRatio = rmaLossRatio(r);
       const difference = liability !== null && producerPremium !== null && indemnity !== null && lossRatio !== null
@@ -193,19 +194,7 @@ export async function loadUsdaFarmFoodExplorer(ctx: ExplorerLoaderContext): Prom
       ],
     };
   }
-  const raw: Record<string, unknown>[] = [];
-  let selectedYear = 0;
-  let scannedRows = 0;
-  if (hasManifestTable(ctx.manifest, RMA_SUMMARY_TABLE)) {
-    // A tail sample could exclude entire counties or the last settled year.
-    await scanReleaseTable(ctx.manifest, RMA_SUMMARY_TABLE, RMA_SUMMARY_COLS, (batch) => {
-      scannedRows += batch.length;
-      const year = rmaDisplayYear(batch, selectedYear);
-      if (year !== selectedYear) raw.length = 0;
-      selectedYear = year;
-      for (const row of batch) if (optNum(row.commodity_year) === year) raw.push(row);
-    }, undefined, ['total_liability_usd']);
-  }
+  const { rows: raw, scannedRows } = await readRmaDisplayRows(ctx.manifest);
   const rows = transformRmaSubsidyExplorerRows(raw);
   return {
     title: TITLE, subtitle: 'County crop insurance for the latest settled year available. Open years are marked preliminary.',

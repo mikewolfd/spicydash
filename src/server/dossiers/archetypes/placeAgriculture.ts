@@ -32,7 +32,7 @@ export const USDA_COA_STATE_SERIES: LookupTable = {
 };
 export const USDA_RMA_COUNTY_SUMMARY: LookupTable = {
   table: 'usda_rma_county_year_summary', keyColumn: 'county_fips', inKeyOrder: true, neverCopied: true, optional: true,
-  columns: [...RMA_SUMMARY_COLS, 'state_fips', 'county_geo_vintage', 'total_liability_usd'],
+  columns: [...RMA_SUMMARY_COLS, 'state_fips', 'county_geo_vintage'],
 };
 
 export interface PlaceAgricultureSection {

@@ -1,4 +1,11 @@
 -- Trail USDA-05 · Rural housing exits and community anchor fragility
+-- Section 515 rural rental loans, Housing Act of 1949, 42 U.S.C. § 1485(a)
+-- https://www.govinfo.gov/content/pkg/USCODE-2024-title42/html/USCODE-2024-title42-chap8A-subchapIII-sec1485.htm
+-- Rural Housing Service (RHS) Public Data Dictionary, April 2016, p. 2
+-- https://www.sc.egov.usda.gov/data/files/MFH_Section_515/ActiveProjects/USDA-RUR.PDF#page=2
+-- RHS Program Exit Data Dictionary, May 2023, p. 2
+-- https://www.sc.egov.usda.gov/data/files/MFH/USDA%20Multifamily%20Housing%20Program%20Exit%20Data_Data%20Dictionary-May%202023.pdf#page=2
+--
 -- These are leads for checking community stability. Ownership changes do not
 -- establish hospital closure, debt or insolvency. For hospital loans, check USDA
 -- Rural Development Community Facilities (Assistance Listing Number, ALN 10.766)

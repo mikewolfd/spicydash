@@ -223,7 +223,7 @@ const SOURCE_TABLES: Readonly<Record<string, SourceTableName>> = {
   usda_rd_mfh_tenant_summary: { title: 'USDA rural housing tenant summaries (small properties suppressed)', source: 'USDA Rural Development' },
   usda_rd_mfh_transfers: { title: 'USDA rural housing property ownership transfers', source: 'USDA Rural Development' },
   usda_rma_cause_of_loss_monthly: { title: 'Monthly crop losses (overlap across months and causes)', source: 'USDA RMA' },
-  usda_rma_county_year_summary: { title: 'County crop insurance (2025–2026 preliminary)', source: 'USDA RMA' },
+  usda_rma_county_year_summary: { title: 'County crop insurance by crop year', source: 'USDA RMA' },
   usda_rma_sob_county_crop: { title: 'Federal crop insurance summary of business by county and crop', source: 'USDA RMA' },
   witness_appearance_decisions: { title: 'Witness and lobbyist matches', source: `Congress.gov hearings and Senate LDA filings, matched by ${SITE_NAME}` },
 };

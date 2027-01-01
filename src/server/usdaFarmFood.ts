@@ -1,10 +1,10 @@
-/** Pure parsing and aggregation helpers for USDA crop insurance, SNAP food aid and county farming profiles. */
+/** Reading and aggregation helpers for USDA crop insurance, SNAP food aid and county farming profiles. */
 import type { CivicDestination } from '../types/navigation.ts';
 import { asOptionalNumber as optNum, asString as s } from '../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../utils/displayNormalization.ts';
 import { US_STATE_BY_ABBR } from '../utils/districtParser.ts';
 import { formatUsdCompact } from '../utils/formatters.ts';
-import type { ExtendedManifestView } from './core/parquetSlice.ts';
+import { scanReleaseTable, type ExtendedManifestView } from './core/parquetSlice.ts';
 import { postalAreaName } from './placeNames.ts';
 import { NOT_REPORTED } from './reportedText.ts';
 
@@ -16,7 +16,8 @@ export const COA_COUNTY_CORE_TABLE = 'usda_coa_county_core';
 
 export const RMA_SUMMARY_COLS = [
   'county_fips', 'commodity_year', 'state_abbr', 'county_name', 'is_residual_all_other_county',
-  'insured_acres', 'subsidy_amount_usd', 'indemnity_amount_usd', 'total_premium_usd', 'producer_paid_premium_usd', 'top_cause_of_loss_desc',
+  'insured_acres', 'subsidy_amount_usd', 'liability_amount_usd', 'indemnity_amount_usd',
+  'total_premium_usd', 'producer_paid_premium_usd', 'top_cause_of_loss_desc',
 ];
 export const SNAP_MONTHLY_COLS = [
   'state_fips', 'state_abbr', 'state_name', 'fiscal_year', 'calendar_year', 'calendar_month',
@@ -31,7 +32,7 @@ export const COA_COUNTY_CORE_COLS = [
   'metric_code', 'unit_desc', 'value_num', 'value_sentinel', 'is_suppressed',
 ];
 
-export const LAST_SETTLED_CROP_YEAR = 2024;
+const LAST_SETTLED_CROP_YEAR = 2024;
 const STORE_GROUPS: Readonly<Record<string, string>> = {
   convenience: 'Convenience stores', dollar_combo_other: 'Dollar and combo stores', grocery: 'Grocery stores',
   super_store: 'Superstores', supermarket: 'Supermarkets', farmers_market: 'Farmers markets', specialty_other: 'Specialty and other stores',
@@ -122,30 +123,53 @@ export interface RmaAggregate {
   topCounties: RmaCountyRank[];
 }
 
-// Prefer the last settled year. An open-only release can still report premiums.
-export function rmaDisplayYear(rows: readonly Record<string, unknown>[], previous = 0): number {
-  let latest = previous;
-  let settled = previous <= LAST_SETTLED_CROP_YEAR ? previous : 0;
+export function isSettledCropYear(row: Record<string, unknown>): boolean {
+  const year = optNum(row.commodity_year);
+  return year !== null && (typeof row.is_settled_crop_year === 'boolean'
+    ? row.is_settled_crop_year : year <= LAST_SETTLED_CROP_YEAR);
+}
+
+// Keep the producer's decision with the selected year across Parquet batches.
+export function rmaDisplayPeriod(rows: readonly Record<string, unknown>[], previous = { year: 0, settled: false }) {
+  let best = previous;
   for (const row of rows) {
-    const year = optNum(row.commodity_year) ?? 0;
-    if (year > latest) latest = year;
-    if (year <= LAST_SETTLED_CROP_YEAR && year > settled) settled = year;
+    const year = optNum(row.commodity_year);
+    if (year === null) continue;
+    const settled = isSettledCropYear(row);
+    if (best.settled && !settled) continue;
+    if (settled !== best.settled || year > best.year) best = { year, settled };
   }
-  return settled || latest;
+  return best;
+}
+
+/** Retain just the selected year for both the dashboard and county explorer. */
+export async function readRmaDisplayRows(manifest: ExtendedManifestView) {
+  const rows: Record<string, unknown>[] = [];
+  let period = { year: 0, settled: false };
+  let scannedRows = 0;
+  if (hasManifestTable(manifest, RMA_SUMMARY_TABLE)) {
+    await scanReleaseTable(manifest, RMA_SUMMARY_TABLE, RMA_SUMMARY_COLS, (batch) => {
+      scannedRows += batch.length;
+      const next = rmaDisplayPeriod(batch, period);
+      if (next.year !== period.year) rows.length = 0;
+      period = next;
+      for (const row of batch) if (optNum(row.commodity_year) === period.year) rows.push(row);
+    }, undefined, ['is_settled_crop_year']);
+  }
+  return { rows, scannedRows };
 }
 
 export function rmaLossRatio(row: Record<string, unknown>): number | null {
-  const year = optNum(row.commodity_year);
   const claims = optNum(row.indemnity_amount_usd);
   const premium = optNum(row.total_premium_usd);
-  return year !== null && year <= LAST_SETTLED_CROP_YEAR && claims !== null && premium !== null && premium > 0
+  return isSettledCropYear(row) && claims !== null && premium !== null && premium > 0
     ? claims / premium : null;
 }
 
 export function summarizeRmaSubsidies(rows: readonly Record<string, unknown>[]): RmaAggregate | null {
-  const latestYear = rmaDisplayYear(rows);
+  const { year: latestYear, settled } = rmaDisplayPeriod(rows);
   if (latestYear <= 0) return null;
-  const preliminary = latestYear > LAST_SETTLED_CROP_YEAR;
+  const preliminary = !settled;
   let latestSubsidyUsd = 0;
   let latestInsuredAcres = 0;
   let residualCountLatestYear = 0;
@@ -172,7 +196,7 @@ export function summarizeRmaSubsidies(rows: readonly Record<string, unknown>[]):
     counties.push({
       countyFips: s(r.county_fips), countyName: normalizeDisplayName(s(r.county_name)) || s(r.county_fips),
       stateAbbr, commodityYear: yr, subsidyUsd: subsidy, insuredAcres: acres,
-      lossRatio: rmaLossRatio(r), topCause: preliminary ? 'Preliminary' : normalizeDisplayName(s(r.top_cause_of_loss_desc)) || NOT_REPORTED,
+      lossRatio: rmaLossRatio(r), topCause: isSettledCropYear(r) ? normalizeDisplayName(s(r.top_cause_of_loss_desc)) || NOT_REPORTED : 'Preliminary',
     });
   }
   return {

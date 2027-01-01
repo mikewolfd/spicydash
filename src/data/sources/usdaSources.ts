@@ -5,7 +5,7 @@ const COMPANIES = 'companies-and-ownership';
 const REFERENCE = 'courts-and-reference';
 
 export const USDA_FARM_FOOD_NOTES = {
-  settlement: 'Crop years 2025–2026 are preliminary. Claims can still change. A 10-year loss ratio needs 10 consecutive settled crop years.',
+  settlement: 'Use USDA’s settlement status. If it is missing, treat crop years 2025–2026 and later as preliminary. Claims can still change. A 10-year loss ratio needs 10 consecutive settled crop years.',
   losses: 'The actuarial loss ratio divides claim payments by total premiums. Monthly crop losses can overlap. Never add them across causes or months.',
   acres: 'Insured acres cover only policies measured in acres. USDA reports trees, vines, clams and colonies separately.',
   residual: 'County code 999 (“All Other Counties”) counts toward state totals only.',
@@ -19,9 +19,9 @@ export const USDA_LIMITS = {
   baseline: 'The verified baseline is 2022. The 2002–2017 series is pending. In the Great Plains especially, 2,000+ acres gives a lower bound, so it cannot establish a precise midpoint.',
   district: 'These are modeled estimates for 118th Congress districts. New maps superseded those boundaries in AL, GA, LA, NC and NY.',
   jobs: 'Hired labor counts payroll jobs. One person can hold several jobs. Dividing payroll by the count cannot establish earnings per person.',
-  livestock: 'Farm size brackets alone cannot identify a large concentrated animal feeding operation (CAFO) under EPA rules. Broiler and turkey figures count birds sold over the year, separately from animals on hand on census day.',
+  livestock: 'USDA farm size brackets differ from EPA thresholds for a large concentrated animal feeding operation (CAFO). Broiler counts measure birds sold during the year. Cattle, hogs, layers and turkeys count animals on hand on census day.',
   housing: 'Loan payoff alone cannot establish when rents may rise. Check restrictive-use provisions and any continuing Section 521 rental assistance.',
-  farmLabor: 'Some H-2A workers can qualify under the 2018 amendment to 42 U.S.C. § 1484. A job in the county gives no evidence that a worker lives at a Section 514 property.',
+  farmLabor: 'Section 514 gives eligible active domestic farmworker households first priority for vacancies under 42 U.S.C. § 1484(f)(3). Since 2018, qualifying H-2A workers can be in that group. A county job record cannot establish residency. Section 515 rural rental loans have separate authority under 42 U.S.C. § 1485.',
   commuting: 'Rural-Urban Commuting Area (RUCA) codes describe commuting by census tract. Check Medicare rural eligibility separately with the Health Resources and Services Administration’s Federal Office of Rural Health Policy (HRSA FORHP).',
   zip: 'ZIP Code Tabulation Areas can omit PO Box and General Delivery ZIPs, leaving out Indian Country and frontier voters. Use census tracts for rural context.',
   income: 'The Economic Research Service (ERS) marks 2025–2026 farm income as forecasts.',
@@ -90,6 +90,26 @@ export const USDA_SOURCES: readonly SourceGuide[] = [
     name: 'USDA Section 515 and 514 rural affordable housing',
     publisher: 'USDA Rural Development',
     officialUrl: 'https://www.sc.egov.usda.gov/data/MFH.html',
+    primarySources: [
+      {
+        label: 'Section 515 of the Housing Act of 1949',
+        reference: '42 U.S.C. § 1485(a) · 2024 Edition · Housing Act of 1949, Section 515',
+        url: 'https://www.govinfo.gov/content/pkg/USCODE-2024-title42/html/USCODE-2024-title42-chap8A-subchapIII-sec1485.htm',
+        note: 'Section 515 authorizes direct loans for rural rental and cooperative housing. Section 514 covers farm labor housing under 42 U.S.C. § 1484.',
+      },
+      {
+        label: 'Section 515 and 514 active property records',
+        reference: 'Rural Housing Service · Public Data Dictionary, p. 2 · April 2016',
+        url: 'https://www.sc.egov.usda.gov/data/files/MFH_Section_515/ActiveProjects/USDA-RUR.PDF#page=2',
+        note: 'The December 17, 2026 active projects file has 12,381 rows. Removing one duplicate leaves 12,380 distinct properties with 395,556 units. That includes 455 Section 514 properties with 16,877 units. USDA authorized rental assistance for 309,628 units. SpicyGov withholds tenant demographic counts for the 773 properties with fewer than 11 households.',
+      },
+      {
+        label: 'Estimated rural housing program exit dates',
+        reference: 'Rural Housing Service · Program Exit Data Dictionary, p. 2 · May 2023',
+        url: 'https://www.sc.egov.usda.gov/data/files/MFH/USDA%20Multifamily%20Housing%20Program%20Exit%20Data_Data%20Dictionary-May%202023.pdf#page=2',
+        note: 'The September 30, 2026 exit schedule covers 12,372 properties with 395,306 units. USDA projected final loan payoffs for 1,402 properties (40,556 units) in 2026–2030 and 2,604 more (76,543 units) in 2031–2035.',
+      },
+    ],
     groupId: COMPANIES,
     about: 'Active Section 515 rural rental and Section 514 farmworker housing properties, projected final loan payoff dates, ownership transfers and privacy-protected tenant summaries.',
     records: {

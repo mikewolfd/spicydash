@@ -6,7 +6,7 @@ import type { ComparisonChartSection, DataTableSection, KeyStat } from '../../..
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import {
   COA_SUPPRESSION_COLS, COA_SUPPRESSION_TABLE, hasManifestTable,
-  RMA_SUMMARY_COLS, RMA_SUMMARY_TABLE, SNAP_MONTHLY_COLS, SNAP_MONTHLY_TABLE,
+  readRmaDisplayRows, RMA_SUMMARY_TABLE, SNAP_MONTHLY_COLS, SNAP_MONTHLY_TABLE,
   SNAP_RETAILERS_COLS, SNAP_RETAILERS_TABLE, statePlaceDestination,
   summarizeCoaSuppression, summarizeRmaSubsidies, summarizeSnapMonthly, summarizeSnapRetailers,
   type CoaSuppressionAggregate, type RetailersAggregate, type RmaAggregate, type SnapAggregate,
@@ -14,7 +14,6 @@ import {
 import { countStat, percentStat, rankedBars, usdStat } from '../insightStats.ts';
 import type { ExtendedInsightContext } from './extendedHelpers.ts';
 
-const RMA_CEILING = 250_000;
 const SNAP_CEILING = 100_000;
 const RETAILERS_CEILING = 500_000;
 const SUPPRESSION_CEILING = 50_000;
@@ -200,11 +199,10 @@ export function transformUsdaFarmFood(
 }
 
 export async function buildUsdaFarmFoodInsight(ctx: ExtendedInsightContext): Promise<InsightDashboard> {
+  const hasRma = hasManifestTable(ctx.manifest, RMA_SUMMARY_TABLE);
+  if (hasRma) ctx.sources.reserve(RMA_SUMMARY_TABLE);
   const [rma, snap, retailers, suppression] = await Promise.all([
-    hasManifestTable(ctx.manifest, RMA_SUMMARY_TABLE)
-      ? ctx.read(RMA_SUMMARY_TABLE, RMA_SUMMARY_COLS, RMA_CEILING, {
-          allowSampled: true, sampleReason: 'Preview of recent county crop insurance rows when the archive exceeds the full-scan ceiling.',
-        }) : Promise.resolve(null),
+    readRmaDisplayRows(ctx.manifest),
     hasManifestTable(ctx.manifest, SNAP_MONTHLY_TABLE)
       ? ctx.read(SNAP_MONTHLY_TABLE, SNAP_MONTHLY_COLS, SNAP_CEILING, {
           allowSampled: true, sampleReason: 'Preview of recent monthly SNAP rows when the series exceeds the full-scan ceiling.',
@@ -216,8 +214,10 @@ export async function buildUsdaFarmFoodInsight(ctx: ExtendedInsightContext): Pro
     hasManifestTable(ctx.manifest, COA_SUPPRESSION_TABLE)
       ? ctx.read(COA_SUPPRESSION_TABLE, COA_SUPPRESSION_COLS, SUPPRESSION_CEILING) : Promise.resolve(null),
   ]);
+  if (hasRma) ctx.sources.add(RMA_SUMMARY_TABLE, `All ${rma.scannedRows.toLocaleString('en-US')} rows`);
   return transformUsdaFarmFood(ctx.base, ctx.releaseId, ctx.updatedDate, {
-    rmaRows: rma?.rows ?? [], snapRows: snap?.rows ?? [], retailerRows: retailers?.rows ?? [], suppressionRows: suppression?.rows ?? [],
-    rmaCoverage: rma?.coverage, snapCoverage: snap?.coverage, retailerCoverage: retailers?.coverage, suppressionCoverage: suppression?.coverage,
+    rmaRows: rma.rows, snapRows: snap?.rows ?? [], retailerRows: retailers?.rows ?? [], suppressionRows: suppression?.rows ?? [],
+    rmaCoverage: hasRma ? { state: 'complete', count: rma.rows.length, totalRows: rma.scannedRows } : undefined,
+    snapCoverage: snap?.coverage, retailerCoverage: retailers?.coverage, suppressionCoverage: suppression?.coverage,
   });
 }

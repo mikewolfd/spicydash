@@ -1,8 +1,11 @@
 -- Trail USDA-04 · Preserving rural rentals and farm labor housing
--- Section 515 finances rural rentals. Section 514 serves domestic farm labor
--- as defined in 42 U.S.C. § 1484(f)(3). See 7 CFR Part 3560 Subpart L
--- (off-farm), Subpart M (on-farm) and § 3560.11. The 2018 amendment allows
--- otherwise eligible H-2A temporary agricultural workers to qualify.
+-- Section 515 finances rural rentals under 42 U.S.C. § 1485. Section 514
+-- serves domestic farm labor as defined in 42 U.S.C. § 1484(f)(3).
+-- For vacancies, eligible active farmworker households have first priority,
+-- followed by retired or disabled farmworkers, with local workers first.
+-- Since 2018, qualifying H-2A workers can be in the active group.
+-- See 7 CFR Part 3560 Subpart L (off-farm), Subpart M (on-farm),
+-- § 3560.11 and the off-farm tenant priorities in § 3560.577.
 -- https://www.law.cornell.edu/uscode/text/42/1484
 -- https://www.rd.usda.gov/sites/default/files/WA_Rural_Developments_JUL_2018.pdf
 --

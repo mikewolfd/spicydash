@@ -146,7 +146,7 @@ export function DashboardsIndexView({
                               {entry.cardSummary}
                             </p>
                           )}
-                          <CoverageNote note={entry.coverageNote} />
+                          <CoverageNote compact note={entry.coverageNote} />
                           <CardChart chart={live?.comparisonChart} />
                         </div>
                         <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-link">

@@ -201,6 +201,20 @@ function LimitsCard({ guide, detail }: { guide: SourceGuide; detail: SourceDetai
       <p className="mt-4 text-xs text-ink-secondary">
         Limits last reviewed {formatReadableDate(SOURCE_LIMITS_REVIEWED)}.
       </p>
+      {guide.primarySources && guide.primarySources.length > 0 && (
+        <section aria-labelledby="primary-sources" className="mt-6 max-w-3xl border-t border-line-subtle pt-4">
+          <h3 id="primary-sources" className="font-semibold text-ink">Primary sources</h3>
+          <ul className="mt-2 space-y-4">
+            {guide.primarySources.map(({ label, reference, url, note }) => (
+              <li key={url}>
+                <ExternalLink href={url}>{label}</ExternalLink>
+                <p className="text-xs leading-relaxed text-ink-secondary">{reference}</p>
+                {note && <p className="mt-1 text-sm leading-relaxed text-ink">{note}</p>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </Card>
   );
 }

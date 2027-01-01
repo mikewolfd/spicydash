@@ -19,8 +19,8 @@ STAGED = {
              census_year, metric_code, value_sentinel, 'acres' unit_desc, value_num, false is_suppressed
       FROM (VALUES (2017), (2022)) y(census_year)
       CROSS JOIN (VALUES ('macdonald_midpoint_acres','lower_bound_ge_2000',2000),
-                         ('land_in_farms_2000plus','numeric',12000),
-                         ('farms_2000plus','numeric',3)) m(metric_code,value_sentinel,value_num)""",
+                         ('acres_2000_plus_farms','numeric',12000),
+                         ('ops_2000_plus_acres','numeric',3)) m(metric_code,value_sentinel,value_num)""",
     "usda_coa_suppression_ledger": """
       SELECT '01' state_fips, 2022 census_year, commodity_group,
              0.25 suppressed_county_share, 0.15 suppressed_farm_share
@@ -28,7 +28,7 @@ STAGED = {
     "usda_rma_county_year_summary": """
       SELECT county_fips, 'A' county_name, 'AL' state_abbr, yr commodity_year,
              county_fips = '01999' is_residual_all_other_county, 30 subsidy_amount_usd,
-             750 total_liability_usd, 20 producer_paid_premium_usd, 50 total_premium_usd,
+             750::DECIMAL(18,2) liability_amount_usd, 20 producer_paid_premium_usd, 50 total_premium_usd,
              30 indemnity_amount_usd
       FROM range(2015, 2027) t(yr) CROSS JOIN (VALUES ('01001'), ('01003'), ('01999')) c(county_fips)
       WHERE county_fips <> '01003' OR yr <> 2020""",
@@ -54,12 +54,13 @@ STAGED = {
              'numeric' value_sentinel, 1 value_num, '2022_modern' geo_vintage""",
     "usda_coa_livestock_concentration": """
       SELECT '01001' county_geo_key, '01001' county_fips_2020, '01' state_fips, 'A' county_name,
-             2022 census_year, 'broilers' species, '100000+' large_tier_threshold_desc,
+             2022 census_year, species, '100000+' large_tier_threshold_desc,
              metric_code, 'D' value_sentinel, true is_suppressed, 999 value_num, true is_derived_bound,
              100 bounds_lb, 200 bounds_ub
-      FROM (VALUES ('sales_head'), ('inventory_head'), ('large_tier_head_share_pct')) t(metric_code)""",
+      FROM (VALUES ('broilers'), ('turkeys')) s(species)
+      CROSS JOIN (VALUES ('sales_head'), ('inventory_head'), ('large_tier_head_share_pct')) t(metric_code)""",
     "usda_ers_ruca_2020_tracts": """
-      SELECT '01001000100' tract_geoid, '01001' county_fips_2023, 10 primary_ruca""",
+      SELECT '01001000100' tract_fips_2020, '01001' county_fips_2023, 10 primary_ruca""",
 }
 
 
@@ -72,6 +73,7 @@ def check_rows(number, result, rows):
         assert all(r["county_fips"] != "01999" for r in rows)
         for row in rows:
             settled = row["commodity_year"] <= 2024
+            assert row["liability_amount_usd"] == 750
             assert row["indemnity_minus_producer_premium"] == (10 if settled else None)
             assert row["loss_ratio"] == (0.6 if settled else None)
     elif number == 2:
@@ -83,11 +85,41 @@ def check_rows(number, result, rows):
     elif number == 5:
         assert len(rows) == 1 and rows[0]["units"] == 40
     elif number == 6:
-        assert len(rows) == 1 and rows[0]["count_basis"] == "sales_head"
-        assert rows[0]["published_count"] is None and rows[0]["large_tier_share_pct"] is None
-        assert (rows[0]["recovered_lower_bound"], rows[0]["recovered_upper_bound"]) == (100, 200)
+        assert [(r["species"], r["count_basis"]) for r in rows] == [
+            ("broilers", "sales_head"), ("turkeys", "inventory_head")
+        ]
+        for row in rows:
+            assert row["published_count"] is None and row["large_tier_share_pct"] is None
+            assert (row["recovered_lower_bound"], row["recovered_upper_bound"]) == (100, 200)
     elif number == 7:
         assert len(rows) == 1 and rows[0]["commuting_context"] == "Rural"
+        assert rows[0]["tract_fips_2020"] == "01001000100"
+
+
+def check_rma_flags(conn, query, folder):
+    # Reuse the same unflagged input, then deliberately reverse the date
+    # fallback for one open and one settled year. Other rows keep null flags.
+    flagged = str(Path(folder, "flagged.parquet"))
+    conn.execute("""
+      COPY (
+        SELECT *, CASE WHEN county_fips = '01001' AND commodity_year = 2025 THEN true
+                       WHEN county_fips = '01003' AND commodity_year = 2024 THEN false
+                  END AS is_settled_crop_year
+        FROM read_parquet(getvariable('rma_urls'))
+      ) TO ? (FORMAT PARQUET)
+    """, [flagged])
+    conn.execute("SET VARIABLE rma_urls = [?]", [flagged])
+    cursor = conn.execute(query)
+    columns = [item[0] for item in cursor.description]
+    records = (dict(zip(columns, row)) for row in cursor.fetchall())
+    rows = {(r["county_fips"], r["commodity_year"]): r for r in records}
+    settled = rows["01001", 2025]
+    assert settled["settlement_status"] == "settled" and settled["loss_ratio_10yr_rolling"] == 0.6
+    assert settled["indemnity_minus_producer_premium"] == 10
+    opened = rows["01003", 2024]
+    assert opened["settlement_status"] == "preliminary" and opened["loss_ratio"] is None
+    assert opened["indemnity_minus_producer_premium"] is None
+    assert rows["01001", 2026]["settlement_status"] == "preliminary"
 
 
 def run_trail(conn, path, folder, allow_staged):
@@ -111,6 +143,8 @@ def run_trail(conn, path, folder, allow_staged):
             results.append(len(rows))
             if fixtures and fixtures == requested and not (number == 5 and len(results) == 2):
                 check_rows(number, len(results), [dict(zip(columns, row)) for row in rows])
+                if number == 2 and len(results) == 1:
+                    check_rma_flags(conn, stmt.query, folder)
     assert len(results) == {2: 2, 3: 5, 4: 2, 5: 2}.get(number, 1)
     print(f"{path.parent.name}: {results} rows. Fixtures: {', '.join(sorted(fixtures)) or 'none'}", flush=True)
 

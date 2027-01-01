@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DASHBOARD_DIRECTORY_BY_ID } from '../../../data/dashboardDirectory.ts';
+import { USDA_LIMITS } from '../../../data/sources/usdaSources.ts';
 import { filterSortPaginateExplorerRows } from '../../../utils/explorerRows.ts';
 import { findRowProblems } from '../../../../scripts/checkIaPart3.ts';
 import { DashboardSources, withCardFigures } from '../../dashboardSources.ts';
@@ -137,6 +138,9 @@ test('transformUsdaFoodHousing deduplicates multi-snapshot RD rows, classifies 2
   const sioux = out.tables[1].rows.find((r) => r.cells.county === 'Sioux');
   assert.equal(sioux?.cells.share, '94.2%');
   assert.equal(out.supportingCharts?.[0].id, 'usda-livestock-chart');
+  assert.ok(out.takeaways.includes(USDA_LIMITS.housing));
+  assert.ok(out.takeaways.includes(USDA_LIMITS.livestock));
+  assert.match(USDA_LIMITS.livestock, /EPA.*CAFO.*Broiler.*sold.*turkeys.*census day/);
   assert.equal(sioux?.cells.basis, 'Inventory on census day');
   assert.equal(sioux?.cells.head, '1,240,000 head');
   assert.equal(sioux?.cells.threshold, '1,000+ head');
@@ -160,6 +164,7 @@ test('zero-property cohorts omit tableFilter and partial publishes never emit em
     exitRows: [], activeRows: SAMPLE_ACTIVE, tenantRows: [], livestockRows: [], suppressionRows: [],
   });
   assert.equal(activeOnly.dataSource, 'live');
+  assert.ok(!activeOnly.takeaways.includes(USDA_LIMITS.livestock));
   assert.deepEqual(activeOnly.stats.map((item) => item.key), ['farmworker-housing']);
   assert.ok(activeOnly.comparisonChart.points.length > 0);
   assert.doesNotThrow(() => withCardFigures(activeOnly));
@@ -168,8 +173,23 @@ test('zero-property cohorts omit tableFilter and partial publishes never emit em
     exitRows: [], activeRows: [], tenantRows: [], livestockRows: [SAMPLE_LIVESTOCK[2]], suppressionRows: SAMPLE_SUPPRESSION,
   });
   assert.equal(suppressedOnlyLivestock.dataSource, 'live');
+  assert.deepEqual(suppressedOnlyLivestock.takeaways, [USDA_LIMITS.livestock]);
   assert.ok(suppressedOnlyLivestock.comparisonChart.points.length > 0);
   assert.doesNotThrow(() => withCardFigures(suppressedOnlyLivestock));
+});
+
+test('turkey shares and withheld ranges use census-day inventory even when a sales row exists', () => {
+  const turkey = { ...SAMPLE_LIVESTOCK[2], species: 'turkeys', large_tier_threshold_desc: '10,000+ turkeys' };
+  const [row] = transformLivestockExplorerRows([
+    { ...turkey, metric_code: 'sales_head', is_suppressed: false, value_sentinel: 'numeric', value_num: 999 },
+    { ...turkey, metric_code: 'inventory_head' },
+    { ...turkey, metric_code: 'large_tier_head_share_pct', is_suppressed: false, value_sentinel: 'numeric', value_num: 67 },
+  ], []);
+  assert.equal(row.cells.basis, 'Inventory on census day');
+  assert.equal(row.cells.head, 'Withheld for privacy (D)');
+  assert.equal(row.cells.bounds, '[45,000, 88,000] head');
+  assert.equal(row.sortValues?.share, 67);
+  assert.equal(row.sortValues?.head, undefined);
 });
 
 test('explorer transforms dedupe snapshots, index corporate managers for Appears-in search, separate %/head sorts, and pass IA checks', () => {

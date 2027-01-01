@@ -38,8 +38,8 @@ WITH baseline AS (
          max(published) FILTER (metric_code = 'macdonald_midpoint_acres'
                                 AND value_sentinel IS DISTINCT FROM 'lower_bound_ge_2000') AS midpoint_acres,
          max(value_sentinel) FILTER (metric_code = 'macdonald_midpoint_acres') AS midpoint_status,
-         max(published) FILTER (metric_code = 'land_in_farms_2000plus')
-           / nullif(max(published) FILTER (metric_code = 'farms_2000plus'), 0) AS top_bracket_mean_acres,
+         max(published) FILTER (metric_code = 'acres_2000_plus_farms')
+           / nullif(max(published) FILTER (metric_code = 'ops_2000_plus_acres'), 0) AS top_bracket_mean_acres,
          max(published) FILTER (metric_code = 'market_value_sold_total_usd') AS sales,
          max(unit_desc) FILTER (metric_code = 'market_value_sold_total_usd') AS sales_unit,
          max(value_sentinel) FILTER (metric_code = 'market_value_sold_total_usd') AS sales_status

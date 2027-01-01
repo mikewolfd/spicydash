@@ -113,10 +113,13 @@ export async function openSourceTables(catalog: SourceCatalogName = 'spicygov'):
         fetch: (input, init) => resilientParquetFetch(input, init, FETCH_OPTIONS),
       });
       const metadata = await parquetMetadataAsync(file);
+      // Earlier RMA releases report the crop year without the settlement flag.
+      const selected = table === 'usda_rma_county_year_summary' && !metadata.schema.some((f) => f.name === 'is_settled_crop_year')
+        ? columns.filter((c) => c !== 'is_settled_crop_year') : columns;
       const total = Number(metadata.num_rows);
       for (let rowStart = 0; rowStart < total; rowStart += BATCH_ROWS) {
         const rowEnd = Math.min(total, rowStart + BATCH_ROWS);
-        const rows = await parquetReadObjects({ file, metadata, compressors, columns, rowStart, rowEnd });
+        const rows = await parquetReadObjects({ file, metadata, compressors, columns: selected, rowStart, rowEnd });
         for (const row of rows) visit(row);
         seen += rows.length;
       }
