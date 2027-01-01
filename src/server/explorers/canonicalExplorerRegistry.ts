@@ -37,6 +37,8 @@ import { loadSecEnforcementExplorer } from './datasets/secEnforcementExplorer.ts
 import { loadTelecomIndependentExplorer } from './datasets/telecomIndependentExplorer.ts';
 import { loadThreeBranchTradingExplorer } from './datasets/threeBranchTradingExplorer.ts';
 import { loadTopicAtlasExplorer } from './datasets/topicAtlasExplorer.ts';
+import { loadUsdaFarmFoodExplorer } from './datasets/usdaFarmFoodExplorer.ts';
+import { loadUsdaFoodHousingExplorer } from './datasets/usdaFoodHousingExplorer.ts';
 
 function pickTab(
   tabs: DashboardExplorerTab[],
@@ -223,20 +225,22 @@ async function loadHearingsAndWitnessesExplorer(
 }
 
 export const CANONICAL_EXPLORER_REGISTRY: Record<string, ExplorerDatasetLoader> = {
-  // 1. Budget & spending (3)
+  // 1. Budget & spending (4)
   'federal-budget': loadBudgetExplorer,
   'awards-and-leases': loadContractingAtlasExplorer,
   'house-office-spending': loadOfficeSpendingExplorer,
+  'farm-subsidies-and-food-access': loadUsdaFarmFoodExplorer,
   // 2. Elections & lobbying (3)
   'lobbying-and-outside-spending': loadLobbyingAndOutsideSpendingExplorer,
   'campaign-committees-and-groups': loadCampaignCommitteesExplorer,
   'foreign-agent-registrations': loadForeignFootprintExplorer,
-  // 3. Companies & ownership (5)
+  // 3. Companies & ownership (6)
   'healthcare-provider-ownership': loadProviderOwnership,
   'company-ownership-and-boards': loadCompanyOwnershipExplorer,
   'sec-corporate-reports': loadSecCorporateReportsExplorer,
   'sec-enforcement-actions': loadSecEnforcementExplorer,
   'bankruptcy-filings': loadBankruptcyFilingsExplorer,
+  'food-chain-and-rural-housing': loadUsdaFoodHousingExplorer,
   // 4. Ethics & disclosures (2)
   'official-financial-disclosures': loadOfficialFinancialDisclosuresExplorer,
   'former-officials-and-data-flags': loadFormerOfficialsExplorer,

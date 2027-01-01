@@ -190,11 +190,11 @@ test('buildFederationRecursiveCteSql emits valid DuckDB WITH RECURSIVE SQL with 
   assert.match(sql, /-- Route search: Agency Trail With Newline/);
 });
 
-test('buildAllPrecomputedTrails produces 12 clean citizen-safe trails without em dashes, schema leakage, or fictional targetRecordIds', () => {
+test('buildAllPrecomputedTrails produces 15 clean citizen-safe trails without em dashes, schema leakage, or fictional targetRecordIds', () => {
   const mockGraph = createMockFederationGraph();
   const trails = buildAllPrecomputedTrails(mockGraph, '2026-06-01T00:00:00.000Z');
-  assert.equal(trails.length, 12);
-  assert.equal(NAMED_CIVIC_TRAIL_SPECS.length, 12);
+  assert.equal(trails.length, 15);
+  assert.equal(NAMED_CIVIC_TRAIL_SPECS.length, 15);
 
   const schemaSlugPattern =
     /\b(spicygov|spicyregs|spicyentities|refspec|congressional-tech)\.|_parquet|\.parquet|\b[a-z]+_[a-z]+\b/i;

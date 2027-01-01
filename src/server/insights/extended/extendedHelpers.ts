@@ -29,6 +29,8 @@ const EXTENDED_IDS = [
   'insight-judiciary-precedent',
   'insight-corporate-distress',
   'insight-sec-enforcement',
+  'insight-usda-farm-food',
+  'insight-usda-food-housing',
 ] as const;
 
 export type ExtendedLiveInsightId = (typeof EXTENDED_IDS)[number];

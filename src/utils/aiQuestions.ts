@@ -168,6 +168,22 @@ const FACILITY_OWNERS = ask(
   'Which facilities changed owners?',
   'Use CMS sales filings. Keep possible identity matches separate.'
 );
+const CROP_INSURANCE_LOSSES = ask(
+  'Which counties had the largest crop insurance premium subsidies in the last settled year?',
+  'Use "usda-rma-county-year-summary". Use years marked settled. If the flag is missing, use years through 2024. Exclude county code 999. Count only acreage policies for insured acres. Never sum monthly losses across causes or months.'
+);
+const SNAP_AND_STORES = ask(
+  'How much SNAP aid did each state report last month, and how many stores can accept SNAP now?',
+  'Use "usda-fns-snap-state-monthly" and "usda-fns-snap-retailers". Keep monthly state benefits separate from the authorized store count, which gives no redemption dollars. Identify territories with separate block grants.'
+);
+const RURAL_HOUSING_EXITS = ask(
+  'Which for-profit rural rental properties could leave USDA loan programs by 2035 without additional housing tax credits?',
+  'Use "usda-rd-mfh-program-exits" and "usda-rd-mfh-active-projects" with is_unstacked_profit_motivated_expiring = true. Keep tenant details private below 11 households. Check use restrictions and Section 521 rental assistance before inferring a rent change.'
+);
+const LIVESTOCK_BOUNDS = ask(
+  'Where is large-tier livestock production most concentrated, and how many counties are withheld for privacy?',
+  'Use "usda-coa-livestock-concentration" with "usda-coa-suppression-ledger". Keep withheld (D) values blank. Report ranges and state withholding rates. Separate annual broiler sales from census-day inventory for other species, including turkeys. Census farm sizes cannot identify permitted facilities.'
+);
 
 /**
  * Questions for each dashboard that its own first screen doesn't answer. Each one was matched
@@ -179,6 +195,7 @@ const BY_DASHBOARD: Readonly<Record<string, readonly AskAiStarter[]>> = {
   'federal-budget': [SPENDING_GROWTH, INTEREST_COSTS, GAO_PATTERNS],
   'awards-and-leases': [AWARDS_AND_LOBBYING, LEASES, ONE_COMPANY],
   'house-office-spending': [SPENDING_GROWTH, STOCK_TRADES, TOP_WITNESSES],
+  'farm-subsidies-and-food-access': [CROP_INSURANCE_LOSSES, SNAP_AND_STORES, SPENDING_GROWTH],
   'lobbying-and-outside-spending': [LOBBYING_ON_AI, FORMER_OFFICIALS, AWARDS_AND_LOBBYING],
   'campaign-committees-and-groups': [CANDIDATE_MONEY, GROUPS_AND_DONORS, RATINGS],
   'foreign-agent-registrations': [FOREIGN_CLIENTS, AID_BY_COUNTRY, FORMER_OFFICIALS],
@@ -186,6 +203,7 @@ const BY_DASHBOARD: Readonly<Record<string, readonly AskAiStarter[]>> = {
   'sec-corporate-reports': [APPLE_RESULTS, ONE_COMPANY, AWARDS_AND_LOBBYING],
   'sec-enforcement-actions': [REPEATED_SEC_CASES, ONE_COMPANY, RETAIL_BANKRUPTCIES],
   'bankruptcy-filings': [RETAIL_BANKRUPTCIES, ONE_COMPANY, REPEATED_SEC_CASES],
+  'food-chain-and-rural-housing': [RURAL_HOUSING_EXITS, LIVESTOCK_BOUNDS, ONE_COMPANY],
   'official-financial-disclosures': [STOCK_TRADES, JUDGES_TRAVEL, RATINGS],
   'former-officials-and-data-flags': [FORMER_OFFICIALS, LOBBYING_ON_AI, FOREIGN_CLIENTS],
   'hearings-and-witnesses': [HEARING_VIEWS, TOP_WITNESSES, BILLS_THAT_CHANGED],

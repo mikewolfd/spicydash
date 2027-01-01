@@ -20,6 +20,7 @@ export interface DashboardShellProps {
   metaItems: string[];
   subtitle: string;
   onOpenCatalogDrawer: () => void;
+  onExploreTab?: (tab: string) => void;
   csvLabel?: string;
   onExportCsv?: () => void;
   csvSaved?: boolean;
@@ -53,6 +54,7 @@ export function DashboardShell({
   metaItems,
   subtitle,
   onOpenCatalogDrawer,
+  onExploreTab,
   onExportCsv,
   csvLabel = 'Download key figures',
   csvSaved = false,
@@ -81,6 +83,7 @@ export function DashboardShell({
       ? [dataAsOfLabel]
       : []),
   ];
+  const entry = getDashboardCatalogEntry(dashboardId);
   const mergedSummary = (atAGlance || subtitle || '').trim();
 
   return (
@@ -112,12 +115,12 @@ export function DashboardShell({
               ))}
             </div>
 
-            <CoverageNote note={getDashboardCatalogEntry(dashboardId)?.coverageNote} />
+            <CoverageNote note={entry?.coverageNote} />
             {mergedSummary && (
               <p
                 data-lead-insight={leadInsight ? undefined : 'true'}
                 className={`mt-2 text-sm sm:text-base leading-relaxed text-ink-secondary ${
-                  layoutMode === 'full-width' && stats.length === 0
+                  layoutMode === 'full-width' && stats.length === 0 && !entry?.sections
                     ? 'min-h-48 sm:min-h-28'
                     : ''
                 }`.trim()}
@@ -126,6 +129,20 @@ export function DashboardShell({
               </p>
             )}
           </div>
+
+          {entry?.sections && onExploreTab && (
+            <div className="grid gap-3 md:grid-cols-2">
+              {entry.sections.map(({ title, description, tab }) => (
+                <section key={tab} aria-labelledby={`section-${tab}`} className="flex flex-col items-start rounded-md border border-line p-4">
+                  <h2 id={`section-${tab}`} className="font-semibold text-ink">{title}</h2>
+                  <p className="mt-1 mb-3 flex-1 text-sm leading-relaxed text-ink-secondary">{description}</p>
+                  <Button variant="secondary" onClick={() => onExploreTab(tab)} aria-label={`Explore ${title}`}>
+                    Explore {title.toLowerCase()}
+                  </Button>
+                </section>
+              ))}
+            </div>
+          )}
 
           {primaryActionLabel && primaryActionTargetId && (
             <ControlRow className="shrink-0">

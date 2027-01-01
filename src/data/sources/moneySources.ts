@@ -70,6 +70,7 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
     otherTables: ['usaspending_recipients'],
     knownLimits: [
       'Single awards cover 7 of 112 federal agencies (Justice, Treasury, Veterans Affairs, EPA, Homeland Security, Energy, and Denali Commission) in FY2025 and FY2026 so far, not the whole government.',
+      'USDA agency code 012 is outside this sample. Its broader USAspending records include the face value of Rural Development loans, even those later repaid. Separate loans from grants before totaling assistance.',
       'An award is a promise to pay. It does not show how much was paid out.',
       'The ranking of recipients covers about 12 months at a time, not all years.',
       'A parent company’s total already includes its parts, so the ranking lists only the parent.',

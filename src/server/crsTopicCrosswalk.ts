@@ -100,7 +100,7 @@ export const CRS_POLICY_CROSSWALK: Record<string, PolicyCrosswalk> = {
   'agriculture-and-food': {
     ldaCodes: ['AGR', 'FOO'],
     leadReviewOffice: { code: 'FNS' },
-    dashboardSlugs: ['federal-rulemaking', 'awards-and-leases'],
+    dashboardSlugs: ['farm-subsidies-and-food-access', 'food-chain-and-rural-housing', 'federal-rulemaking', 'awards-and-leases'],
   },
   'environmental-protection': {
     ldaCodes: ['ENV', 'CAW', 'WAS'],
@@ -124,7 +124,7 @@ export const CRS_POLICY_CROSSWALK: Record<string, PolicyCrosswalk> = {
   'housing-and-community-development': {
     ldaCodes: ['HOU', 'URB'],
     leadReviewOffice: { code: 'OH', within: 'the Department of Housing and Urban Development' },
-    dashboardSlugs: ['awards-and-leases', 'federal-budget'],
+    dashboardSlugs: ['food-chain-and-rural-housing', 'awards-and-leases', 'federal-budget'],
   },
   'social-welfare': {
     ldaCodes: ['WEL', 'RET'],

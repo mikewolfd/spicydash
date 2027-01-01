@@ -6,6 +6,8 @@ export interface SourceGuide {
   publisher: string;
   /** Left out when there is no single publisher. */
   officialUrl?: string;
+  /** Published references and dated findings, independent of the latest site figures. */
+  primarySources?: readonly { label: string; reference: string; url: string; note?: string }[];
   /** Subject group, shared with the dashboards. */
   groupId: string;
   /** What the source holds, in one or two sentences. */
@@ -39,6 +41,8 @@ export interface SourceGuide {
   dashboards: readonly string[];
   /** Where else on the site these records appear, in a sentence, with a page that shows them. */
   shownOn?: { text: string; href?: string; linkText?: string };
+  /** Staged source whose tables may not yet be in the live catalog; omitted until published. */
+  optional?: boolean;
 }
 
 /** How far the dates of a source could be read. */

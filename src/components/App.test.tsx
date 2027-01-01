@@ -63,6 +63,14 @@ describe('App', () => {
             : mockJsonResponse({ ...TOPICS_PAYLOAD, updatedDate: topicsUpdatedDate });
         case '/data/insights.json.gz':
           return mockJsonResponse({ releaseId: RELEASE_ID, source: 'live', insights: [LIVE_BUDGET, LIVE_COURT] });
+        case '/data/insights/farm-subsidies-and-food-access.json.gz':
+          return mockJsonResponse({
+            releaseId: RELEASE_ID, source: 'partial',
+            insight: {
+              ...PUBLISHED_DASHBOARDS.find((d) => d.id === 'farm-subsidies-and-food-access'),
+              pending: true, cardHeadline: 'USDA files are pending publication',
+            },
+          });
         case '/data/insights/federal-budget.json.gz':
           return mockJsonResponse({ releaseId: RELEASE_ID, source: 'live', insight: LIVE_BUDGET, staleData, missingParts });
         case '/data/activity.json.gz':
@@ -120,6 +128,15 @@ describe('App', () => {
     assert.ok(!requests.includes('/data/insights.json.gz'));
     assert.ok(!requests.includes('/data/activity.json.gz'));
     assert.ok(!requests.includes('/data/trails.json.gz'));
+  });
+
+  it('shows the USDA coverage notice after a pending response instead of waiting for figures', async () => {
+    const screen = await openApp('#/dashboard/farm-subsidies-and-food-access');
+    assert.ok(await screen.findByText(/Farm coverage is limited to federal crop insurance/));
+    assert.match(document.body.textContent ?? '', /files are pending publication/);
+    assert.ok(screen.getByRole('button', { name: 'Explore Food aid by state' }));
+    assert.ok(screen.queryByText(/Loading this dashboard/) === null);
+    assert.equal(requests.filter((path) => path === '/data/insights/farm-subsidies-and-food-access.json.gz').length, 1);
   });
 
   it('says so when a dashboard comes from an earlier release', async () => {
@@ -194,6 +211,11 @@ describe('App', () => {
     const headline = await screen.findByText('FY 2025 federal spending totaled $7.01T');
     assert.equal(headline.closest('a')?.getAttribute('href'), '#/dashboard/federal-budget');
     assert.ok(screen.queryByText('Largest group') === null);
+    const farm = screen.getByRole('heading', { name: 'Federal crop insurance and food aid' }).closest('a');
+    assert.ok(farm);
+    assert.match(farm.textContent ?? '', /Farm coverage is limited to federal crop insurance/);
+    assert.doesNotMatch(farm.textContent ?? '', /Agriculture Risk Coverage/);
+    assert.ok(farm.querySelector('a, button, [role="note"], [aria-live]') === null);
   });
 
   it('moves focus to a dashboard group and keeps it in the address', async () => {

@@ -125,14 +125,19 @@ describe('public record safeguards', () => {
     assert.match(markup, /Unverified Lead — Check Before Citing/);
   });
 
-  it('limits exceptions to the three affected dashboards and renders the links in order', () => {
-    assert.equal(DASHBOARD_CATALOG.length, 28);
-    assert.equal(getDashboardsInGroup('companies-and-ownership').length, 5);
+  it('limits coverage notices to affected dashboards and renders the links in order', () => {
+    assert.equal(DASHBOARD_CATALOG.length, 30);
+    assert.equal(getDashboardsInGroup('companies-and-ownership').length, 6);
     const expected = new Map([['awards-and-leases', 'Awards Tab: 7 of 112 Agencies'], ['bankruptcy-filings', '2022 Snapshot'],
-      ['medicare-medicaid-drugs', 'Gross Pre-Rebate']]);
+      ['medicare-medicaid-drugs', 'Gross Pre-Rebate'],
+      ['farm-subsidies-and-food-access', 'Farm coverage is limited to federal crop insurance']]);
     for (const { slug, coverageNote } of DASHBOARD_CATALOG) {
       const markup = renderToStaticMarkup(<CoverageNote note={coverageNote} />);
       assert.equal(coverageNote?.label, expected.get(slug));
+      if (slug === 'farm-subsidies-and-food-access') {
+        assert.match(markup, /role="note".*Title I .*ARC.*PLC.*Title II.*disaster aid/);
+        assert.doesNotMatch(markup, /aria-live/);
+      }
       if (!expected.has(slug)) assert.equal(markup, '', slug);
     }
     const law = renderToStaticMarkup(<StatutoryLifecycleRail subject="Endangered Species Act of 1973" textUrl="https://example.gov/law" />);

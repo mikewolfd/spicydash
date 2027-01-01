@@ -2,6 +2,7 @@ import type { SourceGuide } from '../types/sources.ts';
 import { AGENCY_AND_COURT_SOURCES } from './sources/agencyAndCourtSources.ts';
 import { CONGRESS_SOURCES } from './sources/congressSources.ts';
 import { MONEY_SOURCES } from './sources/moneySources.ts';
+import { USDA_SOURCES } from './sources/usdaSources.ts';
 
 /** The day the hand-written limits were last compared with the data. */
 export const SOURCE_LIMITS_REVIEWED = '2026-12-22';
@@ -11,6 +12,7 @@ export const SOURCE_GUIDES: readonly SourceGuide[] = [
   ...CONGRESS_SOURCES,
   ...MONEY_SOURCES,
   ...AGENCY_AND_COURT_SOURCES,
+  ...USDA_SOURCES,
 ];
 
 const GUIDES_BY_ID: ReadonlyMap<string, SourceGuide> = new Map(

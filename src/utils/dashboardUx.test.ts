@@ -48,9 +48,9 @@ test('Key figures carry the release and scope. Table exports follow visible colu
   }, [rows[2], rows[0]]), 'dataset,ID\nrecords,c\nrecords,a');
 });
 
-test('DASHBOARD_CATALOG has 28 dashboards in 7 Option B groups (max 6) and every primaryLegacyId resolves', () => {
+test('DASHBOARD_CATALOG has 30 dashboards in 7 Option B groups (max 6) and every primaryLegacyId resolves', () => {
   const liveIds = new Set(DASHBOARD_DIRECTORY.map((d) => d.id));
-  assert.equal(DASHBOARD_CATALOG.length, 28);
+  assert.equal(DASHBOARD_CATALOG.length, 30);
   assert.equal(DASHBOARD_GROUPS.length, 7);
   for (const group of DASHBOARD_GROUPS) {
     assert.ok(group.dashboardSlugs.length <= 6, `Group ${group.id} has ${group.dashboardSlugs.length} > 6`);

@@ -375,10 +375,10 @@ test('Registry invariants: all 35 archetypes and all 33 insights across register
 
   const coreInsights = DASHBOARD_DIRECTORY.filter((d) => CORE_INSIGHT_IDS.has(d.id));
   assert.equal(coreInsights.length, 6);
-  assert.equal(EXPANDED_INSIGHTS.length, 27);
+  assert.equal(EXPANDED_INSIGHTS.length, 29);
   const allParts = DASHBOARD_DIRECTORY;
-  assert.equal(allParts.length, 33);
-  assert.equal(new Set(allParts.map((i) => i.id)).size, 33);
+  assert.equal(allParts.length, 35);
+  assert.equal(new Set(allParts.map((i) => i.id)).size, 35);
 
   // Every category has at least 2 dashboards
   for (const pillar of PILLAR_ORDER) {

@@ -344,6 +344,11 @@ export const ACRONYM_TERMS: GlossaryEntry[] = [
     definition: 'Cabinet department covering farming, food safety, forestry, and nutrition programs.',
   },
   {
+    term: 'SNAP',
+    expansion: 'Supplemental Nutrition Assistance Program',
+    definition: 'Federal food assistance helping low-income households buy groceries at authorized stores. Puerto Rico, American Samoa and the Northern Mariana Islands use separate NAP block grants.',
+  },
+  {
     term: 'DOT',
     expansion: 'Department of Transportation',
     definition: 'Federal cabinet department overseeing highways, aviation, railroads, transit, and pipelines.',

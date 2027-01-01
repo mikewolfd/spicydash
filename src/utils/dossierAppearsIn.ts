@@ -113,6 +113,11 @@ export const DASHBOARD_BY_SOURCE_TABLE: Readonly<Record<string, DashboardTarget 
   'refspec.atlas-relations': { slug: 'policy-topic-vocabularies', openWith: 'name' },
   usaspending_recipients: { slug: 'awards-and-leases', openWith: 'name' },
   usaspending_transactions: { slug: 'awards-and-leases', tab: 'recipients', openWith: 'name' },
+  usda_coa_cd118_profiles: null,
+  usda_coa_state_series: { slug: 'farm-subsidies-and-food-access', tab: 'counties', openWith: 'state' },
+  usda_fns_snap_state_monthly: { slug: 'farm-subsidies-and-food-access', tab: 'snap', openWith: 'state' },
+  usda_rd_mfh_active_projects: { slug: 'food-chain-and-rural-housing', tab: 'housing-exits', openWith: 'name' },
+  usda_rma_county_year_summary: { slug: 'farm-subsidies-and-food-access', tab: 'subsidies', openWith: 'state' },
   'usc-popular-names': { slug: 'popular-acts-and-us-code', openWith: 'name' },
 };
 

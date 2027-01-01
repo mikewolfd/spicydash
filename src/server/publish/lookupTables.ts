@@ -59,9 +59,16 @@ import {
   POLITICAL_GROUPS_BY_WORD,
 } from '../dossiers/archetypes/nonprofit527Dossier.ts';
 import { SEC_ENFORCEMENT_BY_COMPANY } from '../dossiers/archetypes/companyEnforcement.ts';
+import { USDA_RD_HOUSING_BY_COMPANY } from '../dossiers/archetypes/companyUsdaHousing.ts';
 import { OIRA_MEETINGS } from '../dossiers/archetypes/oiraMeetings.ts';
 import { FEC_COMMITTEES, OUTSIDE_SPENDING } from '../dossiers/archetypes/pacCommitteeDossier.ts';
 import { DRUG_SPENDING } from '../dossiers/archetypes/partDDrugDossier.ts';
+import {
+  USDA_CD118_PROFILES,
+  USDA_COA_STATE_SERIES,
+  USDA_RMA_COUNTY_SUMMARY,
+  USDA_SNAP_STATE_MONTHLY,
+} from '../dossiers/archetypes/placeAgriculture.ts';
 import {
   PLACE_CENSUS,
   PLACE_ELECTIONS,
@@ -119,6 +126,10 @@ export const LOOKUP_TABLES: readonly LookupTable[] = [
   MEDICARE_PROVIDERS,
   INDUSTRY_PAYMENTS,
   TRANSCRIPTS,
+  USDA_CD118_PROFILES,
+  USDA_SNAP_STATE_MONTHLY,
+  USDA_COA_STATE_SERIES,
+  USDA_RMA_COUNTY_SUMMARY,
   ...JUDGE_CAREER_LOOKUPS,
   ...OFFICE_SPENDING_LOOKUPS,
   ...DEFINED_LOOKUPS,
@@ -151,6 +162,7 @@ export const FILED_TABLES: readonly FiledTable<unknown>[] = [
   OIRA_REVIEWS,
   OIRA_MEETINGS,
   SEC_ENFORCEMENT_BY_COMPANY,
+  USDA_RD_HOUSING_BY_COMPANY,
   MAJOR_RULE_REPORTS,
   FOREIGN_PRINCIPALS,
   FARA_REGISTRANTS,
@@ -194,16 +206,28 @@ export async function joinTo(table: string, manifest: CatalogManifestCache, dire
   return join ? (rows) => rows.map(join).filter((row) => row !== undefined) : (rows) => rows;
 }
 
+/** Resolves a lookup entry in the catalog; optional staged tables return undefined while unpublished. */
+export function resolveLookupEntry(
+  manifest: CatalogManifestCache,
+  { table, keyColumn, columns, shape, optional }: LookupTable
+): Omit<PublishedLookup, 'files' | 'congressRange'> | undefined {
+  const entry = manifest.byTableName[table];
+  if (!entry) {
+    if (optional) {
+      console.log(`[publish] skipping optional table ${table} (not yet in the catalog)`);
+      return undefined;
+    }
+    throw new Error(`The catalog has no table ${table}`);
+  }
+  return { table, keyColumn, columns: shape?.columns ?? columns, sources: sourcesOf(entry), totalRows: entry.rowCount };
+}
+
 export async function buildLookupFiles(files: SiteFiles, directory: JoinSource): Promise<void> {
   const manifest = await getLiveManifest();
   const published: PublishedLookup[] = [];
-  const describe = ({ table, keyColumn, columns, shape }: LookupTable) => {
-    const entry = manifest.byTableName[table];
-    if (!entry) throw new Error(`The catalog has no table ${table}`);
-    return { table, keyColumn, columns: shape?.columns ?? columns, sources: sourcesOf(entry), totalRows: entry.rowCount };
-  };
   for (const lookup of LOOKUP_TABLES) {
-    const description = describe(lookup);
+    const description = resolveLookupEntry(manifest, lookup);
+    if (!description) continue;
     const blocks = lookup.inKeyOrder ? await listSourceBlocks(manifest, lookup) : undefined;
     if (!blocks && lookup.neverCopied) continue;
     let count = 0;
@@ -224,7 +248,8 @@ export async function buildLookupFiles(files: SiteFiles, directory: JoinSource):
     });
   }
   for (const lookup of FILED_TABLES) {
-    const description = describe(lookup);
+    const description = resolveLookupEntry(manifest, lookup);
+    if (!description) continue;
     const { rows, coverage, summary } = await readTableToFile(lookup);
     const joined = await joinTo(lookup.table, manifest, directory);
     const count = Math.ceil(rows.length / (lookup.rowsPerFile ?? ROWS_IN_A_FILE));

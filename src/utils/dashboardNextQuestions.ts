@@ -22,6 +22,8 @@ const QUESTIONS = {
   leases: dashboard('awards-and-leases', 'Which buildings does the federal government lease?', 'Leased offices by state, with their size.', 'leases'),
   barred: dashboard('awards-and-leases', 'Who is barred from federal contracts and grants?', 'People and companies on the government’s exclusion list.', 'exclusions'),
   officeBudgets: dashboard('house-office-spending', 'What do House offices get to spend?', 'House office budgets and reports from congressional committees.'),
+  farmSubsidies: dashboard('farm-subsidies-and-food-access', 'How do federal crop insurance and food aid work?', 'County crop insurance subsidies, state SNAP totals and county farm profiles.'),
+  ruralHousing: dashboard('food-chain-and-rural-housing', 'Which rural properties could leave USDA loan programs?', 'Projected loan payoffs for rural rentals and farmworker housing.'),
   lobbying: dashboard('lobbying-and-outside-spending', 'Who spends the most on lobbying?', 'Reported lobbying money, next to outside spending on elections.'),
   fundraising: dashboard('campaign-committees-and-groups', 'Which candidates raise money together?', 'Joint fundraising committees, leadership PACs, and political groups that file with the IRS.'),
   foreignAgents: dashboard('foreign-agent-registrations', 'Which foreign governments and companies have agents in the United States?', 'Registrations filed with the Justice Department.'),
@@ -56,6 +58,8 @@ const QUESTIONS = {
   foreignBills: policyArea('international-affairs', 'international affairs'),
   technologyBills: policyArea('science-technology-communications', 'science, technology, and communications'),
   healthBills: policyArea('health', 'health'),
+  agricultureBills: policyArea('agriculture-and-food', 'agriculture and food'),
+  housingBills: policyArea('housing-and-community-development', 'housing and community development'),
 } satisfies Record<string, NextQuestionLink>;
 
 type QuestionId = keyof typeof QUESTIONS;
@@ -65,6 +69,7 @@ const NEXT_QUESTIONS_BY_DASHBOARD: Readonly<Record<string, readonly QuestionId[]
   'federal-budget': ['gao', 'officeBudgets', 'economyBills'],
   'awards-and-leases': ['budget', 'gao', 'ownership'],
   'house-office-spending': ['hearings', 'budget', 'policyAreas'],
+  'farm-subsidies-and-food-access': ['ruralHousing', 'budget', 'agricultureBills'],
   'lobbying-and-outside-spending': ['fundraising', 'foreignAgents', 'formerOfficials'],
   'campaign-committees-and-groups': ['lobbying', 'ownership', 'scorecards'],
   'foreign-agent-registrations': ['lobbying', 'formerOfficials', 'foreignBills'],
@@ -72,6 +77,7 @@ const NEXT_QUESTIONS_BY_DASHBOARD: Readonly<Record<string, readonly QuestionId[]
   'sec-corporate-reports': ['secCases', 'ownership', 'trades'],
   'sec-enforcement-actions': ['secReports', 'ownership', 'agencyLawsuits'],
   'bankruptcy-filings': ['secReports', 'secCases', 'ownership'],
+  'food-chain-and-rural-housing': ['farmSubsidies', 'ownership', 'housingBills'],
   'official-financial-disclosures': ['formerOfficials', 'scorecards', 'supremeCourt'],
   'former-officials-and-data-flags': ['hearings', 'trades', 'lobbying'],
   'hearings-and-witnesses': ['billChanges', 'formerOfficials', 'officeBudgets'],

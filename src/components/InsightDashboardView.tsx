@@ -248,6 +248,7 @@ export function InsightDashboardView({
         subtitle={resolvedSubtitle}
         leadInsight={leadInsight}
         atAGlance={[pageSummary, insight.reviewNote].filter(Boolean).join(' ')}
+        onExploreTab={(tab) => handleExploreFilter({ tab })}
         primaryActionLabel="Explore records"
         primaryActionTargetId="dashboard-live-explorer"
         onOpenCatalogDrawer={() => onOpenCatalogDrawer()}
@@ -268,7 +269,7 @@ export function InsightDashboardView({
           <>
             {insight.courtCoalitions && <CourtCoalitionsBlock data={insight.courtCoalitions} />}
             {insight.ruleTiming && <RuleTimingBlock timing={insight.ruleTiming} />}
-            {[insight.comparisonChart, ...(insight.supportingCharts ?? [])].map((chart) => (
+            {!insight.pending && [insight.comparisonChart, ...(insight.supportingCharts ?? [])].map((chart) => (
               <ComparisonChartBlock
                 key={`${insight.id}-${chart.id}`}
                 chart={chart}

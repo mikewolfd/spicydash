@@ -409,10 +409,12 @@ export function buildCanonicalDashboardFromParts(
   if (!entry) return null;
   const customBuilder = MERGED_BUILDERS[slug];
   const source = parts.get(entry.primaryLegacyId);
+  if (source?.pending && !entry.optional) return null;
   const page = customBuilder ? customBuilder(base, parts) : source && {
     ...source,
     ...applyCanonicalMeta(source, slug),
-    dataSource: 'live' as const,
+    dataSource: source.pending ? ('directory' as const) : ('live' as const),
+    ...(source.pending ? { pending: true } : {}),
   };
   if (!page) return null;
   const inputs = customBuilder ? getRequiredLegacyIdsForSlug(slug) : [entry.primaryLegacyId];

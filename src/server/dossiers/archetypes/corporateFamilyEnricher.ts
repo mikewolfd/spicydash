@@ -34,6 +34,7 @@ import { NOT_REPORTED, reportedAmounts } from '../../reportedText.ts';
 import { readCompanyEnforcement } from './companyEnforcement.ts';
 import { readCompanyInsiderTrades } from './companyInsiderTrades.ts';
 import { LOBBYING_TABLE, readCompanyLobbying, YEARS_TABLE_ID } from './companyLobbying.ts';
+import { readCompanyUsdaHousing } from './companyUsdaHousing.ts';
 import { normalizeLegalName } from './legalNames.ts';
 import { readFiledRows, readKeyedRows } from '../keyedReads.ts';
 import { isUnreadCoverage } from '../reportedValues.ts';
@@ -393,7 +394,7 @@ export async function enrichCorporateFamilyDossier(
     coverage: { state: 'not_loaded' },
   };
   const uei = (identity.uei ?? '').trim().toUpperCase();
-  const [secSlice, awardsSlice, meetingsSlice, awardTotals, lobbying, insiders, enforcement] = await Promise.all([
+  const [secSlice, awardsSlice, meetingsSlice, awardTotals, lobbying, insiders, enforcement, usdaHousing] = await Promise.all([
     identity.secCik
       ? readKeyedRows(SEC_FILINGS, [cikOf(identity.secCik).padStart(10, '0')])
       : skipped,
@@ -403,6 +404,7 @@ export async function enrichCorporateFamilyDossier(
     identity.isLobbyingFirm ? undefined : readLobbying(identity.name),
     identity.secCik ? readCompanyInsiderTrades(identity.secCik) : undefined,
     readCompanyEnforcement(identity.name),
+    readCompanyUsdaHousing(identity.name),
   ]);
 
   const enrichment = transformCorporateFamilyEnrichment(
@@ -421,8 +423,26 @@ export async function enrichCorporateFamilyDossier(
     lobbying?.tables.some(({ id }) => id === YEARS_TABLE_ID)
   );
   return {
-    tables: [...(lobbying?.tables ?? []), ...(insiders?.tables ?? []), ...(enforcement?.tables ?? []), ...enrichment.tables],
-    stats: [...(lobbying?.stats ?? []), ...(insiders?.stats ?? []), ...(enforcement?.stats ?? []), ...enrichment.stats],
-    ddkTables: [...enrichment.ddkTables, ...(insiders?.ddkTables ?? []), ...(enforcement?.ddkTables ?? []), ...(lobbying?.ddkTables ?? [])],
+    tables: [
+      ...(lobbying?.tables ?? []),
+      ...(insiders?.tables ?? []),
+      ...(enforcement?.tables ?? []),
+      ...(usdaHousing?.tables ?? []),
+      ...enrichment.tables,
+    ],
+    stats: [
+      ...(lobbying?.stats ?? []),
+      ...(insiders?.stats ?? []),
+      ...(enforcement?.stats ?? []),
+      ...(usdaHousing?.stats ?? []),
+      ...enrichment.stats,
+    ],
+    ddkTables: [
+      ...enrichment.ddkTables,
+      ...(insiders?.ddkTables ?? []),
+      ...(enforcement?.ddkTables ?? []),
+      ...(usdaHousing?.ddkTables ?? []),
+      ...(lobbying?.ddkTables ?? []),
+    ],
   };
 }

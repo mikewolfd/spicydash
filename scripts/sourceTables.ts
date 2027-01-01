@@ -42,6 +42,7 @@ const BATCH_ROWS = 100_000;
 export interface SourceTables {
   releaseId: string;
   asOf?: string;
+  hasTable(table: string): boolean;
   rowCount(table: string): number;
   /**
    * Calls `visit` for every row of the table. Returns the number of rows read, which
@@ -100,6 +101,7 @@ export async function openSourceTables(catalog: SourceCatalogName = 'spicygov'):
     if (!files || files.length === 0) throw new Error(`The ${catalog} release has no table "${table}"`);
     return files;
   };
+  const hasTable = (table: string): boolean => (tables.get(table)?.length ?? 0) > 0;
   const rowCount = (table: string) => filesOf(table).reduce((sum, f) => sum + f.rows, 0);
 
   const scan: SourceTables['scan'] = async (table, columns, visit) => {
@@ -111,10 +113,13 @@ export async function openSourceTables(catalog: SourceCatalogName = 'spicygov'):
         fetch: (input, init) => resilientParquetFetch(input, init, FETCH_OPTIONS),
       });
       const metadata = await parquetMetadataAsync(file);
+      // Earlier RMA releases report the crop year without the settlement flag.
+      const selected = table === 'usda_rma_county_year_summary' && !metadata.schema.some((f) => f.name === 'is_settled_crop_year')
+        ? columns.filter((c) => c !== 'is_settled_crop_year') : columns;
       const total = Number(metadata.num_rows);
       for (let rowStart = 0; rowStart < total; rowStart += BATCH_ROWS) {
         const rowEnd = Math.min(total, rowStart + BATCH_ROWS);
-        const rows = await parquetReadObjects({ file, metadata, compressors, columns, rowStart, rowEnd });
+        const rows = await parquetReadObjects({ file, metadata, compressors, columns: selected, rowStart, rowEnd });
         for (const row of rows) visit(row);
         seen += rows.length;
       }
@@ -128,6 +133,7 @@ export async function openSourceTables(catalog: SourceCatalogName = 'spicygov'):
   return {
     releaseId: held ?? pointer.release_id ?? '',
     ...(asOf ? { asOf } : {}),
+    hasTable,
     rowCount,
     scan,
     select: async (table, columns, keep) => {

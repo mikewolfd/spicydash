@@ -30,6 +30,8 @@ import { buildProviderIntegrityInsight } from './providerIntegrity.ts';
 import { buildSecEnforcementInsight } from './secEnforcement.ts';
 import { buildTelecomIndependentInsight } from './telecomIndependent.ts';
 import { buildThreeBranchTradingInsight } from './threeBranchTrading.ts';
+import { buildUsdaFarmFoodInsight } from './usdaFarmFood.ts';
+import { buildUsdaFoodHousingInsight } from './usdaFoodHousing.ts';
 
 /**
  * Exhaustive compile-time registry of all extended live insights.
@@ -57,6 +59,8 @@ export const EXTENDED_INSIGHT_REGISTRY: Record<
   'insight-judiciary-precedent': buildJudiciaryPrecedentInsight,
   'insight-corporate-distress': buildCorporateDistressInsight,
   'insight-sec-enforcement': buildSecEnforcementInsight,
+  'insight-usda-farm-food': buildUsdaFarmFoodInsight,
+  'insight-usda-food-housing': buildUsdaFoodHousingInsight,
 };
 
 const CEILING_WARNING_SHARE = 0.8;

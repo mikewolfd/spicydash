@@ -4,6 +4,7 @@ import {
   DASHBOARD_GROUPS,
   getDashboardsInGroup,
 } from '../data/dashboardCatalog';
+import { isDashboardLoaded } from '../data/dashboardDirectory';
 import { dashboardGroupSectionId } from '../hooks/useCivicRouter';
 import type { LiveDdkIndex } from '../types/catalog';
 import { GENERAL_AI_QUESTIONS } from '../utils/aiQuestions';
@@ -37,7 +38,7 @@ export function DashboardsIndexView({
 }: DashboardsIndexViewProps) {
   const liveInsights = new Map(
     search.insights
-      .filter((insight) => insight.dataSource === 'live')
+      .filter(isDashboardLoaded)
       .map((insight) => [insight.id, insight])
   );
 
@@ -145,7 +146,7 @@ export function DashboardsIndexView({
                               {entry.cardSummary}
                             </p>
                           )}
-                          <CoverageNote note={entry.coverageNote} />
+                          <CoverageNote compact note={entry.coverageNote} />
                           <CardChart chart={live?.comparisonChart} />
                         </div>
                         <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-link">

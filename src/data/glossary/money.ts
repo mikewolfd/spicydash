@@ -241,4 +241,24 @@ export const MONEY_TERMS: GlossaryEntry[] = [
     term: 'Net patient revenue',
     definition: 'What a hospital expects to be paid for care after discounts and other reductions are taken off its list prices.',
   },
+  {
+    term: 'Section 515',
+    definition: 'USDA lends money for rural rental homes under Section 515 and farmworker housing under Section 514. Rent limits and rental assistance may continue after loan payoff.',
+    forms: ['Section 514'],
+  },
+  {
+    term: 'Crop insurance subsidy',
+    definition: 'The taxpayer-funded share of a farmer’s federal crop insurance premium paid by the USDA Risk Management Agency, separate from a claim payment for a covered crop loss.',
+    forms: ['crop insurance subsidies'],
+  },
+  {
+    term: 'MacDonald midpoint',
+    definition: 'The farm size at which half of all farmland acres sit on larger farms and half on smaller farms, showing land concentration better than a simple average.',
+    forms: ['MacDonald midpoint farm size'],
+  },
+  {
+    term: 'Disclosure suppression (D)',
+    definition: 'USDA withholds a county figure marked (D) when publishing it would reveal data for an individual farm. Withheld values are never counted as zero.',
+    forms: ['withheld for privacy (D)'],
+  },
 ];

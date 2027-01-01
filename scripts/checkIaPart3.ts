@@ -237,11 +237,12 @@ export function findRowProblems(slug: string, rows: RowLike[]): GateFailure[] {
 }
 
 export async function checkDashboardRows(get: SiteGet, failures: GateFailure[]): Promise<void> {
-  for (const { slug } of DASHBOARD_CATALOG) {
+  for (const { slug, optional } of DASHBOARD_CATALOG) {
     const url = `/insights/${slug}/explore?page=1&pageSize=10`;
     type Sample = { rows?: RowLike[]; activeTab?: string; totalRows?: number };
     const body = await requireSource<Sample>(get, url, failures);
     if (!body) continue;
+    if (optional && (body.totalRows ?? 0) === 0 && (body.rows?.length ?? 0) === 0) continue;
     if (slug === 'healthcare-provider-ownership') {
       const sample = body as Sample & { tabs?: Array<{ id?: string }> };
       const rows = sample.rows ?? [];

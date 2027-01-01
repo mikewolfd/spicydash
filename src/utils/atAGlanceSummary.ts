@@ -88,6 +88,12 @@ export const DASHBOARD_MEANINGS: Readonly<Record<string, DashboardMeaning>> = {
       about(figure('total-allowance'), (value, stat) => `All House offices together have ${value}${stat.periodLabel ? ` for ${stat.periodLabel}` : ''}.`),
     ],
   },
+  'farm-subsidies-and-food-access': {
+    text: 'Crop insurance follows the crop year. SNAP follows monthly state reports. The programs cover different people and periods.',
+    facts: (figure) => [
+      about(figure('snap-retailers'), (value) => `USDA lists ${value} storefronts authorized to accept SNAP. The list gives no redemption amounts.`),
+    ],
+  },
   'lobbying-and-outside-spending': {
     text: 'Lobbying means paying people to press lawmakers and officials for a decision. Outside spending pays for election messages that a candidate’s own campaign does not run.',
     facts: (figure) => [
@@ -115,6 +121,12 @@ export const DASHBOARD_MEANINGS: Readonly<Record<string, DashboardMeaning>> = {
   },
   'healthcare-provider-ownership': {
     text: 'A company can control a facility through another owner or manage it without owning it. A missing match cannot rule out an owner or an exclusion.',
+  },
+  'food-chain-and-rural-housing': {
+    text: 'To check which rents could change, look up each property’s use restrictions and Section 521 rental assistance. USDA withholds tenant details at properties with fewer than 11 households.',
+    facts: (figure) => [
+      about(figure('unstacked-profit-exits'), (value) => `${value} units have for-profit owners and no additional housing tax credits.`),
+    ],
   },
   'bankruptcy-filings': {
     text: 'About 99 in 100 of these cases were filed from 1986 to September 2022. The records come from a court archive copied on September 19, 2022, and have not been updated since, so they cannot show recent trends.',

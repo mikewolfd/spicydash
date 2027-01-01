@@ -428,7 +428,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     assert.ok(screen.queryByRole('button', { name: /Retry/i }) === null);
   });
 
-  it('B5: document.title uses one source of truth for all 28 canonical dashboards and all topics', () => {
+  it('B5: document.title uses one source of truth for all 30 canonical dashboards and all topics', () => {
     const insightsById = new Map(PUBLISHED_DASHBOARDS.map((d) => [d.id, d]));
     const topicsById = new Map(TEST_TOPICS.map((t) => [t.id, t]));
     const title = (insightId: string) =>
@@ -440,7 +440,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
       'Former officials in lobbying, and records that disagree · GovData Atlas'
     );
     const allTitles = PUBLISHED_DASHBOARDS.map((d) => title(d.id));
-    assert.equal(new Set(allTitles).size, 28, 'every dashboard has its own title');
+    assert.equal(new Set(allTitles).size, 30, 'every dashboard has its own title');
     assert.ok(!allTitles.includes('Dashboard not found · GovData Atlas'));
     for (const t of TEST_TOPICS) {
       assert.equal(

@@ -188,7 +188,9 @@ export function UnifiedLiveExplorerBlock({
             rowKey={(row, idx) => `${row.id}-${idx}`}
             columns={responsiveColumns}
             caption={data?.title || 'Searchable federal records'}
-            emptyText="No records matched this filter. Try clearing the search or choosing another category."
+            emptyText={data?.listedRows === 0
+              ? 'This release has no records for this table.'
+              : 'No records matched this filter. Try clearing the search or choosing another category.'}
             sortCol={activeSort}
             sortDir={activeDir}
             onSort={isPhone ? undefined : handleSort}

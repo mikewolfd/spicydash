@@ -59,6 +59,12 @@ const DATASET_DISPLAY_LABELS: Record<string, string> = {
   'congressional-tech.members': 'Members of Congress',
   'congressional-tech.bills': 'Bills in hearing records',
   'congressional-tech.committees': 'Congressional committee roster',
+  'spicygov.usda-rma-county-year-summary': 'County crop insurance premiums covered by USDA',
+  'spicygov.usda-coa-cd118-profiles': 'Modeled farm estimates for the 118th Congress map',
+  'spicygov.usda-rd-mfh-active-projects': 'USDA rural affordable housing properties',
+  'spicygov.usda-fns-snap-state-monthly': 'Monthly SNAP food assistance by state',
+  'spicygov.census-acs-county-observations': 'Census Bureau county population and income',
+  'spicygov.census-acs-congressional-district-observations': 'Census Bureau congressional district estimates',
 };
 
 function humanizeDatasetStep(key: string, title?: string): string {
@@ -510,6 +516,54 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     templates: ['rule'],
     recipeKinds: ['org'],
   },
+  {
+    id: 'trail-usda-crop-insurance-counties',
+    title: 'Crop insurance subsidies and county income',
+    question:
+      'How much did USDA pay toward crop insurance premiums in each county, and what was local household income?',
+    plainSteps: [
+      'County crop insurance premiums covered by USDA',
+      'Census Bureau county population and income',
+    ],
+    fromDataset: 'spicygov.usda-rma-county-year-summary',
+    toDataset: 'spicygov.census-acs-county-observations',
+    maxHops: 6,
+    insightIds: ['farm-subsidies-and-food-access', 'awards-and-leases'],
+    archetypes: ['place-district'],
+    templates: ['place'],
+  },
+  {
+    id: 'trail-usda-farm-districts-census',
+    title: 'Farming and population by congressional district',
+    question:
+      'What did the 2022 farm census estimate for each district on the 118th Congress map?',
+    plainSteps: [
+      'Modeled farm estimates for the 118th Congress map',
+      'Census Bureau congressional district estimates',
+    ],
+    fromDataset: 'spicygov.usda-coa-cd118-profiles',
+    toDataset: 'spicygov.census-acs-congressional-district-observations',
+    maxHops: 6,
+    insightIds: ['farm-subsidies-and-food-access', 'awards-and-leases'],
+    archetypes: ['place-district'],
+    templates: ['place'],
+  },
+  {
+    id: 'trail-usda-rural-housing-counties',
+    title: 'Rural affordable housing and county demographics',
+    question:
+      'Which counties have Section 515 rural rentals or Section 514 farmworker housing?',
+    plainSteps: [
+      'USDA rural affordable housing properties',
+      'Census Bureau county population and income',
+    ],
+    fromDataset: 'spicygov.usda-rd-mfh-active-projects',
+    toDataset: 'spicygov.census-acs-county-observations',
+    maxHops: 6,
+    insightIds: ['food-chain-and-rural-housing', 'awards-and-leases'],
+    archetypes: ['place-district', 'corporate-family'],
+    templates: ['place', 'organization'],
+  },
 ];
 
 function splitDatasetKey(key: string): { catalogId: string; alias: string } {
@@ -628,7 +682,7 @@ export function resolvePrecomputedTrail(
 }
 
 /**
- * Computes all 12 curated precomputed civic trails in one pass for release-keyed
+ * Computes all curated precomputed civic trails in one pass for release-keyed
  * server caching or offline DuckDB export.
  */
 export function buildAllPrecomputedTrails(

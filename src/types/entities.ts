@@ -74,6 +74,8 @@ export interface InsightDashboard {
   ddkTables: DdkTableRef[];
   searchKeywords: string[];
   dataSource?: 'live' | 'fallback' | 'directory';
+  /** True only for optional staged dashboards whose upstream tables are not yet published in this release. */
+  pending?: boolean;
   releaseId?: string;
   precomputedTrails?: PrecomputedTrail[];
 }

@@ -64,10 +64,10 @@ export function findCatalogProblems(
   legacyIds: ReadonlySet<string>
 ): GateFailure[] {
   const out: GateFailure[] = [];
-  if (entries.length !== 28) out.push({ check: 'IA-04 (Catalog size)', detail: `Expected 28 dashboards, found ${entries.length}` });
+  if (entries.length !== 30) out.push({ check: 'IA-04 (Catalog size)', detail: `Expected 30 dashboards, found ${entries.length}` });
   if (groups.length !== 7) out.push({ check: 'IA-04 (Group count)', detail: `Expected 7 groups, found ${groups.length}` });
-  if (groups.find((g) => g.id === 'companies-and-ownership')?.dashboardSlugs.length !== 5) {
-    out.push({ check: 'IA-04 (Companies & ownership)', detail: 'Expected 5 dashboards in Companies & ownership' });
+  if (groups.find((g) => g.id === 'companies-and-ownership')?.dashboardSlugs.length !== 6) {
+    out.push({ check: 'IA-04 (Companies & ownership)', detail: 'Expected 6 dashboards in Companies & ownership' });
   }
   for (const g of groups) {
     if (g.dashboardSlugs.length > 6) out.push({ check: 'IA-04 (Group size)', detail: `Group "${g.id}" has ${g.dashboardSlugs.length} dashboards (limit 6)` });
@@ -130,11 +130,17 @@ async function checkTopicPages(get: SiteGet, failures: GateFailure[]): Promise<s
   return topics.map((t) => t.slug);
 }
 
-/** Every source on the Sources page must still have its table and a date column we can read. */
+/** Every required source (and every published optional source) on the Sources page must have readable dates. */
 async function checkSourcePages(get: SiteGet, failures: GateFailure[]): Promise<void> {
   const { status, body } = await get<SourcesPayload>('/sources');
-  if (status !== 200 || body?.sources.length !== SOURCE_GUIDES.length) {
-    failures.push({ check: 'Sources (/sources)', detail: `HTTP ${status} with ${body?.sources.length ?? 0} sources; expected ${SOURCE_GUIDES.length}` });
+  const requiredIds = SOURCE_GUIDES.filter((g) => !g.optional).map((g) => g.id);
+  const seenIds = new Set((body?.sources ?? []).map((s) => s.id));
+  const missingRequired = requiredIds.filter((id) => !seenIds.has(id));
+  if (status !== 200 || !body || missingRequired.length > 0 || body.sources.length > SOURCE_GUIDES.length) {
+    failures.push({
+      check: 'Sources (/sources)',
+      detail: `HTTP ${status} with ${body?.sources.length ?? 0} sources (missing required: ${missingRequired.join(', ') || 'none'})`,
+    });
   }
   for (const { id, dateState } of body?.sources ?? []) {
     const guide = getSourceGuide(id);
