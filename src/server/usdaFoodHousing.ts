@@ -215,7 +215,8 @@ export function pivotLivestockByCountySpecies(
     const g = groups.get(`${geoKey}::${species}`) ?? { meta: r, threshold: '' };
     const code = s(r.metric_code);
     if (code === 'large_tier_head_share_pct') g.shareRow = r;
-    else if (code === 'inventory_head' || code === 'sales_head') g.headRow = r;
+    else if (code === 'inventory_head') g.headRow = r;
+    else if (code === 'sales_head' && !g.headRow) g.headRow = r;
     if (!g.threshold && s(r.large_tier_threshold_desc)) g.threshold = s(r.large_tier_threshold_desc);
     groups.set(`${geoKey}::${species}`, g);
   }

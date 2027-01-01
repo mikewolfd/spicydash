@@ -196,6 +196,23 @@ test('explorer transforms dedupe snapshots, index corporate managers for Appears
   assert.equal(livestockRows[1].sortValues?.share, undefined);
   assert.equal(livestockRows[1].cells.bounds, '[45,000, 88,000] head');
   assert.doesNotMatch(JSON.stringify(livestockRows), /large tier head share pct/i);
+
+  // Regression: inventory_head (with Yi bounds) MUST win over a subsequent sales_head row (no bounds) in metric_code order.
+  const hogPrecedence = transformLivestockExplorerRows([
+    {
+      county_geo_key: '19119', census_year: 2022, state_fips: '19', county_name: 'LYON', species: 'hogs_pigs',
+      metric_code: 'inventory_head', large_tier_threshold_desc: '1,000+ head', value_num: null, value_sentinel: 'D',
+      is_suppressed: true, bounds_lb: 120_000, bounds_ub: 240_000,
+    },
+    {
+      county_geo_key: '19119', census_year: 2022, state_fips: '19', county_name: 'LYON', species: 'hogs_pigs',
+      metric_code: 'sales_head', large_tier_threshold_desc: null, value_num: null, value_sentinel: 'D',
+      is_suppressed: true, bounds_lb: null, bounds_ub: null,
+    },
+  ], SAMPLE_SUPPRESSION);
+  assert.equal(hogPrecedence.length, 1);
+  assert.equal(hogPrecedence[0].cells.head, 'Withheld for privacy (D)');
+  assert.equal(hogPrecedence[0].cells.bounds, '[120,000, 240,000] head');
 });
 
 test('buildUsdaFoodHousingInsight and loadUsdaFoodHousingExplorer degrade cleanly when Wave 2B tables are unpublished', async () => {

@@ -139,12 +139,14 @@ export async function loadUsdaFoodHousingExplorer(ctx: ExplorerLoaderContext): P
   const tab = ctx.requestedTab && USDA_FOOD_HOUSING_TABS.some((t) => t.id === ctx.requestedTab) ? ctx.requestedTab : 'housing-exits';
   if (tab === 'livestock') {
     let latestYear = 0;
+    let scanned = 0;
     const livestockKept: Record<string, unknown>[] = [];
     const [suppression] = await Promise.all([
       hasManifestTable(ctx.manifest, COA_SUPPRESSION_TABLE)
         ? readExplorerSliceRows(ctx.manifest, COA_SUPPRESSION_TABLE, COA_SUPPRESSION_COLS, 15_000, 15_000) : Promise.resolve([]),
       hasManifestTable(ctx.manifest, COA_LIVESTOCK_TABLE)
         ? scanReleaseTable(ctx.manifest, COA_LIVESTOCK_TABLE, COA_LIVESTOCK_COLS, (batch) => {
+            scanned += batch.length;
             for (const r of batch) {
               if (!LIVESTOCK_METRICS.has(s(r.metric_code))) continue;
               const yr = optNum(r.census_year) ?? 0;
@@ -159,7 +161,7 @@ export async function loadUsdaFoodHousingExplorer(ctx: ExplorerLoaderContext): P
       title: TITLE, subtitle: `${latestYear || 'Latest'} Census of Agriculture county livestock concentration with derived (D) bounds and state suppression share.`,
       searchPlaceholder: 'Search a county, state or livestock species…', sourceTable: COA_LIVESTOCK_TABLE, tabs: USDA_FOOD_HOUSING_TABS,
       activeTab: 'livestock', filterLabel: 'Livestock species', filterOptions: topFilterOptions(rows.map((r) => r._filterVal ?? '')),
-      sourceTotalRows: ctx.tableCount(COA_LIVESTOCK_TABLE) ?? 0, scannedRows: livestockKept.length, rows,
+      sourceTotalRows: ctx.tableCount(COA_LIVESTOCK_TABLE) ?? 0, scannedRows: scanned, rows,
       scopeNote: livestockKept.length === 0 ? 'Livestock concentration records are pending publication in this data release.'
         : 'Suppressed (D) county headcounts are never replaced with zero and show deterministic bounds where published operation size bins allow.',
       columns: [

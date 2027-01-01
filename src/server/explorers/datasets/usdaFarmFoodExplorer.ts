@@ -162,9 +162,11 @@ export async function loadUsdaFarmFoodExplorer(ctx: ExplorerLoaderContext): Prom
   }
   if (tab === 'counties') {
     let latestYear = 0;
+    let scanned = 0;
     const kept: Record<string, unknown>[] = [];
     if (hasManifestTable(ctx.manifest, COA_COUNTY_CORE_TABLE)) {
       await scanReleaseTable(ctx.manifest, COA_COUNTY_CORE_TABLE, COA_COUNTY_CORE_COLS, (batch) => {
+        scanned += batch.length;
         for (const r of batch) {
           if (!COUNTY_METRICS.has(s(r.metric_code))) continue;
           const yr = optNum(r.census_year) ?? 0;
@@ -180,7 +182,7 @@ export async function loadUsdaFarmFoodExplorer(ctx: ExplorerLoaderContext): Prom
       title: TITLE, subtitle: `${yearLabel} Census of Agriculture farms, farmland, MacDonald midpoint size and sales by county.`,
       searchPlaceholder: 'Search a county or state…', sourceTable: COA_COUNTY_CORE_TABLE, tabs: USDA_FARM_FOOD_TABS,
       activeTab: 'counties', filterLabel: 'State', filterOptions: topFilterOptions(rows.map((r) => r._filterVal ?? ''), 60),
-      sourceTotalRows: ctx.tableCount(COA_COUNTY_CORE_TABLE) ?? 0, scannedRows: kept.length, rows,
+      sourceTotalRows: ctx.tableCount(COA_COUNTY_CORE_TABLE) ?? 0, scannedRows: scanned, rows,
       scopeNote: kept.length === 0 ? 'Census of Agriculture county profiles are pending publication in this data release.'
         : 'Values marked (D) are withheld for privacy and never counted as zero. Alaska agricultural areas and Puerto Rico agricultural regions are kept separate from Census county codes.',
       columns: [
