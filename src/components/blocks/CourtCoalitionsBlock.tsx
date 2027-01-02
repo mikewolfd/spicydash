@@ -112,25 +112,29 @@ export function CourtCoalitionsBlock({ data }: { data: CourtCoalitions }) {
               Of {missing > 0 ? `${marks.length} classified 6–3 decisions` : `${cases.length} decisions`} since the 2020 term, {cross.length} had a majority with appointees of both parties.
             </p>}
             {current && (
-              <>
-                <p>Choose a mark to see the case and how each justice voted.</p>
-                <CaseReceipt decision={current} id={panelId} />
-                <div role="group" aria-label="6–3 decisions" className="grid max-w-80 grid-cols-5 py-1 sm:grid-cols-10">
-                  {marks.map((row) => (
-                    <button key={row.caseId} type="button" aria-controls={panelId} aria-pressed={current === row}
-                      aria-label={`${row.caseName || row.caseId}, ${row.term} term, ${row.coalition === 'bloc' ? 'all six Republican appointees' : 'appointees of both parties'} in the majority`}
-                      onFocus={() => setSelected(row)} onClick={() => showCase(row)}
-                      className="grid size-11 cursor-pointer place-items-center rounded-sm text-ink hover:bg-subtle aria-pressed:bg-tint aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-ink sm:size-8">
-                      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5">
-                        {row.coalition === 'bloc' ? <rect width="20" height="20" fill="currentColor" />
-                          : <circle cx="10" cy="10" r="8.5" stroke="currentColor" strokeWidth="2" fill="none" />}
-                      </svg>
-                    </button>
-                  ))}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+                <div className="space-y-2 min-w-0">
+                  <p>Choose a mark to see the case and how each justice voted.</p>
+                  <div role="group" aria-label="6–3 decisions" className="grid max-w-md grid-cols-5 py-1 sm:grid-cols-10">
+                    {marks.map((row) => (
+                      <button key={row.caseId} type="button" aria-controls={panelId} aria-pressed={current === row}
+                        aria-label={`${row.caseName || row.caseId}, ${row.term} term, ${row.coalition === 'bloc' ? 'all six Republican appointees' : 'appointees of both parties'} in the majority`}
+                        onFocus={() => setSelected(row)} onClick={() => showCase(row)}
+                        className="grid size-11 cursor-pointer place-items-center rounded-sm text-ink hover:bg-subtle aria-pressed:bg-tint aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-ink sm:size-8">
+                        <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5">
+                          {row.coalition === 'bloc' ? <rect width="20" height="20" fill="currentColor" />
+                            : <circle cx="10" cy="10" r="8.5" stroke="currentColor" strokeWidth="2" fill="none" />}
+                        </svg>
+                      </button>
+                    ))}
+                  </div>
+                  <p><strong>{bloc.length} solid squares</strong> · All six Republican appointees formed the majority. All three Democratic appointees dissented.</p>
+                  <p><strong>{cross.length} open circles</strong> · Appointees of both parties joined the majority.</p>
                 </div>
-                <p><strong>{bloc.length} solid squares</strong> · All six Republican appointees formed the majority. All three Democratic appointees dissented.</p>
-                <p><strong>{cross.length} open circles</strong> · Appointees of both parties joined the majority.</p>
-              </>
+                <div className="min-w-0">
+                  <CaseReceipt decision={current} id={panelId} />
+                </div>
+              </div>
             )}
             {missing > 0 && <p>The chart omits {missing} {missing === 1 ? 'decision' : 'decisions'} we could not classify from the individual votes.</p>}
             <DecisionsTable cases={cases} />

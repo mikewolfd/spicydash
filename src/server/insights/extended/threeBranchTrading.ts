@@ -242,6 +242,11 @@ export function transformThreeBranchTrading(
     `executive branch trades are dated ${coverage(executive)}`,
   ].join('; ');
 
+  const executiveCaveat =
+    officialCount <= 1
+      ? `Executive branch sample covers only ${officialCount > 0 ? countOf(officialCount, 'official', 'officials') : 'selected filings'} (${coverage(executive)}) and is omitted from the headline totals.`
+      : `executive branch trades are dated ${coverage(executive)}`;
+
   return {
     ...base,
     updatedDate,
@@ -249,7 +254,7 @@ export function transformThreeBranchTrading(
     dataSource: 'live',
     cardHeadline: headline,
     cardSummary: `${headline}. ${coverageNote}.`,
-    takeaways: [],
+    takeaways: officialCount <= 1 ? [executiveCaveat] : [],
     stats: [
       countStat({
         key: 'senate-trades',
@@ -271,20 +276,25 @@ export function transformThreeBranchTrading(
           ]
         : []),
       countStat({
-        key: 'executive-trades',
-        label: 'Executive transactions',
-        value: execTx.totalRows,
-        plainNote: `Trades reported by ${officialCount > 0 ? countOf(officialCount, 'executive official', 'executive officials') : 'executive officials'}, ${coverage(executive)}`,
-        scopeNote: 'Not a full list for the executive branch',
-        stafferNote: 'executive_disclosure_transactions · rows',
-      }),
-      countStat({
         key: 'house-filings',
         label: 'House filings',
         value: houseFilingsTotal,
         plainNote: 'Financial filings of every type by House members, candidates and staff',
         stafferNote: 'house_disclosure_filings · rows',
       }),
+      // Promote Executive branch counts to hero KPIs only when multiple officials are covered.
+      ...(officialCount > 1
+        ? [
+            countStat({
+              key: 'executive-trades',
+              label: 'Executive transactions',
+              value: execTx.totalRows,
+              plainNote: `Trades reported by ${countOf(officialCount, 'executive official', 'executive officials')}, ${coverage(executive)}`,
+              scopeNote: 'Not a full list for the executive branch',
+              stafferNote: 'executive_disclosure_transactions · rows',
+            }),
+          ]
+        : []),
     ],
     comparisonChart: {
       id: 'three-branch-top-tickers',

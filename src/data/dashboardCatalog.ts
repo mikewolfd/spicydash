@@ -359,10 +359,10 @@ export const DASHBOARD_CATALOG: readonly DashboardCatalogEntry[] = [
   },
   {
     slug: 'medicare-medicaid-drugs',
-    coverageNote: { kind: 'scope', label: 'Gross Pre-Rebate', scopeText: 'Drug spending figures exclude the effect of rebates.' },
+    coverageNote: { kind: 'scope', label: 'Gross Pre-Rebate', scopeText: 'Drug spending figures exclude rebates. Hospital cost reports are a 2010–2011 archive snapshot.' },
     groupId: 'agencies-rules-and-health',
-    title: 'Medicare and Medicaid drug spending and hospitals',
-    cardSummary: 'Which drugs account for the most Medicare and Medicaid spending?',
+    title: 'Medicare and Medicaid drug spending',
+    cardSummary: 'Which drugs account for the most Medicare and Medicaid spending before rebates?',
     primaryLegacyId: 'insight-healthcare',
     legacyIds: ['insight-healthcare'],
     relatedSlugs: ['clinician-industry-payments', 'federal-rulemaking', 'lobbying-and-outside-spending'],

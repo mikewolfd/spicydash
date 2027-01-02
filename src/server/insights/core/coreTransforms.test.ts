@@ -177,7 +177,7 @@ test('a full outer join keeps unmatched drugs out of combined totals and Part D 
   assert.deepEqual(out.comparisonChart.points.map((point) => point.label), ['Eliquis (Eliquis generic)']);
   const visual = out.tables[0].visual;
   assert.ok(visual?.kind === 'bubble-scatter');
-  assert.deepEqual(visual.points.map((point) => point.sizeValue), [20_770_000_000, 50_000_000_000]);
+  assert.deepEqual(visual.points.map((point) => point.sizeValue), [50_000_000_000, 20_770_000_000]);
 });
 
 test('a Medicaid-only release can be shown without a fabricated Part D total or patient estimate', () => {
@@ -396,7 +396,7 @@ test('hospital beds use the newest report per facility before deciding which val
     const out = buildHealthcareInsight(base('insight-healthcare'), [drug], [], [], reports, order, 0, 0, ctx);
     const cells = out.tables.at(-1)!.rows[2].cells;
     assert.equal(cells.keyFigure, '130 beds');
-    assert.match(cells.context, /2 hospitals/);
+    assert.match(cells.context, /2 of 4 unique hospitals/);
   }
 });
 

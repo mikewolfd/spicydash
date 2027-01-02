@@ -112,6 +112,36 @@ describe('source pages', () => {
     assert.match(exits.textContent ?? '', /Program Exit Data Dictionary, p\. 2 · May 2023.*September 30, 2026.*12,372.*1,402.*2026–2030.*2,604.*2031–2035/);
   });
 
+  it('marks pre-1980 sources, styles titles as links, and avoids mislabeling archived Bankruptcy upload dates', async () => {
+    const oldCoverage: SourceCoverage = {
+      ...coverageOf('bankruptcy-dockets'),
+      years: [{ year: 1965, count: 10 }, { year: 2022, count: 500 }],
+      newest: '2022-09-19',
+      publishedOn: '2027-01-01',
+    };
+    globalThis.fetch = (async () =>
+      mockJsonResponse({
+        ...INDEX,
+        sources: SOURCE_GUIDES.map((g) => (g.id === 'bankruptcy-dockets' ? oldCoverage : coverageOf(g.id))),
+      })) as typeof fetch;
+    const { render, screen, cleanup } = await import('@testing-library/react');
+    const { container } = render(<SourcesIndexView {...SEARCH} onGoHome={() => undefined} />);
+    await screen.findByText('← pre-1980');
+    assert.ok(container.querySelector('.sticky.top-0'));
+    assert.ok(container.querySelector('a span.text-link.underline'));
+    cleanup();
+
+    globalThis.fetch = (async () =>
+      mockJsonResponse({ ...DETAIL, coverage: oldCoverage })) as typeof fetch;
+    const bankGuide = getSourceGuide('bankruptcy-dockets');
+    assert.ok(bankGuide);
+    render(
+      <SourceDetailView {...SEARCH} guide={bankGuide} backLabel="Back" onBack={() => undefined} onGoHome={() => undefined} />
+    );
+    await screen.findByText('Catalog archive uploaded');
+    assert.ok(!screen.queryByText('Data file published'));
+  });
+
   it('offers a retry when the figures cannot be loaded, and keeps the limits', async () => {
     globalThis.fetch = (async () => mockJsonResponse({ error: 'x', retryable: true }, 503)) as typeof fetch;
     const { render, screen } = await import('@testing-library/react');

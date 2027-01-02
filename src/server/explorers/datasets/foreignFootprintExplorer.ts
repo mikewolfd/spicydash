@@ -103,6 +103,15 @@ export function transformFaraPrincipalExplorerRows(
         cellDestinations: regNum
           ? { principal: { kind: 'archetype', archetype: 'foreign-principal', key: principalKey } }
           : undefined,
+        cellHrefs: /^\d+$/.test(regNum)
+          ? {
+              regNum: {
+                url: `https://efile.fara.gov/ords/fara/f?p=1381:200:0::NO:RP,200:P200_REG_NUMBER:${encodeURIComponent(regNum)}`,
+                label: `Open DOJ FARA registration ${regNum} (Exhibit A/B filings)`,
+                external: true,
+              },
+            }
+          : undefined,
         sortValues: reportedSortValues({ registered: regIso, status: endIso }),
       };
     });

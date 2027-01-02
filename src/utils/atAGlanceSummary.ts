@@ -194,10 +194,7 @@ export const DASHBOARD_MEANINGS: Readonly<Record<string, DashboardMeaning>> = {
     facts: (figure) => [about(figure('justice-votes'), (value) => `The records also hold ${value} votes by individual justices.`)],
   },
   'agency-court-challenges': {
-    text: 'People and companies can ask a court to overturn a federal agency’s decision. These cases are a selection, not every one filed.',
-    facts: (figure) => [
-      about(figure('fr-citations'), (value) => `The chart is not about these cases. It ranks the subjects of federal rules by ${value} citations in the Federal Register.`),
-    ],
+    text: 'People and companies can ask a court to overturn a federal agency’s decision. These cases are district-court heavy—many direct appellate challenges to agency rules are not yet included.',
   },
   'policy-topic-vocabularies': {
     text: 'Each list names subjects in its own way, so the same subject can have several official names. Check them when a search for one name misses records.',

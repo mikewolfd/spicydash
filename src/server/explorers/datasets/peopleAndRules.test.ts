@@ -161,6 +161,16 @@ describe('relationship tables', () => {
     assert.equal(rows[0].cells.role, 'Not reported');
   });
 
+  it('joins registered lobbying firm names and links onto former federal officials', () => {
+    const former = edge({ relationshipType: 'former_official_of', subjectId: 'person:f1', objectId: 'org:hhs', objectLabel: 'HHS', validFrom: '2024-01-15' });
+    const firmsByPerson = new Map([
+      ['person:f1', [{ id: 'org:firm1', name: 'Acme Lobbying LLP' }, { id: 'org:firm2', name: 'Beacon Advisors' }, { id: 'org:firm3', name: 'Third Firm' }]],
+    ]);
+    const rows = transformRevolvingDoorExplorerRows([former], 'former', undefined, new Map(), firmsByPerson);
+    assert.equal(rows[0].cells.firm, 'Acme Lobbying LLP; Beacon Advisors (+1 more)');
+    assert.deepEqual(rows[0].cellDestinations?.firm, { kind: 'archetype', archetype: 'corporate-family', key: 'org:firm1' });
+  });
+
   it('shows what each source says about a disputed link, and only disputed links', () => {
     const disputed = edge({ relationshipType: 'principal_campaign_committee', conflict: true });
     const period = (asserted_by: string, through: string) => ({
@@ -170,6 +180,8 @@ describe('relationship tables', () => {
     const statements = groupSourceStatements([period('fec:committee-master', '2020-12-31'), period('fec:candidate-master', '2024-12-31')]);
     const rows = transformSourceConflictRows([disputed, edge({ relationshipType: 'former_official_of', subjectId: 'person:9' })], statements);
     assert.equal(rows.length, 1);
-    assert.equal(rows[0].cells.sources, 'FEC candidate file: 2009 to 2024; FEC committee file: 2009 to 2020');
+    assert.equal(rows[0].cells.sourceA, 'FEC candidate file: 2009 to 2024');
+    assert.equal(rows[0].cells.sourceB, 'FEC committee file: 2009 to 2020');
+    assert.equal(rows[0].cells.diff, 'End date differs (2024 vs 2020)');
   });
 });

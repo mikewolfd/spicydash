@@ -31,7 +31,17 @@ export function TableVisualizer({
 }: TableVisualizerProps) {
   switch (visual.kind) {
     case 'ranked-bar':
-      return <RankedBarVisual title={title} legend={visual.legend} items={visual.items} fullBar={visual.fullBar} />;
+      return (
+        <RankedBarVisual
+          title={title}
+          legend={visual.legend}
+          items={visual.items}
+          fullBar={visual.fullBar}
+          dividerAfterIndex={visual.dividerAfterIndex}
+          dividerLabel={visual.dividerLabel}
+          matrix={visual.matrix}
+        />
+      );
     case 'stacked-split':
       return (
         <StackedSplitVisual
@@ -55,6 +65,7 @@ export function TableVisualizer({
           quadrantLabels={visual.quadrantLabels}
           legend={visual.legend}
           points={visual.points}
+          hideDataTable
         />
       );
     case 'dumbbell':

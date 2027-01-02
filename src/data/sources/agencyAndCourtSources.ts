@@ -74,6 +74,7 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
     otherTables: ['oira_meetings', 'unified_agenda'],
     knownLimits: [
       'Meetings with outside groups cover only 2024.',
+      'Under the 1983–2018 Treasury–OMB Memorandum of Agreement (MOA), most IRS/Treasury tax regulations were exempt from OIRA review during those decades; lower historical IRS counts reflect that exemption rather than inactivity.',
       'Independent agencies, such as the FCC, did not have to send their rules for review before 2025.',
       'The agencies’ published plans for new rules start in fall 1995, and spring 2012 is missing.',
     ],

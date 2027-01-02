@@ -200,9 +200,9 @@ export const TOPIC_SUBJECTS: Readonly<Record<string, TopicSubjects>> = {
       'Housing', 'Fair housing', 'Public housing', 'Low and moderate income housing', 'Rent subsidies', 'Mortgage insurance',
       'Manufactured homes', 'Housing standards', 'Community development', 'Community development block grants', 'Homeless',
       'Grant programs-housing and community development', 'Loan programs-housing and community development',
-      'Home improvement', 'Urban renewal', 'Community facilities', 'Condominiums',
+      'Home improvement', 'Urban renewal', 'Condominiums',
     ],
-    gao: ['Housing', 'Economic Development'],
+    gao: ['Housing'],
   },
   'social-welfare': {
     register: [

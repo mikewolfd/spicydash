@@ -77,11 +77,12 @@ function drugLabel(d: DrugSpending): string {
 }
 
 function perYear(usd: number): string {
-  return `$${Math.round(usd).toLocaleString('en-US')} a year`;
+  return `$${Math.round(usd).toLocaleString('en-US')}`;
 }
 
 function buildHealthcareTables(params: {
   leaders: DrugSpending[];
+  bubbleDrugs: DrugSpending[];
   totalDrugs: number;
   topPartB: CmsPartBRow[];
   combinedYear: number;
@@ -99,6 +100,7 @@ function buildHealthcareTables(params: {
 }): InsightDashboard['tables'] {
   const {
     leaders,
+    bubbleDrugs,
     topPartB,
     combinedYear,
     maxBY,
@@ -149,7 +151,7 @@ function buildHealthcareTables(params: {
         hcpcs: String(r.hcpcs_code ?? 'N/A').trim(),
         patients: formatRowCount(bens),
         spending: formatUsdCompact(spend),
-        perPatient: `$${Math.round(perBen).toLocaleString('en-US')}/yr`,
+        perPatient: `$${Math.round(perBen).toLocaleString('en-US')}`,
       },
       sortValues: {
         patients: bens,
@@ -184,10 +186,10 @@ function buildHealthcareTables(params: {
     {
       id: 'hc-live-3',
       cells: {
-        cohort: `Hospital cost reports (${hospitalCohortLabel})`,
+        cohort: `Hospital cost reports (${hospitalCohortLabel} archive)`,
         records: `${uniqueHospitalCcnsCount.toLocaleString('en-US')} hospitals`,
         keyFigure: reportedBedsCount ? `${Math.round(totalHospitalBeds).toLocaleString('en-US')} beds` : 'Unknown',
-        context: `The latest reporting period gave a single bed count for ${reportedBedsCount.toLocaleString('en-US')} hospitals. Missing or conflicting counts are left out.`,
+        context: `Historical ${hospitalCohortLabel} snapshot (not current financials). ${reportedBedsCount.toLocaleString('en-US')} of ${uniqueHospitalCcnsCount.toLocaleString('en-US')} unique hospitals (CCN) reported one unambiguous bed count.`,
       },
       sortValues: { keyFigure: 3 },
     },
@@ -203,23 +205,28 @@ function buildHealthcareTables(params: {
     },
   ];
 
-  const hasPartD = leaders.some((drug) => drug.partDUsd != null);
+  const partDReproSql = `SELECT\n  brand_name,\n  generic_name,\n  total_spending_usd,\n  beneficiaries,\n  spending_per_beneficiary_usd\nFROM cms_part_d_drug_spending\nWHERE benefit_year = ${combinedYear}\n  AND aggregation_level = 'all_manufacturers' -- REQUIRED: avoids 2x double-counting per-manufacturer rows\nORDER BY total_spending_usd DESC\nLIMIT 15;`;
+  const hasPartD = bubbleDrugs.length > 0;
   const tables: InsightDashboard['tables'] = [
     {
       id: 'cms-drug-manufacturers-live',
-      title: hasPartD ? `What Medicare Part D paid per patient in ${combinedYear}` : `Medicaid drug spending in ${combinedYear}`,
-      subtitle: (hasPartD ? 'The chart uses Part D dollars and patients only. ' : 'Part D spending is unknown. ') +
-        'The table shows up to five leading drugs in each group, ranked separately for matched drugs, Part D alone and Medicaid alone. Both names must match to combine spending.',
+      title: hasPartD ? `Top ${bubbleDrugs.length} Medicare Part D drugs by cost per patient (${combinedYear})` : `Medicaid drug spending in ${combinedYear}`,
+      subtitle: (hasPartD
+        ? `Bubble plot shows the top ${bubbleDrugs.length} Medicare Part D drugs by total gross spending (${combinedYear}, before rebates). `
+        : 'Part D spending is unknown. ') +
+        'Table includes leading matched, Part D-only and Medicaid-only drugs. Both names must match to combine spending.',
       totalMatches: params.totalDrugs,
       sourceTable: hasPartD ? 'cms_part_d_drug_spending' : 'cms_medicaid_drug_spending',
+      reproduceSql: partDReproSql,
+      sqlNote: "Always filter aggregation_level = 'all_manufacturers' on cms_part_d_drug_spending so per-manufacturer rows are not counted twice.",
       columns: [
-        { key: 'drug', label: 'Brand (generic)' },
-        { key: 'manufacturer', label: 'Part D manufacturer by spending' },
+        { key: 'drug', label: 'Drug (generic)' },
+        { key: 'manufacturer', label: 'Manufacturer' },
         { key: 'partD', label: `Part D (${combinedYear})`, align: 'right', mono: true },
         { key: 'medicaid', label: `Medicaid (${combinedYear})`, align: 'right', mono: true },
         { key: 'total', label: 'Combined', align: 'right', mono: true },
-        { key: 'patients', label: 'Part D patients', align: 'right', mono: true },
-        { key: 'perPatient', label: 'Part D per patient', align: 'right', mono: true },
+        { key: 'patients', label: 'Patients', align: 'right', mono: true },
+        { key: 'perPatient', label: 'Per patient (/yr)', align: 'right', mono: true },
       ],
       rows: drugRows,
       visual: !hasPartD ? undefined : {
@@ -236,25 +243,22 @@ function buildHealthcareTables(params: {
         legend: [
           { key: 'Part D', label: 'Medicare Part D', color: 'var(--color-chart-1)' },
         ],
-        points: leaders.flatMap((d, idx): BubblePoint[] => {
-          if (d.partDUsd == null || d.beneficiaries == null || d.perPatientUsd == null || d.perPatientUsd <= 0) return [];
-          return [{
-            id: `live-drug-${idx}`,
-            label: drugLabel(d),
-            sublabel: d.manufacturer,
-            xValue: d.beneficiaries,
-            xLabel: formatRowCount(d.beneficiaries),
-            yValue: d.perPatientUsd,
-            yLabel: `$${Math.round(d.perPatientUsd).toLocaleString('en-US')}/yr`,
-            sizeValue: d.partDUsd,
-            sizeLabel: formatUsdCompact(d.partDUsd),
-            groupKey: 'Part D',
-            groupLabel: 'Medicare Part D',
-            color: 'var(--color-chart-1)',
-            detail: `${formatUsdCompact(d.partDUsd)} in Part D spending before rebates.`,
-            stafferNote: `CMS ${combinedYear} all_manufacturers gross outlays before rebates`,
-          }];
-        }),
+        points: bubbleDrugs.map((d, idx): BubblePoint => ({
+          id: `live-drug-${idx}`,
+          label: drugLabel(d),
+          sublabel: d.manufacturer,
+          xValue: d.beneficiaries!,
+          xLabel: formatRowCount(d.beneficiaries!),
+          yValue: d.perPatientUsd!,
+          yLabel: `$${Math.round(d.perPatientUsd!).toLocaleString('en-US')}/yr`,
+          sizeValue: d.partDUsd!,
+          sizeLabel: formatUsdCompact(d.partDUsd!),
+          groupKey: 'Part D',
+          groupLabel: 'Medicare Part D',
+          color: 'var(--color-chart-1)',
+          detail: `${formatUsdCompact(d.partDUsd!)} in Part D spending before rebates.`,
+          stafferNote: `CMS ${combinedYear} all_manufacturers gross outlays before rebates`,
+        })),
       },
     },
   ];
@@ -270,7 +274,7 @@ function buildHealthcareTables(params: {
         { key: 'hcpcs', label: 'HCPCS', mono: true },
         { key: 'patients', label: 'Part B patients', align: 'right', mono: true },
         { key: 'spending', label: `Part B (${maxBY})`, align: 'right', mono: true },
-        { key: 'perPatient', label: 'Average per patient', align: 'right', mono: true },
+        { key: 'perPatient', label: 'Per patient (/yr)', align: 'right', mono: true },
       ],
       rows: partBRows,
     });
@@ -383,9 +387,14 @@ export function buildHealthcareInsight(
       Math.round(asNumber(r.benefit_year)) === combinedYear &&
       String(r.aggregation_level ?? '').toLowerCase() === 'all_manufacturers'
   );
+  const bubbleDrugs = [...drugs]
+    .filter((d) => d.partDUsd != null && d.beneficiaries != null && d.perPatientUsd != null && d.perPatientUsd > 0)
+    .sort((a, b) => b.partDUsd! - a.partDUsd!)
+    .slice(0, 15);
   const partDTotalUsd = sumDrugAmounts(partDAllMftrRows, 'total_spending_usd');
   const tables = buildHealthcareTables({
     leaders: shown,
+    bubbleDrugs,
     totalDrugs: drugs.length,
     topPartB,
     combinedYear,
@@ -407,15 +416,18 @@ export function buildHealthcareInsight(
   const topDrugsSentence = leader
     ? `${leader.brand} led drugs matched across both programs at ${formatUsdCompact(leader.totalUsd)} combined. ${scope}`
     : `No drugs could be ranked across both programs. ${scope}`;
+  const hospitalNote = hospitalCohortYears.length > 0
+    ? ` Hospital cost reports shown in the coverage table are a historical ${hospitalCohortLabel} snapshot.`
+    : '';
   return {
     ...base,
-    title: 'Medicare and Medicaid drug spending and hospitals',
+    title: 'Medicare and Medicaid drug spending',
     dataSource: 'live',
     releaseId: ctx.releaseId,
     updatedDate: ctx.updatedDate,
     cardHeadline: headline,
-    cardSummary: `${headline}. ${topDrugsSentence}`,
-    plainSummary: `${headline}. ${topDrugsSentence}` + (maxBY ? ` Drugs given in clinics (Medicare Part B, ${maxBY}) are counted separately.` : ''),
+    cardSummary: `${headline}. ${topDrugsSentence}${hospitalNote}`,
+    plainSummary: `${headline}. ${topDrugsSentence}` + (maxBY ? ` Drugs given in clinics (Medicare Part B, ${maxBY}) are counted separately.` : '') + hospitalNote,
     takeaways: [],
     stats: [
       partDTotalUsd == null ? countStat({
@@ -479,6 +491,9 @@ export function buildHealthcareInsight(
         variant: 'stacked-composition',
         title: `Top drugs matched across Part D and Medicaid (${combinedYear}, before rebates)`,
         subtitle: `Only drugs with both amounts enter the combined ranking. ${scope}`,
+        sourceAttribution: `Sources: CMS Medicare Part D drug spending and CMS Medicaid drug spending (${combinedYear}, all_manufacturers).`,
+        reproduceSql: `SELECT\n  p.brand_name,\n  p.generic_name,\n  p.total_spending_usd AS part_d_usd,\n  m.total_spending_usd AS medicaid_usd\nFROM cms_part_d_drug_spending p\nINNER JOIN cms_medicaid_drug_spending m\n  ON LOWER(p.brand_name) = LOWER(m.brand_name)\n AND LOWER(p.generic_name) = LOWER(m.generic_name)\n AND p.benefit_year = m.benefit_year\nWHERE p.benefit_year = ${combinedYear}\n  AND p.aggregation_level = 'all_manufacturers'\n  AND m.aggregation_level = 'all_manufacturers'\nORDER BY (p.total_spending_usd + m.total_spending_usd) DESC\nLIMIT 5;`,
+        sqlNote: "Both Part D and Medicaid require aggregation_level = 'all_manufacturers' to prevent double-counting.",
         primarySeriesName: `Medicare Part D ($B, ${combinedYear})`,
         secondarySeriesName: `Medicaid ($B, ${combinedYear})`,
         unit: 'usd',

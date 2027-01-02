@@ -163,7 +163,7 @@ export async function loadBudgetExplorer(
   const rows = transformBudgetEstimateRows(raw);
   return {
     title: 'Budget history and cost estimates',
-    subtitle: 'What the Congressional Budget Office estimated each bill would cost, with links to the CBO report.',
+    subtitle: 'Index of Congressional Budget Office cost-estimate publications linked to bills. Dollar scores are on each linked CBO.gov report, not stored as a column here.',
     searchPlaceholder: 'Search bills, programs, or keywords (e.g. Medicare, defense, H.R.)…',
     sourceTable: 'cbo_cost_estimates',
     tabs: BUDGET_TABS,

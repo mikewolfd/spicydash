@@ -174,12 +174,12 @@ export function computeBarLineComboLayout(
   const { left, right } = computeAxes(chart, useRightAxis);
   const usdPerUnit = resolveUsdPerUnit(chart, Math.max(left.max, -left.min));
 
-  const width = 840;
-  const height = 328;
-  const padL = 60;
+  const width = chart.points.length <= 6 ? 680 : 840;
+  const height = 340;
+  const padL = 62;
   const padR = useRightAxis ? 60 : 28;
-  const padT = 42;
-  const padB = 60;
+  const padT = 48;
+  const padB = 62;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
@@ -301,26 +301,37 @@ export function computeBarLineComboLayout(
     }
   }
 
-  // Priority 3: Place trend-line labels only where clear of bars, nodes, bounds, and placed labels
+  // Priority 3: Place trend-line labels directly on the line, choosing the clearest offset.
   for (const item of plotted) {
     if (item.lY == null || !item.pt.lineLabel) continue;
+    const shortLineLabel = extractShortBarValue(item.pt.lineLabel);
     const candidateYs = item.lineLabelAbove
-      ? [item.lY - 14, item.lY + 20, item.lY - 26]
-      : [item.lY + 20, item.lY - 14, item.lY + 32];
+      ? [item.lY - 12, item.lY + 18, item.lY - 24, item.lY + 30, Math.min(item.pY, item.sY) - 22]
+      : [item.lY + 18, item.lY - 12, item.lY + 30, item.lY - 24, Math.max(padT + 14, item.lY - 36)];
+    let placed = false;
     for (const candidateY of candidateYs) {
-      if (candidateY < padT - 18 || candidateY > padT + plotH - 6) continue;
-      const box = estimateTextBox(item.cx, candidateY, item.pt.lineLabel);
+      if (candidateY < padT - 20 || candidateY > padT + plotH - 6) continue;
+      const box = estimateTextBox(item.cx, candidateY, shortLineLabel);
       if (
         isInsidePlotBounds(box) &&
-        isClearOfShapes(box, 3) &&
-        !placedBoxes.some((b) => boxesOverlap(b, box, 6))
+        isClearOfShapes(box, 2) &&
+        !placedBoxes.some((b) => boxesOverlap(b, box, 4))
       ) {
         item.lineLabelY = candidateY;
         item.lineLabelAbove = candidateY < item.lY;
         item.showLineLabel = true;
         placedBoxes.push(box);
+        placed = true;
         break;
       }
+    }
+    if (!placed) {
+      // Fallback: place directly above the node with a paper halo so deficit values never silently vanish.
+      const fallbackY = Math.max(padT + 14, Math.min(padT + plotH - 8, item.lY - 12));
+      item.lineLabelY = fallbackY;
+      item.lineLabelAbove = fallbackY < item.lY;
+      item.showLineLabel = true;
+      placedBoxes.push(estimateTextBox(item.cx, fallbackY, shortLineLabel));
     }
   }
 

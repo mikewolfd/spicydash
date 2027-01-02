@@ -19,10 +19,17 @@ import { readWholeTable, sortDescendingBy } from './explorerDatasetHelpers.ts';
 import { AGENCY_REVIEW_CASE_TYPE, describeCaseType } from '../../courtCaseTypes.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
-/** The legal basis the court recorded, without the title and section number in front. */
+/** The legal basis the court recorded, without raw PACER title:section prefixes (e.g. "05:0702", "07:202"). */
 function describeCause(rawCause: unknown): string {
-  const cause = s(rawCause);
-  return /^no cause code entered$/i.test(cause) ? '' : cause.replace(/^\d+:\S+\s*(?:-\s*)?/, '') || cause;
+  const cause = s(rawCause).trim();
+  if (!cause || /^no cause code entered$/i.test(cause)) return '';
+  const stripped = cause.replace(/^\d+:\S*\s*(?:-\s*)?/, '').trim();
+  if (!stripped || /^\d+[:.]?\d*$/.test(stripped)) {
+    const code = cause.match(/^0?(\d+):0*(\d+)/);
+    if (code && code[1] === '5' && code[2] === '702') return 'Administrative Procedure Act (5 U.S.C. § 702)';
+    return '';
+  }
+  return stripped;
 }
 
 export interface ApaDocketLookup {

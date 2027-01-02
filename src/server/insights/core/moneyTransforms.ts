@@ -77,6 +77,7 @@ function pickReportingYear(rows: LobbyQuarterlyRow[]): {
   };
   const best =
     withVolume.find(([, y]) => fullQuarters(y.quarters) >= QUARTERS_PER_YEAR) ??
+    withVolume.find(([, y]) => fullQuarters(y.quarters) >= 2) ??
     withVolume[0] ??
     newestFirst[0];
   return best
