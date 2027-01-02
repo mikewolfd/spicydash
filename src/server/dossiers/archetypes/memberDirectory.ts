@@ -5,8 +5,9 @@ import { buildEntityGraphSummaryAndStats } from './entityGraphDossierTransforms.
 import { resolveEntityGraphRecord } from './entityGraphResolver.ts';
 
 /**
- * Adds what only the people directory knows about a member: committee seats, other names and
- * the FEC number. Without it, a reader would need a second page for the same person.
+ * Adds what only the people directory knows about a member: committee seats and other names.
+ * FEC candidate IDs are kept out of the official header card and resolved inside the segregated
+ * Campaign & Political Filings section instead (House Rule XXIII / Senate Ethics firewall).
  */
 export function addMemberDirectoryFacts(
   { spec, data }: Pick<ArchetypeDossierContext, 'spec' | 'data'>,
@@ -22,8 +23,5 @@ export function addMemberDirectoryFacts(
     ...dossier,
     stats: [...dossier.stats.slice(0, 1), ...seats, ...dossier.stats.slice(1)],
     tables: person.names.length > 0 ? [...dossier.tables, namesTable(person.names, true)] : dossier.tables,
-    identifiers: person.candidate
-      ? [...dossier.identifiers, { label: 'FEC candidate ID', value: person.candidate, system: 'fec_candidate' }]
-      : dossier.identifiers,
   };
 }

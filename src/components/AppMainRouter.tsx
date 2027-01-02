@@ -13,6 +13,7 @@ import type { InsightDashboard, TopicLens } from '../types/entities';
 import type { DdkTableRef } from '../types/navigation';
 import { getDashboardNextQuestions } from '../utils/dashboardNextQuestions';
 import { recordTypeHref } from '../utils/destinationModel';
+import type { DrawerChartSql } from '../utils/drawerSnippetBuilder';
 import { PageLoadingShell, PageToolbar, type PageSearchProps } from './PageToolbar';
 import { SearchHomeView } from './SearchHomeView';
 import { SisterSiteNote } from './SisterSites';
@@ -74,6 +75,9 @@ const RecordTypeView = lazy(() =>
 const NotFoundView = lazy(() =>
   import('./NotFoundView').then((module) => ({ default: module.NotFoundView }))
 );
+const WatchlistView = lazy(() =>
+  import('./watchlists/WatchlistView').then((module) => ({ default: module.WatchlistView }))
+);
 
 const DEFAULT_RESULTS_LIMIT = 18;
 
@@ -84,7 +88,7 @@ export interface AppMainRouterProps {
   data: CivicAppData;
   activeInsight: InsightDashboard | null;
   activeTopic: TopicLens | null;
-  onOpenCatalogDrawer: (tableName?: string, trailId?: string) => void;
+  onOpenCatalogDrawer: (tableName?: string, trailId?: string, chartSql?: DrawerChartSql) => void;
   onOpenArchetypeDrawer: (record: { title: string; ddkTables: DdkTableRef[] }) => void;
 }
 
@@ -138,6 +142,7 @@ export function AppMainRouter(props: AppMainRouterProps) {
             {...search}
             tab={view.tab}
             entityId={view.entityId}
+            initialQuery={view.query}
             src={view.src}
             dst={view.dst}
             onGoHome={router.handleGoHome}
@@ -298,6 +303,23 @@ export function AppMainRouter(props: AppMainRouterProps) {
       );
     case 'source':
       return <SourceRoute {...props} view={view} search={search} />;
+    case 'watch':
+      return (
+        <Suspense
+          fallback={
+            <PageLoadingShell title="Watchlist" subject="this watchlist" onGoHome={router.handleGoHome} />
+          }
+        >
+          <WatchlistView
+            {...search}
+            watchKind={view.watchKind}
+            slug={view.slug}
+            onGoHome={router.handleGoHome}
+            onBack={router.handleBack}
+            backLabel={router.backLabel}
+          />
+        </Suspense>
+      );
     case 'records':
       return (
         <Suspense
@@ -337,6 +359,7 @@ function HomeRoute({ router, data }: RouteProps<'home'>) {
       onOpenTopic={router.handleOpenTopic}
       onOpenArchetype={router.handleOpenArchetype}
       liveDdkIndex={data.liveDdkIndex}
+      federationGraph={data.federationGraph}
       insights={data.liveInsights}
       insightsLoading={data.dashboards.loading}
       insightsSlow={data.dashboards.slow}

@@ -32,7 +32,7 @@ export interface JudgeSliceCoverages {
 
 export interface JudgeDisclosureRecords {
   /** Why this archive cannot answer for the judge; absent when its counts are meaningful. */
-  gap?: { reason: string; coveredRange?: string };
+  gap?: { reason: string; coveredRange?: string; kind: 'before_archive' | 'unlinked' | 'no_filings_matched' };
   reports: RawDossierRow[];
   trips: RawDossierRow[];
   gifts: RawDossierRow[];
@@ -58,13 +58,30 @@ function findArchiveGap(
   archiveYears: ArchiveYears | undefined,
   lastServiceYear: number | undefined
 ): JudgeDisclosureRecords['gap'] {
+  const coveredRange = archiveYears ? `${archiveYears.first}–${archiveYears.last}` : undefined;
   if (archiveYears && lastServiceYear !== undefined && lastServiceYear < archiveYears.first) {
     return {
+      kind: 'before_archive',
       reason: 'This judge left the bench before the disclosure archive begins',
-      coveredRange: `${archiveYears.first}–${archiveYears.last}`,
+      coveredRange,
     };
   }
-  return personId ? undefined : { reason: 'No financial disclosure record is linked to this judge.' };
+  if (!personId) {
+    return {
+      kind: 'unlinked',
+      reason: 'No financial disclosure record is linked to this judge',
+      coveredRange,
+    };
+  }
+  const stillServing =
+    lastServiceYear === undefined || (archiveYears !== undefined && lastServiceYear >= archiveYears.last);
+  return {
+    kind: 'no_filings_matched',
+    reason: stillServing
+      ? 'No filings matched in CourtListener’s archive; active federal judges file annually'
+      : 'No filings matched in CourtListener’s archive',
+    coveredRange,
+  };
 }
 
 export function collectJudgeDisclosures(
@@ -210,9 +227,41 @@ function judgeCountCoverage(
   source?: CoverageState
 ): CoverageState {
   if (source?.state === 'failed' || source?.state === 'not_loaded') return source;
-  if (gap) return { state: 'not_covered', ...gap };
+  if (gap) return { state: 'not_covered', reason: gap.reason, coveredRange: gap.coveredRange };
   if (source?.state === 'partial_sample') return { ...source, matchedInSample: count };
   return count > 0 ? { state: 'complete', count } : { state: 'confirmed_empty' };
+}
+
+function formatArchiveRangeNote(
+  gap: NonNullable<JudgeDisclosureRecords['gap']>,
+  isPrimaryDisclosure: boolean
+): { displayValue: string; scopeNote: string } {
+  if (gap.kind === 'before_archive') {
+    return {
+      displayValue: 'Not covered',
+      scopeNote: gap.coveredRange ? `${gap.reason} (archive: ${gap.coveredRange}).` : `${gap.reason}.`,
+    };
+  }
+  if (gap.kind === 'unlinked') {
+    return {
+      displayValue: isPrimaryDisclosure ? 'Not in archive' : 'Unknown',
+      scopeNote: gap.coveredRange
+        ? `${gap.reason} (CourtListener archive: ${gap.coveredRange}).`
+        : `${gap.reason}.`,
+    };
+  }
+  const rangeLabel = gap.coveredRange ? `${gap.coveredRange} archive` : 'archive';
+  return isPrimaryDisclosure
+    ? {
+        displayValue: 'Not in archive',
+        scopeNote: gap.coveredRange
+          ? `0 reports matched in CourtListener’s ${rangeLabel}; active federal judges file annually.`
+          : '0 reports matched in CourtListener’s archive; active federal judges file annually.',
+      }
+    : {
+        displayValue: 'Unknown',
+        scopeNote: `No disclosure filings matched in CourtListener’s ${rangeLabel}.`,
+      };
 }
 
 export function buildJudicialDisclosureStats(
@@ -220,12 +269,26 @@ export function buildJudicialDisclosureStats(
   coverages: JudgeSliceCoverages | undefined,
   disclosureStafferNote: string
 ): KeyStat[] {
-  const stat = (count: number, unit: [singular: string, plural: string], targetSectionId: string, source?: CoverageState) => {
+  const reportRange = findArchiveYears(records.reports);
+  const stat = (
+    count: number,
+    unit: [singular: string, plural: string],
+    targetSectionId: string,
+    isPrimaryDisclosure: boolean,
+    source?: CoverageState
+  ) => {
     const coverage = judgeCountCoverage(records.gap, count, source);
-    const { displayValue, scopeNote } = formatCoverageStatDisplay(coverage);
+    const { displayValue, scopeNote } =
+      coverage.state === 'not_covered' && records.gap
+        ? formatArchiveRangeNote(records.gap, isPrimaryDisclosure)
+        : formatCoverageStatDisplay(coverage);
+    const matchedEmptyNote =
+      !records.gap && count === 0 && coverage.state === 'confirmed_empty'
+        ? `Confirmed across ${records.reports.length.toLocaleString('en-US')} matched ${records.reports.length === 1 ? 'filing' : 'filings'}${reportRange ? ` (${reportRange.first}–${reportRange.last})` : ''}.`
+        : undefined;
     return {
       value: displayValue,
-      scopeNote,
+      scopeNote: matchedEmptyNote ?? scopeNote,
       coverage,
       ...(count > 0 ? { targetSectionId, unit: count === 1 ? unit[0] : unit[1] } : {}),
     };
@@ -233,19 +296,19 @@ export function buildJudicialDisclosureStats(
   return [
     {
       label: 'Financial disclosures',
-      ...stat(records.reports.length, ['report', 'reports'], 'judge-disclosures', coverages?.disc),
+      ...stat(records.reports.length, ['report', 'reports'], 'judge-disclosures', true, coverages?.disc),
       plainNote: 'Judicial financial disclosure reports in the CourtListener archive.',
       stafferNote: disclosureStafferNote,
     },
     {
       label: 'Travel reimbursements',
-      ...stat(records.trips.length, ['trip', 'trips'], 'judge-reimbursements', coverages?.reimb),
+      ...stat(records.trips.length, ['trip', 'trips'], 'judge-reimbursements', false, coverages?.reimb),
       plainNote: 'Reimbursed trips reported in financial disclosures.',
       stafferNote: 'court_financial_disclosure_reimbursements.',
     },
     {
       label: 'Disclosed gifts',
-      ...stat(records.gifts.length, ['gift', 'gifts'], 'judge-gifts', coverages?.gifts),
+      ...stat(records.gifts.length, ['gift', 'gifts'], 'judge-gifts', false, coverages?.gifts),
       plainNote: 'Reportable gifts recorded across disclosure filings.',
       stafferNote: 'court_financial_disclosure_gifts.',
     },

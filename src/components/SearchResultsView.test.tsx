@@ -62,11 +62,11 @@ describe('SearchResultsView', () => {
       dashboards: [{ id: 'medicare-medicaid-drugs' }],
     }));
     const screen = await renderResults('medicare');
-    await screen.findByText('Medicare and Medicaid drug spending and hospitals');
+    await screen.findByText('Medicare and Medicaid drug spending');
     fireEvent.click(screen.getByRole('button', { name: /^Federal agency/ }));
     assert.equal(heading(), 'Federal agency results for “medicare”');
     assert.equal(recordCards(), 6);
-    assert.ok(screen.queryByText('Medicare and Medicaid drug spending and hospitals') === null);
+    assert.ok(screen.queryByText('Medicare and Medicaid drug spending') === null);
   });
 
   it('asks for more text instead of reporting on a one-letter search', async () => {
@@ -137,7 +137,7 @@ describe('SearchResultsView', () => {
     await screen.findByText('Matching dashboards');
     const shown = Array.from(document.querySelectorAll('main section a[href^="#/dashboard/"]'), (a) => a.getAttribute('href'));
     assert.deepEqual(shown.slice(0, 2), ['#/dashboard/gao-recommendations', '#/dashboard/federal-budget']);
-    assert.ok(screen.queryByText('Medicare and Medicaid drug spending and hospitals') === null);
+    assert.ok(screen.queryByText('Medicare and Medicaid drug spending') === null);
   });
 
   it('asks the search about every query, and shows its guidance for one it cannot answer', async () => {
@@ -196,10 +196,11 @@ describe('SearchResultsView', () => {
     assert.ok(screen.getByRole('button', { name: 'Try again' }));
   });
 
-  it('says what search leaves out when nothing is found', async () => {
+  it('states accurate bill-title and court-case search coverage when nothing is found', async () => {
     respondWith(() => searchAnswer({ query: 'zzzz' }));
     const screen = await renderResults('zzzz');
-    assert.ok(await screen.findByText(/doesn’t cover bill titles, court case names/));
+    assert.ok(await screen.findByText(/federal bills and bill titles/i));
+    assert.doesNotMatch(document.body.textContent ?? '', /doesn’t cover bill titles/i);
   });
 
   it('opens the connection tracer, and runs it, for an address that holds two names', async () => {
@@ -236,8 +237,12 @@ describe('SearchResultsView', () => {
     assert.equal(from.value, 'Raytheon');
   });
 
-  it('loads query-conditioned facet pills, applies server-side filters, and clears back to full results', async () => {
+  it('never injects sub-facets under All types, loads them after selecting a type pill, applies filters, and hides single-value facets', async () => {
     const { fireEvent, waitFor } = await import('@testing-library/react');
+    const siblingRule = {
+      title: 'Election Administration Notice',
+      locator: { catalogId: 'spicyregs', dataset: 'federal-register', primaryKey: { document_number: '2025-11111' } },
+    };
     const engine = createDdkSearchEngine({
       useCache: false,
       fallback: { search: async (query) => searchAnswer({ query }) },
@@ -277,6 +282,7 @@ describe('SearchResultsView', () => {
                 primaryKey: { grant_uid: 'grant-mi' },
               },
             },
+            siblingRule,
           ],
         });
       },
@@ -302,7 +308,14 @@ describe('SearchResultsView', () => {
                   { value: 'MI', count: 1 },
                   { value: 'AK', count: 0 },
                 ],
-            is_government_grantee: [{ value: 'false', count: filtered ? 1 : 2 }],
+            is_government_grantee: filtered
+              ? [{ value: 'false', count: 1 }]
+              : [
+                  { value: 'false', count: 1 },
+                  { value: 'true', count: 1 },
+                ],
+            constant_only: [{ value: 'only_val', count: filtered ? 1 : 2 }],
+            source_release: [{ value: 'urn:ref:atlas-release:abc', count: 2 }],
           },
         });
       }
@@ -325,9 +338,22 @@ describe('SearchResultsView', () => {
 
     const screen = await renderResults('election grants');
     await screen.findByText('Midwest Voter Fund');
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(facetRequests.length, 0, 'sub-facets must never load under All types');
+    assert.ok(screen.queryByText(/Narrow /) === null);
+
+    const grantPill = screen.getAllByRole('button').find((btn) =>
+      btn.textContent?.includes('Tides Center') ? false : /grant/i.test(btn.textContent ?? '') && Boolean(btn.closest('[data-chip-row="true"]'))
+    );
+    assert.ok(grantPill, 'expected a grant record-type pill');
+    fireEvent.click(grantPill);
+
     const caChip = await screen.findByRole('button', { name: /^CA/ });
     assert.ok(screen.queryByRole('button', { name: /^AK/ }) === null, 'zero-count chips stay hidden');
+    assert.ok(screen.queryByText(/Only Val/i) === null, 'single-value 100% facets stay hidden');
+    assert.ok(screen.queryByText(/atlas-release/i) === null, 'internal release fields stay hidden');
     assert.ok(screen.getByRole('button', { name: /^No/ }), 'boolean false renders as No');
+    assert.ok(screen.getByRole('button', { name: /^Yes/ }), 'boolean true renders as Yes');
 
     fireEvent.click(caChip);
     await waitFor(() => assert.ok(screen.queryByText('Midwest Voter Fund') === null));
@@ -335,24 +361,24 @@ describe('SearchResultsView', () => {
     assert.equal(caChip.getAttribute('aria-pressed'), 'true');
     assert.deepEqual(facetRequests.at(-1)?.filters, { recipient_state: ['CA'] });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    const clearButtons = screen.getAllByRole('button', { name: 'Clear filters' });
+    fireEvent.click(clearButtons[clearButtons.length - 1]);
     await screen.findByText('Midwest Voter Fund');
     assert.ok(screen.getByText('Tides Center'));
   });
 
   it('ignores 409/501/empty facets and discards stale facet responses after rapid query changes', async () => {
     const { fireEvent, waitFor } = await import('@testing-library/react');
+    const siblingRule = {
+      title: 'Procedural Filing Notice',
+      locator: { catalogId: 'spicyregs', dataset: 'federal-register', primaryKey: { document_number: '2025-22222' } },
+    };
     const engine = createDdkSearchEngine({
       useCache: false,
       fallback: { search: async (query) => searchAnswer({ query }) },
       fetchImpl: async (input) => {
         const q = new URL(String(input)).searchParams.get('q') ?? '';
-        const dataset =
-          q === 'mismatch'
-            ? 'congress-bills'
-            : q === 'alpha'
-              ? 'irs-990-election-grants-2021-2025'
-              : 'purcell-litigation-cases';
+        const dataset = q === 'mismatch' ? 'congress-bills' : 'irs-990-election-grants-2021-2025';
         const catalogId = q === 'mismatch' ? 'spicygov' : 'eavs-clc';
         return Response.json({
           results: [
@@ -360,6 +386,7 @@ describe('SearchResultsView', () => {
               title: `Record for ${q}`,
               locator: { catalogId, dataset, primaryKey: { id: `${q}-1` } },
             },
+            siblingRule,
           ],
         });
       },
@@ -385,8 +412,13 @@ describe('SearchResultsView', () => {
         }
         return Response.json({
           catalog: 'eavs-clc',
-          dataset: 'purcell-litigation-cases',
-          facets: { recipient_state: [{ value: 'WA', count: 1 }] },
+          dataset: 'irs-990-election-grants-2021-2025',
+          facets: {
+            recipient_state: [
+              { value: 'WA', count: 1 },
+              { value: 'OR', count: 1 },
+            ],
+          },
         });
       }
       return mockJsonResponse({ error: 'unexpected' }, 500);
@@ -394,14 +426,30 @@ describe('SearchResultsView', () => {
 
     const screen = await renderResults('mismatch');
     await screen.findByText('Record for mismatch');
+    const billPill = screen.getAllByRole('button').find(
+      (btn) => /bill/i.test(btn.textContent ?? '') && Boolean(btn.closest('[data-chip-row="true"]'))
+    );
+    assert.ok(billPill);
+    fireEvent.click(billPill);
     await new Promise((resolve) => setTimeout(resolve, 60));
     assert.ok(screen.queryByText(/Narrow/) === null);
 
     fireEvent.change(screen.getByLabelText(/Search public federal records/), { target: { value: 'alpha' } });
     await screen.findByText('Record for alpha');
+    const grantPill = screen.getAllByRole('button').find(
+      (btn) => /grant/i.test(btn.textContent ?? '') && Boolean(btn.closest('[data-chip-row="true"]'))
+    );
+    assert.ok(grantPill);
+    fireEvent.click(grantPill);
     await waitFor(() => assert.ok(typeof resolveAlpha === 'function'));
 
     fireEvent.change(screen.getByLabelText(/Search public federal records/), { target: { value: 'beta' } });
+    await screen.findByText('Record for beta');
+    const betaGrantPill = screen.getAllByRole('button').find(
+      (btn) => /grant/i.test(btn.textContent ?? '') && Boolean(btn.closest('[data-chip-row="true"]'))
+    );
+    assert.ok(betaGrantPill);
+    fireEvent.click(betaGrantPill);
     await screen.findByRole('button', { name: /^WA/ });
     assert.equal(alphaAborted, true);
 
@@ -409,7 +457,12 @@ describe('SearchResultsView', () => {
       Response.json({
         catalog: 'eavs-clc',
         dataset: 'irs-990-election-grants-2021-2025',
-        facets: { recipient_state: [{ value: 'ZZ', count: 9 }] },
+        facets: {
+          recipient_state: [
+            { value: 'ZZ', count: 9 },
+            { value: 'YY', count: 1 },
+          ],
+        },
       })
     );
     await new Promise((resolve) => setTimeout(resolve, 40));
@@ -433,6 +486,14 @@ describe('SearchResultsView', () => {
                 primaryKey: { grant_uid: 'g-1' },
               },
             },
+            {
+              title: 'Election Rule Notice',
+              locator: {
+                catalogId: 'spicyregs',
+                dataset: 'federal-register',
+                primaryKey: { document_number: '2025-33333' },
+              },
+            },
           ],
         }),
     });
@@ -444,7 +505,12 @@ describe('SearchResultsView', () => {
         return Response.json({
           catalog: 'eavs-clc',
           dataset: 'irs-990-election-grants-2021-2025',
-          facets: { recipient_state: [{ value: 'OR', count: 1 }] },
+          facets: {
+            recipient_state: [
+              { value: 'OR', count: 1 },
+              { value: 'CA', count: 1 },
+            ],
+          },
         });
       }
       if (url.pathname === '/api/search') {
@@ -455,6 +521,11 @@ describe('SearchResultsView', () => {
 
     const screen = await renderResults('oregon grant');
     await screen.findByText('Sample Election Grant');
+    const grantPill = screen.getAllByRole('button').find(
+      (btn) => /grant/i.test(btn.textContent ?? '') && Boolean(btn.closest('[data-chip-row="true"]'))
+    );
+    assert.ok(grantPill);
+    fireEvent.click(grantPill);
     fireEvent.click(await screen.findByRole('button', { name: /^OR/ }));
     await screen.findByText('Could not apply this filter right now. Showing all matches instead.');
     assert.ok(screen.getByText('Sample Election Grant'));
@@ -477,6 +548,14 @@ describe('SearchResultsView', () => {
                 primaryKey: { grant_uid: `g-${q}` },
               },
             },
+            {
+              title: `Rule for ${q}`,
+              locator: {
+                catalogId: 'spicyregs',
+                dataset: 'federal-register',
+                primaryKey: { document_number: '2025-44444' },
+              },
+            },
           ],
         });
       },
@@ -497,7 +576,12 @@ describe('SearchResultsView', () => {
             dataset: 'irs-990-election-grants-2021-2025',
             totalMatching: 12,
             matchedComplete: true,
-            facets: { recipient_state: [{ value: 'VT', count: 12 }] },
+            facets: {
+              recipient_state: [
+                { value: 'VT', count: 8 },
+                { value: 'NH', count: 4 },
+              ],
+            },
           });
         }
         if (body.query === 'partial shards') {
@@ -506,7 +590,12 @@ describe('SearchResultsView', () => {
             dataset: 'irs-990-election-grants-2021-2025',
             totalMatching: 5,
             unavailableShards: 1,
-            facets: { recipient_state: [{ value: 'TX', count: 5 }] },
+            facets: {
+              recipient_state: [
+                { value: 'TX', count: 3 },
+                { value: 'NM', count: 2 },
+              ],
+            },
           });
         }
         return Response.json({
@@ -514,7 +603,12 @@ describe('SearchResultsView', () => {
           dataset: 'irs-990-election-grants-2021-2025',
           totalMatching: 100,
           matchedComplete: false,
-          facets: { recipient_state: [{ value: 'NY', count: 40 }] },
+          facets: {
+            recipient_state: [
+              { value: 'NY', count: 40 },
+              { value: 'NJ', count: 25 },
+            ],
+          },
         });
       }
       if (url.pathname === '/api/search' && init?.method === 'POST') {
@@ -534,16 +628,30 @@ describe('SearchResultsView', () => {
       return mockJsonResponse({ error: 'unexpected' }, 500);
     }) as typeof fetch;
 
+    const clickGrantPill = (screen: Awaited<ReturnType<typeof renderResults>>) => {
+      const grantPill = screen.getAllByRole('button').find(
+        (btn) => /grant/i.test(btn.textContent ?? '') && Boolean(btn.closest('[data-chip-row="true"]'))
+      );
+      assert.ok(grantPill);
+      fireEvent.click(grantPill);
+    };
+
     const screen = await renderResults('exact count');
+    await screen.findByText('Grant for exact count');
+    clickGrantPill(screen);
     await screen.findByRole('button', { name: /^VT/ });
-    assert.ok(screen.queryByText(/Counts reflect the top/) === null);
+    assert.ok(screen.queryByText(/Sampled from top matching records/) === null);
     assert.ok(screen.queryByText(/Some parts of this source/) === null);
 
     fireEvent.change(screen.getByLabelText(/Search public federal records/), { target: { value: 'partial shards' } });
+    await screen.findByText('Grant for partial shards');
+    clickGrantPill(screen);
     await screen.findByText('Some parts of this source could not be counted, so these filter counts are incomplete.');
 
     fireEvent.change(screen.getByLabelText(/Search public federal records/), { target: { value: 'capped query' } });
-    await screen.findByText('Counts reflect the top matching records, not every record in this source.');
+    await screen.findByText('Grant for capped query');
+    clickGrantPill(screen);
+    await screen.findByText('Sampled from top matching records in this source (may differ from total type counts).');
     const nyChip = await screen.findByRole('button', { name: /^NY/ });
     assert.match(nyChip.textContent ?? '', /40/);
 
@@ -576,6 +684,16 @@ describe('SearchResultsView', () => {
                 catalog: 'eavs-clc',
                 dataset: 'irs-990-election-grants-2021-2025',
               },
+              {
+                key: 'local-rule-1',
+                archetype: 'federal-rule',
+                archetypeLabel: 'Federal rule',
+                engineGroup: 'legal-policy',
+                title: 'Local Preview Rule',
+                subtitle: 'Local',
+                catalog: 'spicyregs',
+                dataset: 'federal-register',
+              },
             ],
           }),
       },
@@ -596,6 +714,14 @@ describe('SearchResultsView', () => {
                 primaryKey: { grant_uid: 'g-public' },
               },
             },
+            {
+              title: 'Public Election Rule',
+              locator: {
+                catalogId: 'spicyregs',
+                dataset: 'federal-register',
+                primaryKey: { document_number: '2025-55555' },
+              },
+            },
           ],
         });
       },
@@ -612,9 +738,14 @@ describe('SearchResultsView', () => {
         return Response.json({
           catalog: 'eavs-clc',
           dataset: 'irs-990-election-grants-2021-2025',
-          totalMatching: 1,
+          totalMatching: 2,
           matchedComplete: true,
-          facets: { recipient_state: [{ value: 'FL', count: 1 }] },
+          facets: {
+            recipient_state: [
+              { value: 'FL', count: 1 },
+              { value: 'GA', count: 1 },
+            ],
+          },
         });
       }
       if (url.pathname === '/api/search' && init?.method === 'POST') {
@@ -665,6 +796,14 @@ describe('SearchResultsView', () => {
             },
           },
           {
+            title: 'Public Election Rule',
+            locator: {
+              catalogId: 'spicyregs',
+              dataset: 'federal-register',
+              primaryKey: { document_number: '2025-55555' },
+            },
+          },
+          {
             title: 'Suppressed Earlier Grant',
             withdrawn: true,
             locator: {
@@ -676,8 +815,14 @@ describe('SearchResultsView', () => {
         ],
       })
     );
-    const flChip = await screen.findByRole('button', { name: /^FL/ });
+    await screen.findByText('Public Election Rule');
     assert.equal(facetCallsDuringPending, 0);
+    const grantPill = screen.getAllByRole('button').find(
+      (btn) => /grant/i.test(btn.textContent ?? '') && Boolean(btn.closest('[data-chip-row="true"]'))
+    );
+    assert.ok(grantPill);
+    fireEvent.click(grantPill);
+    const flChip = await screen.findByRole('button', { name: /^FL/ });
     fireEvent.click(flChip);
     await screen.findByText('Public Grant (FL filtered)');
     assert.equal(filteredPostCalls, 1);

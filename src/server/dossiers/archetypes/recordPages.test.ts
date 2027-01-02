@@ -67,6 +67,36 @@ describe('court case pages', () => {
     assert.equal(others?.totalMatches, 2);
     assert.equal(others?.rows[0].cells.docket, '51');
   });
+
+  it('surfaces S. Ct. citation and distinguishes Opinion of the Court from concurrences and dissents', () => {
+    const votes = {
+      rows: [
+        { case_id: '2020-001', justice: 111, justice_name: 'JGRoberts', vote: 1, opinion: 2, majority: 2 },
+        { case_id: '2020-001', justice: 112, justice_name: 'CThomas', vote: 3, opinion: 2, majority: 2 },
+        { case_id: '2020-001', justice: 113, justice_name: 'SSotomayor', vote: 2, opinion: 2, majority: 1 },
+      ],
+      coverage: { state: 'complete' as const, count: 3 },
+    };
+    const dossier = transformCourtCaseDossier(
+      specOf('court-case'),
+      '2020-001',
+      'legal',
+      [scdb({ case_id: '2020-001', term: 2020, docket: '19-1257', case_name: 'AMERICANS FOR PROSPERITY FOUNDATION v. BONTA', date_decision: '2021-07-01', us_cite: '594 U.S. 595', sct_cite: '141 S. Ct. 2373' })],
+      { state: 'complete', count: 1 },
+      votes
+    );
+    assert.equal(dossier?.identifiers.find((i) => i.label === 'S. Ct. citation')?.value, '141 S. Ct. 2373');
+    assert.equal(dossier?.identifiers.find((i) => i.label === 'Opinion of the Court')?.value, 'Justice Roberts');
+    const voteRows = dossier?.tables.find((t) => t.id === 'justice-votes')?.rows ?? [];
+    assert.deepEqual(
+      voteRows.map((r) => [r.cells.justice, r.cells.opinion]),
+      [
+        ['Roberts', 'Opinion of the Court'],
+        ['Thomas', 'Concurring opinion'],
+        ['Sotomayor', 'Dissenting opinion'],
+      ]
+    );
+  });
 });
 
 describe('federal rule pages', () => {

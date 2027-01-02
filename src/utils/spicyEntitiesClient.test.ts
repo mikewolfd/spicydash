@@ -491,11 +491,11 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
   assert.equal(strictDossier.relationships.boards![0].relationshipType, 'director_of');
   assert.equal(strictDossier.relationships.boards![0].assumedOpen, false);
 
-  assert.equal(strictDossier.relationships.lobbying!.length, 1);
+  assert.equal(strictDossier.relationships.lobbying_domestic!.length, 1);
   const [lobbying] = await loadEdgeReceipts(manifest, 'org:acme_corp', 'org:lobby_firm', 'lobbies_for', { fetchImpl: mockFetch });
   assert.equal(lobbying.sourceTag, 'Senate LDA');
-  assert.equal(strictDossier.relationships.sanctions!.length, 1);
-  const { counterpartyId: bank, relationshipType: ban } = strictDossier.relationships.sanctions![0];
+  assert.equal(strictDossier.relationships.ofac_sanctions!.length, 1);
+  const { counterpartyId: bank, relationshipType: ban } = strictDossier.relationships.ofac_sanctions![0];
   const [sanction] = await loadEdgeReceipts(manifest, 'org:acme_corp', bank, ban, { fetchImpl: mockFetch });
   assert.equal(sanction.sourceTag, 'OFAC SDN');
 
@@ -555,7 +555,7 @@ test('loadEntityDossier decodes ZSTD Parquet, follows 1-hop redirect, excludes i
   assert.match(populatedHtml, /Acme Holding Shell LLC/);
   // Every connection comes from a filing, and not every one in that list is a sanction
   assert.doesNotMatch(populatedHtml, /Official filing|Sanction or ban/);
-  assert.match(populatedHtml, /Sanctions, contract bans and enforcement/);
+  assert.match(populatedHtml, /OFAC Sanctions Designations/);
   // An explained word is a button, so it must not sit inside a link or another button
   assert.doesNotMatch(populatedHtml, /<(?:a|button)\b(?:(?!<\/(?:a|button)>).)*<button\b/s);
   // The name is the one title of its page
@@ -1078,7 +1078,13 @@ test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (14) match can
     dossier.ownershipTree.parents.map((p) => [p.entityId, p.relationshipType]).sort(),
     [
       ['org:parent_cms_ma', 'cms_ma_parent_of'],
+    ]
+  );
+  assert.deepEqual(
+    (dossier.relationships.epa_facilities ?? []).map((p) => [p.counterpartyId, p.relationshipType]).sort(),
+    [
       ['org:parent_epa', 'epa_tri_parent_of'],
+      ['org:sub_epa_fac', 'epa_tri_parent_of'],
     ]
   );
   assert.deepEqual(
@@ -1087,16 +1093,16 @@ test('OWNERSHIP_PARENT_TO_CHILD (5) and OWNERSHIP_CHILD_TO_PARENT (14) match can
       ['org:sub_adv_ind', 'sec_adv_indirect_owner_of'],
       ['org:sub_cms_dir', 'cms_direct_owner_of'],
       ['org:sub_cms_ind', 'cms_indirect_owner_of'],
-      ['org:sub_epa_fac', 'epa_tri_parent_of'],
     ]
   );
   assert.equal(dossier.relationships.other, undefined);
 
   const facDossier = await loadEntityDossier(manifest, 'org:sub_epa_fac', { fetchImpl: mockFetch });
   assert.deepEqual(
-    facDossier.ownershipTree.parents.map((p) => [p.entityId, p.relationshipType]),
+    (facDossier.relationships.epa_facilities ?? []).map((p) => [p.counterpartyId, p.relationshipType]),
     [['org:root_co', 'epa_tri_parent_of']]
   );
+  assert.equal(facDossier.ownershipTree.parents.length, 0);
   assert.equal(facDossier.ownershipTree.subsidiaries.length, 0);
 
   const cmsInd = dossier.ownershipTree.subsidiaries.find((s) => s.entityId === 'org:sub_cms_ind');
@@ -2509,7 +2515,7 @@ test('readPublishableTableRows and live-Parquet fallback enforce fail-closed re-
                 isTier2Ref: false,
                 relationshipTypes: ['granted_to', 'lobbied_agency'],
                 relationshipDirections: { granted_to: 'outgoing', lobbied_agency: 'incoming' },
-                groups: ['grants', 'lobbying'],
+                groups: ['grants', 'lobbying_domestic'],
                 direction: 'both',
                 degree: 3,
                 assumedOpenOnly: false,

@@ -605,7 +605,7 @@ export function findShortestPaths(
     hubCapUsed: tier2HubCap,
     hubNodesSkipped: tier1.hubNodesSkipped + tier2.hubNodesSkipped,
     conduitNodesSkipped: tier1.conduitNodesSkipped,
-    hubCapExplanation: `We found no route within ${countOf(maxHops, 'step')} among the connections searched. The search skips names with more than ${tier2HubCap.toLocaleString('en-US')} connections.`,
+    hubCapExplanation: `We found no route within ${countOf(maxHops, 'step')} among the connections searched. The search skips names with more than ${tier2HubCap.toLocaleString('en-US')} connections only as intermediate steps; your chosen start and end names are always searched.`,
     elapsedMs: performance.now() - t0,
     paths: [],
   };

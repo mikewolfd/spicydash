@@ -123,7 +123,7 @@ function PathAnswer({
 
       {chain && (
         <CardWell className="mt-3">
-          <h3 className="mb-2 font-semibold">Chain of Receipts</h3>
+          <h3 className="mb-2 font-semibold">Documented path</h3>
           <div
             role="list"
             aria-label="Connection chain"
@@ -141,11 +141,16 @@ function PathAnswer({
               const relLabel = formatRelationshipLabel(
                 hop.edge.relationshipType
               );
-              const relationTitle = `${hop.edge.subjectLabel} · ${relLabel} · ${hop.edge.objectLabel}`;
+              const targetIsCongress = /\b(?:congress|senate|house of representatives)\b/i.test(hop.edge.objectLabel);
+              const displayRel =
+                hop.edge.relationshipType === 'lobbied_agency' && targetIsCongress
+                  ? 'Lobbied Congress'
+                  : relLabel;
+              const relationTitle = `${hop.edge.subjectLabel} · ${displayRel} · ${hop.edge.objectLabel}`;
               return (
                 <div role="listitem" className="rounded-md border border-l-4 border-line bg-card p-3" key={`${hop.edge.key}-${idx}`}>
                   <p title={relationTitle} className="text-xs text-ink-secondary">
-                    {hop.edge.subjectLabel} · {relLabel} · {hop.edge.objectLabel}
+                    {hop.edge.subjectLabel} · {displayRel} · {hop.edge.objectLabel}
                   </p>
                   {renderChainNode(hop.nextNode, isAnchor(hop.nextNode.id), result.destinations)}
                 </div>

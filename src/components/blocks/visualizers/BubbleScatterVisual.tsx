@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { useIsPhone } from '../../../hooks/useMediaQuery';
 import type { BubblePoint } from '../../../types/visualizations';
 import { bubbleRadius, computeBubbleScatterLayout } from '../../../utils/tableVisualizerGeometry';
 import { CivicLink } from '../../CivicLink';
@@ -14,40 +15,50 @@ export interface BubbleScatterVisualProps {
   quadrantLabels?: { topLeft: string; bottomRight: string };
   legend: { key: string; label: string; color: string }[];
   points: BubblePoint[];
+  /** Suppresses the nested table toggle when rendered inside DataTableBlock (which owns the single Table toggle). */
+  hideDataTable?: boolean;
 }
-
-const SIZE_KEY_SCALE = 0.5;
 
 /** Axis titles carry a scale note, such as "(log scale)", that does not belong beside one value. */
 function axisName(axisLabel: string): string {
   return axisLabel.replace(/\s*\((?:log|linear) scale\)\s*$/i, '');
 }
 
+/** 1:1 nested concentric size key matching the exact bubble radii on the plot. */
 function BubbleSizeKey({ points, maxSize }: { points: BubblePoint[]; maxSize: number }) {
   const bySize = [...points].sort((a, b) => b.sizeValue - a.sizeValue);
   const examples = bySize.length > 1 ? [bySize[0], bySize[bySize.length - 1]] : bySize;
+  const maxR = Math.max(...examples.map((p) => bubbleRadius(p.sizeValue, maxSize)), 4);
+  const svgW = Math.ceil(maxR * 2) + 4;
+  const svgH = Math.ceil(maxR * 2) + 4;
+  const cx = svgW / 2;
+  const bottomY = svgH - 2;
   return (
-    <span className="inline-flex flex-wrap items-center gap-3" data-bubble-size-key="true">
-      <span>Size key, drawn at half size:</span>
-      {examples.map((p) => {
-        const r = bubbleRadius(p.sizeValue, maxSize) * SIZE_KEY_SCALE;
-        const side = Math.ceil(r * 2) + 2;
-        return (
-          <span key={p.id} className="inline-flex items-center gap-1.5">
-            <svg width={side} height={side} className="shrink-0" aria-hidden="true">
-              <circle
-                cx={side / 2}
-                cy={side / 2}
-                r={r}
-                fill="none"
-                stroke="var(--color-chart-axis)"
-                strokeWidth="1.5"
-              />
-            </svg>
-            <span className="font-mono tabular-nums">{p.sizeLabel}</span>
+    <span className="inline-flex flex-wrap items-center gap-2.5" data-bubble-size-key="true">
+      <span>Size key (1:1 scale):</span>
+      <svg width={svgW} height={svgH} className="shrink-0" aria-hidden="true">
+        {examples.map((p) => {
+          const r = bubbleRadius(p.sizeValue, maxSize);
+          return (
+            <circle
+              key={p.id}
+              cx={cx}
+              cy={bottomY - r}
+              r={r}
+              fill="none"
+              stroke="var(--color-chart-axis)"
+              strokeWidth="1.5"
+            />
+          );
+        })}
+      </svg>
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-sans tabular-nums text-ink-secondary">
+        {examples.map((p, idx) => (
+          <span key={p.id}>
+            {idx === 0 ? 'Outer' : 'Inner'}: {p.sizeLabel}
           </span>
-        );
-      })}
+        ))}
+      </span>
     </span>
   );
 }
@@ -130,8 +141,8 @@ function renderBubbleGridAndAxes(params: {
       {quadrantLabels && (
         <>
           <text
-            x={padL + 8}
-            y={padT - 8}
+            x={padL}
+            y={padT - 14}
             fontSize="12"
             fill="var(--color-ink-muted)"
             className="font-sans"
@@ -139,8 +150,8 @@ function renderBubbleGridAndAxes(params: {
             {`Upper left: ${quadrantLabels.topLeft.charAt(0).toLowerCase()}${quadrantLabels.topLeft.slice(1)}`}
           </text>
           <text
-            x={padL + plotW - 6}
-            y={padT - 8}
+            x={padL + plotW}
+            y={padT + plotH + 42}
             textAnchor="end"
             fontSize="12"
             fill="var(--color-ink-muted)"
@@ -224,7 +235,9 @@ export function BubbleScatterVisual({
   quadrantLabels,
   legend,
   points,
+  hideDataTable = false,
 }: BubbleScatterVisualProps) {
+  const isPhone = useIsPhone();
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const itemRefs = useRef<Array<SVGGElement | null>>([]);
 
@@ -254,11 +267,47 @@ export function BubbleScatterVisual({
     setSelectedIdx((prev) => (prev === idx ? null : idx));
   };
 
-  const tableHeaders = ['Item', 'Group', xAxisLabel, yAxisLabel, 'Total'];
-  const tableRows = points.map((p) => ({
-    label: p.label,
-    values: [p.groupLabel, p.xLabel, p.yLabel, p.sizeLabel],
-  }));
+  const tableHeaders = hideDataTable ? undefined : ['Item', 'Group', xAxisLabel, yAxisLabel, 'Total'];
+  const tableRows = hideDataTable
+    ? undefined
+    : points.map((p) => ({
+        label: p.label,
+        values: [p.groupLabel, p.xLabel, p.yLabel, p.sizeLabel],
+      }));
+
+  if (isPhone) {
+    const ranked = [...points].sort((a, b) => b.sizeValue - a.sizeValue);
+    return (
+      <div className="mt-4 space-y-2.5" data-bubble-mobile-list="true">
+        <p className="text-xs text-ink-secondary">{sizeNote}. Ranked largest to smallest for phone readability.</p>
+        <ul className="divide-y divide-line-subtle rounded-lg border border-line bg-card">
+          {ranked.map((pt) => {
+            const pct = maxSize > 0 ? Math.max(4, Math.round((pt.sizeValue / maxSize) * 100)) : 4;
+            return (
+              <li key={pt.id} className="px-3 py-2.5 space-y-1">
+                <div className="flex items-baseline justify-between gap-2 text-sm">
+                  <span className="min-w-0 flex-1 font-semibold text-ink">
+                    <CivicLink text={pt.label} destination={pt.destination} />
+                  </span>
+                  <span className="shrink-0 font-sans tabular-nums font-semibold text-ink whitespace-nowrap">
+                    {pt.sizeLabel}
+                  </span>
+                </div>
+                <svg viewBox="0 0 100 6" preserveAspectRatio="none" className="block h-1.5 w-full" aria-hidden="true">
+                  <rect width="100" height="6" rx="2" fill="var(--color-subtle)" />
+                  <rect width={pct} height="6" rx="2" fill={pt.color} />
+                </svg>
+                <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-xs text-ink-secondary font-sans tabular-nums">
+                  <span>{axisName(xAxisLabel)}: {pt.xLabel}</span>
+                  <span>{axisName(yAxisLabel)}: {pt.yLabel}</span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    );
+  }
 
   return (
     <div className="mt-4">

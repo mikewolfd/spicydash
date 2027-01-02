@@ -7,6 +7,7 @@ import { reconcilePinnedRows, useProgressivePinnedResults } from './useProgressi
 
 beforeEach(() => { installTestDom(); });
 afterEach(async () => {
+  Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
   (await import('@testing-library/react')).cleanup();
   uninstallTestDom();
 });
@@ -41,6 +42,7 @@ test('control #6 — a versioned table link upgrades in place, retaining both cr
 
 test('control #6 — one grace window, append lower matches, hold higher matches until Update, reset on a new request', async (t) => {
   const { act, renderHook } = await import('@testing-library/react');
+  Object.defineProperty(window, 'scrollY', { value: 240, configurable: true });
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const props = (key: string, ids: string[], livePending = true) => ({
     key, answer: searchAnswer({ query: 'water', matches: ids.map(record), livePending }),
@@ -66,4 +68,20 @@ test('control #6 — one grace window, append lower matches, hold higher matches
   assert.deepEqual(keys(), []);
   rerender(props('retry', ['done'], false));
   assert.deepEqual(keys(), ['done']);
+});
+
+test('auto-merges higher streaming matches smoothly while scrolled to the top', async (t) => {
+  const { act, renderHook } = await import('@testing-library/react');
+  Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const props = (key: string, ids: string[], livePending = true) => ({
+    key, answer: searchAnswer({ query: 'water', matches: ids.map(record), livePending }),
+  });
+  const { result, rerender } = renderHook(({ key, answer }) =>
+    useProgressivePinnedResults(key, answer, 3, 190), { initialProps: props('top', ['a']) });
+  act(() => t.mock.timers.tick(190));
+  assert.deepEqual(result.current.matches.map((m) => m.key), ['a']);
+  rerender(props('top', ['new', 'a', 'b']));
+  assert.deepEqual(result.current.matches.map((m) => m.key), ['new', 'a', 'b']);
+  assert.equal(result.current.newCount, 0);
 });

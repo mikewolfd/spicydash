@@ -356,12 +356,23 @@ describe('bubble chart', () => {
     assert.match(key, /\$35M/);
   });
 
-  it('prints both corner notes above the plot, where no bubble can cover them', async () => {
+  it('places upper-left note in top-left and lower-right note in bottom-right corner', async () => {
     const { screen } = await renderBubbles();
     const top = numberAttr(screen.getByText('Upper left: few and costly'), 'y');
     const bottom = numberAttr(screen.getByText('Lower right: many and cheap'), 'y');
-    assert.ok(top < 40);
-    assert.equal(bottom, top);
+    assert.ok(top < 60, `Expected upper-left label near top, got y=${top}`);
+    assert.ok(bottom > 300, `Expected lower-right label near bottom, got y=${bottom}`);
+  });
+
+  it('draws the bubble size key at 1:1 scale with nested concentric circles', async () => {
+    const { container } = await renderBubbles();
+    const key = container.querySelector('[data-bubble-size-key]');
+    assert.ok(key);
+    assert.match(key.textContent ?? '', /1:1 scale/);
+    assert.doesNotMatch(key.textContent ?? '', /half size/);
+    const plotBigR = numberAttr(container.querySelector('[data-bubble="Big"]'), 'r');
+    const keyBigR = numberAttr(key.querySelector('circle'), 'r');
+    assert.ok(Math.abs(plotBigR - keyBigR) < 0.01);
   });
 
   it('describes points with the axis names it was given', async () => {
@@ -547,6 +558,98 @@ describe('cards and tiles', () => {
     );
     assert.doesNotMatch(screen.getByText(/Title 42/).className, /whitespace-nowrap/);
     assert.match(screen.getByText('$288.67B').className, /whitespace-nowrap/);
+  });
+
+  it('combines grouped series values in CardChart so headlines match mini-chart totals', async () => {
+    const { CardChart } = await import('./CardChart');
+    const { container } = await renderNode(
+      <CardChart
+        chart={chartOf(
+          [
+            { label: '2024', primaryValue: 200, primaryLabel: '200', secondaryValue: 300, secondaryLabel: '300' },
+            { label: '2025', primaryValue: 180, primaryLabel: '180', secondaryValue: 385, secondaryLabel: '385' },
+            { label: '2026', primaryValue: 210, primaryLabel: '210', secondaryValue: 453, secondaryLabel: '453' },
+          ],
+          { variant: 'vertical-grouped', primarySeriesName: 'Court cases', secondarySeriesName: 'SEC proceedings' }
+        )}
+      />
+    );
+    assert.match(container.textContent ?? '', /Court cases \+ SEC proceedings/);
+    assert.match(container.textContent ?? '', /663/);
+  });
+
+  it('draws hatched FY 2026* bars, direct deficit labels, and fits <= 6 periods without min-w-160', async () => {
+    const { ComparisonChartBlock } = await import('../ComparisonChartBlock');
+    const { container } = await renderNode(
+      <ComparisonChartBlock
+        chart={chartOf(
+          [
+            { label: 'FY 2025', primaryValue: 7.01, primaryLabel: '$7.01T spending', secondaryValue: 5.23, secondaryLabel: '$5.23T revenue', lineValue: 1.78, lineLabel: '$1.78T deficit' },
+            { label: 'FY 2026*', primaryValue: 7.3, primaryLabel: '$7.30T spending', secondaryValue: 5.31, secondaryLabel: '$5.31T revenue', lineValue: 1.99, lineLabel: '$1.99T deficit', isAlternateSource: true },
+          ],
+          {
+            variant: 'bar-line-combo',
+            secondarySeriesName: 'Revenue',
+            lineSeriesName: 'Deficit',
+            lineAxis: 'same',
+            lineUnit: 'usd',
+            unit: 'usd',
+            alternateSourceLabel: '* Treasury MTS',
+            sourceAttribution: 'Sources: CBO and U.S. Treasury.',
+          }
+        )}
+      />
+    );
+    const svg = container.querySelector('svg[role="group"]');
+    assert.ok(svg);
+    assert.doesNotMatch(svg.getAttribute('class') ?? '', /min-w-160/);
+    assert.equal(container.querySelectorAll('[data-bar-alternate="true"]').length, 1);
+    assert.equal(container.querySelectorAll('[data-line-label]').length, 2);
+    assert.match(container.textContent ?? '', /Sources: CBO and U\.S\. Treasury\./);
+  });
+
+  it('anchors proportional share bars to an explicit percent scale and toggles precedent counts/%', async () => {
+    const { ProportionalBarBlock } = await import('../ProportionalBarBlock');
+    const { ComparisonChartBlock } = await import('../ComparisonChartBlock');
+    const { container } = await renderNode(
+      <>
+        <ProportionalBarBlock
+          title="Budget"
+          note="Share"
+          items={[{ label: 'Social Security', amountUsd: 1.5e12, valueLabel: '$1.50T', sharePct: 22, sourceLabel: 'CBO', filingRef: '' }]}
+        />
+        <ComparisonChartBlock
+          chart={chartOf(
+            [{ label: 'Roberts Court', primaryValue: 15, primaryLabel: '15 decisions', percentValue: 1.2, percentLabel: '1.2% of decisions' }],
+            { percentToggle: { countLabel: 'Raw counts', percentLabel: '% of decisions', percentSeriesName: 'Share (%)' } }
+          )}
+        />
+      </>
+    );
+    assert.ok(container.querySelector('[data-share-scale="0-50"]'));
+    const { fireEvent, getByRole } = await import('@testing-library/react');
+    fireEvent.click(getByRole(container, 'button', { name: '% of decisions' }));
+    assert.match(container.textContent ?? '', /1\.2% of decisions/);
+  });
+
+  it('shows omitted-pairs divider and switches justice agreement to a 9x9 matrix', async () => {
+    const { RankedBarVisual } = await import('../visualizers/RankedBarVisual');
+    const { container, fireEvent, getByRole } = await renderNode(
+      <RankedBarVisual
+        items={[
+          { id: '1', label: 'A and B', value: 90, valueLabel: '90%' },
+          { id: '2', label: 'C and D', value: 30, valueLabel: '30%' },
+        ]}
+        fullBar={100}
+        dividerAfterIndex={0}
+        dividerLabel="28 middle pairs omitted"
+        matrix={{ labels: ['A', 'B'], cells: [[null, 90], [90, null]], caption: 'Agreement matrix' }}
+      />
+    );
+    assert.match(container.querySelector('[data-ranked-divider]')?.textContent ?? '', /28 middle pairs omitted/);
+    fireEvent.click(getByRole('button', { name: '2×2 matrix' }));
+    assert.ok(container.querySelector('[data-agreement-matrix="true"]'));
+    assert.match(container.textContent ?? '', /90%/);
   });
 
   it('gives a tile the address of the page, so a new tab opens the dashboard', async () => {

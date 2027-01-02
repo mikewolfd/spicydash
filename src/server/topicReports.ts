@@ -105,8 +105,9 @@ export function selectTopicReports(index: GaoIndex, subjects: Iterable<string>):
   const reportIds = new Set(reports.map((r) => r.id));
   return {
     reports,
+    // Prefer each recommendation's own GAO topic so multi-topic reports (e.g. COVID PPP, TANF) do not bleed unrelated advice.
     openRecommendations: index.openRecommendations.filter(
-      (r) => wanted.has(r.topic) || reportIds.has(r.reportId)
+      (r) => wanted.has(r.topic) || (!r.topic && reportIds.has(r.reportId))
     ),
   };
 }

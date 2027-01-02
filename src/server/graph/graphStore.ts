@@ -235,6 +235,12 @@ async function scanOrganizationDirectoryTables(
           if (CROSSWALK_ORG_SYSTEMS.has(sys)) {
             externalEntityIdMap.set(`${sys}:${rawId}`, oid);
           }
+          if (sys === 'sam' || sys === 'sam_uei' || sys === 'uei') {
+            const org = orgMetaById.get(oid);
+            if (org && !org.uei) {
+              org.uei = str(row.identifier_value ?? row.source_identifier).trim().toUpperCase();
+            }
+          }
           if (sys === 'house_committee') {
             committeeOrgIdByCode.set(rawId, oid);
             committeeCodeByOrgId.set(oid, rawId);

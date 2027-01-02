@@ -222,17 +222,17 @@ test('linkValidator blocks all 5 reported dead links and reroutes known orgs', (
   });
   assert.deepEqual(validateArchetypeDestination(index, 'federal-agency', 'org:sub1'), {
     kind: 'archetype',
-    archetype: 'corporate-family',
+    archetype: 'federal-agency',
     key: 'org:sub1',
   });
   assert.deepEqual(
     validateArchetypeDestination(index, 'corporate-family', 'org:0a84630e62b97cf8'),
     { kind: 'archetype', archetype: 'corporate-family', key: 'org:0a84630e62b97cf8' }
   );
-  // An agency with no Federal Register entry (CISA) opens as an organization.
+  // An agency with no Federal Register entry (CISA) stays on the federal-agency archetype.
   assert.deepEqual(
     validateArchetypeDestination(index, 'federal-agency', 'org:fed4a8fb97e99821'),
-    { kind: 'archetype', archetype: 'corporate-family', key: 'org:fed4a8fb97e99821' }
+    { kind: 'archetype', archetype: 'federal-agency', key: 'org:fed4a8fb97e99821' }
   );
 });
 

@@ -1,8 +1,11 @@
+import { useState } from 'react';
 import type { ExplorerRequest } from '../../types/navigation';
 import type { ComparisonChartSection } from '../../types/visualizations';
+import type { DrawerChartSql } from '../../utils/drawerSnippetBuilder';
 import { formatSourceAttributionLine } from '../../utils/homepageFormatting';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { FilterChip } from '../ui/FilterChip';
 import { SectionHeader } from '../ui/SectionHeader';
 import { BarLineComboChart } from './charts/BarLineComboChart';
 import { GaoBacklogChart } from './charts/GaoBacklogChart';
@@ -16,7 +19,7 @@ interface ComparisonChartBlockProps {
   dataDateLabel?: string;
   fallbackSourceTable?: string;
   onOpenRecordId?: (recordId: string) => void;
-  onOpenCatalogTable?: (tableName: string) => void;
+  onOpenCatalogTable?: (tableName: string, chartSql?: DrawerChartSql) => void;
   /** Applies an exact filter that the server attached to a bar. */
   onExploreFilter?: (filter: Partial<ExplorerRequest>) => void;
 }
@@ -29,26 +32,54 @@ export function ComparisonChartBlock({
   onOpenCatalogTable,
   onExploreFilter,
 }: ComparisonChartBlockProps) {
-  const isDumbbell = chart.variant === 'polarization-dumbbell';
+  const [mode, setMode] = useState<'count' | 'percent'>('count');
+  const usePercent = Boolean(chart.percentToggle && mode === 'percent');
+  const displayChart: ComparisonChartSection = usePercent
+    ? {
+        ...chart,
+        primarySeriesName: chart.percentToggle!.percentSeriesName,
+        unit: 'percent',
+        points: chart.points.map((pt) => ({
+          ...pt,
+          primaryValue: pt.percentValue ?? pt.primaryValue,
+          primaryLabel: pt.percentLabel ?? pt.primaryLabel,
+        })),
+      }
+    : chart;
+  const isDumbbell = displayChart.variant === 'polarization-dumbbell';
   const isCombo =
-    chart.variant === 'bar-line-combo' || chart.variant === 'vertical-grouped';
-  const attribution = formatSourceAttributionLine({
-    sourceTable: chart.sourceTable,
-    fallbackSourceTable,
-    dataDateLabel,
-  });
+    displayChart.variant === 'bar-line-combo' || displayChart.variant === 'vertical-grouped';
+  const hasAlternate = displayChart.points.some((pt) => pt.isAlternateSource);
+  const attribution =
+    displayChart.sourceAttribution ??
+    formatSourceAttributionLine({
+      sourceTable: displayChart.sourceTable,
+      fallbackSourceTable,
+      dataDateLabel,
+    });
 
   return (
     <Card>
       <SectionHeader
-        title={chart.title}
-        subtitle={chart.subtitle}
+        title={displayChart.title}
+        subtitle={displayChart.subtitle}
         action={
-          chart.sourceTable && onOpenCatalogTable ? (
+          displayChart.sourceTable && onOpenCatalogTable ? (
             <Button
               variant="ghost"
               size="compact"
-              onClick={() => onOpenCatalogTable(chart.sourceTable!)}
+              onClick={() =>
+                onOpenCatalogTable(
+                  displayChart.sourceTable!,
+                  displayChart.reproduceSql?.trim()
+                    ? {
+                        title: displayChart.title,
+                        sql: displayChart.reproduceSql,
+                        note: displayChart.sqlNote,
+                      }
+                    : undefined
+                )
+              }
             >
               <span>View source data →</span>
             </Button>
@@ -56,7 +87,22 @@ export function ComparisonChartBlock({
         }
       />
 
-      {chart.variant !== 'gao-backlog' && (
+      {chart.percentToggle && (
+        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Display scale">
+          <FilterChip
+            label={chart.percentToggle.countLabel}
+            selected={mode === 'count'}
+            onClick={() => setMode('count')}
+          />
+          <FilterChip
+            label={chart.percentToggle.percentLabel}
+            selected={mode === 'percent'}
+            onClick={() => setMode('percent')}
+          />
+        </div>
+      )}
+
+      {displayChart.variant !== 'gao-backlog' && (
         <div className="mt-4 flex flex-wrap items-center gap-4 font-sans text-xs text-ink-secondary">
           <span className="inline-flex items-center gap-1.5">
             <svg width="10" height="10" aria-hidden="true" className="shrink-0">
@@ -66,9 +112,9 @@ export function ComparisonChartBlock({
                 <rect width="10" height="10" rx="2" fill="var(--color-chart-1)" />
               )}
             </svg>
-            <span><GlossaryText text={chart.primarySeriesName} as="label" /></span>
+            <span><GlossaryText text={displayChart.primarySeriesName} as="label" /></span>
           </span>
-          {chart.secondarySeriesName && (
+          {displayChart.secondarySeriesName && (
             <span className="inline-flex items-center gap-1.5">
               <svg width="10" height="10" aria-hidden="true" className="shrink-0">
                 {isDumbbell ? (
@@ -77,10 +123,10 @@ export function ComparisonChartBlock({
                   <rect width="10" height="10" rx="2" fill="var(--color-chart-2)" />
                 )}
               </svg>
-              <span><GlossaryText text={chart.secondarySeriesName} as="label" /></span>
+              <span><GlossaryText text={displayChart.secondarySeriesName} as="label" /></span>
             </span>
           )}
-          {chart.lineSeriesName && (
+          {displayChart.lineSeriesName && (
             <span className="inline-flex items-center gap-1.5">
               <svg width="18" height="10" aria-hidden="true" className="shrink-0">
                 <line
@@ -88,7 +134,7 @@ export function ComparisonChartBlock({
                   y1="5"
                   x2="18"
                   y2="5"
-                  stroke={chart.lineSeriesColor ?? 'var(--color-chart-4)'}
+                  stroke={displayChart.lineSeriesColor ?? 'var(--color-chart-4)'}
                   strokeWidth="2"
                   strokeDasharray="4 2"
                 />
@@ -97,26 +143,44 @@ export function ComparisonChartBlock({
                   cy="5"
                   r="3"
                   fill="var(--color-card)"
-                  stroke={chart.lineSeriesColor ?? 'var(--color-chart-4)'}
+                  stroke={displayChart.lineSeriesColor ?? 'var(--color-chart-4)'}
                   strokeWidth="1.75"
                 />
               </svg>
-              <span><GlossaryText text={chart.lineSeriesName} as="label" /></span>
+              <span><GlossaryText text={displayChart.lineSeriesName} as="label" /></span>
+            </span>
+          )}
+          {hasAlternate && displayChart.alternateSourceLabel && (
+            <span className="inline-flex items-center gap-1.5">
+              <svg width="12" height="12" aria-hidden="true" className="shrink-0">
+                <rect
+                  x="1"
+                  y="1"
+                  width="10"
+                  height="10"
+                  rx="2"
+                  fill="var(--color-subtle)"
+                  stroke="var(--color-chart-1)"
+                  strokeWidth="1.25"
+                  strokeDasharray="3 1.5"
+                />
+              </svg>
+              <span>{displayChart.alternateSourceLabel}</span>
             </span>
           )}
         </div>
       )}
 
-      {chart.variant === 'gao-backlog' ? (
-        <GaoBacklogChart points={chart.points} onExploreFilter={onExploreFilter} />
+      {displayChart.variant === 'gao-backlog' ? (
+        <GaoBacklogChart points={displayChart.points} onExploreFilter={onExploreFilter} />
       ) : isCombo ? (
-        <BarLineComboChart chart={chart} onOpenRecordId={onOpenRecordId} />
-      ) : chart.variant === 'stacked-composition' ? (
-        <StackedCompositionChart chart={chart} />
+        <BarLineComboChart chart={displayChart} onOpenRecordId={onOpenRecordId} />
+      ) : displayChart.variant === 'stacked-composition' ? (
+        <StackedCompositionChart chart={displayChart} />
       ) : isDumbbell ? (
-        <PolarizationDumbbellChart chart={chart} />
+        <PolarizationDumbbellChart chart={displayChart} />
       ) : (
-        <HorizontalComparisonChart chart={chart} onExploreFilter={onExploreFilter} />
+        <HorizontalComparisonChart chart={displayChart} onExploreFilter={onExploreFilter} />
       )}
 
       {attribution && (

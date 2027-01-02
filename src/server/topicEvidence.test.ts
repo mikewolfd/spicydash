@@ -133,13 +133,15 @@ test('reports match on either GAO list, and only open advice is kept', () => {
     ],
     [
       { recommendation_id: '1', report_id: 'GAO-1', listed_open: true, topics: 'Health Care' },
+      { recommendation_id: '4', report_id: 'GAO-1', listed_open: true, topics: '' },
       { recommendation_id: '2', report_id: 'GAO-2', listed_open: false, topics: 'Medicare' },
       { recommendation_id: '3', report_id: 'GAO-3', listed_open: true, topics: 'Defense' },
     ]
   );
   const { reports, openRecommendations } = selectTopicReports(index, ['Medicare']);
   assert.deepEqual(reports.map((r) => r.id), ['GAO-2', 'GAO-1']);
-  assert.deepEqual(openRecommendations.map((r) => r.id), ['1']);
+  // Recommendations explicitly tagged under another topic do not bleed in; untagged ones on a matching report do.
+  assert.deepEqual(openRecommendations.map((r) => r.id), ['4']);
 });
 
 function bill(id: string, title: string, subjects: string[], stage = 'committee', date = '2026-02-01') {

@@ -36,12 +36,35 @@ const printEin = (ein: string): string => `${ein.slice(0, 2)}-${ein.slice(2)}`;
 export const readNonprofit = (ein: string): Promise<KeyedRows> => readKeyedRows(NONPROFITS, [digitsOf(ein)]);
 
 const tuplesIn = (value: unknown) => (value ?? []) as unknown[][];
-const returnsOf = (row: RawDossierRow): RawDossierRow[] => tuplesIn(row.years).map(([end, revenue, expenses, grants, months]) => ({ end, revenue, expenses, grants, months }));
+const returnsOf = (row: RawDossierRow): RawDossierRow[] =>
+  tuplesIn(row.years).map(([end, revenue, expenses, grants, months, schedI]) => ({
+    end,
+    revenue,
+    expenses,
+    grants,
+    months,
+    schedI: n(schedI),
+  }));
 const grantsOf = (value: unknown): RawDossierRow[] => tuplesIn(value).map(([ein, name, total, last]) => ({ ein, name, total, last }));
 
 const homeOf = (row: RawDossierRow): string => [s(row.city), s(row.state)].filter(Boolean).join(', ');
 const dollarsOf = (value: unknown): string => formatUsdCompact(n(value));
 const amount = (key: string, label: string): TableField => ({ key, label, value: (row) => dollarsOf(row[key]), align: 'right', mono: true });
+/** Never display "$0" for Part IX grants when Schedule I reports positive cash grants in that tax year. */
+const grantsAmountField: TableField = {
+  key: 'grants',
+  label: 'Gave as grants',
+  value: (row) => {
+    const partIx = n(row.grants);
+    const schedI = n(row.schedI);
+    if (partIx > 0) return dollarsOf(partIx);
+    if (schedI > 0) return `${dollarsOf(schedI)} (Schedule I)`;
+    return dollarsOf(0);
+  },
+  note: (row) => (n(row.grants) <= 0 && n(row.schedI) > 0 ? 'Not reported on Form 990 Part IX; sum from Schedule I cash grants below' : ''),
+  align: 'right',
+  mono: true,
+};
 
 function grantFields(label: string): TableField[] {
   return [
@@ -91,7 +114,7 @@ const TABLES = [
       { key: 'end', label: 'Year ending', value: 'end', as: 'date', mono: true, note: (row) => (n(row.months) < 12 ? `Covers only ${countOf(n(row.months), 'month')}` : '') },
       amount('revenue', 'Took in'),
       amount('expenses', 'Spent'),
-      amount('grants', 'Gave as grants'),
+      grantsAmountField,
     ] as TableField[],
   },
   {
@@ -130,7 +153,9 @@ export const NONPROFIT: PageSpec = {
     const newest = returnsOf(row).find((filed) => filed.end === row.end) ?? {};
     const kind = kindOfNonprofit(s(row.subsection));
     const about = `${s(row.name)} is a ${kind || 'tax-exempt group'}${homeOf(row) ? ` in ${homeOf(row)}` : ''}.`;
-    const year = `In the ${n(newest.months) < 12 ? countOf(n(newest.months), 'month') : 'year'} that ended on ${dayOf(newest.end)}, it took in ${dollarsOf(newest.revenue)} and spent ${dollarsOf(newest.expenses)}${n(newest.grants) > 0 ? `, ${dollarsOf(newest.grants)} of it as grants to others` : ''}.`;
+    const effectiveGrants = n(newest.grants) > 0 ? n(newest.grants) : n(newest.schedI);
+    const grantsLabel = n(newest.grants) > 0 ? 'as grants to others' : 'in Schedule I cash grants';
+    const year = `In the ${n(newest.months) < 12 ? countOf(n(newest.months), 'month') : 'year'} that ended on ${dayOf(newest.end)}, it took in ${dollarsOf(newest.revenue)} and spent ${dollarsOf(newest.expenses)}${effectiveGrants > 0 ? `, ${dollarsOf(effectiveGrants)} of it ${grantsLabel}` : ''}.`;
     return `${about} ${year}`;
   },
   factsHeading: 'Nonprofit facts',

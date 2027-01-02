@@ -10,6 +10,7 @@ import { sumReported } from '../reportedValues.ts';
 export interface MemberCampaignMoney {
   tables: DataTableSection[];
   stats: KeyStat[];
+  candidateRows?: RawDossierRow[];
 }
 
 /** The main campaign committees a candidate has named, by FEC committee ID. */
@@ -38,7 +39,8 @@ export function buildMemberCampaignMoney(
       {
         id: 'member-campaign-money',
         title: 'Campaign money',
-        subtitle: 'What the member’s main campaign committee told the Federal Election Commission (FEC). Leadership PACs and joint fundraising are not included.',
+        subtitle: 'What the member’s main campaign committee told the Federal Election Commission (FEC). Leadership PACs and joint fundraising are not included. Separate from the Official Congressional Record.',
+        scopeNote: 'Excludes memo entries (MEMO_CD=‘X’) to avoid double-counting earmarked or pass-through amounts. 52 U.S.C. § 30111(a)(4) prohibits commercial or solicitation use of contributor records.',
         sourceTable: 'fec_financial_profiles',
         coverage: { state: 'complete', count: rows.length },
         columns: [

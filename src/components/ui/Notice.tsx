@@ -13,14 +13,16 @@ export interface NoticeProps {
 
 const NOTICE_STYLES: Record<Exclude<StatusTone, 'neutral'>, string> = {
   ok: 'border-ok-line bg-ok-bg text-ok-ink',
+  live: 'border-live-line bg-live-bg text-live-ink',
+  closing: 'border-closing-line bg-closing-bg text-closing-ink',
   warn: 'border-warn-line bg-warn-bg text-warn-ink',
   err: 'border-err-line bg-err-bg text-err-ink',
   info: 'border-info-line bg-info-bg text-info-ink',
 };
 
 function NoticeIcon({ tone }: { tone: Exclude<StatusTone, 'neutral'> }) {
-  if (tone === 'ok') return <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />;
-  if (tone === 'warn') return <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />;
+  if (tone === 'ok' || tone === 'live') return <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />;
+  if (tone === 'warn' || tone === 'closing') return <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />;
   if (tone === 'err') return <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />;
   return <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />;
 }

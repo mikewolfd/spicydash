@@ -24,3 +24,9 @@ export function usCodeCitationOf(key: string): string {
   const [, title, appendix, section] = key.match(/^(\d{1,2})(a?)-usc-(.+)$/i) ?? [];
   return title ? `${title} U.S.C.${appendix ? ' App.' : ''} ${section}` : key;
 }
+
+/** "5 U.S.C. § 702" for display headings and statutory section identifiers. */
+export function usCodeSectionHeading(key: string): string {
+  const [, title, appendix, section] = key.match(/^(\d{1,2})(a?)-usc-(.+)$/i) ?? [];
+  return title ? `${title} U.S.C.${appendix ? ' App.' : ''} § ${section}` : key;
+}

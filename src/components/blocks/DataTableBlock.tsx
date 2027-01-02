@@ -7,6 +7,7 @@ import {
 } from '../../hooks/useUrlWidgetParams';
 import type { DataTableRow, DataTableSection } from '../../types/visualizations';
 import { exportVisibleRows } from '../../utils/ddkBridge';
+import type { DrawerChartSql } from '../../utils/drawerSnippetBuilder';
 import {
   buildCivicCsvFilename,
   triggerFileDownload,
@@ -34,7 +35,7 @@ interface DataTableBlockProps {
   dataDateLabel?: string;
   fallbackSourceTable?: string;
   onOpenRecordId?: (recordId: string) => void;
-  onOpenCatalogTable?: (tableName: string) => void;
+  onOpenCatalogTable?: (tableName: string, chartSql?: DrawerChartSql) => void;
   onInspectTrail?: (trailId: string) => void;
 }
 

@@ -77,6 +77,7 @@ import {
 } from '../dossiers/archetypes/placeDistrictDossier.ts';
 import { BILL_REPORTS } from '../dossiers/archetypes/reportsToCongress.ts';
 import { MAJOR_RULE_REPORTS, RULE_AGENDA } from '../dossiers/archetypes/ruleAgenda.ts';
+import { RULE_LOBBYING_READ } from '../dossiers/archetypes/ruleActionCard.ts';
 import { RULE_DOCUMENTS, RULE_HISTORY } from '../dossiers/archetypes/ruleDocuments.ts';
 import { DEFINED_FILED_TABLES, DEFINED_LOOKUPS, DEFINED_RUN_TABLES } from '../dossiers/definedRecords/index.ts';
 import { readTableToFile } from '../dossiers/keyedReads.ts';
@@ -122,6 +123,7 @@ export const LOOKUP_TABLES: readonly LookupTable[] = [
   RULE_AGENDA,
   RULE_DOCUMENTS,
   RULE_HISTORY,
+  RULE_LOBBYING_READ,
   JUSTICE_VOTES,
   MEDICARE_PROVIDERS,
   INDUSTRY_PAYMENTS,

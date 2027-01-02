@@ -108,5 +108,16 @@ describe('PageContents', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     assert.equal(toggle.getAttribute('aria-expanded'), 'false');
     assert.ok(document.activeElement === toggle);
+    assert.ok(toggle.parentElement?.className.includes('hidden md:flex'), 'floating FAB must stay hidden on mobile');
+  });
+
+  it('groups overflow sections into a More dropdown to keep desktop On this page single-line', async () => {
+    const { fireEvent, render, screen } = await import('@testing-library/react');
+    render(<Page titles={['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']} />);
+    const moreBtn = screen.getByRole('button', { name: 'More (3)' });
+    fireEvent.click(moreBtn);
+    assert.ok(screen.getByRole('button', { name: 'Five' }));
+    assert.ok(screen.getByRole('button', { name: 'Six' }));
+    assert.ok(screen.getByRole('button', { name: 'Seven' }));
   });
 });

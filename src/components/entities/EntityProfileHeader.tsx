@@ -14,6 +14,7 @@ import {
   formatEntityLabelKind,
   formatEntityName,
   isSafeHttpsHref,
+  isVerifiedOfacLeiEntity,
 } from '../../utils/entities/format.ts';
 import { countOf } from '../../utils/joinNames.ts';
 import { Button } from '../ui/Button.tsx';
@@ -37,16 +38,23 @@ const RECORD_CODE_RE = /^[a-z][a-z0-9-]*:[0-9a-f]{16}$/;
 
 /** "Its page has 1,204 current connections." The first thing to know about a name. */
 function describeConnections(dossier: EntityDossier, includesEnded: boolean): string {
-  const sum = (counts: EntityDossier['totals']) => Object.values(counts).reduce((all, one) => all + one, 0);
+  const sum = (counts: EntityDossier['totals'] | undefined) =>
+    Object.values(counts ?? {}).reduce((all, one) => all + one, 0);
   const shown = sum(dossier.totals);
   const hidden = sum(dossier.hidden);
+  const undated = sum(dossier.undated);
+  const ended = sum(dossier.ended);
   if (shown + hidden === 0) return 'These public records show no connection between this name and another.';
+  const parts: string[] = [];
+  if (undated > 0) parts.push(`${undated.toLocaleString('en-US')} without end dates`);
+  if (ended > 0) parts.push(`${ended.toLocaleString('en-US')} ended`);
+  const splitNote = parts.length > 0 ? parts.join(' and ') : `${hidden.toLocaleString('en-US')} ended or without end dates`;
   if (shown === 0) {
-    return `These public records show ${countOf(hidden, 'connection')} for this name, and none that is known to be current.`;
+    return `These public records show 0 active connections and ${splitNote}.`;
   }
-  const kind = includesEnded ? 'connection' : 'current connection';
-  const ended = hidden > 0 ? ` Another ${hidden.toLocaleString('en-US')} ended, or reported no end date.` : '';
-  return `These public records show ${countOf(shown, kind)} between this name and others.${ended}`;
+  const kind = includesEnded ? 'connection' : 'active connection';
+  const extra = hidden > 0 ? ` Another ${splitNote}.` : '';
+  return `These public records show ${countOf(shown, kind)} between this name and others.${extra}`;
 }
 
 export function EntityProfileHeader({
@@ -69,6 +77,7 @@ export function EntityProfileHeader({
 }) {
   const KindIcon = ENTITY_KIND_ICONS[dossier.entityKind];
   const numbers = dossier.crosswalk.filter(({ value }) => !RECORD_CODE_RE.test(value));
+  const hasVerifiedOfacLei = isVerifiedOfacLeiEntity(numbers);
   const hasNames = Boolean(loadNames || initialNames);
   const hasMatches = numbers.length > 0 && Boolean(loadMatches || initialMatches);
   return (
@@ -76,7 +85,11 @@ export function EntityProfileHeader({
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <KindIcon className="h-4 w-4 shrink-0 text-ink-secondary" aria-hidden="true" />
         <span className="font-semibold text-ink-secondary">{formatEntityKind(dossier.entityKind)}</span>
-        {dossier.isTier2Ref && <StatusBadge tone="warn">Less certain identity</StatusBadge>}
+        {dossier.isTier2Ref && (
+          hasVerifiedOfacLei
+            ? <StatusBadge tone="neutral">Verified OFAC SDN + LEI</StatusBadge>
+            : <StatusBadge tone="warn">Less certain identity</StatusBadge>
+        )}
       </div>
       <RecordHeading title={formatEntityName(dossier.canonicalName)} className="mt-3" />
 

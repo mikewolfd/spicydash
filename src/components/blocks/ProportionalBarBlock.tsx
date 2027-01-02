@@ -34,7 +34,12 @@ export function ProportionalBarBlock({
   // Shares cannot show which way an amount runs, so any negative switches to the amount scale.
   const useAmountScale = items.some((m) => m.hideSharePct || m.amountUsd < 0);
   const barValue = (m: MoneyItem) => (useAmountScale ? m.amountUsd : m.sharePct);
-  const domain = computeBarDomain(items.map(barValue));
+  const maxShare = Math.max(0, ...items.map((m) => m.sharePct));
+  // Anchor share bars to an explicit percent scale (50% or 100%) so 22% never fills the whole track.
+  const scaleCap = useAmountScale ? undefined : maxShare <= 50 ? 50 : 100;
+  const domain = computeBarDomain(
+    scaleCap !== undefined ? [...items.map(barValue), scaleCap] : items.map(barValue)
+  );
 
   const safeIdx =
     selectedIdx !== null && selectedIdx < items.length ? selectedIdx : null;
@@ -96,6 +101,17 @@ export function ProportionalBarBlock({
         tableRows={tableRows}
       >
         <NegativeBarNote domain={domain} />
+        {scaleCap !== undefined && (
+          <div
+            aria-hidden="true"
+            data-share-scale={`0-${scaleCap}`}
+            className="mb-2 flex items-center justify-between border-b border-line-subtle pb-1 font-sans text-xs text-ink-muted tabular-nums"
+          >
+            <span>0%</span>
+            <span>{scaleCap / 2}%</span>
+            <span>{scaleCap}% of total</span>
+          </div>
+        )}
         <div className="space-y-3">
           {items.map((item, idx) => {
             const isActive = safeIdx === idx;
@@ -117,21 +133,23 @@ export function ProportionalBarBlock({
                   isActive ? 'bg-subtle ring-1 ring-accent/40' : 'hover:bg-subtle'
                 }`}
               >
-                <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
-                  <CivicLink
-                    text={item.label}
-                    destination={item.destination}
-                    className="font-medium"
-                    fallbackClassName="font-medium text-ink"
-                  />
-                  <div className="flex items-baseline gap-2 font-mono tabular-nums">
-                    <span className="font-semibold text-ink">{formattedValue}</span>
+                <div className="flex items-baseline justify-between gap-2 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <CivicLink
+                      text={item.label}
+                      destination={item.destination}
+                      className="font-medium"
+                      fallbackClassName="font-medium text-ink"
+                    />
+                  </div>
+                  <div className="shrink-0 text-right flex items-baseline justify-end gap-1.5 font-sans tabular-nums">
+                    <span className="font-semibold text-ink whitespace-nowrap">{formattedValue}</span>
                     {item.shareLabel ? (
-                      <span className="text-xs text-ink-muted">
+                      <span className="text-xs text-ink-muted whitespace-nowrap">
                         ({item.shareLabel})
                       </span>
                     ) : !item.hideSharePct ? (
-                      <span className="text-xs text-ink-muted">
+                      <span className="text-xs text-ink-muted whitespace-nowrap">
                         ({item.sharePct}%)
                       </span>
                     ) : null}

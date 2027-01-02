@@ -1,5 +1,5 @@
 import type { EntityArchetypeId } from '../types/navigation';
-import type { LiveDdkIndex } from '../types/catalog';
+import type { FederationGraphPayload, LiveDdkIndex } from '../types/catalog';
 import type {
   CrsTopicsIndexPayload,
   InsightDashboard,
@@ -26,6 +26,7 @@ interface SearchHomeViewProps {
     displayName?: string
   ) => void;
   liveDdkIndex: LiveDdkIndex | null;
+  federationGraph?: FederationGraphPayload | null;
   insights: InsightDashboard[];
   insightsLoading: boolean;
   insightsSlow?: boolean;
@@ -50,6 +51,7 @@ export function SearchHomeView({
   onOpenTopic,
   onOpenArchetype,
   liveDdkIndex,
+  federationGraph = null,
   insights,
   insightsLoading,
   insightsSlow = false,
@@ -95,7 +97,7 @@ export function SearchHomeView({
         onOpenInsight={onOpenInsight}
       />
 
-      <HomeCatalogAccessStrip liveDdkIndex={liveDdkIndex} />
+      <HomeCatalogAccessStrip liveDdkIndex={liveDdkIndex} federationGraph={federationGraph} />
 
       <HomeTopicsSection
         topicsIndex={topicsIndex}

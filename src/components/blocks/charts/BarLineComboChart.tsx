@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { useCivicNavigation } from '../../../context/CivicNavigationContext';
 import type {
@@ -110,8 +110,9 @@ function renderBarLineTrendOverlay(params: {
                 strokeWidth={4}
                 paintOrder="stroke"
                 className="font-mono"
+                data-line-label={pt.label}
               >
-                {pt.lineLabel}
+                {extractShortBarValue(pt.lineLabel)}
               </text>
             )}
           </g>
@@ -165,15 +166,108 @@ function renderBarLineAxes(layout: ReturnType<typeof computeBarLineComboLayout>)
   );
 }
 
+function HatchPatterns({ primaryId, secondaryId }: { primaryId: string; secondaryId: string }) {
+  return (
+    <defs>
+      <pattern id={primaryId} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width="6" height="6" fill="var(--color-chart-1)" fillOpacity="0.28" />
+        <line x1="0" y1="0" x2="0" y2="6" stroke="var(--color-chart-1)" strokeWidth="2.5" />
+      </pattern>
+      <pattern id={secondaryId} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width="6" height="6" fill="var(--color-chart-2)" fillOpacity="0.28" />
+        <line x1="0" y1="0" x2="0" y2="6" stroke="var(--color-chart-2)" strokeWidth="2.5" />
+      </pattern>
+    </defs>
+  );
+}
+
+function buildBarLineTableRows(chart: ComparisonChartSection) {
+  const clean = (raw: string | undefined) =>
+    (raw ?? '—').replace(/\s*(?:spending|revenue|deficit|surplus)$/i, '').trim() || '—';
+  return chart.points.map((pt) => ({
+    label: pt.label,
+    values: [
+      clean(pt.primaryLabel),
+      ...(chart.secondarySeriesName ? [clean(pt.secondaryLabel)] : []),
+      ...(chart.lineSeriesName ? [clean(pt.lineLabel)] : []),
+    ],
+  }));
+}
+
+function BarLineLabels({
+  plotted,
+  barW,
+  padT,
+  plotH,
+  safeIdx,
+}: {
+  plotted: ReturnType<typeof computeBarLineComboLayout>['plotted'];
+  barW: number;
+  padT: number;
+  plotH: number;
+  safeIdx: number | null;
+}) {
+  return (
+    <g aria-hidden="true" className="pointer-events-none">
+      {plotted.map(
+        ({
+          pt, idx, cx, pX, pY, sX, sY, hasSecondary,
+          showPrimaryLabel, showSecondaryLabel, showXLabel, showCallout, shortXLabel, cleanCallout,
+        }) => {
+          const isActive = safeIdx === idx;
+          return (
+            <g key={`lbl-${pt.label}-${idx}`}>
+              {showPrimaryLabel && (
+                <text x={pX + barW / 2} y={pY - 7} textAnchor="middle" fontSize="12" fontWeight="600" fill="var(--color-chart-1)" className="font-mono">
+                  {extractShortBarValue(pt.primaryLabel)}
+                </text>
+              )}
+              {hasSecondary && pt.secondaryLabel && showSecondaryLabel && (
+                <text x={sX + barW / 2} y={sY - 7} textAnchor="middle" fontSize="12" fontWeight="600" fill="var(--color-chart-2)" className="font-mono">
+                  {extractShortBarValue(pt.secondaryLabel)}
+                </text>
+              )}
+              {showXLabel && (
+                <text x={cx} y={padT + plotH + 20} textAnchor="middle" fontSize="12" fontWeight="600" fill={isActive ? 'var(--color-link)' : 'var(--color-ink)'} className="font-mono" data-axis-label="x">
+                  {shortXLabel}
+                </text>
+              )}
+              {showCallout && cleanCallout && (
+                <text x={cx} y={padT + plotH + 38} textAnchor="middle" fontSize="12" fill="var(--color-ink-muted)" className="font-mono">
+                  {cleanCallout}
+                </text>
+              )}
+            </g>
+          );
+        }
+      )}
+    </g>
+  );
+}
+
 export function BarLineComboChart({
   chart,
   onOpenRecordId,
 }: BarLineComboChartProps) {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const itemRefs = useRef<Array<SVGGElement | null>>([]);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const patternPrefix = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const hatchPrimaryId = `${patternPrefix}-hatch-1`;
+  const hatchSecondaryId = `${patternPrefix}-hatch-2`;
   const civicNav = useCivicNavigation();
 
   const layout = useMemo(() => computeBarLineComboLayout(chart), [chart]);
+  const fitsWithoutScroll = chart.points.length <= 6;
+
+  // On narrow screens, initialize wide time-series charts scrolled right so the latest years appear first.
+  useEffect(() => {
+    if (fitsWithoutScroll) return;
+    const region = svgRef.current?.closest('[role="region"]');
+    if (region instanceof HTMLElement && region.scrollWidth > region.clientWidth) {
+      region.scrollLeft = region.scrollWidth;
+    }
+  }, [fitsWithoutScroll, chart.id, chart.points.length]);
   const {
     width,
     height,
@@ -211,19 +305,13 @@ export function BarLineComboChart({
     ...(chart.secondarySeriesName ? [chart.secondarySeriesName] : []),
     ...(chart.lineSeriesName ? [chart.lineSeriesName] : []),
   ];
-  const tableRows = chart.points.map((pt) => ({
-    label: pt.label,
-    values: [
-      pt.primaryLabel,
-      ...(chart.secondarySeriesName ? [pt.secondaryLabel ?? '—'] : []),
-      ...(chart.lineSeriesName ? [pt.lineLabel ?? '—'] : []),
-    ],
-  }));
+  const tableRows = buildBarLineTableRows(chart);
 
   return (
     <ChartFrame
       ariaLabel={`${chart.title} chart`}
       chartVariant={chart.variant ?? 'bar-line-combo'}
+      scrollBox={!fitsWithoutScroll}
       inspector={renderBarLineInspector({
         activePoint,
         onOpenPoint: openPointRecord,
@@ -234,11 +322,13 @@ export function BarLineComboChart({
       tableRows={tableRows}
     >
       <svg
+        ref={svgRef}
         viewBox={`0 0 ${width} ${height}`}
-        className="block h-auto w-full min-w-160"
+        className={fitsWithoutScroll ? 'block h-auto w-full' : 'block h-auto w-full min-w-160'}
         role="group"
         aria-label={`${chart.title} vertical bar and trend line chart`}
       >
+        <HatchPatterns primaryId={hatchPrimaryId} secondaryId={hatchSecondaryId} />
         {renderBarLineAxes(layout)}
 
         {plotted.map(
@@ -296,7 +386,17 @@ export function BarLineComboChart({
                   width={barW}
                   height={pH}
                   rx={3}
-                  fill={isActive ? 'var(--color-accent-hover)' : 'var(--color-chart-1)'}
+                  fill={
+                    pt.isAlternateSource
+                      ? `url(#${hatchPrimaryId})`
+                      : isActive
+                        ? 'var(--color-accent-hover)'
+                        : 'var(--color-chart-1)'
+                  }
+                  stroke={pt.isAlternateSource ? 'var(--color-chart-1)' : undefined}
+                  strokeWidth={pt.isAlternateSource ? 1.5 : undefined}
+                  strokeDasharray={pt.isAlternateSource ? '4 2' : undefined}
+                  data-bar-alternate={pt.isAlternateSource ? 'true' : undefined}
                 />
 
                 {hasSecondary && pt.secondaryLabel && (
@@ -306,7 +406,10 @@ export function BarLineComboChart({
                     width={barW}
                     height={sH}
                     rx={3}
-                    fill="var(--color-chart-2)"
+                    fill={pt.isAlternateSource ? `url(#${hatchSecondaryId})` : 'var(--color-chart-2)'}
+                    stroke={pt.isAlternateSource ? 'var(--color-chart-2)' : undefined}
+                    strokeWidth={pt.isAlternateSource ? 1.5 : undefined}
+                    strokeDasharray={pt.isAlternateSource ? '4 2' : undefined}
                   />
                 )}
               </g>
@@ -314,84 +417,7 @@ export function BarLineComboChart({
           }
         )}
 
-        <g aria-hidden="true" className="pointer-events-none">
-          {plotted.map(
-            ({
-              pt,
-              idx,
-              cx,
-              pX,
-              pY,
-              sX,
-              sY,
-              hasSecondary,
-              showPrimaryLabel,
-              showSecondaryLabel,
-              showXLabel,
-              showCallout,
-              shortXLabel,
-              cleanCallout,
-            }) => {
-              const isActive = safeIdx === idx;
-              return (
-                <g key={`lbl-${pt.label}-${idx}`}>
-                  {showPrimaryLabel && (
-                    <text
-                      x={pX + barW / 2}
-                      y={pY - 7}
-                      textAnchor="middle"
-                      fontSize="12"
-                      fontWeight="600"
-                      fill="var(--color-chart-1)"
-                      className="font-mono"
-                    >
-                      {extractShortBarValue(pt.primaryLabel)}
-                    </text>
-                  )}
-                  {hasSecondary && pt.secondaryLabel && showSecondaryLabel && (
-                    <text
-                      x={sX + barW / 2}
-                      y={sY - 7}
-                      textAnchor="middle"
-                      fontSize="12"
-                      fontWeight="600"
-                      fill="var(--color-chart-2)"
-                      className="font-mono"
-                    >
-                      {extractShortBarValue(pt.secondaryLabel)}
-                    </text>
-                  )}
-                  {showXLabel && (
-                    <text
-                      x={cx}
-                      y={padT + plotH + 20}
-                      textAnchor="middle"
-                      fontSize="12"
-                      fontWeight="600"
-                      fill={isActive ? 'var(--color-link)' : 'var(--color-ink)'}
-                      className="font-mono"
-                      data-axis-label="x"
-                    >
-                      {shortXLabel}
-                    </text>
-                  )}
-                  {showCallout && cleanCallout && (
-                    <text
-                      x={cx}
-                      y={padT + plotH + 38}
-                      textAnchor="middle"
-                      fontSize="12"
-                      fill="var(--color-ink-muted)"
-                      className="font-mono"
-                    >
-                      {cleanCallout}
-                    </text>
-                  )}
-                </g>
-              );
-            }
-          )}
-        </g>
+        <BarLineLabels plotted={plotted} barW={barW} padT={padT} plotH={plotH} safeIdx={safeIdx} />
 
         {hasLine &&
           linePath &&

@@ -56,10 +56,11 @@ export function useBotCheck() {
     };
     loadTurnstile().then((api) => {
       if (left || !containerRef.current) return;
+      const size = window.innerWidth < 360 ? 'compact' : 'normal';
       const id = api.render(containerRef.current, {
         sitekey: botCheckKeyFor(window.location.hostname),
         appearance: 'interaction-only',
-        size: 'flexible',
+        size,
         theme: 'light',
         callback: (next: string) => {
           setFailed(false);

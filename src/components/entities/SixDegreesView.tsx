@@ -537,6 +537,12 @@ export function SixDegreesView({
           searched={result.searched}
           maxHops={maxHops}
           manifest={result.manifest}
+          canRetryAllFilters={!includeAssumedOpen}
+          onRetryAllFilters={() => {
+            setIncludeAssumedOpen(true);
+            setUserSelectedGroups(null);
+            setMaxHops(MOST_STEPS);
+          }}
         />
       )}
     </div>

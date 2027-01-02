@@ -161,7 +161,7 @@ describe('record links in the tracer', () => {
     const { container, fireEvent, getByRole, findByText, rerender } = await renderNode(
       <TracerPathTab {...PATH_TAB_PROPS} result={missing} maxHops={3} />
     );
-    assert.match(container.textContent ?? '', /No connection found within 3 steps/);
+    assert.match(container.textContent ?? '', /No connection found under current filters within 3 steps/);
     const manifest = { tables: {} } as PublicationV2Manifest;
     const found = { ...PATH, edges: [], receipts: await paths(true), manifest };
     rerender(<TracerPathTab {...PATH_TAB_PROPS} result={found} maxHops={3} />);

@@ -5,7 +5,7 @@ import { describeEndedCongress } from '../../../utils/congressCalendar.ts';
 import { formatRelationshipLabel } from '../../../utils/formatters.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import { formatEdgeDates } from '../../../utils/relationshipGrouping.ts';
-import type { Name } from '../../directory.ts';
+import { personType, type Name } from '../../directory.ts';
 import type { RecordDirectory } from '../../graph/recordDirectory.ts';
 import { buildDirectionalStats, describeEntity } from './entityGraphNarrative.ts';
 import type { ResolvedEntityGraphRecord } from './entityGraphResolver.ts';
@@ -130,7 +130,8 @@ export function buildEntityGraphLinksAndIdentifiers(
   if (person?.bioguide) {
     identifiers.push({ label: 'Bioguide ID', value: person.bioguide, system: 'bioguide' });
   }
-  if (person?.candidate) {
+  // Never leak stale scalar person.candidate (e.g., Schumer's 1980 House FEC ID) onto official legislator views.
+  if (person?.candidate && personType(person).archetype !== 'member-of-congress') {
     identifiers.push({
       label: 'FEC candidate ID',
       value: person.candidate,
@@ -270,6 +271,19 @@ export function buildEntityGraphRelationshipsTable(
     { key: 'detail', label: 'Role or source detail' },
     ...(conflictCount > 0 ? [{ key: 'flag', label: 'Data flag' }] : []),
   ];
+  const seenEdgeRows = new Set<string>();
+  const uniqueEdges = matchedEdges.filter((e) => {
+    const key = [
+      e.relationshipType,
+      e.subjectLabel.replace(/\s+/g, ' ').trim().toLowerCase(),
+      e.objectLabel.replace(/\s+/g, ' ').trim().toLowerCase(),
+      formatEdgeDates(e, '—'),
+      e.roleDetail ? truncateText(e.roleDetail, 140, '…').trim().toLowerCase() : '',
+    ].join('|');
+    if (seenEdgeRows.has(key)) return false;
+    seenEdgeRows.add(key);
+    return true;
+  });
   return [
     {
       id: 'archetype-edges',
@@ -281,10 +295,10 @@ export function buildEntityGraphRelationshipsTable(
       isSampled: totalEdgeCount > matchedEdges.length,
       scopeNote:
         totalEdgeCount > matchedEdges.length
-          ? `Showing ${matchedEdges.length.toLocaleString('en-US')} of ${totalEdgeCount.toLocaleString('en-US')} relationship records, current and most recent first.`
-          : `${totalEdgeCount.toLocaleString('en-US')} direct relationship ${totalEdgeCount === 1 ? 'record' : 'records'}.`,
+          ? `Showing ${uniqueEdges.length.toLocaleString('en-US')} unique rows from ${matchedEdges.length.toLocaleString('en-US')} of ${totalEdgeCount.toLocaleString('en-US')} relationship records, current and most recent first.`
+          : `${uniqueEdges.length.toLocaleString('en-US')} direct relationship ${uniqueEdges.length === 1 ? 'record' : 'records'}.`,
       columns: edgeColumns,
-      rows: matchedEdges.map((e) => {
+      rows: uniqueEdges.map((e) => {
         const relLabel =
           e.relationshipType === 'committee_member'
             ? e.isCurrent

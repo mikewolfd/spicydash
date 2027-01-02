@@ -126,10 +126,22 @@
   --color-accent-hover: #1a452b;
   --color-link: #1e5233;
 
-  /* CL-VIS-1 Semantic Status Tokens */
+  /* CL-VIS-1 Semantic Status Tokens (4 strict tiers: neutral / warn / err / live+ok+closing) */
+  --color-neutral-bg: #eef2f5;
+  --color-neutral-line: #64748b;
+  --color-neutral-ink: #334155;
+
   --color-ok-bg: #edf5ef;
   --color-ok-line: #508a61;
   --color-ok-ink: #1b4d2e;
+
+  --color-live-bg: #eef6f0;
+  --color-live-line: #1f6b45;
+  --color-live-ink: #144d31;
+
+  --color-closing-bg: #fdf5e4;
+  --color-closing-line: #a86b00;
+  --color-closing-ink: #6e4500;
 
   --color-warn-bg: #fbf6e8;
   --color-warn-line: #9e731c;
@@ -144,12 +156,17 @@
   --color-info-line: #5282a3;
   --color-info-ink: #1d4b6b;
 
-  /* CL-VIS-1 Data Visualization Series Tokens */
-  --color-chart-1: #245c3a;
-  --color-chart-2: #8f540a;
-  --color-chart-3: #1f5a7a;
-  --color-chart-4: #8f2d3e;
-  --color-chart-5: #53477d;
+  /* Unified Roll-Call Vote Tokens (matching congress.govdataatlas.com) */
+  --color-vote-yes: #1f4d33;
+  --color-vote-no: #c9d3c8;
+  --color-vote-threshold: #b87900;
+
+  /* CL-VIS-1 Colorblind-Safe Data Visualization Series Tokens (deuteranopia/protanopia luminance-separated) */
+  --color-chart-1: #1b5e43;
+  --color-chart-2: #2b7bbb;
+  --color-chart-3: #b86b00;
+  --color-chart-4: #a6342a;
+  --color-chart-5: #5e4b8b;
   --color-chart-grid: #e4eae1;
   --color-chart-axis: #6c7e73;
 }
@@ -177,12 +194,26 @@
   }
 
   .tabular-nums {
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  .num-tabular {
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums lining-nums;
+    color: var(--color-ink);
   }
 
   .civic-id-wrap {
     overflow-wrap: anywhere;
     word-break: break-word;
+  }
+
+  .civic-id-nowrap {
+    white-space: nowrap;
+  }
+
+  .chip-row-scroll {
+    box-shadow: inset -12px 0 10px -12px var(--color-line-strong);
   }
 
   .hero-engraving {
@@ -217,6 +248,12 @@ h1[tabindex="-1"]:focus {
   scroll-margin-block: 8rem 1rem;
 }
 
+form[role="search"]:focus-within {
+  outline: 3px solid var(--color-accent-line);
+  outline-offset: 2px;
+  border-color: var(--color-accent-line);
+}
+
 form[role="search"]:focus-within input:focus-visible {
   outline: none;
 }
@@ -235,6 +272,11 @@ body:has(dialog[open]) {
   textarea,
   select {
     font-size: 1rem;
+  }
+
+  select {
+    width: 100%;
+    max-width: 100%;
   }
 }
 

@@ -30,10 +30,45 @@ export function formatUsdCompact(amount: number): string {
   return `${sign}$${unit.suffix === 'T' ? scaled : scaled.replace(/\.00$/, '')}${unit.suffix}`;
 }
 
-/** Dollars counted in billions, so that budget totals from many years compare at a glance. */
+/** Dollars counted in billions with fixed `.0` precision so budget columns align cleanly. */
 export function formatUsdBillions(amount: number): string {
   const billions = Math.abs(amount) / 1e9;
-  return `${amount < 0 ? '-' : ''}$${billions.toLocaleString('en-US', { maximumFractionDigits: 1 })}B`;
+  const formatted = billions.toLocaleString('en-US', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+  return `${amount < 0 ? '-' : ''}$${formatted}B`;
+}
+
+/** Replaces a leading ASCII hyphen on numeric values (e.g. `-$4.2B`, `-12%`) with typographic minus `−` (U+2212). */
+export function formatTypographicMinus(value: string | number): string {
+  const str = String(value);
+  return str.replace(/^-(?=\$?\d)/, '−');
+}
+
+const HUMAN_DATE_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+
+/** Formats ISO dates (`2025-12-03` or `2025-12-03T...`) as `Dec 3, 2025` in UTC with calendar validation and zero timezone drift. */
+export function formatHumanDate(raw: string | null | undefined): string {
+  const trimmed = raw?.trim() ?? '';
+  if (!trimmed) return '';
+  const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s].*)?$/);
+  if (!match) return trimmed;
+  const year = Number(match[1]);
+  const monthIdx = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const month = HUMAN_DATE_MONTHS[monthIdx];
+  const date = new Date(Date.UTC(year, monthIdx, day));
+  if (
+    !month ||
+    !Number.isFinite(date.getTime()) ||
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== monthIdx ||
+    date.getUTCDate() !== day
+  ) {
+    return trimmed;
+  }
+  return `${month} ${day}, ${year}`;
 }
 
 export function formatRowCount(rows: number): string {

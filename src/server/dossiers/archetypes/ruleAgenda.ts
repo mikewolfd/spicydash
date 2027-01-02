@@ -23,7 +23,7 @@ export const RULE_AGENDA: LookupTable = {
 export const MAJOR_RULE_REPORTS: FiledTable = {
   table: 'gao_reports',
   keyColumn: 'rin',
-  columns: ['report_id', 'title', 'published_date', 'url', 'major_rule_rins'],
+  columns: ['report_id', 'title', 'published_date', 'url', 'major_rule_rins', 'major_rule_fr_citations'],
   keysOf: (row) => (Array.isArray(row.major_rule_rins) ? row.major_rule_rins.map((rin) => s(rin)) : []),
 };
 
@@ -70,7 +70,7 @@ function buildMajorRuleTable(rows: RawDossierRow[], rin: string): DataTableSecti
       id: 'rule-gao-reports',
       title: 'GAO’s report to Congress on this rule',
       subtitle:
-        'The Government Accountability Office (GAO) must report to Congress on every major rule, usually one worth $100 million or more a year. The report covers the steps the agency followed, not whether the rule is good.',
+        'Under the Congressional Review Act (5 U.S.C. § 801), Congress generally has 60 session or legislative days after receipt and Federal Register publication to consider a joint resolution of disapproval. This site shows the verified GAO report date only and does not estimate session-day deadlines.',
       sourceTable: 'gao_reports',
       coverage: { state: 'complete', count: reports.length },
       columns: [
@@ -79,12 +79,16 @@ function buildMajorRuleTable(rows: RawDossierRow[], rin: string): DataTableSecti
       ],
       rows: reports.map((r) => {
         const url = sanitizeExternalUrl(s(r.url));
+        const frCites = Array.isArray(r.major_rule_fr_citations)
+          ? r.major_rule_fr_citations.map((c) => s(c)).filter(Boolean).join(', ')
+          : '';
         return {
           id: `gao-${s(r.report_id)}`,
           cells: {
             date: dossierIsoDay(r.published_date) || 'Not reported',
             report: s(r.title) || s(r.report_id).toUpperCase(),
           },
+          ...(frCites ? { cellSubtext: { report: `FR citation: ${frCites}` } } : {}),
           cellHrefs: url ? { report: { url, label: 'Read the report on gao.gov', external: true } } : undefined,
         };
       }),

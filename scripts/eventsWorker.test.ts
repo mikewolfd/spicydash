@@ -143,7 +143,7 @@ test('valid single event writes exact 14 blobs, 6 doubles, index1, and credentia
     'global_search',
     '#/search',
     '',
-    'hr 7866',
+    '',
     'bm25+dense',
     'bill',
     'submit',
@@ -433,13 +433,13 @@ test('RefSpec /read/ guarantee, non-search query stripping, route sanitization, 
     assert.equal(pt.blobs[5], '');
   }
 
-  // Non-RefSpec search keeps scrubbed query; non-search events force empty query_norm
+  // Zero search query logging (ss-wubw Option A): query_norm is always forced empty across all sites/events
   const refNormalSearch = normalizeEvent(
     { event: 'search', route_template: '/search', query_norm: '42 U.S.C. 7401', result_count: 0, status: 'zero' },
     'refspec'
   );
   assert.ok(refNormalSearch);
-  assert.equal(refNormalSearch.blobs[5], '42 u.s.c. 7401');
+  assert.equal(refNormalSearch.blobs[5], '');
   assert.equal(refNormalSearch.doubles[1], 0);
 
   for (const ev of ALLOWED_EVENTS.filter((e) => e !== 'search')) {
@@ -564,7 +564,7 @@ test('worker extractSafeUrlHost handles 3.9 KB dot-run URLs linearly and rejects
     env
   );
   assert.equal(res.status, 204);
-  assert.equal(points[0].blobs[5], '[redacted]');
+  assert.equal(points[0].blobs[5], '');
 });
 
 test('worker sanitizeItemId scrubs URLs, queries, fragments, and PII before 96-char cap while preserving civic IDs', () => {

@@ -2,6 +2,7 @@ import { Download, RotateCcw } from 'lucide-react';
 import { useIsPhone } from '../../../hooks/useMediaQuery';
 import type { DataTableSection } from '../../../types/visualizations';
 import { describeTableRowCount } from '../../../utils/coverageDisplay';
+import type { DrawerChartSql } from '../../../utils/drawerSnippetBuilder';
 import { Button } from '../../ui/Button';
 import { ControlRow, TextInput } from '../../ui/ControlRow';
 import { PhoneTableTools } from './PhoneTableTools';
@@ -25,7 +26,7 @@ export interface DataTableToolbarProps {
   onDownloadCsv: () => void;
   csvStatus?: { kind: 'ok' | 'error'; message: string } | null;
   onInspectTrail?: (trailId: string) => void;
-  onOpenCatalogTable?: (tableName: string) => void;
+  onOpenCatalogTable?: (tableName: string, chartSql?: DrawerChartSql) => void;
 }
 
 export function DataTableToolbar({
@@ -136,7 +137,21 @@ export function DataTableToolbar({
         )}
 
         {section.sourceTable && onOpenCatalogTable && (
-          <Button variant="ghost" onClick={() => onOpenCatalogTable(section.sourceTable!)}>
+          <Button
+            variant="ghost"
+            onClick={() =>
+              onOpenCatalogTable(
+                section.sourceTable!,
+                section.reproduceSql?.trim()
+                  ? {
+                      title: section.title,
+                      sql: section.reproduceSql,
+                      note: section.sqlNote,
+                    }
+                  : undefined
+              )
+            }
+          >
             <span>Source data →</span>
           </Button>
         )}

@@ -10,6 +10,7 @@ import {
   buildCatalogJoinSnippets,
   buildPythonTableQuery,
   buildTableSnippets,
+  DDK_CATALOG_WEB_URL,
   duckDbTableFilter,
 } from './ddkBridge';
 import {
@@ -18,6 +19,13 @@ import {
   type DirectFederationLink,
 } from './federationGraph';
 import { formatBillVersionCode } from './civicLabelFormatters';
+
+/** Optional exact chart/table reproduction SQL injected by dashboard views (c4-charts hook). */
+export interface DrawerChartSql {
+  title?: string;
+  sql: string;
+  note?: string;
+}
 
 const DRAWER_CATALOG_LABELS: Record<string, string> = {
   spicygov: 'Federal records',
@@ -47,9 +55,52 @@ export interface DrawerSnippets {
   duckdb: string;
   cte: string;
   python: string;
+  r: string;
   cli: string;
+  chart?: string;
   parquetUrl?: string;
   icebergMetadataUrl?: string;
+}
+
+function withSqlCommentHeader(sql: string, note?: string, title?: string): string {
+  const lines: string[] = [];
+  if (title?.trim()) lines.push(`-- Reproduce: ${title.trim().replace(/[\r\n]+/g, ' ')}`);
+  if (note?.trim()) {
+    for (const part of note.trim().split(/\r?\n/)) {
+      const clean = part.trim();
+      if (clean) lines.push(clean.startsWith('--') ? clean : `-- ${clean}`);
+    }
+  }
+  return lines.length > 0 ? `${lines.join('\n')}\n\n${sql.trim()}` : sql.trim();
+}
+
+function escapeRString(value: string): string {
+  return value.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
+}
+
+function wrapDuckDbInR(sql: string, needsIceberg = false): string {
+  const iceberg = needsIceberg ? 'DBI::dbExecute(con, "INSTALL iceberg; LOAD iceberg;")\n' : '';
+  return `library(DBI)\nlibrary(duckdb)\n\ncon <- dbConnect(duckdb::duckdb())\ndbExecute(con, "INSTALL httpfs; LOAD httpfs;")\n${iceberg}df <- dbGetQuery(con, "${escapeRString(sql)}")\nhead(df)\ndbDisconnect(con, shutdown = TRUE)`;
+}
+
+function buildRTableQuery(_table: DdkTableRef | undefined, urls: string[], filter: string): string {
+  const cleanUrls = urls.filter(Boolean);
+  if (cleanUrls.length === 0) {
+    return `# Resolve the latest Parquet file URL from the Data Catalog first.\n# library(arrow)\n# df <- arrow::read_parquet("<parquet_url>")`;
+  }
+  if (!filter || filter.startsWith('--')) {
+    const hint = filter ? `# ${filter.replace(/^--\s*/, '')}\n` : '';
+    if (cleanUrls.length === 1) {
+      return `library(arrow)\n\n${hint}df <- head(arrow::read_parquet("${cleanUrls[0]}"), 500)\nprint(df)`;
+    }
+    const list = cleanUrls.map((u) => `  "${u}"`).join(',\n');
+    return `library(arrow)\nlibrary(dplyr)\n\n${hint}urls <- c(\n${list}\n)\ndf <- dplyr::bind_rows(lapply(urls, arrow::read_parquet))\nhead(df, 500)`;
+  }
+  const src =
+    cleanUrls.length === 1
+      ? `read_parquet('${cleanUrls[0]}')`
+      : `read_parquet([${cleanUrls.map((u) => `'${u}'`).join(', ')}])`;
+  return wrapDuckDbInR(`SELECT *\nFROM ${src}\n${filter}\nLIMIT 500;`);
 }
 
 /** One key for a join however it is written: always "this table's field = the other table's field". */
@@ -114,7 +165,7 @@ export function buildUnifiedDrawerJoins(
 function buildSingleFileSnippets(
   node: FederationNodeSummary,
   table: DdkTableRef | undefined
-): Pick<DrawerSnippets, 'duckdb' | 'python' | 'cli'> {
+): Pick<DrawerSnippets, 'duckdb' | 'python' | 'r' | 'cli'> {
   const filter = table ? duckDbTableFilter(table) : '';
   const query = ['SELECT *', `FROM read_parquet(\n  '${node.location}'\n)`, filter, 'LIMIT 100']
     .filter(Boolean)
@@ -125,6 +176,7 @@ function buildSingleFileSnippets(
       table ?? { tableName: node.key, plainRole: '', filterHint: '' },
       { parquetUrls: [node.location] }
     ),
+    r: buildRTableQuery(table, [node.location], filter),
     cli: `# Download the immutable Parquet file directly via curl\ncurl -L -o ${node.alias}.parquet \\\n  "${node.location}"`,
   };
 }
@@ -140,6 +192,7 @@ export interface BuildDrawerSnippetsArgs {
   selectedTable: string;
   liveDdkIndex: LiveDdkIndex | null;
   federationGraph: FederationGraphPayload | null;
+  chartSql?: DrawerChartSql | null;
 }
 
 export function buildDrawerSnippets({
@@ -153,7 +206,12 @@ export function buildDrawerSnippets({
   selectedTable,
   liveDdkIndex,
   federationGraph,
+  chartSql = null,
 }: BuildDrawerSnippetsArgs): DrawerSnippets {
+  const chart = chartSql?.sql?.trim()
+    ? withSqlCommentHeader(chartSql.sql, chartSql.note, chartSql.title)
+    : undefined;
+
   if (queryMode === 'trails' && activeTrail) {
     if (activeRecipe) {
       const compactRecipe = activeRecipe.sql
@@ -166,7 +224,9 @@ export function buildDrawerSnippets({
         duckdb: activeRecipe.sql,
         cte: activeTrail.duckdbRecursiveCteSql,
         python: `import duckdb\n\ncon = duckdb.connect()\ndf = con.execute("""\n${activeRecipe.sql}\n""").pl()\nprint(df.head())`,
+        r: wrapDuckDbInR(activeRecipe.sql),
         cli: `duckdb -c "${compactRecipe.replace(/"/g, '\\"')}"`,
+        chart,
         parquetUrl: activeTrail.hops[0]?.fromLocation || undefined,
         icebergMetadataUrl: undefined,
       };
@@ -175,7 +235,9 @@ export function buildDrawerSnippets({
       duckdb: activeTrail.duckdbTraverseSql,
       cte: activeTrail.duckdbRecursiveCteSql,
       python: activeTrail.pythonPolars,
+      r: wrapDuckDbInR(activeTrail.duckdbTraverseSql),
       cli: activeTrail.cliCommand,
+      chart,
       parquetUrl: activeTrail.hops[0]?.fromLocation || undefined,
       icebergMetadataUrl: undefined,
     };
@@ -222,7 +284,9 @@ export function buildDrawerSnippets({
           duckdb: built.duckdbSql,
           cte: activeTrail?.duckdbRecursiveCteSql ?? '',
           python: built.pythonPolars,
+          r: wrapDuckDbInR(built.duckdbSql),
           cli: built.cliCommand,
+          chart,
           parquetUrl: link.localNode.location || undefined,
           icebergMetadataUrl: undefined,
         };
@@ -237,7 +301,9 @@ export function buildDrawerSnippets({
         const built = buildCatalogJoinSnippets(rel, liveDdkIndex);
         return {
           ...built,
+          r: wrapDuckDbInR(built.duckdb, built.duckdb.includes('iceberg_scan(')),
           cte: activeTrail?.duckdbRecursiveCteSql ?? '',
+          chart,
         };
       }
     }
@@ -256,15 +322,68 @@ export function buildDrawerSnippets({
       parquetUrl: resolvedFedNode.location,
       icebergMetadataUrl: undefined,
       cte: activeTrail?.duckdbRecursiveCteSql ?? '',
+      chart,
     };
   }
+  const liveTable = liveDdkIndex?.byTableName[selectedTable];
+  const tableRef = effectiveTables.find((t) => t.tableName === selectedTable);
+  const urls = liveTable?.parquetUrls?.length
+    ? liveTable.parquetUrls
+    : single.parquetUrl
+      ? [single.parquetUrl]
+      : [];
+  const rCode = single.duckdb.includes('iceberg_scan(')
+    ? wrapDuckDbInR(single.duckdb, true)
+    : buildRTableQuery(tableRef, urls, tableRef ? duckDbTableFilter(tableRef) : '');
   return {
     ...single,
+    r: rCode,
     cte: activeTrail?.duckdbRecursiveCteSql ?? '',
+    chart,
   };
 }
 
-export type DrawerToolTabId = 'preview' | 'duckdb' | 'cte' | 'python' | 'cli';
+export type DrawerToolTabId = 'chart' | 'preview' | 'duckdb' | 'cte' | 'python' | 'r' | 'cli';
+
+export type DrawerCodeTabId = 'duckdb' | 'python' | 'r' | 'cli';
+
+export function copyLabelForTab(tab: DrawerToolTabId): string {
+  switch (tab) {
+    case 'chart':
+      return 'Copy chart SQL';
+    case 'duckdb':
+      return 'Copy SQL';
+    case 'cte':
+      return 'Copy CTE';
+    case 'python':
+      return 'Copy Python';
+    case 'r':
+      return 'Copy R';
+    case 'cli':
+      return 'Copy command';
+    default:
+      return 'Copy query';
+  }
+}
+
+export function buildCatalogDatasetUrl(params: {
+  catalogId: string;
+  selectedTable: string;
+  federationGraph: FederationGraphPayload | null;
+}): string {
+  const { catalogId, selectedTable, federationGraph } = params;
+  const trimmed = selectedTable.trim();
+  if (!trimmed) return DDK_CATALOG_WEB_URL;
+  const fedNode = federationGraph ? resolveFederationNode(federationGraph, trimmed) : null;
+  const resolvedCatalog = fedNode?.catalogId || catalogId || 'spicygov';
+  const rawAlias = fedNode?.alias || trimmed.replace(/^[a-z0-9_-]+\./i, '');
+  const dataset = rawAlias.replace(/_/g, '-').toLowerCase();
+  if (!dataset) return DDK_CATALOG_WEB_URL;
+  const url = new URL('/dataset', DDK_CATALOG_WEB_URL);
+  url.searchParams.set('catalog', resolvedCatalog);
+  url.searchParams.set('dataset', dataset);
+  return url.toString();
+}
 
 export function resolveDrawerCatalogMeta(params: {
   queryMode: 'trails' | 'single' | 'join';
@@ -316,39 +435,56 @@ export function resolveDrawerTabState(
 } {
   const showCteTab = queryMode === 'trails' && Boolean(snippets.cte);
   const showPreviewTab = queryMode === 'single';
+  const showChartTab = Boolean(snippets.chart);
   const effectiveToolTab: DrawerToolTabId =
-    toolTab === 'cte' && !showCteTab
+    toolTab === 'chart' && !showChartTab
       ? 'duckdb'
-      : toolTab === 'preview' && !showPreviewTab
+      : toolTab === 'cte' && !showCteTab
         ? 'duckdb'
-        : toolTab;
+        : toolTab === 'preview' && !showPreviewTab
+          ? 'duckdb'
+          : toolTab;
 
   const activeCode =
-    effectiveToolTab === 'duckdb'
-      ? snippets.duckdb
-      : effectiveToolTab === 'cte'
-        ? snippets.cte
-        : effectiveToolTab === 'python'
-          ? snippets.python
-          : snippets.cli;
+    effectiveToolTab === 'chart'
+      ? (snippets.chart ?? '')
+      : effectiveToolTab === 'duckdb'
+        ? snippets.duckdb
+        : effectiveToolTab === 'cte'
+          ? snippets.cte
+          : effectiveToolTab === 'python'
+            ? snippets.python
+            : effectiveToolTab === 'r'
+              ? snippets.r
+              : snippets.cli;
+
+  const chartTab: { id: DrawerToolTabId; label: string }[] = showChartTab
+    ? [{ id: 'chart', label: 'Chart SQL' }]
+    : [];
 
   const availableTabs: { id: DrawerToolTabId; label: string }[] = showCteTab
     ? [
+        ...chartTab,
         { id: 'duckdb', label: 'DuckDB SQL' },
         { id: 'cte', label: 'Recursive CTE' },
         { id: 'python', label: 'Python' },
+        { id: 'r', label: 'R' },
         { id: 'cli', label: 'curl or CLI' },
       ]
     : showPreviewTab
       ? [
-          { id: 'preview', label: 'Preview and CSV' },
+          ...chartTab,
           { id: 'duckdb', label: 'DuckDB SQL' },
           { id: 'python', label: 'Python' },
+          { id: 'r', label: 'R' },
           { id: 'cli', label: 'curl or CLI' },
+          { id: 'preview', label: 'Preview and CSV' },
         ]
       : [
+          ...chartTab,
           { id: 'duckdb', label: 'DuckDB SQL' },
           { id: 'python', label: 'Python' },
+          { id: 'r', label: 'R' },
           { id: 'cli', label: 'curl or CLI' },
         ];
 

@@ -12,6 +12,28 @@ const COMPACT_COUNT_FORMAT = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 1,
 });
 
+/** Scope banner required on Connections sanctions sections and OFAC agency pages. */
+export const SANCTIONS_SCOPE_NOTICE =
+  'Public-records research only — not for live OFAC/BIS screening; individuals excluded; BIS Entity List & CBP UFLPA not yet indexed unless noted.';
+
+/** Whether crosswalk chips anchor this entity with both an OFAC SDN UID and a GLEIF LEI. */
+export function isVerifiedOfacLeiEntity(crosswalk: readonly { system: string; value: string }[]): boolean {
+  const systems = new Set(
+    crosswalk
+      .filter(({ value }) => value.trim().length > 0 && !/^[a-z][a-z0-9-]*:[0-9a-f]{16}$/i.test(value.trim()))
+      .map(({ system }) => system.trim().toLowerCase())
+  );
+  const hasOfac = systems.has('ofac_uid') || systems.has('ofac');
+  const hasLei = systems.has('lei') || systems.has('gleif');
+  return hasOfac && hasLei;
+}
+
+const LEGISLATIVE_TARGET_RE = /\b(?:united states senate|u\.s\. senate|senate|house of representatives|u\.s\. house|congress)\b/i;
+
+export function isLegislativeTarget(label?: string): boolean {
+  return Boolean(label && LEGISLATIVE_TARGET_RE.test(label));
+}
+
 /** Dynamic release totals from `manifest.tables` (organizations, public people, connections). */
 export function formatEntitiesReleaseCounts(manifest: PublicationV2Manifest): string[] {
   const parts: string[] = [];
@@ -191,7 +213,11 @@ const ENTITY_DIRECTIONAL_LABELS: Readonly<
   beneficial_owner_of: { fromSubject: 'Beneficial ownership in', fromObject: 'Beneficial owner' },
   // Sanctions, enforcement, and procurement
   excluded_by_agency: { fromSubject: 'Barred from contracts by', fromObject: 'Barred from contracts' },
-  ofac_related_to: { fromSubject: 'Linked on the sanctions list to', fromObject: 'Linked on the sanctions list to' },
+  ofac_related_to: { fromSubject: 'OFAC Sanctions Designation linked to', fromObject: 'OFAC Sanctions Designation linked to' },
+  ofac_sdn: { fromSubject: 'OFAC Sanctions Designation', fromObject: 'OFAC Sanctions Designation' },
+  sanctioned_by: { fromSubject: 'OFAC Sanctions Designation by', fromObject: 'OFAC Sanctions Designation' },
+  blocked_by: { fromSubject: 'OFAC Sanctions Designation (blocked) by', fromObject: 'OFAC Sanctions Designation (blocked)' },
+  designated_by: { fromSubject: 'OFAC Sanctions Designation by', fromObject: 'OFAC Sanctions Designation' },
   fec_enforcement_respondent: {
     fromSubject: 'FEC enforcement respondent',
     fromObject: 'FEC enforcement against',
@@ -252,7 +278,11 @@ const RELATION_PHRASES: Readonly<Record<string, string>> = {
   sec_13f_manager_of: 'SEC 13F manager of',
   state_charter_merged_into: 'Merged into (state charter)',
   fara_represents_principal: 'Represents foreign client',
-  ofac_related_to: 'Linked on the sanctions list to',
+  ofac_related_to: 'OFAC Sanctions Designation linked to',
+  ofac_sdn: 'OFAC Sanctions Designation',
+  sanctioned_by: 'OFAC Sanctions Designation by',
+  blocked_by: 'OFAC Sanctions Designation (blocked) by',
+  designated_by: 'OFAC Sanctions Designation by',
   excluded_by_agency: 'Barred from contracts by',
   granted_to: 'Awarded grant to',
   paid_vendor: 'Paid vendor',
@@ -314,8 +344,15 @@ const spellOut = (code: string): string =>
  * label says what the other name is to it ("Board director"). Without it, the label reads between
  * the two names ("Director of").
  */
-export function formatEntityRelLabel(relType: string, perspective?: RelationshipPerspective): string {
+export function formatEntityRelLabel(
+  relType: string,
+  perspective?: RelationshipPerspective,
+  targetLabel?: string
+): string {
   const norm = relType.trim().toLowerCase();
+  if (norm === 'lobbied_agency' && perspective !== 'object' && isLegislativeTarget(targetLabel)) {
+    return 'Lobbied Congress';
+  }
   if (perspective) {
     const entityDir = ENTITY_DIRECTIONAL_LABELS[norm];
     if (entityDir) return perspective === 'object' ? entityDir.fromObject : entityDir.fromSubject;
@@ -402,10 +439,13 @@ export function formatEntitySource(code: string): string {
 
 /** SEC adds the state of a company to its name: "BANK OF AMERICA CORP /DE/". */
 const SEC_NAME_ENDING_RE = /\s*\/[A-Z]{2,4}\/?$/;
+/** Witness org strings occasionally carry trailing footnote digits ("The Heritage Foundation.302"). */
+const TRAILING_FOOTNOTE_RE = /(?<=[A-Za-z]{2})\.\d{1,3}$/;
 
 /** A name as a reader would write it. The records hold many in capitals only. */
 export function formatEntityName(name: string): string {
-  return normalizeDisplayName(name.replace(SEC_NAME_ENDING_RE, '')) || name;
+  const cleaned = name.replace(SEC_NAME_ENDING_RE, '').replace(TRAILING_FOOTNOTE_RE, '').trim();
+  return normalizeDisplayName(cleaned) || name;
 }
 
 export function formatEntityKind(kind: SpicyEntityKind): string {

@@ -44,22 +44,32 @@ export function CardChart({ chart }: { chart?: ComparisonChartSection }) {
   if (!chart || chart.isBackground) return null;
   if (chart.variant === 'polarization-dumbbell') return <PairedScores chart={chart} />;
   const points = pickPoints(chart.points);
+  const combineGrouped =
+    chart.variant === 'vertical-grouped' && points.some((p) => p.secondaryValue !== undefined);
+  const values = points.map((p) =>
+    combineGrouped ? p.primaryValue + (p.secondaryValue ?? 0) : p.primaryValue
+  );
   // Bars of one length say nothing
-  if (new Set(points.map((p) => p.primaryValue)).size < 2) return null;
-  const series = chart.secondarySeriesName
-    ? chart.primarySeriesName.replace(/\s*\([^)]*\)\s*$/, '')
-    : null;
+  if (new Set(values).size < 2) return null;
+  const series = combineGrouped
+    ? `${chart.primarySeriesName.replace(/\s*\([^)]*\)\s*$/, '')} + ${chart.secondarySeriesName?.replace(/\s*\([^)]*\)\s*$/, '') ?? 'other'}`
+    : chart.secondarySeriesName
+      ? chart.primarySeriesName.replace(/\s*\([^)]*\)\s*$/, '')
+      : null;
   return (
     <div data-card-chart="true" className="mt-4">
       <p className="mb-2 text-xs text-ink-secondary">{series ?? chart.title}</p>
       <BarList
         compact
-        bars={points.map((p, idx) => ({
-          id: `${p.label}-${idx}`,
-          label: p.label,
-          value: p.primaryValue,
-          valueLabel: amountOnly(p.primaryLabel),
-        }))}
+        bars={points.map((p, idx) => {
+          const val = values[idx];
+          return {
+            id: `${p.label}-${idx}`,
+            label: p.label,
+            value: val,
+            valueLabel: combineGrouped ? val.toLocaleString('en-US') : amountOnly(p.primaryLabel),
+          };
+        })}
       />
       {chart.overlapNote && <p className="mt-2 text-xs text-ink-secondary">{chart.overlapNote}</p>}
     </div>

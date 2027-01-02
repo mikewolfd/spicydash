@@ -224,7 +224,9 @@ export async function buildEntityGraphDossier(
       ? 'Committee record'
       : person
         ? 'Person record'
-        : 'Organization record',
+        : resolvedArchetype === 'federal-agency'
+          ? 'Agency record'
+          : 'Organization record',
     identifiers,
   };
   ctx.showOpening?.(opening);

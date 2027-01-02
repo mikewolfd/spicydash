@@ -4,19 +4,25 @@
  */
 export const SITE_NAME = 'GovData Atlas';
 
-/** Who takes on paid questions and analysis. Shown through CustomAnalysisNote. */
+/** Who takes on paid questions and analysis. Shown only on About and operator disclosure footer. */
 export const CONSULTING_NAME = 'TealWolf Consulting';
 export const CONSULTING_CONTACT_URL = 'https://tealwolf.consulting/contact';
+export const CORRECTIONS_EMAIL = 'corrections@govdataatlas.com';
 
 /** What the site is and is not. The footer and the About page both show these words. */
 export const SITE_INDEPENDENCE_NOTE =
   `${SITE_NAME} is an independent site operated by ${CONSULTING_NAME} LLC and built from public federal records. It is not run by the U.S. government.`;
 
+/** Short above-the-fold boundary statement naming primary registries and scope limits. */
+export const SITE_DOMAIN_BOUNDARY =
+  'Covers federal legislation, rulemaking, spending, lobbying, GAO oversight, and court records — not agency statistical or enforcement microdata (such as FBI NIBRS, BJS, VA OIG, FEMA NFIP, or HUD FMR/HMDA).';
+
 /** What the site is for. The About page and its link preview both open with it. */
 export const SITE_PURPOSE = `${SITE_NAME} makes public federal records easier to find and understand. See how members of Congress voted and what bills they introduced, explore federal spending, and follow the agency rules and programs that affect you.`;
 
 /** Why one site: Home shows it under the headline. */
-export const SITE_PROMISE = `${SITE_NAME} connects federal records on votes, spending, lobbying, rules and court cases in one place, so you can follow a company, person or agency across them and find the answer yourself.`;
+export const SITE_PROMISE =
+  'An independent public-records index linking federal votes, spending, lobbying, rules, and court filings—with direct citations to official .gov sources. Free, no account required, not a U.S. government site.';
 
 /** What the menu calls the page for looking up companies, agencies and people and what connects them. */
 export const ENTITIES_PAGE_NAME = 'Connections';

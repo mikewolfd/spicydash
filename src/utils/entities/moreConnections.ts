@@ -31,7 +31,14 @@ export interface MoreConnectionList {
   hasRepeats: boolean;
 }
 
-/** Current ties first, then election amounts, then what has ended. */
+/** Dollar spend extracted from lobbying summary notes ("3 lobbying filings in 2025 reporting $1,200,000 in all"). */
+export function lobbyingAmountOf(detail: string | null | undefined): number {
+  if (!detail) return -1;
+  const match = /\breporting \$([\d,]+)/i.exec(detail);
+  return match ? Number(match[1].replaceAll(',', '')) : -1;
+}
+
+/** Current ties first, then election/lobbying amounts, then what has ended. */
 export const standingRank = ({ roleDetail, isCurrent }: { roleDetail?: string | null; isCurrent: boolean }): number =>
   electionAmountOf(roleDetail) >= 0 ? 1 : isCurrent ? 0 : 2;
 
@@ -71,10 +78,11 @@ export function listMoreConnections(entity: FiledEntity | undefined): MoreConnec
   for (const known of lists.values()) {
     const { items } = known;
     if (known.list === 'ownership') markDisputedOwners(items);
-    // Someone who spent millions on a race matters more than someone who spent $14 on it later.
+    // Sort largest election or lobbying spend first so FERC/agency lobbying is not buried alphabetically.
     items.sort((a, b) =>
       standingRank(a) - standingRank(b) ||
       electionAmountOf(b.roleDetail) - electionAmountOf(a.roleDetail) ||
+      lobbyingAmountOf(b.roleDetail) - lobbyingAmountOf(a.roleDetail) ||
       latest(b).localeCompare(latest(a)));
     // A group that lobbies for itself is filed twice, as the client and as the firm, with the same words.
     known.items = [...new Map(items.map((item) => [JSON.stringify(item), item])).values()];

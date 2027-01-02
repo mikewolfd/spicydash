@@ -47,11 +47,13 @@ export function HorizontalComparisonChart({
     chart.primarySeriesName || 'Value',
     ...(hasSecondary ? [chart.secondarySeriesName || 'Comparison'] : []),
   ];
+  const stripUnitSuffix = (raw: string) =>
+    raw.replace(/\s+(?:in-house expenses|outside firm income|firm income|spending|expenses|revenue|combined|Part D|Medicaid)$/i, '');
   const tableRows = chart.points.map((pt) => ({
     label: pt.label,
     values: [
-      pt.primaryLabel,
-      ...(hasSecondary ? [pt.secondaryLabel ?? '—'] : []),
+      stripUnitSuffix(pt.primaryLabel),
+      ...(hasSecondary ? [stripUnitSuffix(pt.secondaryLabel ?? '—')] : []),
     ],
   }));
 

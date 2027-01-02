@@ -790,7 +790,7 @@ test('a search narrowed to a group leaves out the other groups of its family', (
   assert.equal(buildAllowedRelTypeBitset(vocab), null);
   assert.deepEqual([...buildAllowedRelTypeBitset(vocab, ['boards_leadership'])!], [1, 1, 0]);
   assert.deepEqual([...buildAllowedRelTypeBitset(vocab, [], ['boards'])!], [1, 0, 0]);
-  assert.deepEqual([...buildAllowedRelTypeBitset(vocab, [], ['staff', 'lobbying'])!], [0, 1, 1]);
+  assert.deepEqual([...buildAllowedRelTypeBitset(vocab, [], ['staff', 'lobbying_domestic'])!], [0, 1, 1]);
 });
 
 test('Edge-Balanced Two-Tier BiBFS excludes hub_class conduits in Tier 1, allows them in Tier 2 with badges, and balances cumulative edge work', () => {

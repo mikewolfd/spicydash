@@ -151,7 +151,7 @@ describe('SixDegreesView (live mount with seed-v73 graphArtifacts.active)', () =
       />
     );
 
-    await screen.findByText(/No connection found within/);
+    await screen.findByRole('heading', { name: /No connection found under current filters/ });
     await waitFor(() => assert.doesNotMatch(container.textContent ?? '', /Passes through|Treasury OFAC|Delaware Filing Agent/));
 
     // Give React an extra tick to verify no runaway re-render loop or repeat fetches occur
@@ -251,7 +251,7 @@ describe('SixDegreesView (live mount with seed-v73 graphArtifacts.active)', () =
       },
     } });
     const view = render(<SixDegreesView {...pair} manifest={v73ActiveManifest} />);
-    await view.findByText(/No connection found/);
+    await view.findByRole('heading', { name: /No connection found/ });
     assert.ok(view.queryByRole('button', { name: 'Copy verification packet' }) === null);
     fireEvent.click(view.getByLabelText(/Include past roles/));
     const button = await view.findByRole('button', { name: 'Copy verification packet' });
@@ -294,7 +294,7 @@ describe('SixDegreesView (live mount with seed-v73 graphArtifacts.active)', () =
       familyShards: { ownership_control: { family: 'ownership_control' as const, ...graph.active! } },
     } };
     const view = render(<SixDegreesView {...pair} manifest={manifest} />);
-    await view.findByText(/No connection found/);
+    await view.findByRole('heading', { name: /No connection found/ });
     fireEvent.click(view.getByText('Ownership'));
     // The Parquet fixture links these names by gleif_fund_managed_by, absent from the two catalog joins.
     await view.findByText('Global Custody Bank');
@@ -316,7 +316,7 @@ describe('SixDegreesView (live mount with seed-v73 graphArtifacts.active)', () =
     const view = render(<SixDegreesView {...pair} manifest={v73ActiveManifest} />);
     await view.findByRole('button', { name: 'Copy verification packet' });
     fireEvent.click(view.getByText('Ownership'));
-    await view.findByText(/No connection found/);
+    await view.findByRole('heading', { name: /No connection found/ });
     assert.equal(seen.length, 1);
     assert.ok(seen[0].includes('urn:spicyentities:relationship:organizations-parent'));
     assert.ok(view.queryByRole('button', { name: 'Copy verification packet' }) === null);

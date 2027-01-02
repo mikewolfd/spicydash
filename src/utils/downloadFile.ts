@@ -12,7 +12,9 @@ export interface CsvFilenameOptions {
   date?: Date;
 }
 
-function slugifyCsvSegment(raw: string | undefined, maxLen = 40): string {
+const DANGLING_SLUG_WORD_RE = /(?:-(?:a|an|and|by|for|from|in|of|on|or|the|to|via|with))+$/;
+
+function slugifyCsvSegment(raw: string | undefined, maxLen = 56): string {
   if (!raw) return '';
   const cleaned = raw
     .trim()
@@ -21,10 +23,15 @@ function slugifyCsvSegment(raw: string | undefined, maxLen = 40): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
-  if (cleaned.length <= maxLen) return cleaned;
-  const sliced = cleaned.slice(0, maxLen);
-  const lastDash = sliced.lastIndexOf('-');
-  return (lastDash >= 12 ? sliced.slice(0, lastDash) : sliced).replace(/-+$/g, '');
+  const trimmed =
+    cleaned.length <= maxLen
+      ? cleaned
+      : (() => {
+          const sliced = cleaned.slice(0, maxLen);
+          const lastDash = sliced.lastIndexOf('-');
+          return (lastDash >= 12 ? sliced.slice(0, lastDash) : sliced).replace(/-+$/g, '');
+        })();
+  return trimmed.replace(DANGLING_SLUG_WORD_RE, '').replace(/-+$/g, '');
 }
 
 /**

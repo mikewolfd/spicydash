@@ -19,10 +19,12 @@ describe('AskAiButton', () => {
     uninstallTestDom();
   });
 
-  it('puts the reader’s question in the prompt, and the connection address last', async () => {
+  it('defaults to Verified brief, opens agent prompt tab, and keeps connection address last', async () => {
     const { render, screen, fireEvent } = await import('@testing-library/react');
     const { container } = render(<AskAiButton label="Ask your AI" className="" />);
     fireEvent.click(screen.getByRole('button', { name: 'Ask your AI' }));
+    assert.ok(await screen.findByRole('tab', { name: 'Verified brief' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Connect AI agent' }));
     const question = await screen.findByLabelText('Your question');
     fireEvent.click(screen.getByRole('button', { name: 'Read the prompt first' }));
     const readPrompt = () => screen.getByLabelText<HTMLTextAreaElement>('Prompt').value;
@@ -36,6 +38,16 @@ describe('AskAiButton', () => {
 
     const text = container.textContent ?? '';
     assert.ok(text.indexOf(AI_CONNECTION_URL) > text.indexOf('Copy prompt'));
+  });
+
+  it('closes the Export & Connect drawer automatically on hashchange navigation', async () => {
+    const { render, screen, fireEvent, waitFor } = await import('@testing-library/react');
+    render(<AskAiButton label="Export & Connect" className="" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Export & Connect' }));
+    assert.ok(await screen.findByRole('heading', { name: 'Export & Connect' }));
+    window.location.hash = '#/sources';
+    fireEvent(window, new window.Event('hashchange'));
+    await waitFor(() => assert.ok(screen.queryByRole('heading', { name: 'Export & Connect' }) === null));
   });
 
   it('opens with a question already written, which the reader can change', async () => {

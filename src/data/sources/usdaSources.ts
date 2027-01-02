@@ -59,7 +59,7 @@ export const USDA_SOURCES: readonly SourceGuide[] = [
     id: 'usda-fns-snap',
     optional: true,
     name: 'SNAP food assistance and authorized food stores',
-    publisher: 'USDA Food and Nutrition Service',
+    publisher: 'USDA Food and Nutrition Administration (formerly Food and Nutrition Service)',
     officialUrl: 'https://www.fns.usda.gov/pd/supplemental-nutrition-assistance-program-snap',
     groupId: BUDGET,
     about: 'Monthly state SNAP households, participants and benefit spending since FY1969, active SNAP-authorized retail stores, and child-nutrition area eligibility.',

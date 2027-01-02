@@ -6,8 +6,13 @@ import {
 } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
 import type { CatalogTablePreviewResponse } from '../types/catalog.ts';
+import {
+  REFSPEC_POINTER_URL,
+  SPICYENTITIES_POINTER_URL,
+} from '../config/catalogUrls.ts';
 import { MissingFileError, openTablePart } from './core/parquetSlice.ts';
 import {
+  getCatalogManifest,
   getLiveManifest,
   type CatalogManifestCache,
   type ManifestTableEntry,
@@ -93,19 +98,50 @@ function findTable(
   return match ? { tableName: match[0], entry: match[1] } : null;
 }
 
+function candidatePointersFor(rawTableName: string): string[] {
+  const prefixMatch = /^([a-z0-9_-]+)\./i.exec(rawTableName.trim());
+  const prefix = prefixMatch?.[1]?.toLowerCase();
+  if (prefix === 'spicyentities') return [SPICYENTITIES_POINTER_URL];
+  if (prefix === 'refspec') return [REFSPEC_POINTER_URL];
+  return [];
+}
+
 /**
  * Fetches a bounded live preview (first 20 rows, up to 10 readable columns)
- * from any table in the SpicyGov manifest for the non-technical Data Drawer tab.
- * Returns null when the current release has no such table. A failed read throws,
- * so an outage is never mistaken for a missing or empty table.
+ * from any table in the GovData Atlas catalog manifests (including
+ * `spicyentities.*` and `refspec.*` cross-catalog tables).
+ * Returns null when no checked catalog release has such a table. A failed read
+ * throws, so an outage is never mistaken for a missing or empty table.
  */
 export async function getCatalogTablePreview(
   rawTableName: string,
   limit = 20,
   manifestOverride?: CatalogManifestCache
 ): Promise<CatalogTablePreview | null> {
-  const manifest = manifestOverride ?? (await getLiveManifest());
-  const found = findTable(manifest, rawTableName);
+  let manifest: CatalogManifestCache;
+  let found: { tableName: string; entry: ManifestTableEntry } | null;
+
+  if (manifestOverride) {
+    manifest = manifestOverride;
+    found = findTable(manifest, rawTableName);
+  } else {
+    const prefixedPointers = candidatePointersFor(rawTableName);
+    if (prefixedPointers.length > 0) {
+      manifest = await getCatalogManifest(prefixedPointers[0]);
+      found = findTable(manifest, rawTableName);
+    } else {
+      manifest = await getLiveManifest();
+      found = findTable(manifest, rawTableName);
+      if (!found) {
+        const entitiesManifest = await getCatalogManifest(SPICYENTITIES_POINTER_URL);
+        const entitiesFound = findTable(entitiesManifest, rawTableName);
+        if (entitiesFound) {
+          manifest = entitiesManifest;
+          found = entitiesFound;
+        }
+      }
+    }
+  }
   if (!found) return null;
   const { tableName, entry } = found;
   const safeLimit = Math.max(1, Math.min(50, limit));

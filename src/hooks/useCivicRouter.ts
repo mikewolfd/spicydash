@@ -62,6 +62,7 @@ function isSamePage(a: AppViewState, b: AppViewState): boolean {
   if (a.kind === 'insight' && b.kind === 'insight') return a.insightId === b.insightId;
   if (a.kind === 'topic' && b.kind === 'topic') return a.topicId === b.topicId;
   if (a.kind === 'source' && b.kind === 'source') return a.sourceId === b.sourceId;
+  if (a.kind === 'watch' && b.kind === 'watch') return a.watchKind === b.watchKind && a.slug === b.slug;
   if (a.kind === 'entities' && b.kind === 'entities') {
     return a.tab === b.tab && a.entityId === b.entityId;
   }

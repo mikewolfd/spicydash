@@ -32,6 +32,7 @@ import { SixDegreesView } from './SixDegreesView.tsx';
 export interface EntitiesExplorerViewProps extends PageSearchProps {
   tab: EntitiesTab;
   entityId?: string;
+  initialQuery?: string;
   src?: string;
   dst?: string;
   onGoHome: () => void;
@@ -63,6 +64,7 @@ const EXPLORER_TABS: ReadonlyArray<{
 export function EntitiesExplorerView({
   tab,
   entityId = '',
+  initialQuery = '',
   src = '',
   dst = '',
   onGoHome,
@@ -159,7 +161,7 @@ export function EntitiesExplorerView({
           {!isProfile && (
             <>
               <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">
-                Company ownership, management and lobbying
+                Connections: companies, officials, and lobbying
               </h1>
               <p className="mt-2 max-w-3xl text-sm sm:text-base text-ink-secondary leading-relaxed">
                 See the owners, leaders and lobbyists behind a company, and what connects it to
@@ -191,6 +193,7 @@ export function EntitiesExplorerView({
             manifest={manifest}
             manifestError={manifestError}
             entityId={entityId}
+            initialQuery={initialQuery}
             examples={examples}
             onNavigateEntity={navigateEntity}
             onOpenSixDegrees={openSixDegreesFrom}

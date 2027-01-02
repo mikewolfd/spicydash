@@ -32,7 +32,7 @@ import { NOT_REPORTED, fmtReportedUsd } from '../../reportedText.ts';
 
 export const CONTRACTING_TABS: DashboardExplorerTab[] = [
   { id: 'recipients', label: 'Top award recipients', sourceTable: 'usaspending_recipients' },
-  { id: 'awards', label: 'Individual awards (7 of 112 agencies)', sourceTable: 'usaspending_transactions' },
+  { id: 'awards', label: 'Individual awards (preview)', sourceTable: 'usaspending_transactions' },
   { id: 'leases', label: 'GSA leased buildings', sourceTable: 'gsa_iolp_leases' },
   { id: 'exclusions', label: 'SAM.gov exclusions', sourceTable: 'sam_exclusion_observations' },
   { id: 'opportunities', label: 'SAM.gov opportunities', sourceTable: 'sam_opportunity_observations' },
@@ -78,20 +78,27 @@ export function transformSamExclusionRows(raw: Record<string, unknown>[]): Explo
     if (!name) return;
     const classification = s(r.classification_raw, NOT_REPORTED);
     const reportedSince = parseExplorerDateKey(r.active_date_raw);
+    const snapshotIso = s(r.snapshot_date).slice(0, 10) || '9999';
     // Some start dates in the source are decades ahead of the list itself, such as 2099-12-30.
-    const isAfterList = reportedSince > (s(r.snapshot_date).slice(0, 10) || '9999');
+    const isAfterList = reportedSince > snapshotIso;
     const since = isAfterList ? '' : reportedSince;
+    const endsRaw = s(r.termination_date_raw);
+    const endsParsed = parseExplorerDateKey(endsRaw);
+    const endsLabel = endsParsed || (/indef/i.test(endsRaw) ? 'Indefinite' : endsRaw || NOT_REPORTED);
+    const cause = [s(r.exclusion_type_raw), s(r.exclusion_program_raw)].filter(Boolean).join(' · ') || NOT_REPORTED;
     rows.push({
       id: `sam-ex-${s(r.native_id) || i}`,
       _filterVal: classification,
       cells: {
         name: normalizeDisplayName(name),
         classification,
+        cause,
         agency: s(r.excluding_agency_raw) || NOT_REPORTED,
         since: since || (isAfterList ? 'Unclear in source' : NOT_REPORTED),
+        ends: endsLabel,
         uei: s(r.uei) || NOT_REPORTED,
       },
-      sortValues: reportedSortValues({ since }),
+      sortValues: reportedSortValues({ since, ends: endsParsed }),
     });
   });
   const byName = new Intl.Collator('en-US', { numeric: true, ignorePunctuation: true });
@@ -212,21 +219,33 @@ export function transformUsaspendingAwardRows(
     });
 }
 
-/** Names the agencies and years the award rows cover, so nobody reads them as government-wide. */
-export function describeAwardCoverage(rows: ExplorerRow[], raw: Record<string, unknown>[]): string {
+/** Names the agencies and years actually present in the loaded award preview rows. */
+export function describeAwardCoverage(
+  rows: ExplorerRow[],
+  raw: Record<string, unknown>[],
+  sourceTotalRows?: number
+): string {
   const agencies = [...new Set(rows.map((r) => r.cells.agency))].sort();
   const years = [...new Set(raw.map((r) => s(r.fiscal_year)).filter(Boolean))].sort();
   const source =
-    agencies.length > 3
-      ? `${agencies.length} agencies`
-      : new Intl.ListFormat('en-US').format(agencies.map((a) => (/^(?:the|agency)\b/i.test(a) ? a : `the ${a}`)));
+    agencies.length === 0
+      ? 'no agencies in this preview'
+      : agencies.length > 3
+        ? `${agencies.length} agencies (${new Intl.ListFormat('en-US').format(agencies.slice(0, 3))}, and ${agencies.length - 3} more)`
+        : new Intl.ListFormat('en-US').format(agencies.map((a) => (/^(?:the|agency)\b/i.test(a) ? a : `the ${a}`)));
   const period =
     years.length === 0
       ? ''
       : years.length === 1
         ? ` in fiscal year ${years[0]}`
         : ` in fiscal years ${years[0]} to ${years[years.length - 1]}`;
-  return `Awards and changes from ${source}${period}. Awards from other agencies are not included.`;
+  const samplePrefix =
+    sourceTotalRows && sourceTotalRows > rows.length
+      ? `Preview of ${rows.length.toLocaleString('en-US')} of ${sourceTotalRows.toLocaleString('en-US')} ingested award rows. This preview contains `
+      : 'Awards and changes from ';
+  const singleAgencyNote =
+    !sourceTotalRows && agencies.length === 1 ? ' Awards from other agencies are not included.' : '';
+  return `${samplePrefix}${source}${period}.${singleAgencyNote}`;
 }
 
 /** One row per building. The source repeats a building, with its full size, for each of its leases. */
@@ -314,7 +333,22 @@ async function loadExclusionsTab(ctx: ExplorerLoaderContext): Promise<ExplorerDa
   const raw = await readExplorerSliceRows(
     ctx.manifest,
     'sam_exclusion_observations',
-    ['native_id', 'name_raw', 'first_name_raw', 'middle_name_raw', 'last_name_raw', 'suffix_raw', 'classification_raw', 'excluding_agency_raw', 'active_date_raw', 'uei', 'snapshot_date'],
+    [
+      'native_id',
+      'name_raw',
+      'first_name_raw',
+      'middle_name_raw',
+      'last_name_raw',
+      'suffix_raw',
+      'classification_raw',
+      'exclusion_type_raw',
+      'exclusion_program_raw',
+      'excluding_agency_raw',
+      'active_date_raw',
+      'termination_date_raw',
+      'uei',
+      'snapshot_date',
+    ],
     1500,
     2500,
     // Someone checking a contractor must not get an answer from part of the list.
@@ -336,8 +370,10 @@ async function loadExclusionsTab(ctx: ExplorerLoaderContext): Promise<ExplorerDa
     columns: [
       { key: 'name', label: 'Excluded name or firm' },
       { key: 'classification', label: 'Classification' },
+      { key: 'cause', label: 'Cause / program' },
       { key: 'agency', label: 'Barred by' },
       { key: 'since', label: 'Since', mono: true },
+      { key: 'ends', label: 'Ends', mono: true },
       { key: 'uei', label: 'SAM.gov UEI', mono: true },
     ],
     scopeNote: `${asOf ? `List as of ${asOf}. ` : ''}Check SAM.gov before you rely on this.`,
@@ -402,17 +438,24 @@ async function loadAwardPaymentsTab(ctx: ExplorerLoaderContext): Promise<Explore
     getMultiCatalogData(),
   ]);
   const rows = transformUsaspendingAwardRows(raw, multi.agencies);
+  const totalAwards = ctx.tableCount('usaspending_transactions');
+  const isSampled = typeof totalAwards === 'number' && totalAwards > rows.length;
   return {
     title: EXPLORER_TITLE,
-    subtitle: describeAwardCoverage(rows, raw),
-    searchPlaceholder: 'Search recipient, agency, UEI, or state…',
+    subtitle: describeAwardCoverage(rows, raw, totalAwards),
+    searchPlaceholder: isSampled
+      ? `Search within these ${rows.length.toLocaleString('en-US')} preview rows only…`
+      : 'Search recipient, agency, UEI, or state…',
     sourceTable: 'usaspending_transactions',
     tabs: CONTRACTING_TABS,
     activeTab: 'awards',
     filterLabel: 'Awarding agency',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
-    sourceTotalRows: ctx.tableCount('usaspending_transactions'),
+    sourceTotalRows: totalAwards,
     scannedRows: raw.length,
+    scopeNote: isSampled
+      ? `Search in this tab only scans the ${rows.length.toLocaleString('en-US')}-row preview shown here—a zero match does NOT mean an agency (such as FEMA or VA) is absent from the ${totalAwards.toLocaleString('en-US')} ingested rows. Use “View source data” / Data Catalog SQL to query all ingested agencies.`
+      : 'Covers all ingested award records in this release.',
     columns: [
       { key: 'recipient', label: 'Recipient' },
       { key: 'agency', label: 'Awarding agency' },

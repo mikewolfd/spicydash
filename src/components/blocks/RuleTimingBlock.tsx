@@ -159,7 +159,7 @@ function ReviewCards({ overdue }: Pick<RuleTiming['reviews'], 'overdue'>) {
         {overdue.map(({ days, title, rin, agencyCode, agencyName, stage, receivedDate, economicallySignificant }, i) => (
           <li key={i} id={`${id}-${i}`} aria-current={selected === i} onFocus={() => setSelected(i)}
             className="w-64 max-w-full shrink-0 snap-start space-y-1 rounded-md bg-subtle p-3 text-sm break-words aria-[current=true]:ring-2 aria-[current=true]:ring-ink">
-            <strong className="block tabular-nums">{days} days</strong>
+            <strong className="block tabular-nums">{days} days (open)</strong>
             <ReviewTitle title={title} rin={rin} />
             <p>{agencyName || agencyCode || 'Office not reported'}{stage && ` · ${stage}`}</p>
             <p>Received {formatUtcShortDate(receivedDate)}{rin && ` · ${rin}`}</p>

@@ -15,7 +15,7 @@ import { kindKey, type FiledTable, type LookupTable } from '../../core/lookupFil
 import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
 import { readFiledRows, readKeyedRows } from '../keyedReads.ts';
 import { SCDB_ISSUE_AREAS } from '../../justiceNames.ts';
-import { buildJusticeVotesTable, JUSTICE_VOTE_COLUMNS } from './justiceVotes.ts';
+import { buildJusticeVotesTable, findOpinionOfCourtAuthor, JUSTICE_VOTE_COLUMNS } from './justiceVotes.ts';
 import { NOT_REPORTED, fmtCourtVote, unnamedRecord } from '../../reportedText.ts';
 
 export const JUSTICE_VOTES: LookupTable = {
@@ -217,6 +217,7 @@ export function transformCourtCaseDossier(
     tables.push(buildSameTermTable(sameTermCases, term, casesCoverage));
   }
 
+  const opinionAuthor = justiceVotes ? findOpinionOfCourtAuthor(justiceVotes.rows) : '';
   const clSearchUrl = `https://www.courtlistener.com/?q=${encodeURIComponent(s(matched.us_cite) || caseName)}`;
 
   return {
@@ -228,7 +229,7 @@ export function transformCourtCaseDossier(
     subtitle: [
       term ? `Supreme Court Term ${term}` : 'U.S. Supreme Court',
       s(matched.us_cite) || s(matched.sct_cite),
-      hasVote ? `Vote ${voteSplit}` : '',
+      hasVote ? `Vote ${voteSplit.replace(/([-\u2013])/g, '\u2060$1\u2060')}` : '',
     ]
       .filter(Boolean)
       .join(' · '),
@@ -254,10 +255,12 @@ export function transformCourtCaseDossier(
       { label: 'SCDB case ID', value: s(matched.case_id), system: 'plain' },
       ...(s(matched.docket) ? [{ label: 'Docket', value: s(matched.docket), system: 'plain' }] : []),
       ...(s(matched.us_cite) ? [{ label: 'U.S. citation', value: s(matched.us_cite), system: 'plain' }] : []),
+      ...(s(matched.sct_cite) ? [{ label: 'S. Ct. citation', value: s(matched.sct_cite), system: 'plain' }] : []),
       ...(term ? [{ label: 'Term', value: `October Term ${term}`, system: 'plain' }] : []),
       ...(argued ? [{ label: 'Argued', value: argued, system: 'plain' }] : []),
       ...(decided ? [{ label: 'Decided', value: decided, system: 'plain' }] : []),
       ...(chief ? [{ label: 'Chief Justice', value: chief, system: 'plain' }] : []),
+      ...(opinionAuthor ? [{ label: 'Opinion of the Court', value: `Justice ${opinionAuthor}`, system: 'plain' }] : []),
     ],
     stats: [
       {

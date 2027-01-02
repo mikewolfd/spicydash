@@ -26,6 +26,33 @@ const OPINIONS: Record<number, string | undefined> = {
   3: 'Yes, with another justice',
 };
 
+function describeOpinionRole(row: RawDossierRow, soleMajorityWriter: boolean): string {
+  const vote = asOptionalNumber(row.vote);
+  if (vote === null) return '—';
+  const opinion = asOptionalNumber(row.opinion) ?? 0;
+  if (opinion !== 2 && opinion !== 3) return OPINIONS[opinion] ?? NOT_REPORTED;
+  const joint = opinion === 3 ? ' (with another justice)' : '';
+  const majority = asOptionalNumber(row.majority);
+  if (vote === 2 || vote === 6 || vote === 7 || majority === 1) return `Dissenting opinion${joint}`;
+  if (vote === 3) return `Concurring opinion${joint}`;
+  if (vote === 4) return `Concurring in the judgment${joint}`;
+  if (vote === 5) return `Judgment opinion${joint}`;
+  if (vote === 1 && majority === 2) {
+    return `${soleMajorityWriter ? 'Opinion of the Court' : 'Majority or concurring opinion'}${joint}`;
+  }
+  return `Wrote an opinion${joint}`;
+}
+
+/** Name of the sole justice coded as authoring the majority opinion, or empty when ambiguous/absent. */
+export function findOpinionOfCourtAuthor(rows: RawDossierRow[]): string {
+  const byJustice = new Map(rows.filter((r) => /[A-Za-z]/.test(s(r.justice_name))).map((r) => [s(r.justice_name), r]));
+  const writers = [...byJustice.values()].filter((row) => {
+    const opinion = asOptionalNumber(row.opinion);
+    return asOptionalNumber(row.vote) === 1 && asOptionalNumber(row.majority) === 2 && (opinion === 2 || opinion === 3);
+  });
+  return writers.length === 1 ? justiceSurname(s(writers[0].justice_name)) : '';
+}
+
 /** How each justice voted, the majority first and those who took no part last. */
 export function buildJusticeVotesTable(
   rows: RawDossierRow[],
@@ -34,6 +61,11 @@ export function buildJusticeVotesTable(
   // A few old cases carry the code "-99" where the justice is unknown
   const byJustice = new Map(rows.filter((r) => /[A-Za-z]/.test(s(r.justice_name))).map((r) => [s(r.justice_name), r]));
   if (byJustice.size === 0 && !isUnreadCoverage(coverage)) return [];
+  const majorityWriters = [...byJustice.values()].filter((row) => {
+    const opinion = asOptionalNumber(row.opinion);
+    return asOptionalNumber(row.vote) === 1 && asOptionalNumber(row.majority) === 2 && (opinion === 2 || opinion === 3);
+  });
+  const soleMajorityWriter = majorityWriters.length === 1;
   const side = (row: RawDossierRow) => {
     const majority = asOptionalNumber(row.majority);
     if (asOptionalNumber(row.vote) === null) return 2;
@@ -49,7 +81,7 @@ export function buildJusticeVotesTable(
       columns: [
         { key: 'justice', label: 'Justice' },
         { key: 'vote', label: 'Vote' },
-        { key: 'opinion', label: 'Wrote an opinion' },
+        { key: 'opinion', label: 'Opinion role' },
       ],
       rows: [...byJustice.values()]
         .sort((a, b) => side(a) - side(b) || (asOptionalNumber(a.justice) ?? 0) - (asOptionalNumber(b.justice) ?? 0))
@@ -60,7 +92,7 @@ export function buildJusticeVotesTable(
             cells: {
               justice: justiceSurname(s(row.justice_name)),
               vote: vote === null ? 'No vote recorded' : VOTES[vote] ?? NOT_REPORTED,
-              opinion: vote === null ? '—' : OPINIONS[asOptionalNumber(row.opinion) ?? 0] ?? NOT_REPORTED,
+              opinion: describeOpinionRole(row, soleMajorityWriter),
             },
           };
         }),

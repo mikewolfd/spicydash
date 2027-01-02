@@ -164,9 +164,22 @@ function SourceFigures({ guide, detail }: { guide: SourceGuide; detail: SourceDe
         {coverage.newest && (
           <StatTile label="Newest record" value={formatReadableDate(coverage.newest)} />
         )}
-        {coverage.publishedOn && (
-          <StatTile label="Data file published" value={formatReadableDate(coverage.publishedOn)} />
-        )}
+        {coverage.publishedOn && (() => {
+          const newestMs = coverage.newest ? Date.parse(coverage.newest) : NaN;
+          const publishedMs = Date.parse(coverage.publishedOn);
+          const isStaleArchive =
+            guide.id === 'bankruptcy-dockets' ||
+            (Number.isFinite(newestMs) && Number.isFinite(publishedMs) && publishedMs - newestMs > 365 * 86_400_000);
+          return isStaleArchive ? (
+            <StatTile
+              label="Catalog archive uploaded"
+              value={formatReadableDate(coverage.publishedOn)}
+              sublabel="Upload date of this snapshot only; source records end earlier."
+            />
+          ) : (
+            <StatTile label="Data file published" value={formatReadableDate(coverage.publishedOn)} />
+          );
+        })()}
         {coverage.newerCopyPublished && (
           <StatTile
             label="This site’s copy"

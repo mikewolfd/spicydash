@@ -10,8 +10,10 @@ import {
 import { trackAction } from '../../utils/telemetry';
 import { PhoneTableTools } from '../blocks/table/PhoneTableTools';
 import { SortSelect } from '../blocks/table/SortSelect';
+import { statutoryNoticeForTable } from '../../data/complianceNotices';
 import { Button } from '../ui/Button';
 import { ControlRow, TextInput } from '../ui/ControlRow';
+import { StatutoryNotice } from '../ui/StatutoryNotice';
 
 interface EvidenceTableControlsProps {
   tbl: DataTableSection;
@@ -22,6 +24,8 @@ interface EvidenceTableControlsProps {
   sortCol: string | null;
   sortDir: 'asc' | 'desc';
   onSelectSort: (col: string | null, dir: 'asc' | 'desc') => void;
+  /** Suppresses the inline statutory notice only when the enclosing panel already renders it above the table. */
+  hideStatutoryNotice?: boolean;
 }
 
 /** Filter box, phone sort menu and CSV download for one table on a record page. */
@@ -33,11 +37,13 @@ export function EvidenceTableControls({
   sortCol,
   sortDir,
   onSelectSort,
+  hideStatutoryNotice = false,
 }: EvidenceTableControlsProps) {
   const isPhone = useIsPhone();
   const [csvStatus, setCsvStatus] = useState<{ failed: boolean; message: string } | null>(
     null
   );
+  const statutoryNotice = hideStatutoryNotice ? undefined : statutoryNoticeForTable(tbl.sourceTable);
 
   function downloadCsv() {
     try {
@@ -69,7 +75,9 @@ export function EvidenceTableControls({
   }
 
   return (
-    <PhoneTableTools tableTitle={tbl.title} inUse={Boolean(filterText.trim() || sortCol)}>
+    <div className="space-y-2 max-w-full">
+      {statutoryNotice && <StatutoryNotice kind={statutoryNotice} compact />}
+      <PhoneTableTools tableTitle={tbl.title} inUse={Boolean(filterText.trim() || sortCol)}>
       <ControlRow>
           <div className="relative w-full sm:w-52">
             <label htmlFor={`filter-${tbl.id}`} className="sr-only">
@@ -126,6 +134,7 @@ export function EvidenceTableControls({
           {csvStatus.message}
         </p>
       )}
-    </PhoneTableTools>
+      </PhoneTableTools>
+    </div>
   );
 }

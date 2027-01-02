@@ -26,6 +26,7 @@ import {
   type ParsedAppRoute,
 } from './utils/destinationModel';
 import { downloadKeyFigures } from './utils/downloadFile';
+import type { DrawerChartSql } from './utils/drawerSnippetBuilder';
 import { getTrailsForContext } from './utils/precomputedTrails';
 import { trackAction } from './utils/telemetry';
 
@@ -39,6 +40,7 @@ interface EtlDrawerState {
   open: boolean;
   tableName?: string;
   trailId?: string;
+  chartSql?: DrawerChartSql | null;
   record?: { title: string; tables: DdkTableRef[] };
 }
 
@@ -107,6 +109,7 @@ function getHeaderSection(view: ParsedAppRoute): HeaderSection {
     case 'report':
     case 'sources':
     case 'source':
+    case 'watch':
     case 'records':
     case 'archetype':
     case 'not-found':
@@ -189,13 +192,18 @@ export default function App() {
                 data={data}
                 activeInsight={activeInsight}
                 activeTopic={activeTopic}
-                onOpenCatalogDrawer={(tableName, trailId) => {
+                onOpenCatalogDrawer={(tableName, trailId, chartSql) => {
                   trackAction({
                     surface: 'catalog_drawer',
                     action_name: 'open_drawer',
                     item_id: tableName ?? trailId ?? activeInsight?.id ?? '',
                   });
-                  setEtlDrawer({ open: true, tableName, trailId });
+                  setEtlDrawer({
+                    open: true,
+                    tableName,
+                    trailId,
+                    chartSql: chartSql ?? null,
+                  });
                 }}
                 onOpenArchetypeDrawer={({ title, ddkTables }) => {
                   trackAction({
@@ -222,7 +230,7 @@ export default function App() {
 
         {etlDrawer.open && drawerContext && (
           <ErrorBoundary
-            resetKey={`${etlDrawer.tableName ?? ''}:${etlDrawer.trailId ?? ''}`}
+            resetKey={`${etlDrawer.tableName ?? ''}:${etlDrawer.trailId ?? ''}:${etlDrawer.chartSql?.title ?? ''}`}
             title="Could not open the source data drawer"
             onReset={closeDrawer}
             resetLabel="Close"
@@ -239,6 +247,7 @@ export default function App() {
                 tables={drawerContext.tables}
                 initialTableName={etlDrawer.tableName}
                 initialTrailId={etlDrawer.trailId}
+                chartSql={etlDrawer.chartSql}
                 precomputedTrails={drawerContext.trails}
                 liveDdkIndex={data.liveDdkIndex}
                 liveCatalogGraph={data.liveCatalogGraph}
@@ -273,6 +282,7 @@ const FOOTER_NAV_ITEMS: Array<{
   { label: 'Sources', href: '#/sources' },
   { label: 'Glossary', href: '#/glossary' },
   { label: 'About', href: '#/about' },
+  { label: 'COI & Privacy', href: '#/about?section=funding-and-independence' },
 ];
 
 function AppFooter({
@@ -286,10 +296,10 @@ function AppFooter({
   onGoToSection: (section: NavigableHeaderSection) => void;
 }) {
   return (
-    <footer className="border-t border-line bg-paper max-lg:pb-14 print:pb-0">
+    <footer className="border-t border-line bg-paper max-lg:pb-6 print:pb-0">
       <div className="mx-auto flex max-w-6xl flex-col sm:flex-row items-start sm:items-center justify-between gap-3 px-4 sm:px-6 py-6 text-xs text-ink-secondary">
-        <div className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="text-link">
+        <div className="flex items-start gap-1.5 leading-snug">
+          <span aria-hidden="true" className="shrink-0 text-link leading-snug">
             ✳
           </span>
           <span>

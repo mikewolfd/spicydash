@@ -176,6 +176,12 @@ export interface MultiCatalogSearchResponse {
   guidanceMessage?: string;
   suggestedExamples?: string[];
   aliasNote?: string;
+  /** Explicit partial-match fallback details when a multi-term query dropped terms to avoid a false 0-hit dead end. */
+  fallbackNotice?: {
+    droppedTerms: string[];
+    keptTerms: string[];
+    fallbackQuery: string;
+  };
   /** What the words stand for, when they are a known name, code or citation. */
   nameAnswers?: NameAnswer[];
   intentNote?: { modifier: string; label: string; href: string };
@@ -243,6 +249,17 @@ export interface ExecutiveOrderDocumentContent {
   citedStatutes: string[];
 }
 
+export interface RecordPassageStatutoryMeta {
+  /** Public law through which the text is current, e.g. "119-138". */
+  edition?: string;
+  /** True when statutory/editorial notes from the U.S. Code XML are omitted. */
+  notesOmitted: boolean;
+  /** Official section URL for checking notes, effective dates, and sunsets. */
+  officialUrl?: string;
+  /** Raw text before flat line-splitting so the statutory parser preserves exact hierarchy. */
+  rawText: string;
+}
+
 export interface RecordPassage {
   id: string;
   title: string;
@@ -253,6 +270,8 @@ export interface RecordPassage {
   isCut: boolean;
   /** Where the whole text is. */
   more?: { label: string; url: string };
+  /** Present on U.S. Code statutory text to enable 6-level indentation, outline, and footnote parsing. */
+  statutory?: RecordPassageStatutoryMeta;
 }
 
 /** One recording of a meeting. `key` names the site and the video, such as `youtube:abc`. */
@@ -271,6 +290,63 @@ export interface RecordVideos {
   subtitle: string;
   sourceTable: string;
   items: { key: string; label: string; detail?: string }[];
+}
+
+export interface MemberCampaignSection {
+  /** Current-chamber FEC candidate ID (e.g., Senate S8NY00082 rather than prior House H0NY16010). */
+  candidateId?: string;
+  /** Earlier-office or secondary FEC candidate IDs kept segregated and labeled as prior office. */
+  priorCandidateIds?: string[];
+  candidateUrl?: string;
+  /** True when the only candidate ID on file is for a different chamber/office than the current term. */
+  isPriorOffice?: boolean;
+  stats: KeyStat[];
+  tables: DataTableSection[];
+  ddkTables: DdkTableRef[];
+}
+
+export interface RulePostureBanner {
+  tone: 'warn' | 'err' | 'info';
+  heading: string;
+  message: string;
+  badgeLabel?: string;
+  links?: { label: string; destination?: CivicDestination; href?: string }[];
+}
+
+export interface RuleActionCardDateItem {
+  label: string;
+  date: string;
+  note?: string;
+}
+
+export interface RuleActionCardCommenter {
+  organization: string;
+  commentId: string;
+  postedDate: string;
+  url: string;
+  state?: string;
+}
+
+export interface RuleActionCard {
+  rin?: string;
+  documentNumber?: string;
+  frCitation?: string;
+  docketId?: string;
+  agencyName?: string;
+  postureLabel: string;
+  postureTone: 'ok' | 'warn' | 'err' | 'info';
+  effectiveDate?: string;
+  commentCloseDate?: string;
+  commentPeriodOpen?: boolean;
+  phasedComplianceDates: RuleActionCardDateItem[];
+  ecfrUrl?: string;
+  frUrl?: string;
+  regulationsUrl?: string;
+  craCue?: string;
+  totalComments?: number;
+  commenters: RuleActionCardCommenter[];
+  stateOptions: string[];
+  caveat: string;
 }
 
 export interface LiveArchetypeDossier {
@@ -298,13 +374,19 @@ export interface LiveArchetypeDossier {
   identifiersHeading?: string;
   /** `destination` is our own page for the value. It wins over `href`, a page on an official site. */
   identifiers: { label: string; value: string; system?: string; href?: string; destination?: CivicDestination }[];
-  externalLinks?: { label: string; url: string }[];
+  externalLinks?: { label: string; url: string; primary?: boolean }[];
+  /** Mandatory top-of-page legal-posture guardrail and subsequent-action warning on federal rules. */
+  legalPostureBanner?: RulePostureBanner;
+  /** Shareable Rule-to-State Action Card summarizing compliance dates, docket comments, and posture. */
+  ruleActionCard?: RuleActionCard;
   /** What the source says about the record, in its own words. */
   passage?: RecordPassage;
   videos?: RecordVideos;
   /** The number on Congress.gov of the committee meeting that this hearing's transcript records. */
   congressEventId?: string;
   documentContent?: ExecutiveOrderDocumentContent;
+  /** Segregated FEC campaign finance data for members of Congress (opt-in tab only). */
+  campaignSection?: MemberCampaignSection;
   stats: KeyStat[];
   lineageStages?: LifecycleStage[];
   agencyHistory?: AgencyHistory;

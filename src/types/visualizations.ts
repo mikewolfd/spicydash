@@ -169,6 +169,16 @@ export type TableVisualConfig =
       items: RankedBarItem[];
       /** The value a full-width bar stands for, such as 100 for shares. Defaults to the longest bar. */
       fullBar?: number;
+      /** Optional divider inserted after the given 0-based item index when middle items are omitted. */
+      dividerAfterIndex?: number;
+      dividerLabel?: string;
+      /** Optional symmetric pairwise agreement matrix (e.g. 9×9 Supreme Court justices). */
+      matrix?: {
+        labels: string[];
+        cells: (number | null)[][];
+        caption: string;
+        note?: string;
+      };
     }
   | {
       kind: 'stacked-split';
@@ -228,6 +238,10 @@ export interface DataTableSection {
   asOfDate?: string;
   fetchFailed?: boolean;
   coverage?: CoverageState;
+  /** Exact DuckDB SQL reproducing this table (consumed by c3-catalog drawerSnippetBuilder). */
+  reproduceSql?: string;
+  /** Short caveat accompanying reproduceSql (e.g. aggregation_level / vintage guardrails). */
+  sqlNote?: string;
 }
 
 export interface ComparisonPoint {
@@ -242,6 +256,11 @@ export interface ComparisonPoint {
   secondaryLabel?: string;
   lineValue?: number;
   lineLabel?: string;
+  /** Marks a bar spliced from a secondary or preliminary source (rendered hatched with a dashed border). */
+  isAlternateSource?: boolean;
+  /** Optional alternate percentage view value & label when percentToggle is present on the chart. */
+  percentValue?: number;
+  percentLabel?: string;
   note?: string;
   targetRecordId?: string;
   destination?: CivicDestination;
@@ -264,6 +283,20 @@ export interface ComparisonChartSection {
   isBackground?: true;
   /** Said under the card's bars when they count some amounts more than once. */
   overlapNote?: string;
+  /** Legend note shown when any point uses `isAlternateSource` (e.g. Treasury MTS splice). */
+  alternateSourceLabel?: string;
+  /** Explicit multi-source attribution overriding single-table footer formatting. */
+  sourceAttribution?: string;
+  /** Optional toggle switching bars between raw counts and percentages. */
+  percentToggle?: {
+    countLabel: string;
+    percentLabel: string;
+    percentSeriesName: string;
+  };
+  /** Exact DuckDB SQL reproducing this chart (consumed by c3-catalog drawerSnippetBuilder). */
+  reproduceSql?: string;
+  /** Short caveat accompanying reproduceSql (e.g. double-counting or vintage guardrails). */
+  sqlNote?: string;
   primarySeriesName: string;
   secondarySeriesName?: string;
   lineSeriesName?: string;

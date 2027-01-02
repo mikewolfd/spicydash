@@ -187,13 +187,14 @@ export function archetypeForOrgKind(
     case 'education_organization':
     case 'healthcare_organization':
       return 'hospital-research';
-    // The agency profile needs a Federal Register directory entry. Agencies without
-    // one, such as CISA, use the general organization profile.
+    // Route federal agencies and sub-components (including CISA, which may lack a Federal Register row)
+    // to the federal-agency archetype rather than falling back to corporate-family ("Companies").
     case 'federal_agency':
     case 'federal_agency_unit':
     case 'federal_agency_registration':
     case 'federal_government_registration':
-      return isLinkedFederalAgency ? 'federal-agency' : 'corporate-family';
+      void isLinkedFederalAgency;
+      return 'federal-agency';
     default:
       return 'corporate-family';
   }
@@ -215,7 +216,7 @@ export function directoryDestination(
     if (org.orgKind === 'congressional_committee') {
       return { kind: 'archetype', archetype: 'congressional-committee', key: org.committeeSystemCode || key };
     }
-    return { kind: 'archetype', archetype: archetypeForOrgKind(org.orgKind, false), key };
+    return { kind: 'archetype', archetype: archetypeForOrgKind(org.orgKind, Boolean(agency)), key };
   }
   return { kind: 'none' };
 }

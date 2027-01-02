@@ -42,30 +42,32 @@ export function MemberVotesSection({ bioguideId }: { bioguideId: string }) {
     'this voting record'
   );
 
-  if (!votes.data) {
+  if (!votes.data?.table) {
+    const isMalformed = Boolean(votes.data) && !votes.error;
     return (
       <div id={MEMBER_VOTES_SECTION_ID} className="scroll-mt-24">
         <AsyncState
-          kind={votes.error ? 'failed' : votes.slow ? 'slow' : 'loading'}
+          kind={votes.error || isMalformed ? 'failed' : votes.slow ? 'slow' : 'loading'}
           subject="this voting record"
-          detail={votes.error ?? undefined}
+          detail={votes.error ?? (isMalformed ? 'Could not read this voting record right now.' : undefined)}
           variant="card"
           rows={4}
-          retryable={votes.retryable}
-          onRetry={votes.error ? votes.retry : undefined}
+          retryable={votes.retryable || isMalformed}
+          onRetry={votes.error || isMalformed ? votes.retry : undefined}
         />
       </div>
     );
   }
 
   const { stats, positions, table } = votes.data;
+  const safeStats = Array.isArray(stats) ? stats : [];
   const total = table.totalMatches ?? 0;
   return (
     <>
-      {stats.length > 0 && (
+      {safeStats.length > 0 && (
         <section aria-label="Voting record in numbers">
           <StatGrid>
-            {stats.map((st) => (
+            {safeStats.map((st) => (
               <StatTile
                 key={st.label}
                 label={st.label}

@@ -242,6 +242,34 @@ function probeExplorer(target: QuestionTarget) {
   });
 }
 
+const BILL_STAGE_WEIGHT: Readonly<Record<string, number>> = {
+  law: 100,
+  conference: 70,
+  passed_both: 65,
+  passed_senate: 50,
+  passed_house: 50,
+  reported: 35,
+  committee: 15,
+  introduced: 10,
+};
+
+const NAMING_BILL_RE =
+  /\b(?:to designate the (?:facility|post office|building|clinic|outpatient|united states)|congressional gold medal|commemorative coin|rename the|naming of|honoring|recognizing|supporting the designation)\b/i;
+
+const MAJOR_BILL_RE =
+  /\b(?:national defense authorization|ndaa|appropriations act|farm,? food,? and national security|farm bill|reauthorization act|budget reconciliation|continuing appropriations|infrastructure|tax relief|fiscal year \d{4})\b/i;
+
+/** Ranks legislative weight ahead of facility-naming or commemorative bills, breaking ties by recency. */
+function compareBillsByWeight(a: TopicBill, b: TopicBill): number {
+  const score = (bill: TopicBill): number => {
+    const base = BILL_STAGE_WEIGHT[bill.stage] ?? 10;
+    const majorBonus = MAJOR_BILL_RE.test(bill.title) ? 45 : 0;
+    const namingPenalty = NAMING_BILL_RE.test(bill.title) ? -40 : 0;
+    return base + majorBonus + namingPenalty;
+  };
+  return score(b) - score(a) || b.latestActionDate.localeCompare(a.latestActionDate);
+}
+
 function summarizeRules(rules: TopicEvidenceSet['rules'], today: string): TopicBriefingPayload['rules'] {
   if (rules.state !== 'loaded' || rules.total === 0) return undefined;
   const pastYear = countPastYearRules(rules, today);
@@ -322,9 +350,9 @@ export async function composeBriefing(
     relatedTopics: topic.relatedTopics,
     rules: summarizeRules(rules, today),
     reports: summarizeReports(evidence.reports, name, today),
-    newLaws: topic.laws.slice(0, ITEMS_SHOWN).map(toBillItem),
+    newLaws: [...topic.laws].sort(compareBillsByWeight).slice(0, ITEMS_SHOWN).map(toBillItem),
     newLawCount: facts.newLawCount,
-    movingBills: topic.movedBills.slice(0, ITEMS_SHOWN).map(toBillItem),
+    movingBills: [...topic.movedBills].sort(compareBillsByWeight).slice(0, ITEMS_SHOWN).map(toBillItem),
     totalBills: facts.totalBills,
     currentCongress: facts.currentCongress,
     currentCongressBills: facts.currentCongressBills,
@@ -357,7 +385,7 @@ export async function composeBriefing(
     limits: buildTopicLimits(facts, evidence),
     missingNotes: buildTopicNotes(facts, evidence),
     nextQuestions: questions,
-    tables: buildTopicTables(name, evidence, topic.recentBills, today),
+    tables: buildTopicTables(name, evidence, [...topic.recentBills].sort(compareBillsByWeight), today),
     dashboardLinks: buildDashboardLinks(crosswalk.dashboardSlugs),
     ddkTables: [
       { tableName: 'congress_bills', plainRole: 'All bills on this topic', filterHint: topic.billsHint },

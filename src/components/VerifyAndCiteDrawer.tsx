@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Provenance } from '../types/recordEvidence';
+import { buildCitation, type CitationInput } from '../utils/citation';
 import { loadWitnessPack, type WitnessPack } from '../utils/entities/witnessPack';
 import { trackAction } from '../utils/telemetry';
 import { Button } from './ui/Button';
@@ -8,9 +9,33 @@ import { EvidenceDrawer } from './ui/EvidenceDrawer';
 import { Notice } from './ui/Notice';
 import { ProvenanceBadge, RecordCredits } from './ui/RecordEvidence';
 
-interface Props { recordId: string; tier?: Provenance }
+export type StaticCitationMeta = Partial<
+  Pick<CitationInput, 'source' | 'coverage' | 'title' | 'sha256'>
+>;
 
-export function VerifyAndCiteDrawer({ recordId, tier }: Props) {
+interface Props {
+  recordId: string;
+  tier?: Provenance;
+  staticCitation?: StaticCitationMeta;
+}
+
+function buildFallbackCitation(recordId: string, meta?: StaticCitationMeta): string {
+  const url = typeof window !== 'undefined' ? window.location.href : '';
+  const title =
+    meta?.title?.trim() ||
+    (typeof document !== 'undefined' && document.title.trim()) ||
+    recordId;
+  return buildCitation({
+    source: meta?.source ?? null,
+    coverage: meta?.coverage,
+    title,
+    url,
+    viewedOn: new Date(),
+    sha256: meta?.sha256,
+  });
+}
+
+export function VerifyAndCiteDrawer({ recordId, tier, staticCitation }: Props) {
   if (!recordId.trim()) return null;
   return (
     <EvidenceDrawer
@@ -18,27 +43,70 @@ export function VerifyAndCiteDrawer({ recordId, tier }: Props) {
       label={tier === 'HYPOTHESIS_SIGNAL' ? 'Verify Primary Records' : undefined}
       onOpen={() => trackAction({ surface: 'proof', action_name: 'open_proof', item_id: recordId })}
     >
-      <Witnesses key={JSON.stringify([recordId, tier])} recordId={recordId} tier={tier} />
+      <Witnesses
+        key={JSON.stringify([recordId, tier])}
+        recordId={recordId}
+        tier={tier}
+        staticCitation={staticCitation}
+      />
     </EvidenceDrawer>
   );
 }
 
-function Witnesses({ recordId, tier }: Props) {
+function Witnesses({ recordId, tier, staticCitation }: Props) {
   const [pack, setPack] = useState<WitnessPack | null>();
+  const [copyFailed, setCopyFailed] = useState(false);
+
   useEffect(() => {
     const controller = new AbortController();
     loadWitnessPack(recordId, tier, { signal: controller.signal }).then(
-      (result) => { if (!controller.signal.aborted) setPack(result); },
+      (result) => {
+        if (!controller.signal.aborted) setPack(result);
+      },
       (error: unknown) => {
         if (controller.signal.aborted) return;
-        console.warn('[graph] Could not verify records', { operation: 'VerifyAndCiteDrawer', errorClass: error instanceof Error ? error.name : 'unavailable' });
+        console.warn('[graph] Could not reach live verification service', {
+          operation: 'VerifyAndCiteDrawer',
+          errorClass: error instanceof Error ? error.name : 'unavailable',
+        });
         setPack(null);
       }
     );
     return () => controller.abort();
   }, [recordId, tier]);
+
   if (pack === undefined) return <p role="status">Checking original filings…</p>;
-  if (!pack) return <Notice tone="warn">We could not verify these filings. No verified citation is available.</Notice>;
+  if (!pack) {
+    const fallback = () => buildFallbackCitation(recordId, staticCitation);
+    return (
+      <div className="space-y-4">
+        <Notice tone="warn" title="Live verification service temporarily unreachable.">
+          Primary filings are still linked on this page; copy a static citation below while the
+          verification server recovers.
+        </Notice>
+        <div className="space-y-2">
+          <CopyButton
+            text={fallback}
+            label="Copy static citation"
+            copiedLabel="Static citation copied"
+            errorLabel="Couldn’t copy"
+            onCopyResult={(ok) => {
+              setCopyFailed(!ok);
+              trackAction({
+                surface: 'proof',
+                action_name: 'copy_static_citation',
+                item_id: recordId,
+                status: ok ? 'ok' : 'error',
+              });
+            }}
+          />
+          {copyFailed && (
+            <p className="whitespace-pre-wrap text-xs text-ink-secondary select-all">{fallback()}</p>
+          )}
+        </div>
+      </div>
+    );
+  }
   return <WitnessList pack={pack} recordId={recordId} />;
 }
 

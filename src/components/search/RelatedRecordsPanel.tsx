@@ -8,6 +8,7 @@ import { buildAppRouteHash, buildDestinationHref } from '../../utils/destination
 import type { queryDdkGraphNeighbors, queryDdkGraphTwoHopRecords } from '../../utils/entities/ddkGraphClient';
 import { containsLead, creditsOf } from '../../utils/entities/publicRecords';
 import { findRecordPage, type RecordPage } from '../../utils/officialRecordLinks';
+import { cleanRelatedRecordLabel, humanizeSourceSlug } from '../../utils/searchDisplayHygiene';
 import { TtlCache } from '../../utils/ttlCache';
 import { ProvenanceBadge, RecordCredits } from '../ui/RecordEvidence';
 
@@ -45,10 +46,17 @@ function recordLink({ target, edgeId }: Neighbors[number]) {
   const page = graphRecordPage(dataset, key);
   const href = (page && buildDestinationHref(page)) ?? buildAppRouteHash({ kind: 'results', query: key });
   const name = Object.hasOwn(datasetLabels, dataset) ? datasetLabels[dataset]
-    : (dataset || edgeId.split(':').at(-1) || 'record').replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-  const detail = secondary.slice(part || section ? 1 : 0).filter(Boolean).join(' · ');
+    : humanizeSourceSlug(dataset || edgeId.split(':').at(-1) || 'record');
+  const rawDetail = secondary
+    .slice(part || section ? 1 : 0)
+    .filter((piece) => Boolean(piece) && !(dataset.includes('cfr-reference') && /^\d+$/.test(piece)) && piece !== '0')
+    .join(' · ');
+  const detail = cleanRelatedRecordLabel(rawDetail);
+  const rawLabel = label ? cleanRelatedRecordLabel(label) : '';
+  const finalLabel = rawLabel || (cfr ? cfrCitationOf(cfr) : section ? usCodeCitationOf(section) : cleanRelatedRecordLabel(`${name} · ${key}`));
   return {
-    href, label: label || (cfr ? cfrCitationOf(cfr) : section ? usCodeCitationOf(section) : `${name} · ${key}`),
+    href,
+    label: finalLabel || name,
     detail: detail && dataset === 'unified-agenda' ? `Edition ${detail}` : detail,
   };
 }

@@ -11,6 +11,7 @@ import type { InsightDashboard } from '../types/entities';
 import { buildDashboardAtAGlance } from '../utils/atAGlanceSummary';
 import { jumpToSectionById } from '../utils/destinationModel';
 import { downloadKeyFigures } from '../utils/downloadFile';
+import type { DrawerChartSql } from '../utils/drawerSnippetBuilder';
 import { citedSourceOfTable } from '../utils/citation';
 import { formatCatalogUpdatedLabel } from '../utils/formatters';
 import { CatalogTablesBlock } from './blocks/CatalogTablesBlock';
@@ -41,7 +42,7 @@ interface InsightDashboardViewProps {
   explorer?: ExplorerRequest;
   onExplore: (request: ExplorerRequest) => void;
   onSubmitSearch: (query: string) => void;
-  onOpenCatalogDrawer: (tableName?: string, trailId?: string) => void;
+  onOpenCatalogDrawer: (tableName?: string, trailId?: string, chartSql?: DrawerChartSql) => void;
   liveDdkIndex: LiveDdkIndex | null;
 }
 
@@ -61,7 +62,7 @@ function ExtraDashboardTablesSection({
   onToggleAll: () => void;
   onExpandOne: (id: string) => void;
   onOpenRecordId: (id: string) => void;
-  onOpenCatalogDrawer: (tableName?: string, trailId?: string) => void;
+  onOpenCatalogDrawer: (tableName?: string, trailId?: string, chartSql?: DrawerChartSql) => void;
   fallbackSourceTable?: string;
 }) {
   if (extraVisualTables.length === 0) return null;
@@ -82,7 +83,9 @@ function ExtraDashboardTablesSection({
             section={section}
             fallbackSourceTable={fallbackSourceTable}
             onOpenRecordId={onOpenRecordId}
-            onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
+            onOpenCatalogTable={(tableName, chartSql) =>
+              onOpenCatalogDrawer(tableName, undefined, chartSql)
+            }
             onInspectTrail={(trailId) => onOpenCatalogDrawer(undefined, trailId)}
           />
         ) : (
@@ -106,7 +109,7 @@ function PlainTablesSection({
 }: {
   tables: InsightDashboard['tables'];
   onOpenRecordId: (id: string) => void;
-  onOpenCatalogDrawer: (tableName?: string, trailId?: string) => void;
+  onOpenCatalogDrawer: (tableName?: string, trailId?: string, chartSql?: DrawerChartSql) => void;
   fallbackSourceTable?: string;
 }) {
   if (tables.length === 0) return null;
@@ -118,11 +121,33 @@ function PlainTablesSection({
           section={section}
           fallbackSourceTable={fallbackSourceTable}
           onOpenRecordId={onOpenRecordId}
-          onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
+          onOpenCatalogTable={(tableName, chartSql) =>
+            onOpenCatalogDrawer(tableName, undefined, chartSql)
+          }
           onInspectTrail={(trailId) => onOpenCatalogDrawer(undefined, trailId)}
         />
       ))}
     </ShowTheData>
+  );
+}
+
+function isAwardsLeasesTarget(insightId: string, targetSectionId: string): boolean {
+  return (
+    getCanonicalDashboardSlug(insightId) === 'awards-and-leases' &&
+    targetSectionId === 'leases-by-state'
+  );
+}
+
+function normalizeDashboardStats(
+  insight: InsightDashboard,
+  visualTableIds: ReadonlySet<string>
+) {
+  return insight.stats.map((stat) =>
+    stat.targetSectionId &&
+    !visualTableIds.has(stat.targetSectionId) &&
+    !isAwardsLeasesTarget(insight.id, stat.targetSectionId)
+      ? { ...stat, targetSectionId: 'dashboard-live-explorer' }
+      : stat
   );
 }
 
@@ -180,11 +205,7 @@ export function InsightDashboardView({
   }, [extraVisualTables]);
 
   const visualTableIds = new Set(visualTables.map((t) => t.id));
-  const normalizedStats = insight.stats.map((stat) =>
-    stat.targetSectionId && !visualTableIds.has(stat.targetSectionId)
-      ? { ...stat, targetSectionId: 'dashboard-live-explorer' }
-      : stat
-  );
+  const normalizedStats = normalizeDashboardStats(insight, visualTableIds);
 
   function handleExportCsv() {
     try {
@@ -210,6 +231,9 @@ export function InsightDashboardView({
     onExplore({ query: '', filter: 'all', page: 1, ...filter });
     jumpToSectionById('dashboard-live-explorer');
   }
+  const openCatalogTable = (tableName: string, chartSql?: DrawerChartSql) =>
+    onOpenCatalogDrawer(tableName, undefined, chartSql);
+  const inspectTrail = (trailId: string) => onOpenCatalogDrawer(undefined, trailId);
 
   const dataDateLabel = formatCatalogUpdatedLabel(insight.updatedDate);
   const primarySourceTable = insight.ddkTables[0]?.tableName;
@@ -249,6 +273,11 @@ export function InsightDashboardView({
         leadInsight={leadInsight}
         atAGlance={[pageSummary, insight.reviewNote].filter(Boolean).join(' ')}
         onExploreTab={(tab) => handleExploreFilter({ tab })}
+        onStatNavigate={(targetSectionId) => {
+          if (!isAwardsLeasesTarget(insight.id, targetSectionId)) return false;
+          handleExploreFilter({ tab: 'leases' });
+          return true;
+        }}
         primaryActionLabel="Explore records"
         primaryActionTargetId="dashboard-live-explorer"
         onOpenCatalogDrawer={() => onOpenCatalogDrawer()}
@@ -275,7 +304,7 @@ export function InsightDashboardView({
                 chart={chart}
                 fallbackSourceTable={primarySourceTable}
                 onOpenRecordId={onSubmitSearch}
-                onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
+                onOpenCatalogTable={openCatalogTable}
                 onExploreFilter={handleExploreFilter}
               />
             ))}
@@ -299,12 +328,8 @@ export function InsightDashboardView({
                 section={section}
                 fallbackSourceTable={primarySourceTable}
                 onOpenRecordId={onSubmitSearch}
-                onOpenCatalogTable={(tableName) =>
-                  onOpenCatalogDrawer(tableName)
-                }
-                onInspectTrail={(trailId) =>
-                  onOpenCatalogDrawer(undefined, trailId)
-                }
+                onOpenCatalogTable={openCatalogTable}
+                onInspectTrail={inspectTrail}
               />
             ))}
 
@@ -342,7 +367,7 @@ export function InsightDashboardView({
               insightId={insight.id}
               submitted={explorer}
               onExplore={onExplore}
-              onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
+              onOpenCatalogTable={openCatalogTable}
             />
           </>
         }

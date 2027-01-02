@@ -2,7 +2,7 @@ import type { DataTableSection, CourtCoalitions } from '../../../types/visualiza
 import { asNumber as num, asOptionalNumber, asString as str, formatIsoDate } from '../../../utils/civicPrimitives.ts';
 import { normalizeCaseName } from '../../../utils/displayNormalization.ts';
 import { justiceSurname, SCDB_ISSUE_AREAS } from '../../justiceNames.ts';
-import { rankedBars, shareOf } from '../insightStats.ts';
+import { shareOf } from '../insightStats.ts';
 
 type SourceRow = Record<string, unknown>;
 
@@ -79,6 +79,17 @@ export function justiceAgreementTable(cases: SourceRow[], votes: SourceRow[]): D
     return `${describe(p)}${others > 0 ? ` and ${others === 1 ? 'one other pair' : `${others} other pairs`}` : ''} took the same side in ${percent(p)}%`;
   };
   const charted = [...pairs.slice(0, CHARTED_AT_EACH_END), ...pairs.slice(-CHARTED_AT_EACH_END)];
+  const omittedCount = Math.max(0, pairs.length - charted.length);
+  const justiceNames = [...new Set(pairs.flatMap((p) => p.names))].sort((a, b) => a.localeCompare(b));
+  const byPair = new Map<string, number>();
+  for (const p of pairs) {
+    const pct = percent(p);
+    byPair.set(`${p.names[0]}|${p.names[1]}`, pct);
+    byPair.set(`${p.names[1]}|${p.names[0]}`, pct);
+  }
+  const matrixCells = justiceNames.map((r) =>
+    justiceNames.map((c) => (r === c ? null : (byPair.get(`${r}|${c}`) ?? null)))
+  );
   return [
     {
       id: 'justice-agreement',
@@ -86,11 +97,24 @@ export function justiceAgreementTable(cases: SourceRow[], votes: SourceRow[]): D
       subtitle: `When the Court split in the ${term} term, ${describeTied(most)} of cases. ${describeTied(least)}. Counts the ${splitCases.toLocaleString('en-US')} decisions with at least one dissent.`,
       sourceTable: 'scdb_justice_votes',
       totalMatches: pairs.length,
-      visual: rankedBars(
-        'Share of split decisions on the same side, for the pairs at each end',
-        charted.map((p) => ({ id: p.names.join('-'), label: describe(p), value: percent(p), valueLabel: `${percent(p)}%` })),
-        { fullBar: 100 }
-      ),
+      visual: {
+        kind: 'ranked-bar' as const,
+        items: charted.map((p) => ({ id: p.names.join('-'), label: describe(p), value: percent(p), valueLabel: `${percent(p)}%` })),
+        fullBar: 100,
+        legend: [{ label: 'Share of split decisions on the same side, for the pairs at each end', color: 'var(--color-chart-1)' }],
+        ...(omittedCount > 0
+          ? {
+              dividerAfterIndex: CHARTED_AT_EACH_END - 1,
+              dividerLabel: `${omittedCount.toLocaleString('en-US')} middle ${omittedCount === 1 ? 'pair' : 'pairs'} omitted (switch to matrix or table for all ${pairs.length})`,
+            }
+          : {}),
+        matrix: {
+          labels: justiceNames,
+          cells: matrixCells,
+          caption: `Share of ${term} term split decisions where each pair of justices voted on the same side`,
+          note: `Includes ${splitCases.toLocaleString('en-US')} non-unanimous decisions; cells marked n/a have fewer than ${MIN_SHARED_CASES} shared split votes.`,
+        },
+      },
       columns: [
         { key: 'pair', label: 'Justices' },
         { key: 'share', label: 'Same side', align: 'right', mono: true },

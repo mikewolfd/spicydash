@@ -126,10 +126,60 @@ describe('OIRA agencies', () => {
     assert.equal(key('BTS', 'Directorate of Border and Transportation Security'), undefined);
   });
 
-  it('shows the review status, and tells a same-day review from an open one', () => {
-    const review = (title: string, review_status: string, review_days: number | null) => ({ title, review_status, review_days, agency_name: 'Forest Service', received_date: '2026-12-01' });
-    const rows = transformOiraReviewExplorerRows([review('A', 'Under Review', null), review('B', 'Concluded', 0)], agencies);
-    assert.deepEqual(rows.map((r) => [r.cells.status, r.cells.days]), [['Under Review', 'Still open'], ['Concluded', '0']]);
+  it('shows the review status, computes elapsed open days with numeric sort, and filters by status and stage', () => {
+    const review = (
+      title: string,
+      review_status: string,
+      review_days: number | null,
+      received_date: string,
+      stage = 'Final Rule'
+    ) => ({
+      title, review_status, review_days, stage, agency_name: 'Forest Service', received_date,
+    });
+    const rows = transformOiraReviewExplorerRows(
+      [
+        review('Open 14d', 'Under Review', null, '2026-12-01', 'Proposed Rule'),
+        review('Open 120d', 'Under Review', null, '2026-08-17', 'Final Rule'),
+        review('Open undated', 'Under Review', null, '', 'Final Rule'),
+        review('Same day', 'Concluded', 0, '2026-12-10', 'Final Rule'),
+        review('Finished 9d', 'Concluded', 9, '2026-11-20', 'Final Rule'),
+      ],
+      agencies,
+      '2026-12-15'
+    );
+    const byTitle = new Map(rows.map((r) => [r.cells.title, r]));
+    assert.deepEqual(
+      [byTitle.get('Open 14d')?.cells.days, byTitle.get('Open 14d')?.sortValues?.days],
+      ['14 (open)', 14]
+    );
+    assert.deepEqual(
+      [byTitle.get('Open 120d')?.cells.days, byTitle.get('Open 120d')?.sortValues?.days],
+      ['120 (open)', 120]
+    );
+    assert.deepEqual(
+      [byTitle.get('Open undated')?.cells.days, byTitle.get('Open undated')?.sortValues?.days],
+      ['Still open', '']
+    );
+    assert.deepEqual(
+      [byTitle.get('Same day')?.cells.days, byTitle.get('Same day')?.sortValues?.days],
+      ['0', 0]
+    );
+    assert.deepEqual(
+      filterSortPaginateExplorerRows(rows, { sort: 'days', dir: 'desc' }).pageRows.map((r) => r.cells.title),
+      ['Open 120d', 'Open 14d', 'Finished 9d', 'Same day', 'Open undated']
+    );
+    assert.deepEqual(
+      filterSortPaginateExplorerRows(rows, { sort: 'days', dir: 'asc' }).pageRows.map((r) => r.cells.title),
+      ['Same day', 'Finished 9d', 'Open 14d', 'Open 120d', 'Open undated']
+    );
+    assert.deepEqual(
+      filterSortPaginateExplorerRows(rows, { filter: 'Status: Under Review' }).pageRows.map((r) => r.cells.title),
+      ['Open 14d', 'Open 120d', 'Open undated']
+    );
+    assert.deepEqual(
+      filterSortPaginateExplorerRows(rows, { filter: 'Stage: Proposed Rule' }).pageRows.map((r) => r.cells.title),
+      ['Open 14d']
+    );
   });
 });
 
@@ -161,6 +211,16 @@ describe('relationship tables', () => {
     assert.equal(rows[0].cells.role, 'Not reported');
   });
 
+  it('joins registered lobbying firm names and links onto former federal officials', () => {
+    const former = edge({ relationshipType: 'former_official_of', subjectId: 'person:f1', objectId: 'org:hhs', objectLabel: 'HHS', validFrom: '2024-01-15' });
+    const firmsByPerson = new Map([
+      ['person:f1', [{ id: 'org:firm1', name: 'Acme Lobbying LLP' }, { id: 'org:firm2', name: 'Beacon Advisors' }, { id: 'org:firm3', name: 'Third Firm' }]],
+    ]);
+    const rows = transformRevolvingDoorExplorerRows([former], 'former', undefined, new Map(), firmsByPerson);
+    assert.equal(rows[0].cells.firm, 'Acme Lobbying LLP; Beacon Advisors (+1 more)');
+    assert.deepEqual(rows[0].cellDestinations?.firm, { kind: 'archetype', archetype: 'corporate-family', key: 'org:firm1' });
+  });
+
   it('shows what each source says about a disputed link, and only disputed links', () => {
     const disputed = edge({ relationshipType: 'principal_campaign_committee', conflict: true });
     const period = (asserted_by: string, through: string) => ({
@@ -170,6 +230,8 @@ describe('relationship tables', () => {
     const statements = groupSourceStatements([period('fec:committee-master', '2020-12-31'), period('fec:candidate-master', '2024-12-31')]);
     const rows = transformSourceConflictRows([disputed, edge({ relationshipType: 'former_official_of', subjectId: 'person:9' })], statements);
     assert.equal(rows.length, 1);
-    assert.equal(rows[0].cells.sources, 'FEC candidate file: 2009 to 2024; FEC committee file: 2009 to 2020');
+    assert.equal(rows[0].cells.sourceA, 'FEC candidate file: 2009 to 2024');
+    assert.equal(rows[0].cells.sourceB, 'FEC committee file: 2009 to 2020');
+    assert.equal(rows[0].cells.diff, 'End date differs (2024 vs 2020)');
   });
 });

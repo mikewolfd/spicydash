@@ -9,6 +9,7 @@ import {
   triggerFileDownload,
 } from '../../utils/downloadFile';
 import {
+  copyLabelForTab,
   formatPreviewCellValue,
   formatPreviewColumnHeading,
   partitionPreviewColumns,
@@ -149,7 +150,7 @@ export function DrawerOutputPanel({
         ) : (
           <CopyButton
             text={activeCode}
-            label="Copy query"
+            label={copyLabelForTab(effectiveToolTab)}
             copiedLabel="Copied"
             errorLabel="Copy failed"
             size="compact"

@@ -161,27 +161,82 @@ describe('TermDef and GlossaryText', () => {
     assert.ok(!queryByRole('region'));
   });
 
-  it('explains the label of a tile without following the tile', async () => {
+  it('keeps KPI labels free of glossary underlines while explaining body prose notes without following the tile', async () => {
     const { fireEvent, render } = await import('@testing-library/react');
     let jumps = 0;
-    const { getByRole } = render(
-      <StatTile label="2025 in-house expenses" value="$3.30B" href="#/x" onClick={() => { jumps += 1; }} />
+    const { getByRole, queryByRole } = render(
+      <StatTile
+        label="2025 in-house expenses"
+        value="-$3.30B"
+        sublabel="Includes in-house expenses reported quarterly."
+        href="#/x"
+        onClick={() => { jumps += 1; }}
+      />
     );
+    // Label itself has no nested glossary button; typographic minus is rendered visually.
+    assert.ok(document.body.textContent?.includes('−$3.30B'));
     fireEvent.click(getByRole('button', { name: /^in-house expenses:/ }));
     assert.match(getByRole('region').textContent ?? '', /its own lobbying/);
     assert.equal(jumps, 0);
-    const link = getByRole('link', { name: '2025 in-house expenses: $3.30B' });
+    fireEvent.click(getByRole('button', { name: /Close definition of/ }));
+    assert.ok(queryByRole('region') === null);
+    const link = getByRole('link', { name: '2025 in-house expenses: −$3.30B' });
     assert.ok(!link.querySelector('button'));
     fireEvent.click(link);
     assert.equal(jumps, 1);
   });
 
-  it('keeps the open definition on the screen', () => {
+  it('never renders glossary triggers inside h1-h3, buttons, links, role=tab, legends, or footers', async () => {
+    const { render } = await import('@testing-library/react');
+    const { FilterChip } = await import('./FilterChip');
+    const { SectionHeader } = await import('./SectionHeader');
+    const { StatusBadge } = await import('./StatusBadge');
+    const { container } = render(
+      <GlossaryPageProvider>
+        <SectionHeader title="OIRA review of RIN rules" />
+        <h2><GlossaryText text="Medicare Part D FY deficit" as="label" /></h2>
+        <button type="button" role="tab" aria-selected="true">
+          <GlossaryText text="Medicare Part D FY deficit" as="label" />
+        </button>
+        <a href="#/test"><GlossaryText text="Medicare Part D FY deficit" as="label" /></a>
+        <footer><GlossaryText text="Medicare Part D FY deficit" as="label" /></footer>
+        <legend><GlossaryText text="OIRA rules" as="label" /></legend>
+        <FilterChip label="Proposed rules (NPRM)" role="tab" selected onClick={() => undefined} />
+        <StatusBadge tone="neutral">Government body</StatusBadge>
+        <p><GlossaryText text="OIRA reviews rules." /></p>
+      </GlossaryPageProvider>
+    );
+    assert.equal(
+      container.querySelectorAll('h1 [data-glossary-trigger], h2 [data-glossary-trigger], h3 [data-glossary-trigger], button [data-glossary-trigger], a [data-glossary-trigger], [role="tab"] [data-glossary-trigger], [role="button"] [data-glossary-trigger], legend [data-glossary-trigger], footer [data-glossary-trigger]').length,
+      0
+    );
+    assert.equal(container.querySelectorAll('button button, a button, [role="tab"] button').length, 0);
+    // Heading/control above must NOT swallow the claim from the prose mention below.
+    assert.equal(container.querySelectorAll('[data-glossary-trigger="true"]').length, 1);
+  });
+
+  it('renders a dismissible bottom sheet on narrow mobile viewports', async () => {
+    installTestDom().happyDOM.setViewport({ width: 390, height: 844 });
+    const { fireEvent, render, screen } = await import('@testing-library/react');
+    render(
+      <GlossaryPageProvider>
+        <p>Reviewed by <TermDef term="OIRA" />.</p>
+      </GlossaryPageProvider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: /OIRA/ }));
+    assert.ok(screen.getByTestId('glossary-bottom-sheet'));
+    assert.ok(screen.getByRole('dialog', { name: /Definition of OIRA/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Close definition of OIRA/ }));
+    assert.ok(screen.queryByTestId('glossary-bottom-sheet') === null);
+    installTestDom().happyDOM.setViewport({ width: 1024, height: 768 });
+  });
+
+  it('keeps the open definition on the screen with offset(8), flip(), and shift(16)', () => {
     const panel = { width: 256, height: 100 };
     const phone = { width: 390, height: 800 };
-    assert.deepEqual(placePanel({ left: 330, top: 80, bottom: 100 }, panel, phone), { left: 126, top: 106 });
-    assert.deepEqual(placePanel({ left: 24, top: 80, bottom: 100 }, panel, phone), { left: 24, top: 106 });
-    // No room below, so it goes above the word
-    assert.deepEqual(placePanel({ left: 24, top: 760, bottom: 780 }, panel, phone), { left: 24, top: 654 });
+    assert.deepEqual(placePanel({ left: 330, top: 80, bottom: 100 }, panel, phone), { left: 118, top: 108 });
+    assert.deepEqual(placePanel({ left: 24, top: 80, bottom: 100 }, panel, phone), { left: 16, top: 108 });
+    // No room below, so it flips above the word with 8px offset
+    assert.deepEqual(placePanel({ left: 24, top: 760, bottom: 780 }, panel, phone), { left: 16, top: 652 });
   });
 });

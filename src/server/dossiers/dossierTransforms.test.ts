@@ -111,8 +111,8 @@ test('transformMemberOfCongressDossier joins terms, bills, and scorecard ratings
   );
   assert.equal(dossier.key, 'P000197');
   assert.equal(dossier.tables.length, 3);
-  assert.equal(dossier.tables[0].id, 'member-terms');
-  assert.equal(dossier.tables[1].id, 'member-sponsored-bills');
+  assert.equal(dossier.tables[0].id, 'member-sponsored-bills');
+  assert.equal(dossier.tables[1].id, 'member-terms');
   assert.equal(dossier.tables[2].id, 'member-scorecards');
 });
 

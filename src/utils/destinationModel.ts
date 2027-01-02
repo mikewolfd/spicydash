@@ -28,6 +28,7 @@ export type ParsedAppRoute =
       kind: 'entities';
       tab: EntitiesTab;
       entityId?: string;
+      query?: string;
       src?: string;
       dst?: string;
     }
@@ -49,6 +50,7 @@ export type ParsedAppRoute =
   | { kind: 'report'; from?: string; idea?: boolean }
   | { kind: 'sources' }
   | { kind: 'source'; sourceId: string }
+  | { kind: 'watch'; watchKind: 'agency' | 'sector'; slug: string }
   /** Every record of one type. */
   | { kind: 'records'; archetype: EntityArchetypeId }
   | {
@@ -169,9 +171,13 @@ export function buildAppRouteHash(route: ParsedAppRoute): string {
         return qs ? `#/entities/six-degrees?${qs}` : '#/entities/six-degrees';
       }
       if (route.tab === 'power-diff') return '#/entities/power-diff';
-      return route.entityId?.trim()
-        ? `#/entities/${encodeURIComponent(route.entityId.trim())}`
-        : '#/entities';
+      if (route.entityId?.trim()) {
+        return `#/entities/${encodeURIComponent(route.entityId.trim())}`;
+      }
+      if (route.query?.trim()) {
+        return `#/entities?${new URLSearchParams({ q: route.query.trim() }).toString()}`;
+      }
+      return '#/entities';
     }
     case 'topics':
       return '#/topics';
@@ -212,6 +218,10 @@ export function buildAppRouteHash(route: ParsedAppRoute): string {
       return '#/sources';
     case 'source':
       return `#/source/${encodeURIComponent(route.sourceId)}`;
+    case 'watch':
+      return route.watchKind === 'agency'
+        ? `#/agency/${encodeURIComponent(route.slug)}/watch`
+        : `#/sector/${encodeURIComponent(route.slug)}`;
     case 'records':
       return recordTypeHref(route.archetype);
     case 'archetype': {
@@ -272,7 +282,7 @@ function parseHomeRoute(params: URLSearchParams): ParsedAppRoute {
     kind: 'home',
     ...definedOnly({
       allDashboards: params.get('allDashboards') === '1' || undefined,
-      section: params.get('section') === 'dashboards' ? 'dashboards' : undefined,
+      section: params.get('section') === 'dashboards' ? ('dashboards' as const) : undefined,
     }),
   };
 }
@@ -350,7 +360,10 @@ function parseEntitiesRoute(segments: string[], params: URLSearchParams): Parsed
     return {
       kind: 'entities',
       tab: 'dossier',
-      ...definedOnly({ entityId: readTextParam(params, 'id', 120) }),
+      ...definedOnly({
+        entityId: readTextParam(params, 'id', 120),
+        query: readTextParam(params, 'q', 160),
+      }),
     };
   }
   if (segments.length !== 2) return null;
@@ -412,7 +425,8 @@ function parseRoutePath(segments: string[], params: URLSearchParams): ParsedAppR
       return isIndexPage ? { kind: 'dashboards', ...(groupId ? { groupId } : {}) } : null;
     }
     case 'entities':
-      return parseEntitiesRoute(segments, params);
+    case 'connections':
+      return parseEntitiesRoute(['entities', ...segments.slice(1)], params);
     case 'topics':
       return isIndexPage ? { kind: 'topics' } : null;
     case 'activity':
@@ -439,6 +453,18 @@ function parseRoutePath(segments: string[], params: URLSearchParams): ParsedAppR
     case 'source': {
       const sourceId = decodeSegment(segments[1] ?? '')?.trim();
       return sourceId ? { kind: 'source', sourceId } : null;
+    }
+    case 'agency': {
+      const slug = decodeSegment(segments[1] ?? '')?.trim();
+      return segments.length === 3 && segments[2] === 'watch' && slug
+        ? { kind: 'watch', watchKind: 'agency', slug }
+        : null;
+    }
+    case 'sector': {
+      const slug = decodeSegment(segments[1] ?? '')?.trim();
+      return segments.length === 2 && slug
+        ? { kind: 'watch', watchKind: 'sector', slug }
+        : null;
     }
     case 'records': {
       const type = decodeSegment(segments[1] ?? '')?.trim() ?? '';

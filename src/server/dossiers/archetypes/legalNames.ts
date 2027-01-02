@@ -40,3 +40,33 @@ export function nameWithoutLegalForm(normalizedName: string): string {
   while (end > 1 && LEGAL_FORM_ENDINGS.has(words[end - 1])) end--;
   return words.slice(0, end).join(' ');
 }
+
+/** Statutory/GSE and verified former-name equivalence groups for lobbying & corporate dossier lookups. */
+const STATUTORY_ALIAS_GROUPS: readonly (readonly string[])[] = [
+  ['fannie mae', 'federal national mortgage association', 'fnma'],
+  ['freddie mac', 'federal home loan mortgage corporation', 'fhlmc'],
+  ['netchoice', 'net choice'],
+];
+
+/** Canonical normalized alias equivalents (including the input itself). */
+export function equivalentLegalNames(normalizedName: string): string[] {
+  const stem = nameWithoutLegalForm(normalizedName);
+  const group = STATUTORY_ALIAS_GROUPS.find(
+    (entries) => entries.includes(normalizedName) || entries.includes(stem)
+  );
+  if (!group) return [normalizedName];
+  return [...new Set([normalizedName, ...group])];
+}
+
+/** Statutory conservatorship context shown on GSE profiles (Fannie Mae / Freddie Mac). */
+export function gseConservatorshipNotice(name: string): string | null {
+  const norm = normalizeLegalName(name);
+  const stem = nameWithoutLegalForm(norm);
+  if (['fannie mae', 'federal national mortgage association', 'fnma'].includes(stem)) {
+    return 'Under Federal Housing Finance Agency (FHFA) conservatorship since September 6, 2008, with a Treasury Senior Preferred Stock Purchase Agreement (PSPA).';
+  }
+  if (['freddie mac', 'federal home loan mortgage corporation', 'fhlmc'].includes(stem)) {
+    return 'Under Federal Housing Finance Agency (FHFA) conservatorship since September 6, 2008, with a Treasury Senior Preferred Stock Purchase Agreement (PSPA).';
+  }
+  return null;
+}

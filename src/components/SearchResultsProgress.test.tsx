@@ -124,37 +124,72 @@ describe('Progressive results and editions', () => {
       },
     });
     provideSearchEngine(async () => engine);
+    // Pinning activates when the reader has scrolled down so top-of-page results auto-merge without manual clicks.
+    Object.defineProperty(window, 'scrollY', { value: 400, configurable: true });
+    try {
+      const screen = await renderResults('CMS-2442-F');
+      await screen.findByText('Home care table entry');
+      const filters = screen.getByRole('group', { name: 'Filter matching records by type' });
+      assert.equal(filters.querySelectorAll('button').length, 2);
+      assert.ok(screen.getByText('Searching more public records…'));
+      assert.ok(!screen.queryByText(/could not finish|incomplete|ran out of time/i));
+      assert.ok(!screen.queryByRole('button', { name: 'Try again' }));
+      assert.ok(!fetches.length);
+      release(Response.json({ rows: [
+        { key: '2024-08363', title: 'Native home care rule', dataset: 'federal-register', rank: rank(1, 'sparse', 0.7) },
+        { key: '2024-20111', title: 'Final notice', dataset: 'federal-register', rank: rank(0, 'exact', 0.4) },
+        { key: '2023-20111', title: 'Earlier notice', dataset: 'federal-register', rank: rank(0, 'sparse', 0.8) },
+        { key: '119-hr-42', title: 'Background material', dataset: 'bills', rank: rank(2, 'passage', 0.8) },
+      ] }));
+      const update = await screen.findByRole('button', { name: '2 new matches — Update' });
+      assert.ok(screen.getByText(/could not finish/));
+      assert.ok(!screen.queryByText('Searching more public records…'));
+      assert.ok(!screen.queryByText('Home care table entry'));
+      assert.ok(!screen.queryByText('Final notice'));
+      assert.ok(screen.getByText('+4 related editions'));
+      assert.ok(screen.getByText(/Attribution group 9/));
+      assert.ok(screen.getByText('Background material'));
+      assert.equal(filters.querySelectorAll('button').length, 3);
+      const top = () => document.querySelector('main a[data-record-class]')?.getAttribute('href');
+      assert.equal(top(), '#/entity/federal-rule/2024-08363');
+      assert.equal(fetches.filter((path) => path === '/api/graph').length, 0);
+      fireEvent.click(update);
+      await screen.findByText('Final notice');
+      assert.equal(top(), '#/entity/federal-rule/2024-20111');
+      assert.ok(!screen.queryByRole('button', { name: /new matches/ }));
+      await waitFor(() => assert.equal(fetches.filter((path) => path === '/api/graph').length, 1));
+      assert.equal(fetches.filter((path) => path === '/api/resolve').length, 0);
+    } finally {
+      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+    }
+  });
+
+  it('auto-merges late hits without an Update banner when at top of page (scrollY = 0)', async () => {
+    const rank = (tier: number, plane: string, score: number) => ({
+      scoreScale: 'calibrated_v1', tier, plane, score, effectiveScore: score,
+    });
+    let release!: (res: Response) => void;
+    const slow = new Promise<Response>((resolve) => { release = resolve; });
+    const engine = createDdkSearchEngine({
+      catalogIds: 'spicyregs,spicygov',
+      fallback: { search: async (query) => searchAnswer({ query }) },
+      fetchImpl: async (input) => {
+        const id = new URL(String(input)).searchParams.get('catalogIds');
+        if (id === 'spicygov') return slow;
+        return Response.json({ rows: [{
+          key: ['2024-08363', '2024-05-10'], title: 'Initial home care entry', dataset: 'federal-register-documents',
+          rank: rank(1, 'sparse', 0.8),
+        }] });
+      },
+    });
+    provideSearchEngine(async () => engine);
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
     const screen = await renderResults('CMS-2442-F');
-    await screen.findByText('Home care table entry');
-    const filters = screen.getByRole('group', { name: 'Filter matching records by type' });
-    assert.equal(filters.querySelectorAll('button').length, 2);
-    assert.ok(screen.getByText('Searching more public records…'));
-    assert.ok(!screen.queryByText(/could not finish|incomplete|ran out of time/i));
-    assert.ok(!screen.queryByRole('button', { name: 'Try again' }));
-    assert.ok(!fetches.length);
+    await screen.findByText('Initial home care entry');
     release(Response.json({ rows: [
-      { key: '2024-08363', title: 'Native home care rule', dataset: 'federal-register', rank: rank(1, 'sparse', 0.7) },
-      { key: '2024-20111', title: 'Final notice', dataset: 'federal-register', rank: rank(0, 'exact', 0.4) },
-      { key: '2023-20111', title: 'Earlier notice', dataset: 'federal-register', rank: rank(0, 'sparse', 0.8) },
-      { key: '119-hr-42', title: 'Background material', dataset: 'bills', rank: rank(2, 'passage', 0.8) },
+      { key: '2024-20111', title: 'Final top notice', dataset: 'federal-register', rank: rank(0, 'exact', 0.9) },
     ] }));
-    const update = await screen.findByRole('button', { name: '2 new matches — Update' });
-    assert.ok(screen.getByText(/could not finish/));
-    assert.ok(!screen.queryByText('Searching more public records…'));
-    assert.ok(!screen.queryByText('Home care table entry'));
-    assert.ok(!screen.queryByText('Final notice'));
-    assert.ok(screen.getByText('+4 related editions'));
-    assert.ok(screen.getByText(/Attribution group 9/));
-    assert.ok(screen.getByText('Background material'));
-    assert.equal(filters.querySelectorAll('button').length, 3);
-    const top = () => document.querySelector('main a[data-record-class]')?.getAttribute('href');
-    assert.equal(top(), '#/entity/federal-rule/2024-08363');
-    assert.equal(fetches.filter((path) => path === '/api/graph').length, 0);
-    fireEvent.click(update);
-    await screen.findByText('Final notice');
-    assert.equal(top(), '#/entity/federal-rule/2024-20111');
-    assert.ok(!screen.queryByRole('button', { name: /new matches/ }));
-    await waitFor(() => assert.equal(fetches.filter((path) => path === '/api/graph').length, 1));
-    assert.equal(fetches.filter((path) => path === '/api/resolve').length, 0);
+    await screen.findByText('Final top notice');
+    assert.ok(!screen.queryByRole('button', { name: /new matches/i }));
   });
 });
