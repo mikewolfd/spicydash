@@ -8,11 +8,13 @@ import { formatExplorerScopeText } from '../../../utils/coverageDisplay';
 import { triggerBlobDownload } from '../../../utils/downloadFile';
 import { formatAllFilterOptionLabel } from '../../../utils/formatters';
 import { classifyFetchError } from '../../../utils/userSafeError';
+import { statutoryNoticeForTable } from '../../../data/complianceNotices';
 import { Button } from '../../ui/Button';
 import { ChipRow } from '../../ui/ChipRow';
 import { ControlRow, SelectField, TextInput } from '../../ui/ControlRow';
 import { FilterChip } from '../../ui/FilterChip';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { StatutoryNotice } from '../../ui/StatutoryNotice';
 import { SortSelect } from '../table/SortSelect';
 
 export interface ExplorerFilterBarProps {
@@ -69,6 +71,7 @@ export function ExplorerFilterBar({
     ? Boolean((data?.query ?? '').trim())
     : hasFiltersActive;
   const activeFilterCount = (hasAppliedQuery ? 1 : 0) + (hasCategoryFilter ? 1 : 0);
+  const statutoryNotice = statutoryNoticeForTable(data?.sourceTable);
 
   async function handleExportCsv() {
     if (exporting) return;
@@ -114,6 +117,8 @@ export function ExplorerFilterBar({
           })}
         </ChipRow>
       )}
+
+      {statutoryNotice && <StatutoryNotice kind={statutoryNotice} compact />}
 
       <form
         onSubmit={(e) => {

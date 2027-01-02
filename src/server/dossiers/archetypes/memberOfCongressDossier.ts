@@ -13,7 +13,12 @@ import { formatRecordDate } from '../../../utils/recordDates.ts';
 import { serviceSpans, yearsServed } from '../../../utils/serviceSpans.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
-import type { LiveArchetypeDossier, RecordOpening, ShowOpening } from '../../../types/entities.ts';
+import type {
+  LiveArchetypeDossier,
+  MemberCampaignSection,
+  RecordOpening,
+  ShowOpening,
+} from '../../../types/entities.ts';
 import type { RollupMode } from '../../../types/navigation.ts';
 import type { DataTableSection, KeyStat } from '../../../types/visualizations.ts';
 import {
@@ -45,6 +50,7 @@ import {
   principalCommitteeIds,
   type MemberCampaignMoney,
 } from './memberCampaignMoney.ts';
+import { resolveCurrentFecCandidateId } from './memberFecId.ts';
 import {
   describeScoreScale,
   readMemberScorecards,
@@ -184,49 +190,6 @@ export function buildMemberDossierTables(
 ): DataTableSection[] {
   const tables: DataTableSection[] = [];
 
-  if (memberTerms.length > 0) {
-    tables.push({
-      id: 'member-terms',
-      title: 'Congressional terms served',
-      subtitle: 'Official chamber, state, district, and party affiliations across congressional sessions.',
-      sourceTable: 'member_terms',
-      columns: [
-        { key: 'chamber', label: 'Chamber' },
-        { key: 'state', label: 'State or district' },
-        { key: 'party', label: 'Party' },
-        { key: 'dates', label: 'Term dates', mono: true },
-      ],
-      rows: memberTerms.slice(0, 60).map((t, idx) => {
-        const seat = describeMemberSeat(s(t.term_state), s(t.term_district));
-        return {
-          id: `term-${idx}`,
-          cells: {
-            chamber:
-              s(t.term_type).toLowerCase() === 'sen'
-                ? 'U.S. Senate'
-                : s(t.term_type).toLowerCase() === 'rep'
-                  ? 'U.S. House'
-                  : s(t.term_type) || 'Congress',
-            state: seat.label || 'Not reported',
-            party: s(t.term_party) || 'Not reported',
-            dates: `${s(t.term_start) ? formatRecordDate(s(t.term_start), 'exact_day') : 'start not reported'} to ${s(t.term_end) ? formatRecordDate(s(t.term_end), 'exact_day') : 'present'}`,
-          },
-          sortValues: s(t.term_start) ? { dates: s(t.term_start).slice(0, 10) } : undefined,
-          cellDestinations:
-            seat.districtKey
-              ? {
-                  state: {
-                    kind: 'archetype',
-                    archetype: 'place-district',
-                    key: seat.districtKey,
-                  },
-                }
-              : undefined,
-        };
-      }),
-    });
-  }
-
   if (sponsoredBills.length > 0) {
     tables.push({
       id: 'member-sponsored-bills',
@@ -267,6 +230,49 @@ export function buildMemberDossierTables(
                 title: { kind: 'archetype', archetype: 'bill-diff', key: billId },
               }
             : undefined,
+        };
+      }),
+    });
+  }
+
+  if (memberTerms.length > 0) {
+    tables.push({
+      id: 'member-terms',
+      title: 'Congressional terms served',
+      subtitle: 'Official chamber, state, district, and party affiliations across congressional sessions.',
+      sourceTable: 'member_terms',
+      columns: [
+        { key: 'chamber', label: 'Chamber' },
+        { key: 'state', label: 'State or district' },
+        { key: 'party', label: 'Party' },
+        { key: 'dates', label: 'Term dates', mono: true },
+      ],
+      rows: memberTerms.slice(0, 60).map((t, idx) => {
+        const seat = describeMemberSeat(s(t.term_state), s(t.term_district));
+        return {
+          id: `term-${idx}`,
+          cells: {
+            chamber:
+              s(t.term_type).toLowerCase() === 'sen'
+                ? 'U.S. Senate'
+                : s(t.term_type).toLowerCase() === 'rep'
+                  ? 'U.S. House'
+                  : s(t.term_type) || 'Congress',
+            state: seat.label || 'Not reported',
+            party: s(t.term_party) || 'Not reported',
+            dates: `${s(t.term_start) ? formatRecordDate(s(t.term_start), 'exact_day') : 'start not reported'} to ${s(t.term_end) ? formatRecordDate(s(t.term_end), 'exact_day') : 'present'}`,
+          },
+          sortValues: s(t.term_start) ? { dates: s(t.term_start).slice(0, 10) } : undefined,
+          cellDestinations:
+            seat.districtKey
+              ? {
+                  state: {
+                    kind: 'archetype',
+                    archetype: 'place-district',
+                    key: seat.districtKey,
+                  },
+                }
+              : undefined,
         };
       }),
     });
@@ -454,7 +460,37 @@ export function transformMemberOfCongressDossier(
   for (const trade of trades) {
     if (trade.table) tables.push(trade.table);
   }
-  tables.push(...campaignMoney.tables);
+  const latestTerm = memberTerms[0];
+  const rawFecIds = Array.isArray(matched.fec_ids) ? matched.fec_ids.map((id) => s(id)).filter(Boolean) : [];
+  const resolvedFec = resolveCurrentFecCandidateId({
+    fecIds: rawFecIds,
+    chamber: s(latestTerm?.term_type || matched.current_term_type),
+    state: s(latestTerm?.term_state || matched.current_term_state),
+    candidateHistoryRows: campaignMoney.candidateRows,
+  });
+  const campaignDdkTables =
+    campaignMoney.tables.length > 0 || resolvedFec.currentCandidateId
+      ? [
+          ...(resolvedFec.currentCandidateId
+            ? [{ tableName: 'fec_candidate_history', plainRole: 'FEC candidate registrations and principal committees' }]
+            : []),
+          ...(campaignMoney.tables.length > 0
+            ? [{ tableName: 'fec_financial_profiles', plainRole: 'Campaign money by committee and election cycle' }]
+            : []),
+        ]
+      : [];
+  const campaignSection: MemberCampaignSection | undefined =
+    resolvedFec.currentCandidateId || campaignMoney.tables.length > 0 || campaignMoney.stats.length > 0
+      ? {
+          candidateId: resolvedFec.currentCandidateId,
+          priorCandidateIds: resolvedFec.priorCandidateIds,
+          candidateUrl: resolvedFec.candidateUrl,
+          isPriorOffice: resolvedFec.isPriorOffice,
+          stats: campaignMoney.stats,
+          tables: campaignMoney.tables,
+          ddkTables: campaignDdkTables,
+        }
+      : undefined;
   const termCount = memberTerms.length;
   const bioguideUrl = `https://bioguide.congress.gov/search/bio/${encodeURIComponent(bioguideId)}`;
 
@@ -474,24 +510,22 @@ export function transformMemberOfCongressDossier(
         ? `has ${termCount} ${termCount === 1 ? 'term' : 'terms'} in Congress on record (${serviceSpan}).`
         : 'is listed in the directory of members of Congress.'
     }`,
-    whyItMatters: 'Brings together a member’s terms, sponsored bills, scorecards and stock trade reports.',
+    whyItMatters: 'Brings together a member’s voting record, sponsored bills, terms, scorecards and stock trade reports.',
     externalLinks: [
       { label: 'Congress.gov member profile', url: congressUrl },
       { label: 'Bioguide directory', url: bioguideUrl },
     ],
-    stats: [
-      ...buildMemberStats({
-        memberTerms,
-        serviceSpan,
-        sponsoredBills,
-        billsCoverage,
-        scorecards,
-        trades,
-      }),
-      ...campaignMoney.stats,
-    ],
+    stats: buildMemberStats({
+      memberTerms,
+      serviceSpan,
+      sponsoredBills,
+      billsCoverage,
+      scorecards,
+      trades,
+    }),
     relationships: [],
     tables,
+    ...(campaignSection ? { campaignSection } : {}),
     ddkTables: [
       {
         tableName: 'members',
@@ -508,9 +542,6 @@ export function transformMemberOfCongressDossier(
         plainRole: 'Bills and resolutions sponsored in Congress',
         filterHint: `sponsor_bioguide_id = '${bioguideId}'`,
       },
-      ...(campaignMoney.tables.length > 0
-        ? [{ tableName: 'fec_financial_profiles', plainRole: 'Campaign money by committee and election cycle' }]
-        : []),
     ],
   };
 }
@@ -591,7 +622,9 @@ async function readMembersForKey(key: string): Promise<RawDossierRow[]> {
   return found.rows;
 }
 
-async function loadCampaignMoney(rawFecIds: unknown): Promise<MemberCampaignMoney> {
+async function loadCampaignMoney(
+  rawFecIds: unknown
+): Promise<MemberCampaignMoney & { candidateRows?: RawDossierRow[] }> {
   const fecIds = Array.isArray(rawFecIds) ? rawFecIds.map((id) => s(id)).filter(Boolean) : [];
   if (fecIds.length === 0) return { tables: [], stats: [] };
   const candidates = await readRowsForKeys(
@@ -602,9 +635,12 @@ async function loadCampaignMoney(rawFecIds: unknown): Promise<MemberCampaignMone
     'The candidate filings could not be read right now.'
   );
   const committeeIds = principalCommitteeIds(candidates.rows);
-  if (committeeIds.length === 0) return { tables: [], stats: [] };
+  if (committeeIds.length === 0) return { tables: [], stats: [], candidateRows: candidates.rows };
   const profiles = await readFecProfiles(committeeIds);
-  return buildMemberCampaignMoney(profiles.rows, profiles.coverage);
+  return {
+    ...buildMemberCampaignMoney(profiles.rows, profiles.coverage),
+    candidateRows: candidates.rows,
+  };
 }
 
 export async function buildMemberOfCongressDossier(

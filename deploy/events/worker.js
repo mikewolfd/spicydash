@@ -346,21 +346,8 @@ export function normalizeEvent(raw, site, colo = '') {
   const referrerKind = sanitizeText(raw.referrer_kind, 64);
   const safeColo = sanitizeColo(colo);
 
-  const isRefspecRead =
-    site === 'refspec' &&
-    (actionName.toLowerCase() === 'read_passage' ||
-      /^\/?(?:#\/)?read(?:\/|$)/i.test(routeTemplate));
-
-  let queryNorm = '';
-  if (event === 'search' && !isRefspecRead) {
-    const rawQuery =
-      typeof raw.query_norm === 'string'
-        ? raw.query_norm
-        : typeof raw.query === 'string'
-          ? raw.query
-          : '';
-    queryNorm = scrubQuery(rawQuery);
-  }
+  // Zero-search-logging guarantee (ss-wubw Option A): never store user search query text.
+  const queryNorm = '';
 
   const latencyMs = clampNonNegative(raw.latency_ms, 0);
   const resultCount = RESULT_COUNT_EVENT_SET.has(event)

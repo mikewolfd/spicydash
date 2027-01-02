@@ -256,7 +256,7 @@ function buildTradeTable(
     id: isHouse ? 'member-house-trades' : 'member-senate-trades',
     title: isHouse ? 'Stock trades reported to the House' : 'Stock trades reported to the Senate',
     subtitle:
-      'Trades by the member or their family, from the reports the STOCK Act requires. Amounts are ranges because the form asks for a range.',
+      'Trades by the member or their family, from reports required under the STOCK Act (5 U.S.C. § 13107(c)). Amounts are ranges because the form asks for a range.',
     sourceTable: isHouse ? 'house_disclosure_transactions' : 'senate_disclosure_transactions',
     totalMatches: trades.length,
     scopeNote,

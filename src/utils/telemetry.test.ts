@@ -274,7 +274,7 @@ describe('search_id correlation and flush-on-click', () => {
 
     assert.equal(sent.length, 2);
     assert.equal(sent[0].payload.event, 'search');
-    assert.equal(sent[0].payload.query_norm, 'epa');
+    assert.equal(sent[0].payload.query_norm, undefined);
     assert.equal(sent[0].payload.search_id, searchId);
     assert.equal(sent[0].payload.result_count, 14);
     assert.equal(sent[0].payload.latency_ms, 85);

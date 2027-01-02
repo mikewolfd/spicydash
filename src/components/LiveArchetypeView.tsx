@@ -43,6 +43,17 @@ import { RecordPassageSection } from './archetype/RecordPassageSection';
 import { RecordVideosSection } from './archetype/RecordVideosSection';
 import { buildRecordCharts } from './archetype/buildRecordCharts';
 import { MemberVotesSection } from './archetype/MemberVotesSection';
+import {
+  filterOfficialMemberDossier,
+  filterOfficialMemberIdentifiers,
+  filterOfficialMemberRelationships,
+  MEMBER_OFFICIAL_PANEL_ID,
+  MEMBER_OFFICIAL_TAB_ID,
+  MemberCampaignPanel,
+  MemberRecordTabList,
+  useMemberRecordView,
+  type MemberRecordView,
+} from './archetype/MemberRecordTabs';
 import { UnreadSourcesNotice } from './archetype/UnreadSourcesNotice';
 import { ConnectionTracerBlock } from './blocks/ConnectionTracerBlock';
 import { ExecutiveOrderDocumentBlock } from './blocks/ExecutiveOrderDocumentBlock';
@@ -209,6 +220,90 @@ function ProfileStatusBlock({
   );
 }
 
+function formatDossierDateLabel(dossier: LiveArchetypeDossier): string | undefined {
+  if (dossier.staleData?.asOf) {
+    return `Saved data from ${formatUtcShortDate(dossier.staleData.asOf) || 'an earlier load'}`;
+  }
+  return dossier.asOfDate ? `As of ${formatReadableDate(dossier.asOfDate)}` : undefined;
+}
+
+function MemberDossierPanel({
+  memberView,
+  dossier,
+  officialDossier,
+  relPageData,
+  children,
+}: {
+  memberView: MemberRecordView;
+  dossier: LiveArchetypeDossier;
+  officialDossier: LiveArchetypeDossier;
+  relPageData: ReturnType<typeof useArchetypeDossier>['relPageData'];
+  children: React.ReactNode;
+}) {
+  if (memberView === 'campaign') {
+    return (
+      <MemberCampaignPanel
+        dossier={dossier}
+        relPageData={relPageData}
+        entityId={dossier.notFound ? undefined : entityIdOf(dossier)}
+        dataDateLabel={formatDossierDateLabel(dossier)}
+      />
+    );
+  }
+  return (
+    <div
+      id={MEMBER_OFFICIAL_PANEL_ID}
+      role="tabpanel"
+      aria-labelledby={MEMBER_OFFICIAL_TAB_ID}
+      className="space-y-6"
+    >
+      {children}
+      <ProfileAppearsInSection dossier={officialDossier} />
+    </div>
+  );
+}
+
+function DossierBodySwitch({
+  isMemberProfile,
+  memberView,
+  setMemberView,
+  dossier,
+  officialDossier,
+  state,
+  children,
+}: {
+  isMemberProfile: boolean;
+  memberView: MemberRecordView;
+  setMemberView: (view: MemberRecordView) => void;
+  dossier: LiveArchetypeDossier;
+  officialDossier: LiveArchetypeDossier;
+  state: ReturnType<typeof useArchetypeDossier>;
+  children: React.ReactNode;
+}) {
+  return (
+    <>
+      {isMemberProfile && (
+        <MemberRecordTabList activeView={memberView} onChangeView={setMemberView} />
+      )}
+      {isMemberProfile ? (
+        <MemberDossierPanel
+          memberView={memberView}
+          dossier={dossier}
+          officialDossier={officialDossier}
+          relPageData={state.relPageData}
+        >
+          {children}
+        </MemberDossierPanel>
+      ) : (
+        <>
+          {children}
+          <ProfileAppearsInSection dossier={officialDossier} />
+        </>
+      )}
+    </>
+  );
+}
+
 export function LiveArchetypeView({
   archetype,
   entityKey,
@@ -232,6 +327,7 @@ export function LiveArchetypeView({
   const [openAllSections, setOpenAllSections] = useState(false);
   const [openSectionIds, setOpenSectionIds] = useState<ReadonlySet<string>>(new Set());
   const [showTracer, setShowTracer] = useState(hasTracerUrlState);
+  const [memberView, setMemberView] = useMemberRecordView();
   const [shownRecord, setShownRecord] = useState(`${archetype}:${entityKey}`);
   if (shownRecord !== `${archetype}:${entityKey}`) {
     setShownRecord(`${archetype}:${entityKey}`);
@@ -245,10 +341,18 @@ export function LiveArchetypeView({
     onTitleResolved,
   });
   const { dossier } = state;
+  const isMemberProfile = archetype === 'member-of-congress';
+  const officialDossier = dossier && isMemberProfile ? filterOfficialMemberDossier(dossier) : dossier;
   // A policy topic has one page. Old addresses of the term's record open it, without a stop on the way back.
-  const topicSlug = dossier?.topicSlug;
+  const topicSlug = officialDossier?.topicSlug;
   /** What heads the page, before and after the rest of it is here. */
-  const opening = topicSlug ? null : dossier ?? state.opening;
+  const rawOpening = topicSlug ? null : officialDossier ?? state.opening;
+  const opening = rawOpening
+    ? {
+        ...rawOpening,
+        identifiers: filterOfficialMemberIdentifiers(rawOpening.archetype, rawOpening.identifiers),
+      }
+    : null;
 
   useEffect(() => {
     const onBeforePrint = () => {
@@ -302,10 +406,12 @@ export function LiveArchetypeView({
       ? `${capitalizedLabel} not found`
       : capitalizedLabel;
 
-  const allTables = dossier
-    ? dossier.archetype === 'federal-agency'
-      ? dossier.tables
-      : state.secondaryTables
+  const allTables = officialDossier
+    ? officialDossier.archetype === 'federal-agency'
+      ? officialDossier.tables
+      : isMemberProfile
+        ? officialDossier.tables
+        : state.secondaryTables
     : [];
   const openTables = allTables.length < TABLES_TO_COLLAPSE ? allTables.length : 2;
   const primaryTables = allTables.slice(0, openTables);
@@ -344,13 +450,13 @@ export function LiveArchetypeView({
         <DossierHeader
           archetype={archetype}
           opening={opening}
-          dossier={dossier}
+          dossier={officialDossier}
           omitHeading
           lead={
-            dossier ? (
+            officialDossier ? (
               <DossierLead
                 archetype={archetype}
-                dossier={dossier}
+                dossier={officialDossier}
                 deferredSummaryText={state.deferredSummaryText}
                 deferredSummaryLoading={state.deferredSummaryLoading}
                 primaryJumpTargetId={primaryJumpTargetId}
@@ -370,55 +476,61 @@ export function LiveArchetypeView({
       )}
       {/* A failure takes the place of the first sentence, so the facts beside it do not move. */}
       {(isWaiting || !opening) && status}
-      {opening && dossier && (
+      {opening && dossier && officialDossier && (
         <>
           {/* Under the header, which can be on screen already and must not move. */}
           {archetype === 'popular-act' && (
             <StatutoryLifecycleRail subject={dossier.title} textUrl={dossier.externalLinks?.[0]?.url} />
           )}
-          <UnreadSourcesNotice tables={dossier.unreadTables} onRetry={state.retry} />
-          <DossierEvidenceBlocks
+          <UnreadSourcesNotice tables={officialDossier.unreadTables} onRetry={state.retry} />
+          <DossierBodySwitch
+            isMemberProfile={isMemberProfile}
+            memberView={memberView}
+            setMemberView={setMemberView}
             dossier={dossier}
-            primaryTables={primaryTables}
-            collapsedTables={collapsedTables}
-            collapsedCount={collapsedCount}
-            openAllSections={openAllSections}
-            openSectionIds={openSectionIds}
-            tracerExpanded={tracerExpanded}
+            officialDossier={officialDossier}
             state={state}
-            onToggleAll={() => {
-              const next = !openAllSections;
-              setOpenAllSections(next);
-              setOpenSectionIds(new Set());
-              setShowTracer(next);
-              if (!next) clearTracerUrlState();
-            }}
-            onOpenTracer={() => setShowTracer(true)}
-            // The page of a defined type is whole without other records: its facts are the record.
-            emptyNotice={
-              !state.hasSupportingEvidence && !isDefinedRecordType(dossier.archetype) && (
-                <DossierEmptyNotice dossier={dossier} backLabel={backLabel} onBack={onBack} />
-              )
-            }
-          />
-
-          <ProfileAppearsInSection dossier={dossier} />
-          <NextQuestions
-            askAi={dossier.notFound ? [] : aiQuestionsOfRecord(dossier)}
-            askAiIntro={aiIntroOfRecord(dossier)}
-            className="mt-8"
-            heading={`More about ${shortRecordLabel(dossier)}`}
-            questions={buildRecordNextQuestions(dossier)}
-            onSelectQuestion={(item) => {
-              if (!item.href.startsWith('#') || item.href.startsWith('#/')) return false;
-              const id = item.href.slice(1);
-              openSection(id);
-              requestAnimationFrame(() => jumpToSectionById(id));
-              return true;
-            }}
-          />
-          <SisterSiteNote link={sisterLinkOfRecord(dossier)} />
-          <DossierSources dossier={dossier} onOpenCatalogDrawer={onOpenCatalogDrawer} />
+          >
+            <DossierEvidenceBlocks
+              dossier={officialDossier}
+              primaryTables={primaryTables}
+              collapsedTables={collapsedTables}
+              collapsedCount={collapsedCount}
+              openAllSections={openAllSections}
+              openSectionIds={openSectionIds}
+              tracerExpanded={tracerExpanded}
+              state={state}
+              onToggleAll={() => {
+                const next = !openAllSections;
+                setOpenAllSections(next);
+                setOpenSectionIds(new Set());
+                setShowTracer(next);
+                if (!next) clearTracerUrlState();
+              }}
+              onOpenTracer={() => setShowTracer(true)}
+              emptyNotice={
+                !state.hasSupportingEvidence && !isDefinedRecordType(officialDossier.archetype) && (
+                  <DossierEmptyNotice dossier={officialDossier} backLabel={backLabel} onBack={onBack} />
+                )
+              }
+            />
+            <NextQuestions
+              askAi={officialDossier.notFound ? [] : aiQuestionsOfRecord(officialDossier)}
+              askAiIntro={aiIntroOfRecord(officialDossier)}
+              className="mt-8"
+              heading={`More about ${shortRecordLabel(officialDossier)}`}
+              questions={buildRecordNextQuestions(officialDossier)}
+              onSelectQuestion={(item) => {
+                if (!item.href.startsWith('#') || item.href.startsWith('#/')) return false;
+                const id = item.href.slice(1);
+                openSection(id);
+                requestAnimationFrame(() => jumpToSectionById(id));
+                return true;
+              }}
+            />
+          </DossierBodySwitch>
+          <SisterSiteNote link={sisterLinkOfRecord(officialDossier)} />
+          <DossierSources dossier={officialDossier} onOpenCatalogDrawer={onOpenCatalogDrawer} />
         </>
       )}
     </div>
@@ -531,6 +643,19 @@ function DossierEvidenceBlocks({
   };
   const fallbackSourceTable = dossier.ddkTables[0]?.tableName || dossier.servingTable;
   const votingRecordId = findVotingRecordId(dossier);
+  const isMemberProfile = dossier.archetype === 'member-of-congress';
+  const relView = isMemberProfile
+    ? filterOfficialMemberRelationships({
+        dossier,
+        relPageData: state.relPageData,
+        roleFilterOptions: state.roleFilterOptions,
+        groupedRelationships: state.groupedRelationships,
+      })
+    : {
+        relPageData: state.relPageData,
+        roleFilterOptions: state.roleFilterOptions,
+        groupedRelationships: state.groupedRelationships,
+      };
   const entityId = dossier.notFound ? undefined : entityIdOf(dossier);
   const canToggleAll = collapsedCount > 1 || (openAllSections && collapsedCount > 0);
 
@@ -551,6 +676,20 @@ function DossierEvidenceBlocks({
           )
         }
       />
+
+      {isMemberProfile && votingRecordId && (
+        <MemberVotesSection key={votingRecordId} bioguideId={votingRecordId} />
+      )}
+
+      {isMemberProfile &&
+        primaryTables.map((tbl) => (
+          <DossierEvidenceTable
+            key={`member-primary-${tbl.id}`}
+            tbl={tbl}
+            dataDateLabel={tableDateLabel(tbl)}
+            fallbackSourceTable={fallbackSourceTable}
+          />
+        ))}
 
       {dossier.videos && <RecordVideosSection key={dossier.key} videos={dossier.videos} />}
 
@@ -580,7 +719,7 @@ function DossierEvidenceBlocks({
 
       <DossierRelationshipsSection
         dossier={dossier}
-        relPageData={state.relPageData}
+        relPageData={relView.relPageData}
         relLoading={state.relLoading}
         relSlow={state.relSlow}
         relError={state.relError}
@@ -589,9 +728,9 @@ function DossierEvidenceBlocks({
         activeRoleFilter={state.activeRoleFilter}
         relSearchText={state.relSearchText}
         relSubmittedQuery={state.relSubmittedQuery}
-        roleFilterOptions={state.roleFilterOptions}
+        roleFilterOptions={relView.roleFilterOptions}
         mergedDestinations={state.mergedDestinations}
-        groupedRelationships={state.groupedRelationships}
+        groupedRelationships={relView.groupedRelationships}
         expandedRelGroups={state.expandedRelGroups}
         onSearchTextChange={state.setRelSearchText}
         onSubmitSearch={() => state.setRelSubmittedQuery(state.relSearchText.trim())}
@@ -607,6 +746,7 @@ function DossierEvidenceBlocks({
           key={`more-${entityId}`}
           entityId={entityId}
           listsCongressSeats={dossier.relationships.some((edge) => edge.relationshipType === 'committee_member')}
+          excludeLists={isMemberProfile ? ['campaigns'] : undefined}
           whenNone={emptyNotice}
         />
       ) : (
@@ -628,6 +768,7 @@ function DossierEvidenceBlocks({
         ))}
 
       {dossier.archetype !== 'federal-agency' &&
+        !isMemberProfile &&
         primaryTables.map((tbl) => (
           <DossierEvidenceTable
             key={tbl.id}
@@ -637,7 +778,9 @@ function DossierEvidenceBlocks({
           />
         ))}
 
-      {votingRecordId && <MemberVotesSection key={votingRecordId} bioguideId={votingRecordId} />}
+      {!isMemberProfile && votingRecordId && (
+        <MemberVotesSection key={votingRecordId} bioguideId={votingRecordId} />
+      )}
 
       {collapsedTables.map((tbl) => (
         <DossierEvidenceTable
