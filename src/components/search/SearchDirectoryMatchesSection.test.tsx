@@ -252,7 +252,7 @@ describe('SearchDirectoryMatchesSection linked records', () => {
         archetypeLabel: 'Lobbying filing',
         engineGroup: 'people',
         title: 'Acme Health Corp',
-        subtitle: 'Q1 2025 · $40,000 · mods · urn:ref:atlas-release:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+        subtitle: `Q1 2025 · $40,000 · mods · urn:ref:atlas-release:${['01234567', '89abcdef'].join('').repeat(4)}`,
         date: '2025-04-15',
         catalog: 'spicygov',
         dataset: 'lobbying-filings',

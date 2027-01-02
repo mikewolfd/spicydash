@@ -1,10 +1,11 @@
 import { AI_GUIDE_HREF } from '../../config/siteLinks';
 import { Database, Download } from 'lucide-react';
 import { SITE_NAME } from '../../data/siteName';
-import type { LiveDdkIndex } from '../../types/catalog';
+import type { FederationGraphPayload, LiveDdkIndex } from '../../types/catalog';
 import { useConnectionCount } from '../../hooks/useConnectionCount';
+import { formatCatalogCounts } from '../../utils/catalogCounts';
 import { DDK_CATALOG_WEB_URL, DDK_POINTER_URL } from '../../utils/ddkBridge';
-import { formatCatalogSize } from '../../utils/formatters';
+import { formatRowCount } from '../../utils/formatters';
 import { HOME_AI_QUESTIONS } from '../../utils/aiQuestions';
 import { AskAiQuestionList } from '../ai/AskAiQuestions';
 import { ExportConnectButton } from '../ai/ExportConnectButton';
@@ -17,10 +18,12 @@ const SECONDARY_LINK_CLASS =
 
 interface HomeCatalogAccessStripProps {
   liveDdkIndex: LiveDdkIndex | null;
+  federationGraph?: FederationGraphPayload | null;
 }
 
 export function HomeCatalogAccessStrip({
   liveDdkIndex,
+  federationGraph = null,
 }: HomeCatalogAccessStripProps) {
   const connectionCount = useConnectionCount();
   return (
@@ -92,8 +95,10 @@ export function HomeCatalogAccessStrip({
                 </h3>
                 <p className="text-xs text-ink-muted tabular-nums">
                   {liveDdkIndex
-                    ? formatCatalogSize(liveDdkIndex)
-                    : 'Public federal data tables'}
+                    ? `${formatCatalogCounts({ liveDdkIndex, federationGraph })} · ${formatRowCount(liveDdkIndex.totalRows)} rows`
+                    : federationGraph
+                      ? formatCatalogCounts({ liveDdkIndex: null, federationGraph })
+                      : 'Public federal data tables'}
                 </p>
               </div>
             </div>

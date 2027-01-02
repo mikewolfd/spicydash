@@ -13,6 +13,7 @@ import type { InsightDashboard, TopicLens } from '../types/entities';
 import type { DdkTableRef } from '../types/navigation';
 import { getDashboardNextQuestions } from '../utils/dashboardNextQuestions';
 import { recordTypeHref } from '../utils/destinationModel';
+import type { DrawerChartSql } from '../utils/drawerSnippetBuilder';
 import { PageLoadingShell, PageToolbar, type PageSearchProps } from './PageToolbar';
 import { SearchHomeView } from './SearchHomeView';
 import { SisterSiteNote } from './SisterSites';
@@ -87,7 +88,7 @@ export interface AppMainRouterProps {
   data: CivicAppData;
   activeInsight: InsightDashboard | null;
   activeTopic: TopicLens | null;
-  onOpenCatalogDrawer: (tableName?: string, trailId?: string) => void;
+  onOpenCatalogDrawer: (tableName?: string, trailId?: string, chartSql?: DrawerChartSql) => void;
   onOpenArchetypeDrawer: (record: { title: string; ddkTables: DdkTableRef[] }) => void;
 }
 
@@ -358,6 +359,7 @@ function HomeRoute({ router, data }: RouteProps<'home'>) {
       onOpenTopic={router.handleOpenTopic}
       onOpenArchetype={router.handleOpenArchetype}
       liveDdkIndex={data.liveDdkIndex}
+      federationGraph={data.federationGraph}
       insights={data.liveInsights}
       insightsLoading={data.dashboards.loading}
       insightsSlow={data.dashboards.slow}

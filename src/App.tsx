@@ -26,6 +26,7 @@ import {
   type ParsedAppRoute,
 } from './utils/destinationModel';
 import { downloadKeyFigures } from './utils/downloadFile';
+import type { DrawerChartSql } from './utils/drawerSnippetBuilder';
 import { getTrailsForContext } from './utils/precomputedTrails';
 import { trackAction } from './utils/telemetry';
 
@@ -39,6 +40,7 @@ interface EtlDrawerState {
   open: boolean;
   tableName?: string;
   trailId?: string;
+  chartSql?: DrawerChartSql | null;
   record?: { title: string; tables: DdkTableRef[] };
 }
 
@@ -190,13 +192,18 @@ export default function App() {
                 data={data}
                 activeInsight={activeInsight}
                 activeTopic={activeTopic}
-                onOpenCatalogDrawer={(tableName, trailId) => {
+                onOpenCatalogDrawer={(tableName, trailId, chartSql) => {
                   trackAction({
                     surface: 'catalog_drawer',
                     action_name: 'open_drawer',
                     item_id: tableName ?? trailId ?? activeInsight?.id ?? '',
                   });
-                  setEtlDrawer({ open: true, tableName, trailId });
+                  setEtlDrawer({
+                    open: true,
+                    tableName,
+                    trailId,
+                    chartSql: chartSql ?? null,
+                  });
                 }}
                 onOpenArchetypeDrawer={({ title, ddkTables }) => {
                   trackAction({
@@ -223,7 +230,7 @@ export default function App() {
 
         {etlDrawer.open && drawerContext && (
           <ErrorBoundary
-            resetKey={`${etlDrawer.tableName ?? ''}:${etlDrawer.trailId ?? ''}`}
+            resetKey={`${etlDrawer.tableName ?? ''}:${etlDrawer.trailId ?? ''}:${etlDrawer.chartSql?.title ?? ''}`}
             title="Could not open the source data drawer"
             onReset={closeDrawer}
             resetLabel="Close"
@@ -240,6 +247,7 @@ export default function App() {
                 tables={drawerContext.tables}
                 initialTableName={etlDrawer.tableName}
                 initialTrailId={etlDrawer.trailId}
+                chartSql={etlDrawer.chartSql}
                 precomputedTrails={drawerContext.trails}
                 liveDdkIndex={data.liveDdkIndex}
                 liveCatalogGraph={data.liveCatalogGraph}

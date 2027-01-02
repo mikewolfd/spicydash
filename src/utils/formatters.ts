@@ -48,7 +48,7 @@ export function formatTypographicMinus(value: string | number): string {
 
 const HUMAN_DATE_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
-/** Formats ISO dates (`2025-12-03` or `2025-12-03T...`) as `Dec 3, 2025` in UTC without timezone drift. */
+/** Formats ISO dates (`2025-12-03` or `2025-12-03T...`) as `Dec 3, 2025` in UTC with calendar validation and zero timezone drift. */
 export function formatHumanDate(raw: string | null | undefined): string {
   const trimmed = raw?.trim() ?? '';
   if (!trimmed) return '';
@@ -58,7 +58,16 @@ export function formatHumanDate(raw: string | null | undefined): string {
   const monthIdx = Number(match[2]) - 1;
   const day = Number(match[3]);
   const month = HUMAN_DATE_MONTHS[monthIdx];
-  if (!month || day < 1 || day > 31) return trimmed;
+  const date = new Date(Date.UTC(year, monthIdx, day));
+  if (
+    !month ||
+    !Number.isFinite(date.getTime()) ||
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== monthIdx ||
+    date.getUTCDate() !== day
+  ) {
+    return trimmed;
+  }
   return `${month} ${day}, ${year}`;
 }
 

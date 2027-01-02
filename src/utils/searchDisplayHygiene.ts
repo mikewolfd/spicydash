@@ -244,31 +244,7 @@ export function hasQuotedPhrase(query: string): boolean {
   return /"[^"]+"/.test(norm);
 }
 
-/** Formats a raw ISO date (`YYYY-MM-DD`) into human editorial format (`Mar 14, 2026`). */
-export function formatHumanDate(raw: string | null | undefined): string {
-  if (!raw) return '';
-  const trimmed = raw.trim();
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
-  if (!match) return trimmed;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  if (
-    !Number.isFinite(date.getTime()) ||
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  ) {
-    return trimmed;
-  }
-  return date.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-}
+export { formatHumanDate } from './formatters.ts';
 
 /** Drops raw `· 0` / `· 1` / `· 2` array suffixes and humanizes slugs on related-record labels. */
 export function cleanRelatedRecordLabel(raw: string): string {

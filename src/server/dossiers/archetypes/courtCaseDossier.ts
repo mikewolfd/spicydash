@@ -229,7 +229,7 @@ export function transformCourtCaseDossier(
     subtitle: [
       term ? `Supreme Court Term ${term}` : 'U.S. Supreme Court',
       s(matched.us_cite) || s(matched.sct_cite),
-      hasVote ? `Vote ${voteSplit}` : '',
+      hasVote ? `Vote ${voteSplit.replace(/([-\u2013])/g, '\u2060$1\u2060')}` : '',
     ]
       .filter(Boolean)
       .join(' · '),

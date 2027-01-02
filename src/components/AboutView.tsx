@@ -1,6 +1,10 @@
 import { useEffect } from 'react';
 import { AI_GUIDE_HREF } from '../config/siteLinks';
 import { ABOUT_PAGES } from '../data/aboutPages';
+import {
+  PUBLIC_ACCESS_GUARANTEE,
+  ZERO_SEARCH_LOGGING_GUARANTEE,
+} from '../data/complianceNotices';
 import { jumpToSectionById } from '../utils/destinationModel';
 import {
   CONSULTING_CONTACT_URL,
@@ -139,18 +143,17 @@ export function AboutView({
         className="scroll-mt-24 max-w-3xl space-y-3 text-sm sm:text-base text-ink-secondary leading-relaxed"
       >
         <h2 id="privacy-heading" className="font-editorial font-normal text-xl sm:text-2xl text-ink">
-          Zero-login access, privacy &amp; gift-rule clarity
+          {PUBLIC_ACCESS_GUARANTEE.heading}, privacy &amp; gift-rule clarity
         </h2>
         <p>
-          {SITE_NAME} is free and identical for every member of the public — no login, paywall,
-          custom congressional tier, or preferential access (consistent with House Rule XXV, Senate
-          Rule XXXV, and 5 CFR 2635.203 public-availability standards).
+          {PUBLIC_ACCESS_GUARANTEE.body}{' '}
+          <span className="text-ink-muted">({PUBLIC_ACCESS_GUARANTEE.citation})</span>
         </p>
         <p>
-          <strong className="font-semibold text-ink">Zero search-query logging:</strong> We do not
-          set tracking cookies, log IP addresses, or transmit your search terms. Aggregate anonymous
-          telemetry records only non-identifying operational metrics (counts, status, latency, and
-          route family).
+          <strong className="font-semibold text-ink">
+            {ZERO_SEARCH_LOGGING_GUARANTEE.heading}:
+          </strong>{' '}
+          {ZERO_SEARCH_LOGGING_GUARANTEE.body}
         </p>
       </section>
 

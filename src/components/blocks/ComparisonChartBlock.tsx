@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ExplorerRequest } from '../../types/navigation';
 import type { ComparisonChartSection } from '../../types/visualizations';
+import type { DrawerChartSql } from '../../utils/drawerSnippetBuilder';
 import { formatSourceAttributionLine } from '../../utils/homepageFormatting';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -18,7 +19,7 @@ interface ComparisonChartBlockProps {
   dataDateLabel?: string;
   fallbackSourceTable?: string;
   onOpenRecordId?: (recordId: string) => void;
-  onOpenCatalogTable?: (tableName: string) => void;
+  onOpenCatalogTable?: (tableName: string, chartSql?: DrawerChartSql) => void;
   /** Applies an exact filter that the server attached to a bar. */
   onExploreFilter?: (filter: Partial<ExplorerRequest>) => void;
 }
@@ -67,7 +68,18 @@ export function ComparisonChartBlock({
             <Button
               variant="ghost"
               size="compact"
-              onClick={() => onOpenCatalogTable(displayChart.sourceTable!)}
+              onClick={() =>
+                onOpenCatalogTable(
+                  displayChart.sourceTable!,
+                  displayChart.reproduceSql?.trim()
+                    ? {
+                        title: displayChart.title,
+                        sql: displayChart.reproduceSql,
+                        note: displayChart.sqlNote,
+                      }
+                    : undefined
+                )
+              }
             >
               <span>View source data →</span>
             </Button>
