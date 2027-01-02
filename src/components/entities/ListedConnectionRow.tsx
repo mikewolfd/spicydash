@@ -6,7 +6,10 @@ import {
   formatEntityRelLabel,
   formatEntitySource,
 } from '../../utils/entities/format.ts';
+import { StatusBadge } from '../ui/StatusBadge.tsx';
 import { ConnectionBadges, ConnectionRow } from './ConnectionRow.tsx';
+
+const EXCLUSION_TYPES = new Set(['excluded_by_agency', 'sam_exclusion', 'excluded_by', 'debarred_by']);
 
 /** One connection, whichever list it is in. */
 export interface ListedConnection {
@@ -44,13 +47,37 @@ export function ListedConnectionRow({
   item: ListedConnection;
   loadReceipts?: () => Promise<readonly EvidenceReceipt[]>;
 }) {
+  const isExpiredExclusion =
+    EXCLUSION_TYPES.has(item.relationshipType.trim().toLowerCase()) &&
+    !item.isCurrent &&
+    Boolean(item.validThrough);
+  const latestYear = Number((item.validThrough ?? item.validFrom ?? '').slice(0, 4));
+  const isStaleEx21 =
+    item.relationshipType === 'pudl_ex21_subsidiary_of' &&
+    Number.isFinite(latestYear) &&
+    latestYear > 0 &&
+    latestYear < 2020;
   return (
     <ConnectionRow
       entityId={item.otherId}
       name={item.otherName}
-      relation={formatEntityRelLabel(item.relationshipType, item.direction === 'outgoing' ? 'subject' : 'object')}
+      relation={formatEntityRelLabel(
+        item.relationshipType,
+        item.direction === 'outgoing' ? 'subject' : 'object',
+        item.otherName
+      )}
       // With a last date, the row says "Last reported", which is all that the records show.
-      badges={<ConnectionBadges assumedOpen={item.assumedOpen && !item.validThrough} conflict={item.conflict} />}
+      badges={
+        <>
+          {isExpiredExclusion && (
+            <StatusBadge tone="neutral">Expired {item.validThrough}</StatusBadge>
+          )}
+          {isStaleEx21 && (
+            <StatusBadge tone="warn">Pre-2020 Exhibit 21 ({latestYear})</StatusBadge>
+          )}
+          <ConnectionBadges assumedOpen={item.assumedOpen && !item.validThrough} conflict={item.conflict} />
+        </>
+      }
       meta={[
         // The periods are folded into one row, which keeps the role of one: a chair then would read as the chair now.
         !(item.relationshipType === 'committee_member' && (item.episodeCount ?? 1) > 1) && item.roleDetail,

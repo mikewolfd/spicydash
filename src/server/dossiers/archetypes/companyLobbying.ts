@@ -11,7 +11,7 @@ import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { groupBy } from '../../../utils/groupBy.ts';
 import { loadSiteFile, shardOf } from '../../../utils/siteData.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
-import { nameWithoutLegalForm, normalizeLegalName } from './legalNames.ts';
+import { equivalentLegalNames, nameWithoutLegalForm, normalizeLegalName } from './legalNames.ts';
 
 type Row = Record<string, unknown>;
 
@@ -77,6 +77,10 @@ interface Report {
   registrant: string;
   income: number | null;
   expenses: number | null;
+  /** Distinct normalized issue codes / bill references / firm names when present in input rows. */
+  issues?: string[];
+  bills?: string[];
+  registrantName?: string;
 }
 
 interface Client {
@@ -92,12 +96,13 @@ const timeOf = (value: unknown): string => (value instanceof Date ? value.toISOS
 /** How the names in the reports and in the directory are compared. */
 export function planCompanyMatch(companyNames: Iterable<string>) {
   const wanted = new Set([...companyNames].map(normalizeLegalName).filter(Boolean));
+  const wantedWithAliases = new Set([...wanted].flatMap((key) => equivalentLegalNames(key)));
   const companiesByStem = new Map<string, string[]>();
   for (const key of wanted) {
     const stem = nameWithoutLegalForm(key);
     companiesByStem.set(stem, [...(companiesByStem.get(stem) ?? []), key]);
   }
-  const similarStems = new Set([...wanted].map(similarStem));
+  const similarStems = new Set([...wantedWithAliases].map(similarStem));
   const startsOf = (key: string): string[] => {
     const words = key.split(' ');
     return words.map((_, n) => words.slice(0, n + 1).join(' ')).filter((start) => similarStems.has(start));
@@ -106,11 +111,12 @@ export function planCompanyMatch(companyNames: Iterable<string>) {
     wanted,
     startsOf,
     /** Whether a client name can matter to any company page. */
-    concerns: (key: string): boolean => wanted.has(key) || startsOf(key).length > 0,
-    /** "Amazon.com" is taken for "Amazon.com, Inc." while no other company here shares the short name. */
+    concerns: (key: string): boolean => wantedWithAliases.has(key) || startsOf(key).length > 0,
+    /** "Amazon.com" is taken for "Amazon.com, Inc." and statutory GSE aliases (Fannie Mae / FNMA). */
     ownNames: (key: string): string[] => {
       const stem = nameWithoutLegalForm(key);
-      return stem !== key && companiesByStem.get(stem)?.length === 1 ? [key, stem] : [key];
+      const base = stem !== key && companiesByStem.get(stem)?.length === 1 ? [key, stem] : [key];
+      return [...new Set([...base, ...equivalentLegalNames(key)])];
     },
   };
 }
@@ -140,7 +146,12 @@ export function createLobbyingTally(concerns: (normalizedName: string) => boolea
         const client = keyOf(s(row.client_name).trim());
         const year = asOptionalNumber(row.filing_year);
         if (!client || year === null || isRegistration(row)) continue;
-        const id = [s(row.registrant_id), s(row.client_id) || client, year, s(row.filing_period)].join('|');
+        const regNorm = normalizeLegalName(s(row.registrant_name));
+        // Collapse self-lobbying duplicate rows where registrant_name == client_name even if IDs differ.
+        const isSelfLobby = Boolean(regNorm && regNorm === client);
+        const id = isSelfLobby
+          ? ['self', client, year, s(row.filing_period)].join('|')
+          : [s(row.registrant_id) || regNorm, s(row.client_id) || client, year, s(row.filing_period)].join('|');
         const posted = timeOf(row.dt_posted);
         const known = latest.get(id);
         if (known && known.posted >= posted) continue;
@@ -148,7 +159,7 @@ export function createLobbyingTally(concerns: (normalizedName: string) => boolea
           client,
           year,
           posted,
-          registrant: normalizeLegalName(s(row.registrant_name)),
+          registrant: regNorm,
           income: asOptionalNumber(row.income),
           expenses: asOptionalNumber(row.expenses),
         });
@@ -284,12 +295,19 @@ function buildStat(lobbying: CompanyLobbying | undefined, asOf: string): KeyStat
     stafferNote: `${LOBBYING_TABLE} by normalized client_name, latest version of each report.`,
   };
   const years = lobbying?.years ?? [];
+  const similarCount = (lobbying?.similar ?? []).reduce((sum, item) => sum + item.reports, 0);
+  const similarCaveat =
+    similarCount > 0
+      ? `Exact legal-name match only — ${similarCount.toLocaleString('en-US')} similar/former-name ${similarCount === 1 ? 'filing' : 'filings'} excluded below.`
+      : '';
   if (years.length === 0) {
     return {
       ...base,
       value: 'None found',
-      scopeNote: 'No Senate lobbying report matches this name.',
-      plainNote: 'The company may still lobby under another name, such as a subsidiary’s.',
+      scopeNote: similarCaveat || 'No Senate lobbying report matches this name.',
+      plainNote: similarCaveat
+        ? `Check “Similar names in lobbying reports” below — former names (FKA) or subsidiaries may hold active filings.`
+        : 'The company may still lobby under another name, such as a subsidiary’s.',
       ...(lobbying ? { targetSectionId: NAMES_TABLE_ID } : {}),
     };
   }
@@ -298,7 +316,9 @@ function buildStat(lobbying: CompanyLobbying | undefined, asOf: string): KeyStat
     ...base,
     value: reports.toLocaleString('en-US'),
     numericValue: reports,
-    scopeNote: `Filed under this name for ${spanOfYears(years[years.length - 1].year, years[0].year)}.`,
+    scopeNote: [`Filed under this name for ${spanOfYears(years[years.length - 1].year, years[0].year)}.`, similarCaveat]
+      .filter(Boolean)
+      .join(' '),
     plainNote: 'Reports to the Senate by the company or firms it hired.',
     targetSectionId: YEARS_TABLE_ID,
   };

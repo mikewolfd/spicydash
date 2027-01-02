@@ -191,7 +191,7 @@ export async function loadEntityDossier(
       ])
     : [[], []];
   const controller = filed?.entity?.controller;
-  const { ownershipTree, relationships, totals, hidden, hasDisputedOwnership } = live ?? listConnections(filed?.entity, options);
+  const { ownershipTree, relationships, totals, hidden, undated, ended, hasDisputedOwnership } = live ?? listConnections(filed?.entity, options);
 
   return {
     found,
@@ -218,6 +218,8 @@ export async function loadEntityDossier(
     relationships,
     totals,
     hidden,
+    ...(undated ? { undated } : {}),
+    ...(ended ? { ended } : {}),
     ...(hasDisputedOwnership ? { hasDisputedOwnership } : {}),
     connectionsReleaseId: filed && filed.releaseId !== manifest.releaseId ? filed.releaseId : null,
     warnings,

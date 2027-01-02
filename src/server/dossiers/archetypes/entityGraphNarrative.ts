@@ -61,7 +61,10 @@ export function relatedParties(
 }
 
 function latestRelationshipDate(edges: GraphEdgeRecord[]): string {
-  const latest = edges.reduce((max, e) => ((e.validFrom ?? '') > max ? e.validFrom ?? '' : max), '');
+  const latest = edges.reduce((max, e) => {
+    const candidate = e.validThrough || e.validFrom || '';
+    return /^\d{4}-\d{2}-\d{2}$/.test(candidate) && candidate > max ? candidate : max;
+  }, '');
   return latest ? formatReadableDate(latest) : '';
 }
 
@@ -123,16 +126,30 @@ function collectSentences(resolved: ResolvedEntityGraphRecord): Sentence[] {
   if (benches.length > 0) {
     sentences.push((it) => `${it} has been a judge of ${nameAFew(benches)}`);
   }
-  const testified = resolved.allEdges.filter((e) => e.relationshipType === 'testified_representing');
+  const testified = resolved.allEdges.filter(
+    (e) =>
+      e.relationshipType === 'testified_representing' ||
+      e.relationshipType === 'listed_affiliation_at_hearing'
+  );
   if (testified.length > 0) {
-    const once = testified.length === 1;
-    const times = once ? 'once' : countOf(testified.length, 'time', 'times');
-    const latest = latestRelationshipDate(testified);
+    const primaryTestified = resolved.allEdges.filter((e) => e.relationshipType === 'testified_representing');
+    const recencySource = testified;
+    const displayCount = primaryTestified.length > 0 ? primaryTestified.length : testified.length;
+    const once = displayCount === 1;
+    const times = once ? 'once' : countOf(displayCount, 'time', 'times');
+    const latest = latestRelationshipDate(recencySource);
     const recency = latest ? `${once ? '' : ', most recently'} ${latest.length === 4 ? 'in' : 'on'} ${latest}` : '';
+    const represented = [
+      ...names('testified_representing', 'subject'),
+      ...names('listed_affiliation_at_hearing', 'subject'),
+    ];
+    const uniqueRepresented = [...new Set(represented)];
     sentences.push((it) =>
-      total('testified_representing', 'asObject') > 0
+      total('testified_representing', 'asObject') > 0 || total('listed_affiliation_at_hearing', 'asObject') > 0
         ? `Witnesses for ${it} testified to Congress ${times}${recency}`
-        : `${it} testified to Congress ${times}${recency}, for ${nameAFew(names('testified_representing', 'subject'))}`
+        : uniqueRepresented.length > 0
+          ? `${it} testified to Congress ${times}${recency}, for ${nameAFew(uniqueRepresented)}`
+          : `${it} testified to Congress ${times}${recency}`
     );
   }
   const pacs = names('connected_organization', 'object');

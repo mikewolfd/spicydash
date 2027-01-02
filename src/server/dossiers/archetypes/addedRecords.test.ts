@@ -125,7 +125,7 @@ test('a past meeting is never called scheduled or held, and only current subcomm
   const { tables, stats } = buildCommitteeActivity(records.get('hsif00')!, '2026-12-23');
   assert.deepEqual(tables[0].rows.map((r) => [r.cells.title, r.cells.bills, r.cells.status]), [
     ['Hearing', '—', 'Upcoming'],
-    ['Markup', '2', 'Date has passed'],
+    ['Markup', 'H.R. 1 (+1)', 'Date has passed'],
     ['Dropped', '—', 'Postponed'],
   ]);
   assert.equal(tables[0].rows[1].cellHrefs?.title.url, 'https://www.congress.gov/event/119th-congress/house-event/1');

@@ -16,17 +16,22 @@ export type RelationshipFamily =
 /** What a connection is about. Finer than a family: each group lies inside one. */
 export type RelationshipGroup =
   | 'ownership'
+  | 'schedule_r_related'
+  | 'epa_facilities'
   | 'staff'
   | 'boards'
   | 'appointments'
+  | 'advisory_committees'
   | 'elected'
   | 'government_jobs'
   | 'services'
   | 'campaigns'
-  | 'lobbying'
+  | 'lobbying_domestic'
+  | 'fara'
   | 'agency_contacts'
   | 'grants'
-  | 'sanctions'
+  | 'ofac_sanctions'
+  | 'enforcement'
   | 'hearings'
   | 'courts'
   | 'education'
@@ -371,6 +376,10 @@ export interface EntityDossier {
   totals: Partial<Record<DossierList, number>>;
   /** Connections of each list that the page leaves out, because they ended or may have ended. */
   hidden: Partial<Record<DossierList, number>>;
+  /** Subset of hidden connections that reported no end date (as distinct from ended records). */
+  undated?: Partial<Record<DossierList, number>>;
+  /** Subset of hidden connections with a confirmed past end date or inactive standing. */
+  ended?: Partial<Record<DossierList, number>>;
   /** True when the same company appeared as both owner and subsidiary in the same period, even if hidden. */
   hasDisputedOwnership?: boolean;
   /** The release that the connections come from, when it is not the one that the rest comes from. */
@@ -587,6 +596,12 @@ export interface PathHop {
   hubClass?: ConduitHubClass | null;
   fromHubClass?: ConduitHubClass | null;
   toHubClass?: ConduitHubClass | null;
+  /** Optional inline provenance details for Documented path hops. */
+  validFrom?: string | null;
+  validThrough?: string | null;
+  episodeCount?: number | null;
+  assertedBy?: string | null;
+  datePrecision?: string | null;
 }
 
 export interface ShortestPathMatch {

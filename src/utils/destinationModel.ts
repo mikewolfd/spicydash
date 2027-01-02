@@ -28,6 +28,7 @@ export type ParsedAppRoute =
       kind: 'entities';
       tab: EntitiesTab;
       entityId?: string;
+      query?: string;
       src?: string;
       dst?: string;
     }
@@ -169,9 +170,13 @@ export function buildAppRouteHash(route: ParsedAppRoute): string {
         return qs ? `#/entities/six-degrees?${qs}` : '#/entities/six-degrees';
       }
       if (route.tab === 'power-diff') return '#/entities/power-diff';
-      return route.entityId?.trim()
-        ? `#/entities/${encodeURIComponent(route.entityId.trim())}`
-        : '#/entities';
+      if (route.entityId?.trim()) {
+        return `#/entities/${encodeURIComponent(route.entityId.trim())}`;
+      }
+      if (route.query?.trim()) {
+        return `#/entities?${new URLSearchParams({ q: route.query.trim() }).toString()}`;
+      }
+      return '#/entities';
     }
     case 'topics':
       return '#/topics';
@@ -272,7 +277,7 @@ function parseHomeRoute(params: URLSearchParams): ParsedAppRoute {
     kind: 'home',
     ...definedOnly({
       allDashboards: params.get('allDashboards') === '1' || undefined,
-      section: params.get('section') === 'dashboards' ? 'dashboards' : undefined,
+      section: params.get('section') === 'dashboards' ? ('dashboards' as const) : undefined,
     }),
   };
 }
@@ -350,7 +355,10 @@ function parseEntitiesRoute(segments: string[], params: URLSearchParams): Parsed
     return {
       kind: 'entities',
       tab: 'dossier',
-      ...definedOnly({ entityId: readTextParam(params, 'id', 120) }),
+      ...definedOnly({
+        entityId: readTextParam(params, 'id', 120),
+        query: readTextParam(params, 'q', 160),
+      }),
     };
   }
   if (segments.length !== 2) return null;
@@ -412,7 +420,8 @@ function parseRoutePath(segments: string[], params: URLSearchParams): ParsedAppR
       return isIndexPage ? { kind: 'dashboards', ...(groupId ? { groupId } : {}) } : null;
     }
     case 'entities':
-      return parseEntitiesRoute(segments, params);
+    case 'connections':
+      return parseEntitiesRoute(['entities', ...segments.slice(1)], params);
     case 'topics':
       return isIndexPage ? { kind: 'topics' } : null;
     case 'activity':

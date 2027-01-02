@@ -21,6 +21,26 @@ function describeSearch(status: ReturnType<typeof useEntitySearch>['status'], co
   return 'No name with a recorded connection matches. Check the spelling, or type fewer words.';
 }
 
+function dedupeEntityItems(items: readonly DirectoryEntityItem[]): DirectoryEntityItem[] {
+  const seen = new Set<string>();
+  const unique: DirectoryEntityItem[] = [];
+  for (const item of items) {
+    if (seen.has(item.entityId)) continue;
+    seen.add(item.entityId);
+    unique.push(item);
+  }
+  return unique;
+}
+
+function disambiguateSourceHint(entityId: string): string {
+  const [prefix, tail = ''] = entityId.split(':');
+  const shortTail = tail.slice(0, 8);
+  if (prefix === 'ref_org') return `Unlinked filing · ${shortTail}`;
+  if (prefix === 'ref_person') return `Unlinked person · ${shortTail}`;
+  if (prefix === 'gov_unit') return `Gov · ${shortTail}`;
+  return `ID ${shortTail}`;
+}
+
 /** A box to find a company, agency or person by name. */
 export function EntityNameBox({
   id,
@@ -47,7 +67,12 @@ export function EntityNameBox({
 }) {
   const [open, setOpen] = useState(false);
   const { hits, status } = useEntitySearch(open && !isChosen ? value : '');
-  const items = (value.trim() ? hits : examples).filter(safeRecordTree);
+  const items = dedupeEntityItems((value.trim() ? hits : examples).filter(safeRecordTree));
+  const labelCounts = new Map<string, number>();
+  for (const item of items) {
+    const labelKey = formatEntityName(item.canonicalName).toLowerCase();
+    labelCounts.set(labelKey, (labelCounts.get(labelKey) ?? 0) + 1);
+  }
   return (
     <SuggestionBox
       id={id}
@@ -59,18 +84,23 @@ export function EntityNameBox({
       open={open && !isChosen}
       onOpenChange={setOpen}
       message={describeSearch(status, items.length, value)}
-      suggestions={items.map((item) => ({
-        id: item.entityId,
-        label: formatEntityName(item.canonicalName),
-        Icon: ENTITY_KIND_ICONS[item.entityKind],
-        detail: [
-          item.isTier2Ref ? 'Less certain' : item.entityKind === 'organization' ? '' : formatEntityKind(item.entityKind),
-          countOf(item.strictDegree, 'connection'),
-          ...item.credits?.map(creditLine) ?? [],
-        ]
-          .filter(Boolean)
-          .join(' · '),
-      }))}
+      suggestions={items.map((item) => {
+        const displayLabel = formatEntityName(item.canonicalName);
+        const isDuplicateLabel = (labelCounts.get(displayLabel.toLowerCase()) ?? 0) > 1;
+        return {
+          id: item.entityId,
+          label: displayLabel,
+          Icon: ENTITY_KIND_ICONS[item.entityKind],
+          detail: [
+            item.isTier2Ref ? 'Less certain' : item.entityKind === 'organization' ? '' : formatEntityKind(item.entityKind),
+            isDuplicateLabel ? disambiguateSourceHint(item.entityId) : '',
+            countOf(item.strictDegree, 'connection'),
+            ...item.credits?.map(creditLine) ?? [],
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        };
+      })}
       onChangeText={onChangeText}
       onChoose={(chosen) => {
         const item = items.find(({ entityId }) => entityId === chosen);

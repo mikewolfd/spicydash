@@ -486,7 +486,14 @@ export async function loadLiveParquetConnections(
     const cpMeta = entityNameMap.get(counterpartyId);
     if (entityNameMap.size > 0 && !cpMeta) continue;
     const list = listOfConnection(rtype, direction);
-    countConnections(shown ? lists.totals : lists.hidden, list, 1);
+    const isAssumed = mayHaveEnded(r);
+    if (shown) {
+      countConnections(lists.totals, list, 1);
+    } else {
+      countConnections(lists.hidden, list, 1);
+      if (isAssumed) countConnections(lists.undated!, list, 1);
+      else countConnections(lists.ended!, list, 1);
+    }
     if (!shown || (listedIn[list] ?? 0) >= MAX_PER_LIST) continue;
     credits.push(...creditsOf(r, manifest.attrGroups), ...(cpMeta?.credits ?? []));
     countConnections(listedIn, list, 1);

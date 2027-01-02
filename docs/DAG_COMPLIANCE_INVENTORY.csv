@@ -1010,3 +1010,5 @@ order,file,layer,lines,fan_in,fan_out,imports,status,axiom_ii_issues,axiom_iii_o
 1009,src/test/renderSearchResults.tsx,L7 test-helper,67,2,4,src/components/SearchResultsView.tsx[dyn]; src/data/dashboardDirectory.ts; src/test/domSetup.ts; src/types/entities.ts[type],compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
 1010,src/test/searchAnswer.ts,L7 test-helper,9,6,1,src/types/entities.ts[type],compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
 1011,src/test/servedParts.ts,L7 test-helper,34,1,5,src/types/graph.ts[type]; src/utils/api.ts; src/utils/multiCatalogClient.ts; src/utils/recordPages.ts; src/utils/siteData.ts,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
+1012,src/utils/entities/c5Entities.test.ts,L3 utils,330,0,0,,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
+1013,src/components/entities/c5Entities.test.tsx,L5 ui-components,315,0,0,,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,

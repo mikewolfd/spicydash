@@ -23,6 +23,8 @@ interface Return {
   revenue: number;
   expenses: number;
   grants: number;
+  /** Cash grants summed from Schedule I (irs990_grants) for this filing, reconciling $0 Part IX rows. */
+  schedI: number;
 }
 
 /** All grants from one nonprofit to one recipient. */
@@ -65,7 +67,7 @@ export function newestReturns(rows: Iterable<Row>, byEin = new Map<string, Retur
     const [ein, id, end] = [s(row.ein), s(row.filing_id), formatIsoDate(row.tax_period_end)];
     if (!isRealEin(ein) || !end) continue;
     const own = byEin.get(ein) ?? [];
-    const filed: Return = { id, isAmended: AMENDED.test(s(row.amended_raw)), name: s(row.organization_name), end, months: monthsBetween(formatIsoDate(row.tax_period_begin), end), revenue: n(row.revenue_usd), expenses: n(row.expenses_usd), grants: n(row.grants_paid_usd) };
+    const filed: Return = { id, isAmended: AMENDED.test(s(row.amended_raw)), name: s(row.organization_name), end, months: monthsBetween(formatIsoDate(row.tax_period_begin), end), revenue: n(row.revenue_usd), expenses: n(row.expenses_usd), grants: n(row.grants_paid_usd), schedI: 0 };
     const same = own.findIndex((known) => known.end === end);
     if (same < 0) own.push(filed);
     else if (replaces(filed, own[same])) own[same] = filed;
@@ -85,6 +87,21 @@ async function readReturns(manifest: CatalogManifestCache): Promise<Map<string, 
   return byEin;
 }
 
+/** Canonical recipient key without EIN so casing/spacing variants ("Techfreedom" / "Tech Freedom") collapse. */
+export const normalizeGrantRecipientKey = (name: string): string =>
+  name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+/** Prefer spaced/mixed-case spelling ("Tech Freedom") over jammed all-caps or single-word variants. */
+function pickBetterGrantName(existing: string, candidate: string): string {
+  const existingSpaces = (existing.match(/\s+/g) ?? []).length;
+  const candidateSpaces = (candidate.match(/\s+/g) ?? []).length;
+  if (candidateSpaces > existingSpaces) return candidate;
+  if (existingSpaces > candidateSpaces) return existing;
+  const existingMixed = existing !== existing.toUpperCase() && existing !== existing.toLowerCase();
+  const candidateMixed = candidate !== candidate.toUpperCase() && candidate !== candidate.toLowerCase();
+  return candidateMixed && !existingMixed ? candidate : existing;
+}
+
 /** Adds each grant that involves one of the nonprofits in `kept` to its pair of giver and recipient. */
 export function joinGrantPairs(pairs: Map<string, GrantPair>, returns: ReadonlyMap<string, Return[]>, kept: ReadonlySet<string>, rows: Iterable<Row>): void {
   for (const row of rows) {
@@ -93,11 +110,13 @@ export function joinGrantPairs(pairs: Map<string, GrantPair>, returns: ReadonlyM
     if (amount <= 0 || !takerName || !(kept.has(giver) || kept.has(taker))) continue;
     const source = returns.get(giver)?.find((own) => own.id === id);
     if (!source) continue;
-    const key = `${giver}|${taker || takerName.toUpperCase()}`;
+    source.schedI += amount;
+    const key = `${giver}|${taker || normalizeGrantRecipientKey(takerName) || takerName.toUpperCase()}`;
     const known = pairs.get(key);
     if (!known) pairs.set(key, { giver, taker, takerName, total: amount, last: source.end });
     else {
       known.total += amount;
+      known.takerName = pickBetterGrantName(known.takerName, takerName);
       if (source.end > known.last) known.last = source.end;
     }
   }
@@ -157,7 +176,7 @@ async function describeNonprofits(manifest: CatalogManifestCache, { externalEnti
           organization: externalEntityIdMap.get(`ein:${ein}`) ?? '',
           end: headlineOf(own).end,
           revenue: headlineOf(own).revenue,
-          years: own.map((year) => [year.end, year.revenue, year.expenses, year.grants, year.months]),
+          years: own.map((year) => [year.end, year.revenue, year.expenses, year.grants, year.months, year.schedI]),
           recipients: gifts?.count ?? 0,
           given: (gifts?.pairs ?? []).map((pair) => [linkable(pair.taker), nameOf(pair.taker) || normalizeDisplayName(pair.takerName), pair.total, pair.last]),
           givers: income?.count ?? 0,
