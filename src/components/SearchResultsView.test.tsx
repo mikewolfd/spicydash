@@ -62,11 +62,11 @@ describe('SearchResultsView', () => {
       dashboards: [{ id: 'medicare-medicaid-drugs' }],
     }));
     const screen = await renderResults('medicare');
-    await screen.findByText('Medicare and Medicaid drug spending and hospitals');
+    await screen.findByText('Medicare and Medicaid drug spending');
     fireEvent.click(screen.getByRole('button', { name: /^Federal agency/ }));
     assert.equal(heading(), 'Federal agency results for “medicare”');
     assert.equal(recordCards(), 6);
-    assert.ok(screen.queryByText('Medicare and Medicaid drug spending and hospitals') === null);
+    assert.ok(screen.queryByText('Medicare and Medicaid drug spending') === null);
   });
 
   it('asks for more text instead of reporting on a one-letter search', async () => {
@@ -137,7 +137,7 @@ describe('SearchResultsView', () => {
     await screen.findByText('Matching dashboards');
     const shown = Array.from(document.querySelectorAll('main section a[href^="#/dashboard/"]'), (a) => a.getAttribute('href'));
     assert.deepEqual(shown.slice(0, 2), ['#/dashboard/gao-recommendations', '#/dashboard/federal-budget']);
-    assert.ok(screen.queryByText('Medicare and Medicaid drug spending and hospitals') === null);
+    assert.ok(screen.queryByText('Medicare and Medicaid drug spending') === null);
   });
 
   it('asks the search about every query, and shows its guidance for one it cannot answer', async () => {

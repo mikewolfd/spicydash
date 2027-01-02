@@ -9,6 +9,7 @@ import { CORE_INSIGHT_REGISTRY } from './insights/core/registry.ts';
 import { buildRevolvingDoorInsight } from './insights/core/revolvingDoorInsight.ts';
 import { buildRulemakingInsight } from './insights/core/rulemakingInsight.ts';
 import { buildScorecardsInsight } from './insights/core/scorecardsInsight.ts';
+import { justiceAgreementTable } from './insights/extended/justiceAgreement.ts';
 import { assertAllowedCatalogUrl, isValidInsightId } from './liveInsightsService.ts';
 
 const ctx: LiveBuildContext = {
@@ -502,5 +503,36 @@ test('CORE_INSIGHT_REGISTRY covers every CoreInsightId with a loader function', 
   assert.deepEqual(Object.keys(CORE_INSIGHT_REGISTRY).sort(), [...CORE_INSIGHT_IDS].sort());
   for (const id of CORE_INSIGHT_IDS) {
     assert.equal(typeof CORE_INSIGHT_REGISTRY[id], 'function');
+  }
+});
+
+test('justiceAgreementTable emits 28-middle-pairs divider and symmetric 9x9 matrix for 9 justices', () => {
+  const justices = ['Alito', 'Barrett', 'Gorsuch', 'Jackson', 'Kagan', 'Kavanaugh', 'Roberts', 'Sotomayor', 'Thomas'];
+  const cases = Array.from({ length: 12 }, (_, i) => ({ case_id: `2025-${i}`, term: 2025 }));
+  const votes = cases.flatMap((c, caseIdx) =>
+    justices.map((justice_name, jIdx) => ({
+      case_id: c.case_id,
+      justice_name,
+      // Split votes so every pair shares 12 non-unanimous cases (above MIN_SHARED_CASES = 10)
+      majority: (jIdx < 6 ? (caseIdx % 3 !== 0 ? 2 : 1) : (caseIdx % 3 === 0 ? 2 : 1)),
+    }))
+  );
+  const [table] = justiceAgreementTable(cases, votes);
+  assert.ok(table);
+  assert.equal(table.totalMatches, 36);
+  assert.equal(table.rows.length, 36);
+  assert.equal(table.visual?.kind, 'ranked-bar');
+  if (table.visual?.kind === 'ranked-bar') {
+    assert.equal(table.visual.items.length, 8);
+    assert.equal(table.visual.dividerAfterIndex, 3);
+    assert.match(table.visual.dividerLabel ?? '', /28 middle pairs omitted/);
+    assert.ok(table.visual.matrix);
+    assert.equal(table.visual.matrix.labels.length, 9);
+    for (let r = 0; r < 9; r++) {
+      assert.equal(table.visual.matrix.cells[r][r], null);
+      for (let c = 0; c < 9; c++) {
+        assert.equal(table.visual.matrix.cells[r][c], table.visual.matrix.cells[c][r]);
+      }
+    }
   }
 });

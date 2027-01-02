@@ -316,4 +316,26 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
     dashboards: [],
     shownOn: { text: 'You can see these appointments on the pages of judges and courts.', href: '#/entity/court/org:6c6ab6a741ef4ab8', linkText: 'See the Supreme Court' },
   },
+  {
+    id: 'ofac-sanctions',
+    name: 'Treasury sanctions lists (OFAC SDN & non-SDN)',
+    publisher: 'U.S. Department of the Treasury, Office of Foreign Assets Control',
+    officialUrl: 'https://sanctionssearch.ofac.treas.gov/',
+    groupId: COURTS,
+    about: 'Entities, organizations, vessels, aircraft, and individuals placed on Treasury’s Specially Designated Nationals (SDN) and non-SDN consolidated sanctions lists.',
+    records: {
+      table: 'ofac_entity_observations',
+      singular: 'entry',
+      plural: 'entries',
+    },
+    otherTables: ['ofac_snapshots', 'ofac_entity_feins'],
+    knownLimits: [
+      'Research and transparency reference only — not a live compliance screening tool. Always verify directly against Treasury OFAC before acting.',
+      'Individual persons and personal birth/document details are excluded from public profile details and bulk corporate relationship graphs.',
+      'Listings reflect a point-in-time snapshot of Treasury’s SDN and non-SDN lists rather than real-time updates.',
+    ],
+    mainLimit: 'Point-in-time snapshot for research only, not live compliance screening.',
+    dashboards: [],
+    shownOn: { text: 'Look up sanctioned entities and Treasury programs in Connections.', href: '#/entities?q=OFAC', linkText: 'Search Connections' },
+  },
 ];

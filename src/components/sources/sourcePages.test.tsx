@@ -153,4 +153,13 @@ describe('source pages', () => {
     await screen.findByText('Could not load the figures for this source');
     assert.ok(screen.getByText(guide.knownLimits[0]));
   });
+
+  it('registers Treasury OFAC sanctions in #/sources with research-only and privacy limits', () => {
+    const ofac = getSourceGuide('ofac-sanctions');
+    assert.ok(ofac);
+    assert.equal(ofac.records.table, 'ofac_entity_observations');
+    assert.equal(ofac.officialUrl, 'https://sanctionssearch.ofac.treas.gov/');
+    assert.ok(ofac.knownLimits.some((l) => /research.*only.*not a live compliance/i.test(l)));
+    assert.ok(ofac.knownLimits.some((l) => /individual persons.*excluded/i.test(l)));
+  });
 });
