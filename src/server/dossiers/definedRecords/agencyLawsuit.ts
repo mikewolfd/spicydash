@@ -57,6 +57,19 @@ export const LAWSUITS_BY_LAW: FiledTable = {
   mostRowsPerKey: 50,
 };
 
+/**
+ * The newest agency/civil dockets assigned to each unambiguously matched federal judge.
+ * Strict zero-PII column allowlist: excludes firms, attorneys, and individual party names.
+ */
+export const LAWSUITS_BY_JUDGE: FiledTable = {
+  table: 'court_dockets',
+  keyColumn: 'judge_id',
+  columns: ['cl_docket_id', 'case_name', 'court', 'court_id', 'docket_number', 'date_filed', 'date_terminated', 'cause'],
+  keysOf: (row) => [s(row.judge_id)],
+  newestBy: 'date_filed',
+  mostRowsPerKey: 50,
+};
+
 /** "05:702 Administrative Procedure Act" starts with the title and section of the U.S. Code. */
 function lawOf(row: RawDossierRow): string {
   if (/^no cause code/i.test(s(row.cause))) return '';

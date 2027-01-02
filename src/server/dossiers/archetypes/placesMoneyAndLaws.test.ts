@@ -288,4 +288,20 @@ describe('laws and U.S. Code sections', () => {
     assert.equal(table.rows[0].cells.law, 'Public Law 95-217');
     assert.match(table.rows[0].stafferNote ?? '', /Table III key 95-217; Code edition 119-102/);
   });
+
+  it('surfaces key operative sections for landmark laws like VRA and NVRA', () => {
+    const vra = assemblePopularActDossier(spec('popular-act'), 'popular-act', 'Voting Rights Act of 1965', 'legal', [
+      act('Voting Rights Act of 1965', '52', '10301', '89-110'),
+    ]);
+    const vraOps = vra.tables.find((t) => t.id === 'popular-act-operative-sections');
+    assert.equal(vraOps?.rows.length, 6);
+    assert.deepEqual(vraOps?.rows.map((r) => r.cells.actSection), ['Sec. 2', 'Sec. 3', 'Sec. 4', 'Sec. 5', 'Sec. 11(b)', 'Sec. 203']);
+
+    const nvra = assemblePopularActDossier(spec('popular-act'), 'popular-act', 'National Voter Registration Act of 1993', 'legal', [
+      act('National Voter Registration Act of 1993', '52', '20501', '103-31'),
+    ]);
+    const nvraOps = nvra.tables.find((t) => t.id === 'popular-act-operative-sections');
+    assert.equal(nvraOps?.rows.length, 11);
+    assert.equal(nvraOps?.rows[10].cells.usc, '52 U.S.C. § 20511');
+  });
 });

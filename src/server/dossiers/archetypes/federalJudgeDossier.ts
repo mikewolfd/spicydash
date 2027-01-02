@@ -7,21 +7,24 @@ import {
   asNumber as n,
   asString as s,
 } from '../../../utils/civicPrimitives.ts';
+import { formatCleanDateToken, formatCourtName } from '../../../utils/civicLabelFormatters.ts';
 import {
+  normalizeCaseName,
   normalizeDisplayName,
   normalizeJudgeLookupName,
 } from '../../../utils/displayNormalization.ts';
-import { formatCleanDateToken } from '../../../utils/civicLabelFormatters.ts';
 import {
   buildCandidateMatchesDossier,
   type CandidateMatch,
 } from '../dossierContext.ts';
-import { readFiledRows } from '../keyedReads.ts';
+import { readFiledRows, type KeyedRows } from '../keyedReads.ts';
 import {
+  linkTo,
   readWholeDossierTable,
   requireReadableSource,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
+import { LAWSUITS_BY_JUDGE } from '../definedRecords/agencyLawsuit.ts';
 import { addJudgeCareer, readJudgeCareer } from './judgeCareer.ts';
 import {
   buildJudicialDisclosureStats,
@@ -75,6 +78,53 @@ function courtPersonDisplayName(person: RawDossierRow): string {
   return normalizeJudgeLookupName(name) || name;
 }
 
+function buildAssignedDocketsTable(
+  dockets: KeyedRows | undefined
+): DataTableSection[] {
+  if (!dockets || dockets.rows.length === 0) return [];
+  const rows = [...dockets.rows].sort((a, b) => s(b.date_filed).localeCompare(s(a.date_filed)));
+  return [
+    {
+      id: 'judge-assigned-dockets',
+      title: 'Assigned court dockets',
+      subtitle: 'Federal agency and civil dockets indexed in CourtListener where the assigned judge matched unambiguously.',
+      sourceTable: 'court_dockets',
+      totalMatches: rows.length,
+      scopeNote: 'Covers indexed CourtListener dockets only (mostly district-level administrative cases), not the judge’s full lifetime caseload.',
+      coverage: dockets.coverage,
+      columns: [
+        { key: 'caseName', label: 'Case' },
+        { key: 'docket', label: 'Docket', mono: true },
+        { key: 'court', label: 'Court' },
+        { key: 'filed', label: 'Filed', mono: true },
+        { key: 'closed', label: 'Closed', mono: true },
+      ],
+      rows: rows.map((row, idx) => {
+        const docketId = s(row.cl_docket_id);
+        const courtId = s(row.court_id);
+        return {
+          id: `docket-${docketId || idx}`,
+          cells: {
+            caseName: normalizeCaseName(s(row.case_name)) || s(row.docket_number) || NOT_REPORTED,
+            docket: s(row.docket_number) || '—',
+            court: formatCourtName(s(row.court)) || courtId || '—',
+            filed: formatCleanDateToken(s(row.date_filed)) || '—',
+            closed: formatCleanDateToken(s(row.date_terminated)) || 'Open or not listed',
+          },
+          cellDestinations: {
+            ...(docketId ? { caseName: linkTo('agency-lawsuit', docketId) } : {}),
+            ...(courtId ? { court: linkTo('court', courtId) } : {}),
+          },
+          sortValues: {
+            filed: s(row.date_filed),
+            closed: s(row.date_terminated),
+          },
+        };
+      }),
+    },
+  ];
+}
+
 export function transformCourtPeopleDossier(
   spec: ArchetypeSpec,
   rollupMode: RollupMode,
@@ -82,7 +132,8 @@ export function transformCourtPeopleDossier(
   disclosureRows: RawDossierRow[],
   tripRows: RawDossierRow[],
   giftRows: RawDossierRow[],
-  coverages?: JudgeSliceCoverages
+  coverages?: JudgeSliceCoverages,
+  assignedDockets?: KeyedRows
 ): LiveArchetypeDossier {
   const pid = s(person.person_id);
   const name = courtPersonDisplayName(person);
@@ -109,7 +160,7 @@ export function transformCourtPeopleDossier(
     conflictCount: 0,
     plainSummary: disclosures
       ? `${name} filed ${disclosures}.`
-      : `${name} is listed in the CourtListener directory of judges. We have no financial disclosure reports for this judge.`,
+      : `${name} is listed in the CourtListener directory of judges. No financial disclosure reports matched in CourtListener’s archive.`,
     whyItMatters: '',
     externalLinks: [{ label: 'CourtListener judge profile', url: clUrl }],
     identifiersHeading: 'Judicial record',
@@ -123,7 +174,10 @@ export function transformCourtPeopleDossier(
       'court_financial_disclosures by person_id.'
     ),
     relationships: [],
-    tables: buildJudicialDisclosureTables(records, coverages),
+    tables: [
+      ...buildJudicialDisclosureTables(records, coverages),
+      ...buildAssignedDocketsTable(assignedDockets),
+    ],
     ddkTables: [
       {
         tableName: 'court_people',
@@ -139,6 +193,9 @@ export function transformCourtPeopleDossier(
         tableName: 'court_financial_disclosure_reimbursements',
         plainRole: 'Disclosed judicial travel reimbursements',
       },
+      ...(assignedDockets && assignedDockets.rows.length > 0
+        ? [{ tableName: 'court_dockets', plainRole: 'Federal court cases assigned to this judge', filterHint: `assigned_to matches ${name}` }]
+        : []),
     ],
   };
 }
@@ -227,7 +284,8 @@ export function transformFjcJudgeDossier(
   giftRows: RawDossierRow[],
   coverages?: JudgeSliceCoverages,
   courtRows: RawDossierRow[] = [],
-  archiveYears: ArchiveYears | undefined = findArchiveYears(discRows)
+  archiveYears: ArchiveYears | undefined = findArchiveYears(discRows),
+  assignedDockets?: KeyedRows
 ): LiveArchetypeDossier {
   const nid = s(matched.nid);
   const fullName = fjcDisplayName(matched);
@@ -314,11 +372,15 @@ export function transformFjcJudgeDossier(
           ]
         : []),
       ...buildJudicialDisclosureTables(records, coverages),
+      ...buildAssignedDocketsTable(assignedDockets),
     ],
     ddkTables: [
       { tableName: 'fjc_judges', plainRole: 'Federal Judicial Center judge biographical directory', filterHint: `nid = ${nid}` },
       { tableName: 'fjc_appointments', plainRole: 'Nominations, confirmation votes, and court seats', filterHint: `nid = ${nid}` },
       { tableName: 'court_financial_disclosure_reimbursements', plainRole: 'Disclosed judicial travel reimbursements' },
+      ...(assignedDockets && assignedDockets.rows.length > 0
+        ? [{ tableName: 'court_dockets', plainRole: 'Federal court cases assigned to this judge' }]
+        : []),
     ],
   };
 }
@@ -459,7 +521,11 @@ export async function buildFederalJudgeDossier(
       ]),
     ]);
     const personId = s(findCourtPersonForFjcJudge(judge, people.rows)?.person_id);
-    const { reports, trips, gifts, coverages } = await readJudgeDisclosures(personId);
+    const docketKeys = [nid, personId ? courtListenerJudgeKey(personId) : ''].filter(Boolean);
+    const [{ reports, trips, gifts, coverages }, assignedDockets] = await Promise.all([
+      readJudgeDisclosures(personId),
+      readFiledRows(LAWSUITS_BY_JUDGE, docketKeys),
+    ]);
     const dossier = transformFjcJudgeDossier(
       spec,
       rollupMode,
@@ -472,12 +538,17 @@ export async function buildFederalJudgeDossier(
       gifts.rows,
       { ...coverages, appts: appts.coverage },
       courts.rows,
-      reports.summary
+      reports.summary,
+      assignedDockets
     );
     return personId ? addJudgeCareer(dossier, await readJudgeCareer(personId, reports.rows)) : dossier;
   }
   if (courtPeople.length === 1) {
-    const { reports, trips, gifts, coverages } = await readJudgeDisclosures(s(courtPeople[0].person_id));
+    const pid = s(courtPeople[0].person_id);
+    const [{ reports, trips, gifts, coverages }, assignedDockets] = await Promise.all([
+      readJudgeDisclosures(pid),
+      readFiledRows(LAWSUITS_BY_JUDGE, [courtListenerJudgeKey(pid), pid]),
+    ]);
     const dossier = transformCourtPeopleDossier(
       spec,
       rollupMode,
@@ -485,9 +556,10 @@ export async function buildFederalJudgeDossier(
       reports.rows,
       trips.rows,
       gifts.rows,
-      coverages
+      coverages,
+      assignedDockets
     );
-    return addJudgeCareer(dossier, await readJudgeCareer(s(courtPeople[0].person_id), reports.rows));
+    return addJudgeCareer(dossier, await readJudgeCareer(pid, reports.rows));
   }
   return null;
 }

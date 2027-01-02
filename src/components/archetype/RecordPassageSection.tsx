@@ -4,12 +4,16 @@ import { Card } from '../ui/Card';
 import { ClampedCell } from '../ui/ClampedCell';
 import { ExternalLink } from '../ui/ExternalLink';
 import { GlossaryText } from '../ui/TermDef';
+import { StatutoryTextSection } from './StatutoryTextSection';
 
 /** A short line without a full stop names what follows, such as "What GAO Found". */
 const isHeading = (paragraph: string): boolean => paragraph.length <= 60 && !/[.?!:;,)”"…]$/.test(paragraph);
 
 /** What the source itself says about a record, as text to read. */
 export function RecordPassageSection({ passage }: { passage: RecordPassage }) {
+  if (passage.statutory) {
+    return <StatutoryTextSection passage={passage} />;
+  }
   const { id, title, credit, paragraphs, isCut, more } = passage;
   return (
     <Card id={id} className="scroll-mt-24">

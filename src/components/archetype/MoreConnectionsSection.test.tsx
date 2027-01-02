@@ -49,4 +49,16 @@ describe('MoreConnectionsSection', () => {
     assert.ok(screen.getByText('75 records. This page has 1 of them, the first of each kind by name.'));
     assert.equal(filesRead, 1);
   });
+
+  it('omits lists named in excludeLists so duplicate Education cards never render', async () => {
+    globalThis.fetch = (async (url: RequestInfo | URL) => {
+      if (!String(url).includes('entity-connections')) return new Response('', { status: 404 });
+      return mockJsonResponse(FILE);
+    }) as typeof fetch;
+    const { render, screen } = await import('@testing-library/react');
+    const { MoreConnectionsSection } = await import('./MoreConnectionsSection');
+    render(<MoreConnectionsSection entityId="org:college" excludeLists={['grants']} whenNone={<span>none-left</span>} />);
+    assert.ok(await screen.findByText('none-left'));
+    assert.ok(screen.queryByRole('link', { name: 'Sample Foundation' }) === null);
+  });
 });

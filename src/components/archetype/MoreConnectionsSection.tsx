@@ -44,9 +44,10 @@ export function MoreConnectionsSection({
       />
     );
   }
+  const excluded = excludeLists?.length ? new Set(excludeLists) : null;
   const visible = lists.data?.filter((item) => {
     if (includeOnlyLists && !includeOnlyLists.includes(item.list)) return false;
-    if (excludeLists && excludeLists.includes(item.list)) return false;
+    if (excluded?.has(item.list)) return false;
     return true;
   });
   // Most records have none, so nothing holds a place while the file loads.

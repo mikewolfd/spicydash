@@ -74,8 +74,8 @@ test('justices are named and grouped by side, and one who took no part is not a 
     { state: 'complete', count: 3 }
   );
   assert.deepEqual(table.rows.map((r) => [r.cells.justice, r.cells.vote, r.cells.opinion]), [
-    ['Roberts', 'With the majority', 'Yes'],
-    ['Kagan', 'Dissented', 'Yes'],
+    ['Roberts', 'With the majority', 'Opinion of the Court'],
+    ['Kagan', 'Dissented', 'Dissenting opinion'],
     ['Jackson', 'No vote recorded', '—'],
   ]);
 });
