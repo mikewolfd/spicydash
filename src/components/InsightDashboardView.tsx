@@ -126,6 +126,26 @@ function PlainTablesSection({
   );
 }
 
+function isAwardsLeasesTarget(insightId: string, targetSectionId: string): boolean {
+  return (
+    getCanonicalDashboardSlug(insightId) === 'awards-and-leases' &&
+    targetSectionId === 'leases-by-state'
+  );
+}
+
+function normalizeDashboardStats(
+  insight: InsightDashboard,
+  visualTableIds: ReadonlySet<string>
+) {
+  return insight.stats.map((stat) =>
+    stat.targetSectionId &&
+    !visualTableIds.has(stat.targetSectionId) &&
+    !isAwardsLeasesTarget(insight.id, stat.targetSectionId)
+      ? { ...stat, targetSectionId: 'dashboard-live-explorer' }
+      : stat
+  );
+}
+
 export function InsightDashboardView({
   insight,
   staleData = null,
@@ -180,11 +200,7 @@ export function InsightDashboardView({
   }, [extraVisualTables]);
 
   const visualTableIds = new Set(visualTables.map((t) => t.id));
-  const normalizedStats = insight.stats.map((stat) =>
-    stat.targetSectionId && !visualTableIds.has(stat.targetSectionId)
-      ? { ...stat, targetSectionId: 'dashboard-live-explorer' }
-      : stat
-  );
+  const normalizedStats = normalizeDashboardStats(insight, visualTableIds);
 
   function handleExportCsv() {
     try {
@@ -249,6 +265,11 @@ export function InsightDashboardView({
         leadInsight={leadInsight}
         atAGlance={[pageSummary, insight.reviewNote].filter(Boolean).join(' ')}
         onExploreTab={(tab) => handleExploreFilter({ tab })}
+        onStatNavigate={(targetSectionId) => {
+          if (!isAwardsLeasesTarget(insight.id, targetSectionId)) return false;
+          handleExploreFilter({ tab: 'leases' });
+          return true;
+        }}
         primaryActionLabel="Explore records"
         primaryActionTargetId="dashboard-live-explorer"
         onOpenCatalogDrawer={() => onOpenCatalogDrawer()}

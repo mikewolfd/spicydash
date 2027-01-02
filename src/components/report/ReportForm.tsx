@@ -80,7 +80,11 @@ function ReportFormFields() {
       {reportForm.items.map(({ key }) => (
         <ReportField key={key} path={key} />
       ))}
-      <div ref={check.containerRef} />
+      <div
+        ref={check.containerRef}
+        data-testid="turnstile-container"
+        className="w-full min-h-20 overflow-visible pt-1"
+      />
       <SendProblem state={state} checkFailed={check.failed} />
       <Button type="submit" variant="primary" disabled={state === 'sending' || !check.token}>
         {state === 'sending' ? 'Sending…' : waiting ? 'Getting ready…' : 'Send report'}
