@@ -279,6 +279,19 @@ export interface RecordVideos {
   items: { key: string; label: string; detail?: string }[];
 }
 
+export interface MemberCampaignSection {
+  /** Current-chamber FEC candidate ID (e.g., Senate S8NY00082 rather than prior House H0NY16010). */
+  candidateId?: string;
+  /** Earlier-office or secondary FEC candidate IDs kept segregated and labeled as prior office. */
+  priorCandidateIds?: string[];
+  candidateUrl?: string;
+  /** True when the only candidate ID on file is for a different chamber/office than the current term. */
+  isPriorOffice?: boolean;
+  stats: KeyStat[];
+  tables: DataTableSection[];
+  ddkTables: DdkTableRef[];
+}
+
 export interface LiveArchetypeDossier {
   credits?: Attribution[];
   /** Set when this record has a topic page, which then shows in its place. */
@@ -311,6 +324,8 @@ export interface LiveArchetypeDossier {
   /** The number on Congress.gov of the committee meeting that this hearing's transcript records. */
   congressEventId?: string;
   documentContent?: ExecutiveOrderDocumentContent;
+  /** Segregated FEC campaign finance data for members of Congress (opt-in tab only). */
+  campaignSection?: MemberCampaignSection;
   stats: KeyStat[];
   lineageStages?: LifecycleStage[];
   agencyHistory?: AgencyHistory;

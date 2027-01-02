@@ -222,7 +222,7 @@ describe('telemetry wiring in React hooks and components', () => {
 
     assert.equal(sent.length, 2);
     assert.equal(sent[0].payload.event, 'search');
-    assert.equal(sent[0].payload.query_norm, 'energy tariffs');
+    assert.equal(sent[0].payload.query_norm, undefined);
     assert.equal(sent[0].payload.engine_path, 'ddk-search');
     assert.equal(sent[0].payload.status, 'ok');
     assert.equal(sent[0].payload.result_count, 2);

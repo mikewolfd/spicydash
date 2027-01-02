@@ -467,6 +467,7 @@ export function createTelemetryClient(deps: TelemetryDeps = {}) {
   }
 
   function trackSearch(input: SearchEventInput): string {
+    // Keep scrubbed norm strictly in tab memory for search_id dedupe; never transmit query text.
     const queryNorm = scrubClientQuery(input.query_norm ?? input.query ?? '');
     const searchId = input.search_id || generateTelemetrySearchId(deps.randomBytes);
     activeSearchId = searchId;
@@ -477,7 +478,6 @@ export function createTelemetryClient(deps: TelemetryDeps = {}) {
       event: 'search',
       surface: input.surface ?? 'search',
       route_template: input.route_template ?? '/#/search',
-      query_norm: queryNorm,
       engine_path: input.engine_path,
       status: input.status,
       search_id: searchId,

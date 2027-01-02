@@ -33,7 +33,7 @@ The Worker derives `site` (`blob2`) strictly from the verified `Origin` header. 
 | `blob3` | `surface` | 48 | App surface / widget name |
 | `blob4` | `route_template` | 96 | Strips `?query` and `#fragment` except `#/...` hash routes |
 | `blob5` | `item_id` | 96 | Public entity/bill/document identifier |
-| `blob6` | `query_norm` | 120 | Scrubbed; populated only on `search` and forced `""` on RefSpec `/read` |
+| `blob6` | `query_norm` | 120 | Always forced `""` (zero search query logging — `ss-wubw` Option A) |
 | `blob7` | `engine_path` | 40 | Search or data engine path |
 | `blob8` | `result_kind` | 32 | Clicked or returned item type |
 | `blob9` | `action_name` | 40 | User action identifier |
@@ -58,7 +58,7 @@ The Worker derives `site` (`blob2`) strictly from the verified `Origin` header. 
 
 - **No user tracking:** No cookies, no session IDs, no user-agent logging, no persisted IP addresses. `CF-Connecting-IP` is SHA-256 hashed in memory solely for the ephemeral `IP_LIMIT` bucket key.
 - **Defense-in-depth query scrubbing (`scrubQuery`):** Lowercases and collapses whitespace, collapses URLs to `url:<hostname>` (dropping credentials, path, query, fragment, and raw IP literals), reduces standalone 5-digit or separated 9-digit US ZIPs (`20001`, `20001-1234`, `20001 1234`) to `zip:<first3>xx`, scrubs `zip=`/`zipcode=` parameters and embedded ZIP+4s, and redacts emails, SSNs (including bare 9-digit numbers), formatted and unformatted 10/11-digit NANP phone numbers, and street addresses while preserving statutory/bill identifiers (`hr 7866`, `42 u.s.c. 7401`, `40 cfr 60`, `p.l. 117-58`) and civic phrases (`2024 polling place`, `2024 supreme court`, `2024 voter registration drive`).
-- **Hard RefSpec `/read/` guarantee:** When `site === 'refspec'` and either `action_name` is `read_passage` (case-insensitive) or `route_template` matches `/read` or `#/read` (case-insensitive, with or without leading `/`), `query_norm` is always forced to `""`.
+- **Zero search query logging (`ss-wubw` Option A):** `query_norm` (`blob6`) is always forced to `""` across all sites and events so user search targets are never stored or transmitted.
 - **CORS & caching:** Every response sets `Cache-Control: no-store` and `Vary: Origin`. Allowed origins receive exact `Access-Control-Allow-Origin` and `Access-Control-Allow-Credentials: true` (required for `navigator.sendBeacon`).
 - **Fail-safe analytics sink:** Exceptions thrown by `CIVIC_EVENTS.writeDataPoint` are caught so client beacons still receive `204 No Content`.
 

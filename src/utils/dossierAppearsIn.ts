@@ -148,20 +148,32 @@ function openDashboard(target: DashboardTarget, dossier: LiveArchetypeDossier): 
   return { href: href ?? `#/dashboard/${target.slug}`, label };
 }
 
+function isCampaignAppearsTarget(target: DashboardTarget, sourceTable: string): boolean {
+  const key = sourceTable.trim().toLowerCase();
+  if (key.startsWith('fec_') && key !== 'fec_election_results') return true;
+  if (target.slug === 'campaign-committees-and-groups') return true;
+  return target.slug === 'lobbying-and-outside-spending' && target.tab === 'spenders';
+}
+
 /** Counts this profile's records for every dashboard tab that lists them. */
 function countRecordsByDashboardTab(
-  dossier: LiveArchetypeDossier
+  dossier: LiveArchetypeDossier,
+  options?: { includeCampaign?: boolean }
 ): Array<{ target: DashboardTarget; count: number }> {
+  const hideCampaign =
+    dossier.archetype === 'member-of-congress' && !options?.includeCampaign;
   const byTab = new Map<string, { target: DashboardTarget; count: number }>();
-  const add = (target: DashboardTarget | null | undefined, count: number) => {
+  const add = (target: DashboardTarget | null | undefined, sourceTable: string, count: number) => {
     if (!target || count <= 0) return;
+    if (hideCampaign && isCampaignAppearsTarget(target, sourceTable)) return;
     const key = `${target.slug}|${target.tab ?? ''}`;
     const entry = byTab.get(key);
     if (entry) entry.count += count;
     else byTab.set(key, { target, count });
   };
   for (const table of dossier.tables) {
-    add(DASHBOARD_BY_SOURCE_TABLE[(table.sourceTable ?? '').trim()], table.totalMatches ?? table.rows.length);
+    const sourceTable = (table.sourceTable ?? '').trim();
+    add(DASHBOARD_BY_SOURCE_TABLE[sourceTable], sourceTable, table.totalMatches ?? table.rows.length);
   }
   return [...byTab.values()];
 }
@@ -171,9 +183,12 @@ function countRecordsByDashboardTab(
  * the tab that holds most of the profile's records. The label carries no number, because what
  * the dashboard lists can differ from the profile's own table.
  */
-export function buildDossierAppearsIn(dossier: LiveArchetypeDossier): AppearsInItem[] {
+export function buildDossierAppearsIn(
+  dossier: LiveArchetypeDossier,
+  options?: { includeCampaign?: boolean }
+): AppearsInItem[] {
   const bestTab = new Map<string, { target: DashboardTarget; count: number }>();
-  for (const entry of countRecordsByDashboardTab(dossier)) {
+  for (const entry of countRecordsByDashboardTab(dossier, options)) {
     const best = bestTab.get(entry.target.slug);
     if (!best || entry.count > best.count) bestTab.set(entry.target.slug, entry);
   }

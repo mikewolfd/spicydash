@@ -126,12 +126,14 @@ export function DossierEvidenceTable({
   fallbackSourceTable,
   defaultCollapsed = false,
   forceExpanded = false,
+  hideStatutoryNotice = false,
 }: {
   tbl: DataTableSection;
   dataDateLabel?: string;
   fallbackSourceTable?: string;
   defaultCollapsed?: boolean;
   forceExpanded?: boolean;
+  hideStatutoryNotice?: boolean;
 }) {
   const isPhone = useIsPhone();
   const rowsId = useId();
@@ -233,15 +235,16 @@ export function DossierEvidenceTable({
           {!isShort && (
             <EvidenceTableControls
               tbl={tbl}
-            matchingRows={filteredRows}
-            filterText={filterText}
-            onChangeFilter={(text) => {
-              setFilterText(text);
-              setVisibleCount(initialLimit);
-            }}
-            sortCol={sortCol || null}
-            sortDir={sortDir}
-            onSelectSort={selectSort}
+              matchingRows={filteredRows}
+              filterText={filterText}
+              onChangeFilter={(text) => {
+                setFilterText(text);
+                setVisibleCount(initialLimit);
+              }}
+              sortCol={sortCol || null}
+              sortDir={sortDir}
+              onSelectSort={selectSort}
+              hideStatutoryNotice={hideStatutoryNotice}
             />
           )}
         </div>
