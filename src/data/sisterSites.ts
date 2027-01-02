@@ -33,9 +33,9 @@ export const SISTER_SITES = {
     credit: 'The reference dictionary links each definition to its source.',
   },
   regulations: {
-    name: 'SpicyRegs',
-    url: 'https://app.spicy-regs.dev/feed',
-    about: 'Follow proposed rules, notices and final rules as agencies publish them.',
-    credit: 'The feed draws on the Federal Register.',
+    name: `${SITE_NAME} Rules`,
+    url: 'https://govdataatlas.com/rules/',
+    about: 'Follow proposed rules, final rules, public inspection filings, and public comments across federal agencies.',
+    credit: `Made by ${CONSULTING_NAME} from official Federal Register, Regulations.gov, OIRA, and GAO public records.`,
   },
 } as const satisfies Record<string, SisterSite>;

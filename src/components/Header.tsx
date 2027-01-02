@@ -1,4 +1,5 @@
 import { ENTITIES_PAGE_NAME, SITE_NAME } from '../data/siteName';
+import { SISTER_SITES } from '../data/sisterSites';
 import { DDK_CATALOG_WEB_URL } from '../utils/ddkBridge';
 import { isPlainLeftClick } from '../utils/destinationModel';
 import { AskAiButton } from './ai/AskAiButton';
@@ -24,14 +25,17 @@ interface HeaderProps {
 const PRIMARY_NAV_ITEMS: {
   section: NavigableHeaderSection;
   label: string;
+  mobileLabel?: string;
   href: string;
 }[] = [
   { section: 'dashboards', label: 'Dashboards', href: '#/dashboards' },
   { section: 'entities', label: ENTITIES_PAGE_NAME, href: '#/entities' },
   { section: 'topics', label: 'Topics', href: '#/topics' },
-  { section: 'activity', label: 'Recent activity', href: '#/activity' },
+  { section: 'activity', label: 'Recent activity', mobileLabel: 'Activity', href: '#/activity' },
   { section: 'search', label: 'Search', href: '#/search' },
 ];
+
+const RULES_NAV_URL = SISTER_SITES.regulations.url;
 
 export function Header({
   activeSection = 'home',
@@ -88,6 +92,12 @@ export function Header({
                 {item.label}
               </a>
             ))}
+            <a
+              href={RULES_NAV_URL}
+              className={navLinkClass(false)}
+            >
+              Rules
+            </a>
           </nav>
 
           <div
@@ -157,11 +167,18 @@ export function Header({
                   onGoToSection(item.section);
                 }}
                 aria-current={activeSection === item.section ? 'page' : undefined}
+                aria-label={item.mobileLabel ? item.label : undefined}
                 className={navLinkClass(activeSection === item.section)}
               >
-                {item.label}
+                {item.mobileLabel ?? item.label}
               </a>
             ))}
+            <a
+              href={RULES_NAV_URL}
+              className={navLinkClass(false)}
+            >
+              Rules
+            </a>
           </nav>
         </div>
       </div>

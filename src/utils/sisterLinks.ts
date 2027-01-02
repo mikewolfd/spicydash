@@ -84,7 +84,17 @@ export function sisterLinkOfRecord({ archetype, key, congressEventId }: RecordFa
   }
   if (archetype === 'federal-rule') {
     const site = SISTER_SITES.regulations;
-    return { site, question: 'What else are agencies proposing?', action: 'Browse the latest rules', url: site.url };
+    const trimmed = key.trim();
+    const isRin = /^\d{4}-[A-Z0-9]{4}$/i.test(trimmed);
+    const url = isRin
+      ? `${site.url}rin/${encodeURIComponent(trimmed.toUpperCase())}`
+      : site.url;
+    return {
+      site,
+      question: isRin ? 'What else is in this rulemaking?' : 'What else are agencies proposing?',
+      action: isRin ? 'See the timeline, dates, and public comments' : 'Browse the latest rules',
+      url,
+    };
   }
   if (['popular-act', 'federal-agency', 'atlas-concept'].includes(archetype) && key.trim()) {
     const site = SISTER_SITES.reference;
