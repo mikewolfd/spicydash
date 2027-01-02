@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { ABOUT_HOW_TO_USE_HREF, GLOBAL_SEARCH_PLACEHOLDER } from '../../config/siteLinks';
 import { LAWMAKER_EXAMPLES } from '../../data/searchStartRecords';
-import { SITE_NAME, SITE_PROMISE } from '../../data/siteName';
+import { SITE_DOMAIN_BOUNDARY, SITE_PROMISE } from '../../data/siteName';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import type { EntityArchetypeId } from '../../types/navigation';
 import type {
@@ -17,9 +18,8 @@ import {
   isPlainLeftClick,
 } from '../../utils/destinationModel';
 import { ActionDestination } from '../ActionDestination';
-import { AskAiButton } from '../ai/AskAiButton';
+import { ExportConnectButton } from '../ai/ExportConnectButton';
 import { SearchBar } from '../SearchBar';
-import { GlossaryText } from '../ui/TermDef';
 
 const HERO_ENGRAVING_URL = new URL(
   '../../assets/images/civic-engraving.webp',
@@ -106,13 +106,16 @@ export function HomeHeroSection({
         </h1>
 
         <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-secondary">
-          <GlossaryText text={SITE_PROMISE} />
+          {SITE_PROMISE}
+        </p>
+        <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-ink-muted">
+          {SITE_DOMAIN_BOUNDARY}
         </p>
         <a
-          href="#/about"
-          className="mt-1 inline-flex min-h-11 items-center text-base font-medium text-link underline-offset-2 hover:underline sm:min-h-8"
+          href={ABOUT_HOW_TO_USE_HREF}
+          className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-link underline-offset-2 hover:underline sm:min-h-8"
         >
-          New here? See how to use {SITE_NAME}, with or without AI.
+          New here? 2-minute guide: search by ID, filter dashboards, or export CSV/Parquet (no AI required).
         </a>
 
         <div className="mt-4 max-w-2xl">
@@ -126,6 +129,7 @@ export function HomeHeroSection({
             insights={insights}
             topics={topics}
             variant="hero"
+            placeholder={GLOBAL_SEARCH_PLACEHOLDER}
           />
         </div>
 
@@ -188,12 +192,11 @@ export function HomeHeroSection({
         </div>
 
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-secondary">
-          Search finds a name, topic or law. For a bigger question or a pattern, use your AI app to
-          analyze the records and find insights.
+          Search finds a name, topic, or law. Need a firewall-safe brief or raw Parquet tables?
         </p>
-        <AskAiButton
-          label="Ask with your AI app"
-          className="inline-flex min-h-11 sm:min-h-8 items-center text-sm font-medium text-link underline-offset-2 hover:underline cursor-pointer"
+        <ExportConnectButton
+          label="Export & Connect"
+          className="mt-1 inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 text-sm font-semibold text-link underline-offset-2 hover:underline cursor-pointer"
         />
       </div>
 

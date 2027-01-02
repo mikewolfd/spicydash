@@ -10,7 +10,16 @@ function hasShareMenu(): boolean {
 }
 
 /** Shares an address whose preview names this page. The one in the address bar previews as the home page. */
-export function ShareButton({ page, title }: { page: SharedPage; title: string }) {
+export function ShareButton({
+  page,
+  title,
+  compactIcon = false,
+}: {
+  page: SharedPage;
+  title: string;
+  /** Compact 1-tap icon button for mobile entity/rule dossier headers. */
+  compactIcon?: boolean;
+}) {
   const [useCopy, setUseCopy] = useState(() => !hasShareMenu());
   const [showAddress, setShowAddress] = useState(false);
   const address = () => shareAddressOf(page, window.location.href);
@@ -26,9 +35,9 @@ export function ShareButton({ page, title }: { page: SharedPage; title: string }
 
   if (!useCopy) {
     return (
-      <Button variant="secondary" onClick={openShareMenu}>
+      <Button variant="secondary" onClick={openShareMenu} aria-label={compactIcon ? 'Share' : undefined}>
         <Share2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span>Share</span>
+        {!compactIcon && <span>Share</span>}
       </Button>
     );
   }
@@ -36,9 +45,10 @@ export function ShareButton({ page, title }: { page: SharedPage; title: string }
     <>
       <CopyButton
         text={address}
-        label="Copy link to share"
+        label={compactIcon ? 'Copy link' : 'Copy link to share'}
         copiedLabel="Link copied"
         errorLabel="Couldn’t copy"
+        size={compactIcon ? 'compact' : 'default'}
         onCopyResult={(ok) => setShowAddress(!ok)}
       />
       {showAddress && (

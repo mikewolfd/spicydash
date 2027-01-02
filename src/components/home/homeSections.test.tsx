@@ -203,14 +203,23 @@ describe('Home sections', () => {
     assert.ok(screen.getByText('Try an example:').closest('.sr-only') === null);
   });
 
-  it('offers the AI prompt before the data tables, and custom analysis after both', async () => {
+  it('offers Export & connect before data tables and omits paid consulting pitches from Home', async () => {
     const { render } = await import('@testing-library/react');
     const { container } = render(<HomeCatalogAccessStrip liveDdkIndex={null} />);
     const text = container.textContent ?? '';
-    const [ai, tables, custom] = ['Write your own question', 'Get the full data tables', CONSULTING_NAME].map(
+    const [exportIdx, tablesIdx] = ['Export & connect', 'Get the full data tables'].map(
       (part) => text.indexOf(part)
     );
-    assert.ok(ai >= 0 && ai < tables && tables < custom, text);
+    assert.ok(exportIdx >= 0 && exportIdx < tablesIdx, text);
+    assert.equal(text.includes(CONSULTING_NAME), false, 'Home must not pitch paid consulting');
+  });
+
+  it('deep-links New here directly to the how-to-use section with non-gov disclosure', async () => {
+    const { screen } = await import('@testing-library/react');
+    const { container } = await renderHero(1280);
+    const guideLink = screen.getByRole('link', { name: /New here\?/ });
+    assert.equal(guideLink.getAttribute('href'), '#/about?section=how-to-use');
+    assert.match(container.textContent ?? '', /not a U\.S\. government site/i);
   });
 
   it('explains data access without catalog jargon or release hashes', async () => {

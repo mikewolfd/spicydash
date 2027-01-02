@@ -11,9 +11,40 @@ import {
   formatActivityRowType,
   formatReadableDate,
 } from '../utils/homepageFormatting';
+import { formatHumanDate } from '../utils/formatters';
 import { ActionDestination } from './ActionDestination';
+import { StatusBadge, type StatusTone } from './ui/StatusBadge';
 import { GlossaryText } from './ui/TermDef';
 import { TitleText } from './ui/TitleText';
+
+const NOMINATION_RE = /\b(?:on the nomination|confirmation:|senate nomination|pn\d+-\d+)\b/i;
+
+function resolveActivityKind(item: LiveActivityItem): string {
+  if (
+    item.ddkTable === 'nominations' ||
+    NOMINATION_RE.test(item.title) ||
+    NOMINATION_RE.test(item.entitySubtitle) ||
+    NOMINATION_RE.test(item.plainDetail)
+  ) {
+    return 'Nomination';
+  }
+  return formatActivityRowType(item.ddkTable, item.stream);
+}
+
+function resolveOutcomeBadge(outcome: string): { label: string; tone: StatusTone } | null {
+  const clean = outcome.trim();
+  if (!clean) return null;
+  if (/\b(?:confirmed|passed|enacted|agreed|approved)\b/i.test(clean)) {
+    return { label: clean, tone: 'live' };
+  }
+  if (/\b(?:failed|rejected|vetoed|vacated|repealed)\b/i.test(clean)) {
+    return { label: clean, tone: 'err' };
+  }
+  if (/\b(?:withdrawn|pending|under review)\b/i.test(clean)) {
+    return { label: clean, tone: 'closing' };
+  }
+  return null;
+}
 
 /** Sources often send titles in capitals; case names use the same format as case profiles. */
 function formatActivityTitle(item: LiveActivityItem): string {
@@ -51,8 +82,9 @@ interface ActivityRowProps {
 }
 
 export function ActivityRow({ item, insightsById }: ActivityRowProps) {
-  const rowType = formatActivityRowType(item.ddkTable, item.stream);
-  const readableDate = formatReadableDate(item.date);
+  const rowType = resolveActivityKind(item);
+  const outcomeBadge = resolveOutcomeBadge(item.outcome);
+  const readableDate = formatHumanDate(formatReadableDate(item.date));
   const title = formatActivityTitle(item);
   const primaryDest = resolveActivityDestination(item, title);
   const targetInsight = item.targetInsightId
@@ -75,19 +107,21 @@ export function ActivityRow({ item, insightsById }: ActivityRowProps) {
 
   return (
     <li className="py-3.5 sm:py-4 flex flex-col sm:flex-row sm:items-baseline gap-1.5 sm:gap-6">
-      <div className="sm:w-40 shrink-0 flex sm:flex-col items-baseline gap-x-2 gap-y-0.5 text-xs">
+      <div className="sm:w-40 shrink-0 flex flex-wrap sm:flex-col items-baseline gap-x-3 gap-y-1 text-xs">
         <time
           dateTime={item.date || undefined}
-          className="font-mono font-medium text-ink tabular-nums whitespace-nowrap"
+          className="num-tabular font-medium whitespace-nowrap"
         >
           {readableDate}
         </time>
-        <span aria-hidden="true" className="text-ink-muted sm:hidden">
-          ·
-        </span>
         <span className="text-ink-secondary font-medium whitespace-nowrap">
-          <GlossaryText text={rowType} />
+          {rowType}
         </span>
+        {outcomeBadge && (
+          <StatusBadge tone={outcomeBadge.tone} inControl>
+            {outcomeBadge.label}
+          </StatusBadge>
+        )}
       </div>
 
       <div className="flex-1 min-w-0">

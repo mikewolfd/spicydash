@@ -46,7 +46,7 @@ function TopicSection({
     <section aria-labelledby={`${id}-heading`} className="space-y-3">
       <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
         <h2 id={`${id}-heading`} className="font-editorial text-2xl font-semibold text-ink">
-          <GlossaryText text={title} as="label" />
+          {title}
         </h2>
         <span className="text-xs text-ink-secondary">
           Source: {sourceTables.map(formatHumanSourceTableName).join(', ')}
@@ -61,7 +61,7 @@ function TopicSection({
 function SubCard({ heading, children }: { heading: string; children: ReactNode }) {
   return (
     <div className="min-w-0 rounded-lg border border-line bg-card p-5">
-      <h3 className="font-editorial text-xl font-semibold text-ink"><GlossaryText text={heading} as="label" /></h3>
+      <h3 className="font-editorial text-xl font-semibold text-ink">{heading}</h3>
       {children}
     </div>
   );

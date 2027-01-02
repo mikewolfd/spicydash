@@ -1,8 +1,14 @@
+import { useEffect } from 'react';
 import { AI_GUIDE_HREF } from '../config/siteLinks';
 import { ABOUT_PAGES } from '../data/aboutPages';
+import { jumpToSectionById } from '../utils/destinationModel';
 import {
+  CONSULTING_CONTACT_URL,
+  CONSULTING_NAME,
+  CORRECTIONS_EMAIL,
   ENTITIES_PAGE_NAME,
   SITE_CODE_URL,
+  SITE_DOMAIN_BOUNDARY,
   SITE_INDEPENDENCE_NOTE,
   SITE_NAME,
   SITE_PURPOSE,
@@ -32,13 +38,26 @@ const COVERAGE: readonly { subject: string; records: string }[] = [
   { subject: 'Companies and nonprofits', records: 'ownership, management, nonprofit tax returns and sanctions' },
 ];
 
-/** What the site is, what its data covers, who it is for and how to use it. */
+const ABOUT_SECTION_IDS = new Set(['how-to-use', 'funding-and-independence', 'privacy']);
+
+/** What the site is, how to use it, funding/COI independence, privacy/gift-rule clarity, and license/provenance. */
 export function AboutView({
   onGoHome,
   liveDdkIndex,
   ...search
 }: PageSearchProps & { onGoHome: () => void; liveDdkIndex: LiveDdkIndex | null }) {
   const connectionCount = useConnectionCount();
+
+  useEffect(() => {
+    const scrollIfTargeted = () => {
+      const query = window.location.hash.split('?')[1] ?? '';
+      const target = new URLSearchParams(query).get('section') ?? '';
+      if (ABOUT_SECTION_IDS.has(target)) jumpToSectionById(target);
+    };
+    scrollIfTargeted();
+    window.addEventListener('hashchange', scrollIfTargeted);
+    return () => window.removeEventListener('hashchange', scrollIfTargeted);
+  }, []);
   return (
     <AboutFrame
       search={search}
@@ -49,44 +68,91 @@ export function AboutView({
           <p data-lead-insight="true" className="mt-2 max-w-3xl text-base sm:text-lg text-ink leading-relaxed">
             {SITE_PURPOSE}
           </p>
-          <p className="mt-2 max-w-3xl text-base sm:text-lg text-ink leading-relaxed">
-            {SITE_NAME} connects records from separate government websites, so you can follow a company,
-            lawmaker or rule across them. It shows where the records come from, so you can check a claim,
-            learn more about an issue or read the original.
+          <p className="mt-2 max-w-3xl text-sm text-ink-secondary leading-relaxed">
+            {SITE_DOMAIN_BOUNDARY}
           </p>
           <p className="mt-2 max-w-3xl text-sm text-ink-muted leading-relaxed">{SITE_INDEPENDENCE_NOTE}</p>
         </>
       }
     >
-      <AboutSection title="Why it exists">
-        <p>
-          Answering one question about the government can mean searching dozens of websites. Each
-          has its own terms and its own way of sorting its records. Votes are in one place and
-          spending is in another. Lobbying reports, agency rules and court cases are each somewhere else.
+      <section
+        id="how-to-use"
+        aria-labelledby="how-to-use-heading"
+        className="scroll-mt-24 max-w-3xl space-y-3 text-sm sm:text-base text-ink-secondary leading-relaxed"
+      >
+        <h2 id="how-to-use-heading" className="font-editorial font-normal text-xl sm:text-2xl text-ink">
+          How to use {SITE_NAME} (no AI required)
+        </h2>
+        <Steps>
+          <li>
+            <strong className="font-semibold text-ink">Search by name, title, or federal ID.</strong>{' '}
+            Enter a lawmaker, agency, bill number (such as H.R. 1), bill title, RIN, CFR citation, or
+            Federal Register document number.
+          </li>
+          <li>
+            <strong className="font-semibold text-ink">Browse and filter dashboards.</strong>{' '}
+            <a href="#/dashboards" className={LINK_CLASS}>Dashboards</a> summarize spending, rules,
+            lobbying, and courts; <a href="#/topics" className={LINK_CLASS}>Topics</a> group bills
+            and open comments by subject; <a href="#/entities" className={LINK_CLASS}>{ENTITIES_PAGE_NAME}</a>{' '}
+            links companies, nonprofits, officials, and agencies; <a href="#/activity" className={LINK_CLASS}>Recent activity</a>{' '}
+            tracks the latest records.
+          </li>
+          <li>
+            <strong className="font-semibold text-ink">Export CSV, Parquet, or Markdown briefs.</strong>{' '}
+            Download filtered tables as CSV, open a firewall-safe Markdown brief via Export &amp;
+            Connect, or query full Parquet files directly with DuckDB or Polars.
+          </li>
+        </Steps>
+        <p className="text-sm text-ink-muted">
+          Unfamiliar acronym in body text? Tap a dotted underline to read its plain-English definition,
+          or browse the <a href="#/glossary" className={LINK_CLASS}>glossary</a>.
         </p>
-        <p>
-          {SITE_NAME} brings those records together, links them to each other and explains them in
-          plain words, so you can easily dig in and see for yourself.
-        </p>
-      </AboutSection>
+      </section>
 
-      <AboutSection title="Who made it, and why">
+      <section
+        id="funding-and-independence"
+        aria-labelledby="funding-heading"
+        className="scroll-mt-24 max-w-3xl space-y-3 text-sm sm:text-base text-ink-secondary leading-relaxed"
+      >
+        <h2 id="funding-heading" className="font-editorial font-normal text-xl sm:text-2xl text-ink">
+          Funding, conflicts of interest &amp; editorial independence
+        </h2>
         <p>
-          I’m Mike Deeb. I kept seeing good ideas stall for the same reason: the data wasn’t connected.
+          {SITE_NAME} is an independent public-records project built and self-funded by{' '}
+          {CONSULTING_NAME} LLC. It accepts no partisan, campaign, corporate, trade-association, or
+          government sponsorship.
         </p>
         <p>
-          At Civic Tech DC, people brought questions worth answering and tools worth building. Most of
-          the work turned out to be collecting records and getting them to fit together. Then I hit the
-          same wall myself. I was building Formspec, which uses AI to make forms and workflows, and I
-          wanted to turn a regulation’s requirements into a form people could fill out. Reading the
-          regulation wasn’t enough. I also had to know which laws and rules affect it, and whether
-          something had blocked or replaced it. Policy analysts often know that from experience.
+          <strong className="font-semibold text-ink">Zero client influence:</strong> Paid consulting
+          clients of {CONSULTING_NAME} have zero role in dashboard selection, ranking, methodology,
+          editorial framing, or corrections on {SITE_NAME}.
+        </p>
+        <p className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <ExternalLink href={CONSULTING_CONTACT_URL}>Contact {CONSULTING_NAME}</ExternalLink>
+          <a href="#/about/more-help" className={LINK_CLASS}>See sister projects</a>
+        </p>
+      </section>
+
+      <section
+        id="privacy"
+        aria-labelledby="privacy-heading"
+        className="scroll-mt-24 max-w-3xl space-y-3 text-sm sm:text-base text-ink-secondary leading-relaxed"
+      >
+        <h2 id="privacy-heading" className="font-editorial font-normal text-xl sm:text-2xl text-ink">
+          Zero-login access, privacy &amp; gift-rule clarity
+        </h2>
+        <p>
+          {SITE_NAME} is free and identical for every member of the public — no login, paywall,
+          custom congressional tier, or preferential access (consistent with House Rule XXV, Senate
+          Rule XXXV, and 5 CFR 2635.203 public-availability standards).
         </p>
         <p>
-          {SITE_NAME} is where I’m connecting those records, for people and for the AI apps they use. Ask
-          your own questions, find something interesting and see how government affects you.
+          <strong className="font-semibold text-ink">Zero search-query logging:</strong> We do not
+          set tracking cookies, log IP addresses, or transmit your search terms. Aggregate anonymous
+          telemetry records only non-identifying operational metrics (counts, status, latency, and
+          route family).
         </p>
-      </AboutSection>
+      </section>
 
       <AboutSection title="What the data covers">
         <p>
@@ -113,49 +179,36 @@ export function AboutView({
           <a href="#/sources" className={LINK_CLASS}>Sources page</a> shows how far back the main ones
           go, how recent they are and what is missing.
         </p>
-        <p>Anyone can also use the data directly, from a public catalog.</p>
-        <ExternalLink href={DDK_CATALOG_WEB_URL}>Data catalog</ExternalLink>
+        <ExternalLink href={DDK_CATALOG_WEB_URL}>Open Data catalog</ExternalLink>
       </AboutSection>
 
-      <AboutSection title="Who it’s for">
+      <AboutSection title="License, methods &amp; SHA-256 provenance">
         <p>
-          {SITE_NAME} is for everyone. It is free, and you don’t need an account. You don’t need to
-          follow politics or know anything about data.
+          Compiled tables are published under CC BY 4.0 while upstream official source terms still
+          apply. Application source code is public under AGPL-3.0-only, and every catalog release
+          pins immutable SHA-256 digests so researchers and journalists can verify exact snapshot
+          lineage.
         </p>
+        <ExternalLink href={SITE_CODE_URL}>Code on GitHub</ExternalLink>
       </AboutSection>
 
-      <AboutSection title={`How to use ${SITE_NAME}`}>
-        <Steps>
-          <li>
-            <strong className="font-semibold text-ink">Know the name? Search for it.</strong> Type a
-            lawmaker, an agency, a state’s senators, or a bill number such as H.R. 1. Search doesn’t
-            find most bills by their title yet.
-          </li>
-          <li>
-            <strong className="font-semibold text-ink">Not sure? Browse.</strong>{' '}
-            <a href="#/topics" className={LINK_CLASS}>Topics</a> cover subjects such as health.{' '}
-            <a href="#/dashboards" className={LINK_CLASS}>Dashboards</a> answer big questions, such as
-            what the government spends.{' '}
-            <a href="#/entities" className={LINK_CLASS}>{ENTITIES_PAGE_NAME}</a> shows who
-            owns, leads and lobbies for a company, and how two names are linked, including lawmakers,
-            judges and agencies.{' '}
-            <a href="#/activity" className={LINK_CLASS}>Recent activity</a> shows
-            what just happened.
-          </li>
-          <li>
-            <strong className="font-semibold text-ink">Stuck on a word? Tap it.</strong> A dotted line
-            under a word means we explain it. The{' '}
-            <a href="#/glossary" className={LINK_CLASS}>glossary</a> lists them all.
-          </li>
-          <li>
-            <strong className="font-semibold text-ink">Check where it came from.</strong> Lists and
-            charts name their source, and many records link to the official one. The code is public too, so you can
-            check how a figure was counted.
-            <span className="block">
-              <ExternalLink href={SITE_CODE_URL}>Code on GitHub</ExternalLink>
-            </span>
-          </li>
-        </Steps>
+      <AboutSection title="Report a mistake or suggest a feature">
+        <p>
+          Send factual corrections publicly via the form below or privately to{' '}
+          <a href={`mailto:${CORRECTIONS_EMAIL}`} className={LINK_CLASS}>
+            {CORRECTIONS_EMAIL}
+          </a>
+          . Feature ideas and new dataset requests are tracked separately so data accuracy issues
+          stay easy to audit.
+        </p>
+        <p className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <a href="#/report" className={`inline-flex min-h-11 sm:min-h-7 items-center ${LINK_CLASS}`}>
+            Report a mistake
+          </a>
+          <a href="#/report?about=idea" className={`inline-flex min-h-11 sm:min-h-7 items-center ${LINK_CLASS}`}>
+            Suggest a feature idea
+          </a>
+        </p>
       </AboutSection>
 
       <AboutSection title={ABOUT_PAGES['use-ai'].title}>
@@ -163,24 +216,17 @@ export function AboutView({
         <p>
           <a href={AI_GUIDE_HREF} className={LINK_CLASS}>Read the AI guide</a>
         </p>
-        <p>The data can answer far more than any one page shows. Pick a question, then paste our
-          prompt into your AI app.</p>
+        <p>Pick a starter question below, or use Export &amp; Connect for a zero-IT Markdown brief.</p>
         <AskAiQuestionList questions={ABOUT_AI_QUESTIONS} />
       </AboutSection>
 
-      <AboutSection title={ABOUT_PAGES['more-help'].title}>
-        <p>{ABOUT_PAGES['more-help'].summary}</p>
+      <AboutSection title="Why it exists &amp; who built it">
         <p>
-          <a href="#/about/more-help" className={LINK_CLASS}>Contact TealWolf or see the sister projects</a>
+          I’m Mike Deeb. I kept seeing civic-data projects stall for the same reason: federal
+          records live across dozens of disconnected sites with incompatible identifiers.{' '}
+          {SITE_NAME} connects those records in one place, shows its sources, and explains limits
+          plainly so anyone can check the original record themselves.
         </p>
-      </AboutSection>
-
-      <AboutSection title="Report a mistake">
-        <p>
-          Tell us which page is wrong and what it should say. You don’t need an account.
-          Reports are public, so leave out private details.
-        </p>
-        <a href="#/report" className={`inline-flex min-h-11 sm:min-h-7 items-center ${LINK_CLASS}`}>Report a mistake</a>
       </AboutSection>
 
       <NextQuestions heading={`More to see on ${SITE_NAME}`} questions={withGeneralQuestions([], '#/about')} />

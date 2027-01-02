@@ -105,4 +105,23 @@ describe('Recent activity rows', () => {
     const links = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
     assert.deepEqual(links, ['#/entity/bill-diff/119-hr-1', 'https://www.whitehouse.gov/statement.pdf']);
   });
+
+  it('labels Senate nominations as Nomination with an outcome badge and zero literal middots', async () => {
+    const { render, screen } = await import('@testing-library/react');
+    const { ActivityRow } = await import('./ActivityRow');
+    const nomination = buildItem({
+      id: '119-senate-2-5',
+      stream: 'legislation',
+      ddkTable: 'senate_roll_calls',
+      title: 'On the Nomination: Jane Doe to be Ambassador',
+      outcome: 'Confirmed 51-47',
+      plainDetail: 'United States Senate',
+    });
+    const { container } = render(<ActivityRow item={nomination} insightsById={new Map()} />);
+    assert.ok(screen.getByText('Nomination'));
+    const badge = screen.getByText('Confirmed 51-47').closest('[data-status-tone]');
+    assert.equal(badge?.getAttribute('data-status-tone'), 'live');
+    assert.equal(container.querySelector('time')?.textContent, 'Jun 30, 2026');
+    assert.ok(!container.textContent?.includes('· ·'));
+  });
 });
