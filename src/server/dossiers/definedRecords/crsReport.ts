@@ -60,6 +60,19 @@ function readFormatUrl(formats: unknown, kind: 'pdf' | 'html'): string | undefin
   return undefined;
 }
 
+function formatCrsSummaryParagraphs(raw: string): string {
+  if (!raw.trim()) return '';
+  const withBreaks = raw
+    .replace(/<\/(?:p|div|li|h[1-6]|blockquote)\s*>/gi, '\n\n')
+    .replace(/<br\s*\/?>/gi, '\n\n')
+    .replace(/\r\n/g, '\n');
+  const paragraphs = withBreaks
+    .split(/\n{2,}/)
+    .map((part) => stripSearchMarkup(part))
+    .filter(Boolean);
+  return paragraphs.join('\n\n');
+}
+
 export const CRS_REPORT: PageSpec = {
   source: REPORTS,
   read: (key) => readKeyedRows(REPORTS, [key]),
@@ -72,7 +85,7 @@ export const CRS_REPORT: PageSpec = {
     { label: 'Dated', value: 'published_date', as: 'date' },
   ],
   summary: ({ row }) => {
-    const cleanSummary = stripSearchMarkup(s(row.summary));
+    const cleanSummary = formatCrsSummaryParagraphs(s(row.summary));
     if (cleanSummary) return cleanSummary;
     const day = dayOf(row.published_date);
     const version = Number(s(row.version)) > 1 ? `, version ${s(row.version)}` : '';
@@ -80,13 +93,13 @@ export const CRS_REPORT: PageSpec = {
     return `The Congressional Research Service writes reports for members of Congress.${day ? ` This one is dated ${day}${version}.` : ''}${archived} We have its title and dates, not its text, which is on Congress.gov.`;
   },
   links: ({ key, row }) => {
-    const out: { label: string; url: string }[] = [];
+    const out: { label: string; url: string; primary?: boolean }[] = [];
     const pdfUrl = readFormatUrl(row.formats, 'pdf');
-    if (pdfUrl) out.push({ label: 'Download official CRS PDF', url: pdfUrl });
+    if (pdfUrl) out.push({ label: 'Download official CRS PDF', url: pdfUrl, primary: true });
     const official = RECORD_DEFINITIONS['crs-report'].officialPage(key);
     const htmlUrl = readFormatUrl(row.formats, 'html');
-    if (official) out.push({ label: `Read the report on ${official.publisher}`, url: official.url });
-    else if (htmlUrl) out.push({ label: 'Read the report on Congress.gov', url: htmlUrl });
+    if (official) out.push({ label: `Read on ${official.publisher}`, url: official.url });
+    else if (htmlUrl) out.push({ label: 'Read on Congress.gov', url: htmlUrl });
     return out;
   },
   factsHeading: 'Report facts',

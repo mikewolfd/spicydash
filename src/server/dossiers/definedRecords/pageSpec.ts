@@ -96,7 +96,7 @@ export interface PageSpec {
   facts: Field[];
   stats?: (record: PageRecord) => KeyStat[];
   /** Official pages. Without this, the page in the record's definition. */
-  links?: (record: PageRecord) => { label: string; url: string }[];
+  links?: (record: PageRecord) => { label: string; url: string; primary?: boolean }[];
   /** A text that the source wrote about the record. It is shown as text, above the tables. */
   passage?: (record: Pick<PageRecord, 'key' | 'row'>) => PassageSpec | undefined;
   tables: TableSpec[];

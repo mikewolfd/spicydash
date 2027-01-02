@@ -160,6 +160,12 @@ function buildReviewsTable(reviews: RawDossierRow[], coverage: CoverageState, as
       const days = asOptionalNumber(r.review_days);
       const status = s(r.review_status) || NOT_REPORTED;
       const received = s(r.received_date);
+      const elapsed =
+        days !== null
+          ? Math.round(days)
+          : /under review/i.test(status)
+            ? elapsedDaysBetween(dossierIsoDay(received), asOf)
+            : null;
       return {
         id: `rev-${idx}`,
         cells: {
@@ -170,6 +176,7 @@ function buildReviewsTable(reviews: RawDossierRow[], coverage: CoverageState, as
           significant: formatYesNo(r.economically_significant),
           status,
         },
+        ...(elapsed !== null ? { sortValues: { days: elapsed } } : {}),
       };
     }),
   };

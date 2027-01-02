@@ -384,7 +384,7 @@ function budgetChartPoints(years: FiscalYear[], cboMaxFy: number): ComparisonPoi
       label: isTreasurySplice ? `FY ${year.fy}*` : `FY ${year.fy}`,
       callout:
         yoy != null
-          ? `Spending ${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%`
+          ? `Spending ${yoy >= 0 ? `+${yoy.toFixed(1)}%` : `−${Math.abs(yoy).toFixed(1)}%`}`
           : 'First year shown',
       meta: `${year.balanceText}${year.gdpShareText ? ` (${year.gdpShareText})` : ''}${isTreasurySplice ? ' · Treasury MTS' : ''}`,
       primaryValue: Number((entry.outlayTotal / 1000).toFixed(2)),

@@ -152,6 +152,11 @@ function scoreIdentifierMatch(match: RankableSearchMatch, parsed: ParsedStructur
       return match.archetype === 'federal-rule' && match.key.toUpperCase() === parsed.canonical ? 700 : 0;
     case 'public_law':
       return match.rank?.publicLaw === parsed.canonical ? 640 + (match.rank.isWholeLaw ? 60 : 0) : 0;
+    case 'usc':
+      if (match.archetype === 'usc-section' && parsed.definedKey && key === parsed.definedKey.toLowerCase()) {
+        return 720;
+      }
+      return match.rank?.officialCode ? 700 : 0;
     default:
       return match.rank?.officialCode ? 700 : 0;
   }

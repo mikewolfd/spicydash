@@ -40,11 +40,12 @@ export function StatusBadge({
   children,
   className = '',
 }: StatusBadgeProps) {
+  const wrapClass = /\bwhitespace-/.test(className) ? '' : 'whitespace-nowrap';
   return (
     <span
       title={title}
       data-status-tone={tone}
-      className={`inline-flex items-center gap-1 rounded-sm border px-2 py-0.5 font-sans text-xs font-semibold leading-tight whitespace-nowrap ${TONE_CLASSES[tone]} ${className}`.trim()}
+      className={`inline-flex items-center gap-1 rounded-sm border px-2 py-0.5 font-sans text-xs font-semibold leading-tight ${wrapClass} ${TONE_CLASSES[tone]} ${className}`.trim()}
     >
       {icon}
       <span>

@@ -35,7 +35,7 @@ import {
   resolveEntityGraphRecord,
   type ResolvedEntityGraphRecord,
 } from './entityGraphResolver.ts';
-import { loadAgencyDossier } from './agencyPage.ts';
+import { loadAgencyDossier, resolveAgencyRecordForKey } from './agencyPage.ts';
 import { buildMemberOfCongressDossier } from './memberOfCongressDossier.ts';
 import {
   buildPacCommitteeDossier,
@@ -196,7 +196,7 @@ export async function buildEntityGraphDossier(
   ctx: ArchetypeDossierContext
 ): Promise<LiveArchetypeDossier> {
   const { spec, archetype, key, rollupMode, data } = ctx;
-  if (archetype === 'federal-agency' && data.agencyByOrg.has(key)) {
+  if (archetype === 'federal-agency' && resolveAgencyRecordForKey(data, key)) {
     return loadAgencyDossier(ctx);
   }
 

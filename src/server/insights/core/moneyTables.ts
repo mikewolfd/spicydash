@@ -158,7 +158,7 @@ export function trackedSpendersTable(
       primarySeriesName: 'Against a candidate',
       secondarySeriesName: 'In support of a candidate',
       primaryColor: 'var(--color-chart-4)',
-      secondaryColor: 'var(--color-chart-3)',
+      secondaryColor: 'var(--color-chart-2)',
       items: topSpenders.map(trackedSplitItem),
     },
   };

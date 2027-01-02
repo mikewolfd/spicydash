@@ -69,7 +69,7 @@ export function HorizontalComparisonChart({
         <div className="flex flex-wrap items-baseline gap-3 font-mono tabular-nums">
           <span className="font-semibold text-link">{activePoint.primaryLabel}</span>
           {activePoint.secondaryLabel && (
-            <span className="font-semibold text-warn-ink">{activePoint.secondaryLabel}</span>
+            <span className="font-semibold text-info-ink">{activePoint.secondaryLabel}</span>
           )}
         </div>
       </div>
@@ -139,7 +139,7 @@ export function HorizontalComparisonChart({
                 <div className="flex flex-wrap items-baseline gap-3 font-mono text-xs tabular-nums">
                   <span className="font-semibold text-link">{pt.primaryLabel}</span>
                   {pt.secondaryLabel && (
-                    <span className="font-semibold text-warn-ink">{pt.secondaryLabel}</span>
+                    <span className="font-semibold text-info-ink">{pt.secondaryLabel}</span>
                   )}
                 </div>
               </div>

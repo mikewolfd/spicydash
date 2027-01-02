@@ -43,6 +43,9 @@ describe('VerifyAndCiteDrawer & CopyCitation', () => {
     assert.ok(await screen.findByText(/Live verification service temporarily unreachable/i));
     assert.ok(screen.getByText(/Primary filings are still linked on this page/i));
     assert.ok(screen.queryByText(/No verified citation is available/i) === null);
+    const preview = screen.getByTestId('static-citation-preview');
+    assert.match(preview.textContent ?? '', /SEC EDGAR.*Eli Lilly and Company/);
+    assert.ok(screen.getByText('org:eli-lilly'));
     assert.ok(screen.getByRole('button', { name: 'Copy static citation' }));
   });
 

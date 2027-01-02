@@ -112,6 +112,23 @@ describe('charts on record pages', () => {
     assert.deepEqual(labels('9–0'), ['Majority']);
   });
 
+  it('plots open OIRA reviews using elapsed days instead of 0 days (ss-xzdl)', () => {
+    const chart = onlyChart(
+      dossier('federal-rule', [
+        table('rule-oira-reviews', [
+          { cells: { stage: 'Final Rule', received: '2026-01-01', days: '93 (open)', status: 'Under review' } },
+          { cells: { stage: 'Proposed Rule', received: '2024-03-01', days: '61', status: 'Concluded' } },
+        ]),
+      ])
+    );
+    assert.equal(chart.kind, 'bars');
+    if (chart.kind !== 'bars') return;
+    assert.equal(chart.bars[0].value, 93);
+    assert.equal(chart.bars[0].valueLabel, '93 days (open)');
+    assert.equal(chart.bars[1].value, 61);
+    assert.equal(chart.bars[1].valueLabel, '61 days');
+  });
+
   it('draws nothing for a record without numbers to compare', () => {
     assert.deepEqual(buildRecordCharts(dossier('popular-act', [])), []);
   });

@@ -1,6 +1,8 @@
 import { SITE_NAME } from '../data/siteName.ts';
 import { findSourceGuideForTable } from '../data/sourceRegistry.ts';
+import type { LiveArchetypeDossier } from '../types/entities.ts';
 import { formatUtcShortDate } from './civicPrimitives.ts';
+import { joinNames } from './joinNames.ts';
 import { findSourceTable } from './sourceTableNames.ts';
 
 interface CitedSource {
@@ -37,6 +39,111 @@ export function citedSourceOfTable(tableName: string | undefined): CitedSource |
   const publisher = guide?.publisher ?? table?.source;
   const title = table?.title ?? guide?.name;
   return publisher && title ? { publisher, title } : null;
+}
+
+const GENERIC_GRAPH_TABLES = new Set([
+  'projected_relationships',
+  'organization_crosswalk',
+  'organizations',
+  'person_crosswalk',
+  'people',
+  'entity_labels',
+  'entity_identifiers',
+  'entity_redirects',
+  'entity_lifecycle_events',
+]);
+
+function normalizeTableKey(tableName: string | undefined): string {
+  return (tableName ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:refspec|spicyentities|spicygov|spicyregs|congressional-tech)\./, '')
+    .replace(/-/g, '_');
+}
+
+function publisherLabelForTable(tableName: string | undefined): string | null {
+  if (!tableName) return null;
+  const key = normalizeTableKey(tableName);
+  if (!key || GENERIC_GRAPH_TABLES.has(key)) return null;
+  const raw = findSourceTable(tableName)?.source ?? findSourceGuideForTable(tableName)?.publisher;
+  if (!raw || raw.includes(`matched by ${SITE_NAME}`)) return null;
+  return raw === 'SEC EDGAR' ? 'SEC' : raw;
+}
+
+const IDENTIFIER_SYSTEM_PUBLISHER: Readonly<Record<string, string>> = {
+  sec_cik: 'SEC',
+  fec_committee: 'FEC',
+  fec_candidate: 'FEC',
+  sam_uei: 'SAM.gov',
+  ein: 'IRS',
+  npi: 'CMS',
+  bioguide: 'Congress.gov',
+};
+
+const RELATIONSHIP_TYPE_PUBLISHER: Readonly<Record<string, string>> = {
+  witness_testimony: 'Congress.gov hearings',
+  committee_member: 'Congress.gov',
+  contributed_to: 'FEC',
+  connected_organization: 'FEC',
+  lobbied_for: 'Senate LDA',
+  lobbied_by: 'Senate LDA',
+  officer_of: 'SEC',
+  director_of: 'SEC',
+  ten_percent_owner_of: 'SEC',
+};
+
+/**
+ * Derives citation source attribution dynamically from the tables, identifiers, and relationships
+ * actually present on a dossier—avoiding hardcoded multi-agency claims (such as Medicare or SAM.gov)
+ * on corporate or entity-graph dossiers that carry none of those records.
+ */
+export function citedSourceOfDossier(
+  dossier: Pick<
+    LiveArchetypeDossier,
+    'archetype' | 'servingTable' | 'tables' | 'ddkTables' | 'identifiers' | 'relationships'
+  >
+): CitedSource | null {
+  const servingKey = normalizeTableKey(dossier.servingTable);
+  const isDynamicGraphDossier =
+    dossier.archetype === 'corporate-family' || GENERIC_GRAPH_TABLES.has(servingKey);
+
+  if (!isDynamicGraphDossier) {
+    return (
+      citedSourceOfTable(dossier.servingTable) ??
+      citedSourceOfTable(dossier.ddkTables[0]?.tableName)
+    );
+  }
+
+  const publishers = new Set<string>();
+  const add = (label: string | null | undefined) => {
+    const clean = label?.trim();
+    if (clean) publishers.add(clean);
+  };
+
+  for (const tbl of dossier.tables) {
+    if (tbl.rows.length > 0) add(publisherLabelForTable(tbl.sourceTable));
+  }
+  for (const ref of dossier.ddkTables) {
+    add(publisherLabelForTable(ref.tableName));
+  }
+  for (const ident of dossier.identifiers) {
+    if (ident.system) add(IDENTIFIER_SYSTEM_PUBLISHER[ident.system]);
+  }
+  for (const edge of dossier.relationships) {
+    add(RELATIONSHIP_TYPE_PUBLISHER[edge.relationshipType]);
+  }
+
+  const list = [...publishers];
+  if (list.length === 0) {
+    return {
+      publisher: `Public federal records, matched by ${SITE_NAME}`,
+      title: 'Public-record profile',
+    };
+  }
+  return {
+    publisher: `${joinNames(list)} records, matched by ${SITE_NAME}`,
+    title: 'Public-record profile',
+  };
 }
 
 function localDay(date: Date): string {

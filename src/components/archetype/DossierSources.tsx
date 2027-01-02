@@ -2,7 +2,7 @@ import { RecordCredits } from '../ui/RecordEvidence';
 import { Database } from 'lucide-react';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import { isValidEntityId } from '../../utils/entities/transport';
-import { citedSourceOfTable } from '../../utils/citation';
+import { citedSourceOfDossier } from '../../utils/citation';
 import { formatDisplayRecordTitle } from '../../utils/dataTypeVisuals';
 import { formatCatalogUpdatedLabel } from '../../utils/formatters';
 import { CopyCitation } from '../CopyCitation';
@@ -36,7 +36,7 @@ export function DossierSources({ dossier, onOpenCatalogDrawer }: DossierSourcesP
         )}
         <CopyCitation
           recordId={witnessId}
-          source={citedSourceOfTable(dossier.servingTable) ?? citedSourceOfTable(dossier.ddkTables[0]?.tableName)}
+          source={citedSourceOfDossier(dossier)}
           coverage={dataDateLabel && `site data refreshed ${dossier.dataDate}`}
           title={formatDisplayRecordTitle(dossier.title)}
         />

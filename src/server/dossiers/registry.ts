@@ -112,7 +112,7 @@ export const DIRECTORY_RECORDS: Record<Exclude<EntityArchetypeId, StandaloneReco
   'nonprofit-527': withSpecializedFallback(buildNonprofit527Dossier),
   'pac-committee': buildEntityGraphDossier,
   'hospital-research': withSpecializedFallback(buildHospitalResearchDossier),
-  'federal-agency': loadAgencyDossier,
+  'federal-agency': (ctx) => loadAgencyDossier(ctx, buildEntityGraphDossier),
   'congressional-committee': buildEntityGraphDossier,
 
   // Engine C: Legal, Policy & Concepts
@@ -164,6 +164,8 @@ export async function getArchetypeDossier(
   // Every record can show its heading while the links are checked. A topic opens another page.
   if (!dossier.notFound && !dossier.topicSlug) showOpening?.(dossier);
   // The build has checked the links of the profiles that it writes, with the whole directory at hand.
-  if (archetype === 'federal-agency') return dossier;
+  if (archetype === 'federal-agency' && dossier.key.startsWith('urn:ref:federal-register-agency:')) {
+    return dossier;
+  }
   return validateLinks(dossier);
 }

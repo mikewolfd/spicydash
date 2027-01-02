@@ -11,11 +11,11 @@ import { formatUsdBillions } from '../../../utils/formatters.ts';
 import {
   readExplorerSliceRows,
   reportedSortValues,
-  topFilterOptions,
   type ExplorerDataset,
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { newestFirstFilterOptions } from './explorerDatasetHelpers.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
 const BUDGET_TABS: DashboardExplorerTab[] = [
@@ -138,7 +138,7 @@ export async function loadBudgetExplorer(
       tabs: BUDGET_TABS,
       activeTab,
       filterLabel: 'Decade',
-      filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
+      filterOptions: newestFirstFilterOptions(rows.map((r) => r._filterVal || '')),
       // Counted in fiscal years, like the rows; the whole table was read.
       sourceTotalRows: rows.length,
       scannedRows: rows.length,
@@ -169,7 +169,7 @@ export async function loadBudgetExplorer(
     tabs: BUDGET_TABS,
     activeTab,
     filterLabel: 'Congress',
-    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
+    filterOptions: newestFirstFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: ctx.tableCount('cbo_cost_estimates'),
     scannedRows: raw.length,
     columns: [

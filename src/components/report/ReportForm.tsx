@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { createFormEngine } from '@formspec-org/engine/render';
 import { FormspecProvider, useForm } from '@formspec-org/react/hooks';
 import { REPORT_FORM_URL } from '../../config/reportForm';
+import { SITE_CODE_URL } from '../../data/siteName';
 import type { FormDefinition } from '@formspec-org/types';
 import reportForm from '../../data/reportForm.json';
 import { useBotCheck } from '../../hooks/useBotCheck';
@@ -17,7 +18,32 @@ const definition = reportForm as unknown as FormDefinition;
 
 type SendState = 'writing' | 'sending' | 'sent' | 'failed' | 'too-many';
 
-function SendProblem({ state, checkFailed }: { state: SendState; checkFailed: boolean }) {
+const CORRECTIONS_EMAIL = 'corrections@govdataatlas.com';
+
+function buildFallbackMailto(page: string, idea: boolean): string {
+  const subject = idea ? 'Feature idea for GovData Atlas' : 'Data correction report for GovData Atlas';
+  const body = page ? `Page: ${page}\n\nDetails:\n` : 'Details:\n';
+  return `mailto:${CORRECTIONS_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+function buildFallbackGithubIssueUrl(page: string, idea: boolean): string {
+  const title = idea ? '[Feature idea] ' : '[Data correction] ';
+  const body = page ? `Page: ${page}\n\nWhat should be fixed or added:\n` : 'What should be fixed or added:\n';
+  const labels = idea ? 'enhancement' : 'data-correction';
+  return `${SITE_CODE_URL}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}&labels=${encodeURIComponent(labels)}`;
+}
+
+function SendProblem({
+  state,
+  checkFailed,
+  page,
+  idea,
+}: {
+  state: SendState;
+  checkFailed: boolean;
+  page: string;
+  idea: boolean;
+}) {
   if (state === 'too-many') {
     return <Notice tone="err">That’s a lot of reports at once. Wait a minute, then send it again.</Notice>;
   }
@@ -26,9 +52,22 @@ function SendProblem({ state, checkFailed }: { state: SendState; checkFailed: bo
   }
   if (checkFailed) {
     return (
-      <Notice tone="warn">
-        Couldn’t check that you’re a person, so the form can’t be sent. An ad blocker may be stopping
-        the check. Turn it off for this page and reload.
+      <Notice tone="warn" title="Spam check could not start in this browser.">
+        <p>
+          An ad blocker, strict privacy setting, or network block may be stopping the Turnstile
+          verification check. You can reload with shields paused, or send your report directly:
+        </p>
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <a
+            href={buildFallbackMailto(page, idea)}
+            className="font-semibold text-link underline underline-offset-2"
+          >
+            Email {CORRECTIONS_EMAIL}
+          </a>
+          <ExternalLink href={buildFallbackGithubIssueUrl(page, idea)} variant="plain" className="font-semibold text-link underline underline-offset-2">
+            Open a pre-filled GitHub issue
+          </ExternalLink>
+        </div>
       </Notice>
     );
   }
@@ -40,9 +79,17 @@ function readPostUrl(answer: unknown): string | null {
   return typeof url === 'string' ? url : null;
 }
 
-function ReportFormFields() {
+function ReportFormFields({
+  page,
+  idea,
+  botCheckTimeoutMs,
+}: {
+  page: string;
+  idea: boolean;
+  botCheckTimeoutMs?: number;
+}) {
   const { submit } = useForm();
-  const check = useBotCheck();
+  const check = useBotCheck(botCheckTimeoutMs);
   const [state, setState] = useState<SendState>('writing');
   const [postUrl, setPostUrl] = useState<string | null>(null);
 
@@ -85,16 +132,30 @@ function ReportFormFields() {
         data-testid="turnstile-container"
         className="w-full min-h-20 overflow-visible pt-1"
       />
-      <SendProblem state={state} checkFailed={check.failed} />
+      <SendProblem state={state} checkFailed={check.failed} page={page} idea={idea} />
       <Button type="submit" variant="primary" disabled={state === 'sending' || !check.token}>
-        {state === 'sending' ? 'Sending…' : waiting ? 'Getting ready…' : 'Send report'}
+        {state === 'sending'
+          ? 'Sending…'
+          : waiting
+            ? 'Getting ready…'
+            : check.failed
+              ? 'Form check unavailable'
+              : 'Send report'}
       </Button>
     </form>
   );
 }
 
 /** The Formspec form in src/data/reportForm.json, filled in with what is already known. */
-export function ReportForm({ page, idea }: { page: string; idea: boolean }) {
+export function ReportForm({
+  page,
+  idea,
+  botCheckTimeoutMs,
+}: {
+  page: string;
+  idea: boolean;
+  botCheckTimeoutMs?: number;
+}) {
   const [engine] = useState(() => {
     const created = createFormEngine(definition);
     if (page) created.setValue('page', page);
@@ -103,7 +164,7 @@ export function ReportForm({ page, idea }: { page: string; idea: boolean }) {
   });
   return (
     <FormspecProvider engine={engine}>
-      <ReportFormFields />
+      <ReportFormFields page={page} idea={idea} botCheckTimeoutMs={botCheckTimeoutMs} />
     </FormspecProvider>
   );
 }

@@ -51,6 +51,7 @@ export function isIdentifierLikeQuery(raw: string): boolean {
   return (
     /^urn:ref:/i.test(val) ||
     /^(?:org|person):[0-9a-f]{8,}$/i.test(val) ||
+    /^\d{1,2}a?(?:-|\s*)U\.?\s*S\.?\s*C\.?(?:-|\s*)(?:app(?:endix)?\.?\s*)?(?:(?:§+|sec(?:tions?|\.)?)\s*)?\d[\dA-Za-z.-]*/i.test(val) ||
     /^\d{2,3}-pn-\d+(?:-\d+)?$/i.test(val) ||
     /^\d{2,3}-(?:hr|s|hjres|sjres|hconres|sconres|hres|sres)-\d+$/i.test(val) ||
     /^\d{4}-[A-Z]{2}\d{2}$/i.test(val) ||

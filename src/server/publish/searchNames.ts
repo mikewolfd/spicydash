@@ -4,7 +4,7 @@ import { RECORD_DEFINITIONS } from '../../data/recordDefinitions.ts';
 import { groupBy } from '../../utils/groupBy.ts';
 import type { SearchName } from '../../utils/siteSearch.ts';
 import type { RankableSearchMatch } from '../../utils/searchRanking.ts';
-import { getAgencyNameVariants } from '../../utils/federalAgencyMatching.ts';
+import { findAgencyRecord, getAgencyNameVariants } from '../../utils/federalAgencyMatching.ts';
 import { personMatch, type CommitteeEntry, type Name, type Person } from '../directory.ts';
 import { judgeRecordKey } from '../dossiers/exactEntityIds.ts';
 import {
@@ -152,13 +152,21 @@ function countryMatch({ key, name, also }: Country): SearchName {
   };
 }
 
+function matchesPublishedAgency(data: MultiCatalogDataCache, org: OrgEntityMeta): boolean {
+  if (data.agencyByOrg.has(org.orgId)) return true;
+  if (archetypeForOrgKind(org.orgKind) !== 'federal-agency') return false;
+  if (findAgencyRecord(data.agencies, org.canonicalName)) return true;
+  const aliases = data.names.byId.get(org.orgId) ?? [];
+  return aliases.some((alias) => Boolean(findAgencyRecord(data.agencies, alias.label)));
+}
+
 export function listSearchNames(data: MultiCatalogDataCache): SearchName[] {
   const nameByIri = new Map(data.agencies.map((ag) => [ag.resource_iri, ag.name]));
   const organizations = [...data.orgMetaById.values()].filter(
     (org) =>
       org.edgeCount >= MIN_ORGANIZATION_LINKS &&
       org.orgKind !== 'congressional_committee' &&
-      !data.agencyByOrg.has(org.orgId)
+      !matchesPublishedAgency(data, org)
   );
   return [
     ...data.agencies.map((ag) => agencyName(ag, nameByIri, data.agencyEvents)),

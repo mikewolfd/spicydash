@@ -198,17 +198,26 @@ export function PageContents({ action, children }: { action?: ReactNode; childre
               <span className="shrink-0 font-semibold text-ink whitespace-nowrap">On this page</span>
               {children ?? (
                 <>
-                  {inlineSections.map((section, i) => (
-                    <button
-                      key={`${i}-${section.label}`}
-                      type="button"
-                      title={section.label}
-                      onClick={() => goToSection(section)}
-                      className="inline-flex min-h-7 min-w-0 max-w-72 shrink items-center text-left text-link underline-offset-2 hover:underline cursor-pointer"
-                    >
-                      <span className="truncate">{section.label}</span>
-                    </button>
-                  ))}
+                  {inlineSections.map((section, i) => {
+                    const isShortLabel = section.label.length <= 28;
+                    return (
+                      <button
+                        key={`${i}-${section.label}`}
+                        type="button"
+                        title={section.label}
+                        onClick={() => goToSection(section)}
+                        className={`inline-flex min-h-7 items-center text-left text-link underline-offset-2 hover:underline cursor-pointer ${
+                          isShortLabel
+                            ? 'shrink-0 whitespace-nowrap'
+                            : 'min-w-0 max-w-80 shrink'
+                        }`}
+                      >
+                        <span className={isShortLabel ? 'whitespace-nowrap' : 'truncate'}>
+                          {section.label}
+                        </span>
+                      </button>
+                    );
+                  })}
                   {overflowSections.length > 0 && (
                     <div ref={moreRef} className="relative shrink-0">
                       <button

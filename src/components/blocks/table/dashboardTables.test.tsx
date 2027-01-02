@@ -258,6 +258,19 @@ describe('dashboard tables', () => {
     assert.ok(screen.queryByRole('button', { name: 'Clear filters' }) === null);
   });
 
+  it('wraps long amber scopeNote caveat banners inside their container without whitespace-nowrap (ss-mr04)', async () => {
+    const longScope =
+      'USAspending totals for the past 12 months, as listed in our 2026-12-20 data. Subsidiaries are counted under their parent and are not listed on their own.';
+    const { screen } = await renderFilterBar({
+      data: { ...EXPLORER_DATA, scopeNote: longScope },
+    });
+    const badge = screen.getByText(longScope).closest('[data-status-tone="warn"]');
+    assert.ok(badge, 'expected warn StatusBadge for scopeNote');
+    assert.match(badge.className, /\bwhitespace-normal\b/);
+    assert.match(badge.className, /\bmax-w-full\b/);
+    assert.doesNotMatch(badge.className, /\bwhitespace-nowrap\b/);
+  });
+
   it('shows a filter that came with a link although the short list lacks it', async () => {
     const { screen } = await renderFilterBar({
       activeFilter: 'EPA and its offices',
