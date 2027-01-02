@@ -161,12 +161,12 @@
   --color-vote-no: #c9d3c8;
   --color-vote-threshold: #b87900;
 
-  /* CL-VIS-1 Colorblind-Safe Data Visualization Series Tokens (deuteranopia/protanopia separated) */
-  --color-chart-1: #146b4e;
-  --color-chart-2: #1d5f99;
+  /* CL-VIS-1 Colorblind-Safe Data Visualization Series Tokens (deuteranopia/protanopia luminance-separated) */
+  --color-chart-1: #1b5e43;
+  --color-chart-2: #2b7bbb;
   --color-chart-3: #b86b00;
-  --color-chart-4: #c43e2b;
-  --color-chart-5: #6a4c93;
+  --color-chart-4: #a6342a;
+  --color-chart-5: #5e4b8b;
   --color-chart-grid: #e4eae1;
   --color-chart-axis: #6c7e73;
 }

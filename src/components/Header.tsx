@@ -94,7 +94,7 @@ export function Header({
               aria-label="GovData Atlas sites"
               className="hidden xl:flex items-center gap-2 border-l border-line pl-3 text-xs"
             >
-              {CROSS_APP_LINKS.filter((app) => app.id !== 'atlas').map((app) => (
+              {CROSS_APP_LINKS.filter((app) => app.id !== 'atlas' && app.id !== 'catalog').map((app) => (
                 <a
                   key={app.id}
                   href={app.href}
@@ -262,7 +262,7 @@ export function Header({
           </div>
 
           <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-ink-secondary">
-            {CROSS_APP_LINKS.filter((app) => app.id !== 'atlas').map((app) => (
+            {CROSS_APP_LINKS.filter((app) => app.id !== 'atlas' && app.id !== 'catalog').map((app) => (
               <a
                 key={app.id}
                 href={app.href}

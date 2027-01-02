@@ -186,7 +186,7 @@ describe('TermDef and GlossaryText', () => {
     assert.equal(jumps, 1);
   });
 
-  it('never renders glossary triggers inside h1-h3, buttons, links, or role=tab', async () => {
+  it('never renders glossary triggers inside h1-h3, buttons, links, role=tab, legends, or footers', async () => {
     const { render } = await import('@testing-library/react');
     const { FilterChip } = await import('./FilterChip');
     const { SectionHeader } = await import('./SectionHeader');
@@ -194,15 +194,24 @@ describe('TermDef and GlossaryText', () => {
     const { container } = render(
       <GlossaryPageProvider>
         <SectionHeader title="OIRA review of RIN rules" />
+        <h2><GlossaryText text="Medicare Part D FY deficit" as="label" /></h2>
         <button type="button" role="tab" aria-selected="true">
-          <GlossaryText text="SAM.gov exclusions" inControl />
+          <GlossaryText text="Medicare Part D FY deficit" as="label" />
         </button>
+        <a href="#/test"><GlossaryText text="Medicare Part D FY deficit" as="label" /></a>
+        <footer><GlossaryText text="Medicare Part D FY deficit" as="label" /></footer>
+        <legend><GlossaryText text="OIRA rules" as="label" /></legend>
         <FilterChip label="Proposed rules (NPRM)" role="tab" selected onClick={() => undefined} />
         <StatusBadge tone="neutral">Government body</StatusBadge>
         <p><GlossaryText text="OIRA reviews rules." /></p>
       </GlossaryPageProvider>
     );
-    assert.equal(container.querySelectorAll('h1 button, h2 button, h3 button, button button, a button, [role="tab"] button').length, 0);
+    assert.equal(
+      container.querySelectorAll('h1 [data-glossary-trigger], h2 [data-glossary-trigger], h3 [data-glossary-trigger], button [data-glossary-trigger], a [data-glossary-trigger], [role="tab"] [data-glossary-trigger], [role="button"] [data-glossary-trigger], legend [data-glossary-trigger], footer [data-glossary-trigger]').length,
+      0
+    );
+    assert.equal(container.querySelectorAll('button button, a button, [role="tab"] button').length, 0);
+    // Heading/control above must NOT swallow the claim from the prose mention below.
     assert.equal(container.querySelectorAll('[data-glossary-trigger="true"]').length, 1);
   });
 

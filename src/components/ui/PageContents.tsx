@@ -204,7 +204,7 @@ export function PageContents({ action, children }: { action?: ReactNode; childre
                       type="button"
                       title={section.label}
                       onClick={() => goToSection(section)}
-                      className="inline-flex min-h-7 min-w-0 max-w-44 shrink items-center text-left text-link underline-offset-2 hover:underline cursor-pointer"
+                      className="inline-flex min-h-7 min-w-0 max-w-72 shrink items-center text-left text-link underline-offset-2 hover:underline cursor-pointer"
                     >
                       <span className="truncate">{section.label}</span>
                     </button>

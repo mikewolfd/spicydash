@@ -46,7 +46,7 @@ function TopicSection({
     <section aria-labelledby={`${id}-heading`} className="space-y-3">
       <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
         <h2 id={`${id}-heading`} className="font-editorial text-2xl font-semibold text-ink">
-          <GlossaryText text={title} as="label" />
+          {title}
         </h2>
         <span className="text-xs text-ink-secondary">
           Source: {sourceTables.map(formatHumanSourceTableName).join(', ')}

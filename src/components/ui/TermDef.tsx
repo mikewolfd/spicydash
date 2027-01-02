@@ -267,6 +267,8 @@ function useDefinitionState(rootRef: { current: HTMLElement | null }) {
   };
 }
 
+const BANNED_GLOSSARY_ANCESTORS = 'h1, h2, h3, button, a, [role="tab"], [role="button"], legend, footer';
+
 const UNDERLINE = 'border-b border-dotted border-ink-muted';
 
 export interface TermDefProps {
@@ -280,12 +282,25 @@ export function TermDef({ term, children, className = '' }: TermDefProps) {
   const suppressed = useContext(GlossarySuppressedContext);
   const entry = lookupGlossaryTerm(term);
   const panelId = useId();
+  const probeRef = useRef<HTMLSpanElement>(null);
   const rootRef = useRef<HTMLSpanElement>(null);
   const wordRef = useRef<HTMLSpanElement>(null);
+  const [canTrigger, setCanTrigger] = useState(false);
   const { isOpen, close, toggle, hoverProps } = useDefinitionState(rootRef);
+
+  useLayoutEffect(() => {
+    if (suppressed || !entry || canTrigger) return;
+    if (probeRef.current && !probeRef.current.closest(BANNED_GLOSSARY_ANCESTORS)) {
+      setCanTrigger(true);
+    }
+  }, [suppressed, entry, canTrigger]);
 
   if (suppressed || !entry) {
     return <>{children ?? term}</>;
+  }
+
+  if (!canTrigger) {
+    return <span ref={probeRef}>{children ?? entry.term}</span>;
   }
 
   return (
@@ -357,15 +372,28 @@ const NO_TERMS: string[] = [];
 
 /**
  * Body-prose text with its dictionary terms explained in place.
- * Never renders dotted underlines or nested buttons inside controls or headings.
+ * Never renders dotted underlines or nested buttons inside controls, headings, legends, or footers.
  */
 export function GlossaryText({ text, as = 'prose', inControl = false }: GlossaryTextProps) {
   const suppressed = useContext(GlossarySuppressedContext);
-  const uses = useMemo(() => (text && !inControl && !suppressed ? findGlossaryUses(text) : []), [text, inControl, suppressed]);
+  const probeRef = useRef<HTMLSpanElement>(null);
+  const [allowedInParent, setAllowedInParent] = useState(false);
+
+  useLayoutEffect(() => {
+    if (suppressed || inControl || !text || allowedInParent) return;
+    if (probeRef.current && !probeRef.current.closest(BANNED_GLOSSARY_ANCESTORS)) {
+      setAllowedInParent(true);
+    }
+  }, [suppressed, inControl, text, allowedInParent]);
+
+  const active = Boolean(text && !inControl && !suppressed && allowedInParent);
+  const uses = useMemo(() => (active ? findGlossaryUses(text) : []), [active, text]);
   const explainsAll = as === 'label';
-  const owned = useOwnedTerms(explainsAll ? NO_TERMS : uses.map(({ entry }) => entry.term));
+  const owned = useOwnedTerms(active && !explainsAll ? uses.map(({ entry }) => entry.term) : NO_TERMS);
+
   if (!text) return null;
   if (inControl || suppressed) return <>{text}</>;
+  if (!allowedInParent) return <span ref={probeRef}>{text}</span>;
 
   const nodes: ReactNode[] = [];
   let lastIndex = 0;
