@@ -20,7 +20,7 @@ test('Section I org_kind mapping and labels avoid regex classification', () => {
     'federal_agency_registration',
     'federal_government_registration',
   ]) {
-    assert.equal(archetypeForOrgKind(kind, false), 'corporate-family');
+    assert.equal(archetypeForOrgKind(kind, false), 'federal-agency');
     assert.equal(formatOrgKindLabel(kind, false), 'Federal office');
     assert.equal(archetypeForOrgKind(kind, true), 'federal-agency');
     assert.equal(formatOrgKindLabel(kind, true), 'Federal agency');

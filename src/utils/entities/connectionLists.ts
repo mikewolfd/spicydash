@@ -5,7 +5,7 @@ import type { DossierList, DossierOwnershipEdge, DossierRelationship, EntityDoss
 import { classifyRelationshipFamily } from './graphCore.ts';
 import { entityKindFromId } from './transport.ts';
 
-export type ConnectionLists = Pick<EntityDossier, 'ownershipTree' | 'relationships' | 'totals' | 'hidden' | 'hasDisputedOwnership'>;
+export type ConnectionLists = Pick<EntityDossier, 'ownershipTree' | 'relationships' | 'totals' | 'hidden' | 'undated' | 'ended' | 'hasDisputedOwnership'>;
 
 type ListedConnection = Omit<DossierRelationship, 'family' | 'counterpartyKind'> &
   Partial<Pick<DossierRelationship, 'counterpartyKind'>>;
@@ -15,13 +15,19 @@ export const emptyConnectionLists = (): ConnectionLists => ({
   relationships: {},
   totals: {},
   hidden: {},
+  undated: {},
+  ended: {},
 });
 
 export function listOfConnection(relType: string, direction: 'outgoing' | 'incoming'): DossierList {
   const type = relType.trim().toLowerCase();
+  const group = relationshipGroupOf(type);
+  // Keep Schedule R nonprofit ties and EPA TRI facilities out of corporate parents/subsidiaries
+  // while preserving the canonical 14-predicate schema_contract.v1.json set in spicyEntitiesMeta.ts.
+  if (group?.id === 'schedule_r_related' || group?.id === 'epa_facilities') return group.id;
   if (OWNERSHIP_CHILD_TO_PARENT.has(type)) return direction === 'outgoing' ? 'parents' : 'subsidiaries';
   if (OWNERSHIP_PARENT_TO_CHILD.has(type)) return direction === 'incoming' ? 'parents' : 'subsidiaries';
-  return relationshipGroupOf(type)?.id ?? 'other';
+  return group?.id ?? 'other';
 }
 
 export function countConnections(counts: ConnectionLists['totals'], list: DossierList, more: number): void {

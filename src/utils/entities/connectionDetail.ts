@@ -35,6 +35,7 @@ const APPOINTMENTS: Readonly<Record<string, string>> = {
 /** Notes that only say how the record was made. */
 const EMPTY_NOTES = new Set([
   'n',
+  'see remarks',
   'parent_reciprocal',
   'parent_one_sided',
   'predecessor_status:inactive',
@@ -112,6 +113,14 @@ function wordsOfFields(fields: Fields): string | null {
   }
   if (fields.provider_type) return PROVIDERS[fields.provider_type] ?? null;
   if (fields.plan_type) return joined([fields.plan_type, fields.contract && `contract ${fields.contract}`]);
+  if (fields.program || fields.list_type || fields.sanctions_program) {
+    return joined([
+      fields.list_type && `List: ${fields.list_type}`,
+      (fields.program || fields.sanctions_program) && `Program: ${fields.program || fields.sanctions_program}`,
+      fields.aka && `AKA: ${fields.aka}`,
+      fields.as_of && `As of ${fields.as_of}`,
+    ]);
+  }
   if (fields.range) return rangeOwned(fields.range);
   if (fields.role) return FUND_ROLES[fields.role] ?? null;
   return null;

@@ -397,10 +397,10 @@ test('the published relationship file keeps every edge and the right page for ea
   ]);
 });
 
-test('an agency without a Federal Register entry opens the organization profile', () => {
+test('an agency without a Federal Register entry opens the federal agency profile', () => {
   assert.deepEqual(directoryDestination(directory(), 'org:cisa'), {
     kind: 'archetype',
-    archetype: 'corporate-family',
+    archetype: 'federal-agency',
     key: 'org:cisa',
   });
   assert.equal(archetypeForOrgKind('federal_agency', true), 'federal-agency');

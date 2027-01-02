@@ -41,8 +41,11 @@ import {
   buildAgencyDdkTables,
   buildAgencyHierarchyTable,
   humanizeAgencyRelatedEdges,
+  isAbolishedAgency,
+  abolishedAgencyNote,
   matchAgencyAtlasConcepts,
 } from './federalAgencyMatching.ts';
+import { SANCTIONS_SCOPE_NOTICE } from '../../../utils/entities/format.ts';
 import {
   buildAgencyBudgetAccountsTable,
   buildAgencyExecutiveOrdersTable,
@@ -157,6 +160,43 @@ function matchAgencyOperationalRecords(
   };
 }
 
+function buildAgencyScopeNotes(
+  agency: RefspecAgencyRow,
+  agencies: RefspecAgencyRow[]
+): string[] {
+  const isOfac =
+    agency.short_name?.toUpperCase() === 'OFAC' ||
+    /foreign-assets-control|ofac/i.test(agency.slug);
+  const isIrs =
+    agency.short_name?.toUpperCase() === 'IRS' ||
+    /internal-revenue-service/i.test(agency.slug);
+  const isEac =
+    agency.short_name?.toUpperCase() === 'EAC' ||
+    /election-assistance-commission/i.test(agency.slug);
+  const isUsps =
+    agency.short_name?.toUpperCase() === 'USPS' ||
+    /postal-service/i.test(agency.slug);
+  const notes: string[] = [];
+  if (isAbolishedAgency(agency)) notes.push(abolishedAgencyNote(agency, agencies));
+  if (isOfac) notes.push(SANCTIONS_SCOPE_NOTICE);
+  if (isIrs) {
+    notes.push(
+      'Most tax regulations were exempt from OIRA review under the 1983–2018 Treasury-OMB Memorandum of Agreement (MOA); newer major tax rules resumed OIRA review after 2018.'
+    );
+  }
+  if (isEac) {
+    notes.push(
+      'EAC administers the National Mail Voter Registration Form regulations (11 CFR Part 9428); small federal record counts reflect the commission’s narrow statutory mandate.'
+    );
+  }
+  if (isUsps) {
+    notes.push(
+      'Postal rate and service-change dockets are filed primarily before the Postal Regulatory Commission (PRC), not Regulations.gov.'
+    );
+  }
+  return notes;
+}
+
 /** Reads the whole archives of rules, reports and orders, so the build does it once for all agencies. */
 export async function buildFederalAgencyDossier(
   ctx: Omit<ArchetypeDossierContext, 'data'> & { data: MultiCatalogDataCache }
@@ -193,7 +233,8 @@ export async function buildFederalAgencyDossier(
   const aliases = registryNames.filter((a) => a.fr_relation === 'same');
   const orgId = data.agencyOrg.get(agency.resource_iri);
   const agencyNames = data.names.byId.get(orgId ?? '') ?? [];
-  const subAgencies = data.agencies.filter((a) => a.parent === agency.resource_iri);
+  // Exclude abolished sub-agencies (e.g., OFHEO dissolved into FHFA in 2008) from active sub-agency counts.
+  const subAgencies = data.agencies.filter((a) => a.parent === agency.resource_iri && !isAbolishedAgency(a));
 
   const [activitySlices, eoArchive, passage, openDockets] = await Promise.all([
     getAgencyActivitySlices(),
@@ -353,10 +394,18 @@ export async function buildFederalAgencyDossier(
     },
   ]);
 
+  const agencyScopeNotes = buildAgencyScopeNotes(agency, data.agencies);
+
+  const standing = agencyStanding(agency, data.agencyEvents);
+  const archetypeLabel =
+    standing === 'historical'
+      ? abolishedAgencyNote(agency, data.agencies)
+      : STANDING_LABELS[standing];
+
   return {
     key: agency.resource_iri,
     archetype: 'federal-agency',
-    archetypeLabel: STANDING_LABELS[agencyStanding(agency, data.agencyEvents)],
+    archetypeLabel,
     engineGroup: spec.engineGroup,
     title: agencyName,
     subtitle: subtitleParts.join(' · '),
@@ -368,7 +417,7 @@ export async function buildFederalAgencyDossier(
     graphNodeId: resolvedAgencyNode?.id,
     entityId: orgId,
     conflictCount: allMatchedEdges.filter((e) => e.conflict).length,
-    plainSummary,
+    plainSummary: agencyScopeNotes.length > 0 ? `${plainSummary} ${agencyScopeNotes.join(' ')}` : plainSummary,
     whyItMatters: '',
     ...(passage ? { passage } : {}),
     externalLinks,

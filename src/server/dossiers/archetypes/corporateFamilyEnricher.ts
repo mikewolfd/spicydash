@@ -35,7 +35,7 @@ import { readCompanyEnforcement } from './companyEnforcement.ts';
 import { readCompanyInsiderTrades } from './companyInsiderTrades.ts';
 import { LOBBYING_TABLE, readCompanyLobbying, YEARS_TABLE_ID } from './companyLobbying.ts';
 import { readCompanyUsdaHousing } from './companyUsdaHousing.ts';
-import { normalizeLegalName } from './legalNames.ts';
+import { gseConservatorshipNotice, normalizeLegalName } from './legalNames.ts';
 import { readFiledRows, readKeyedRows } from '../keyedReads.ts';
 import { isUnreadCoverage } from '../reportedValues.ts';
 import { findMeetingLogSpan, OIRA_MEETINGS, type MeetingLogSpan } from './oiraMeetings.ts';
@@ -422,6 +422,18 @@ export async function enrichCorporateFamilyDossier(
     // For a company that lobbies, a reader expects to see meetings.
     lobbying?.tables.some(({ id }) => id === YEARS_TABLE_ID)
   );
+  const conservatorship = gseConservatorshipNotice(identity.name);
+  const conservatorshipStat: KeyStat[] = conservatorship
+    ? [
+        {
+          label: 'Statutory status',
+          value: 'FHFA conservatorship',
+          scopeNote: 'Since September 6, 2008',
+          plainNote: conservatorship,
+          stafferNote: 'FHFA conservatorship / Treasury Senior Preferred Stock Purchase Agreement (PSPA).',
+        },
+      ]
+    : [];
   return {
     tables: [
       ...(lobbying?.tables ?? []),
@@ -431,6 +443,7 @@ export async function enrichCorporateFamilyDossier(
       ...enrichment.tables,
     ],
     stats: [
+      ...conservatorshipStat,
       ...(lobbying?.stats ?? []),
       ...(insiders?.stats ?? []),
       ...(enforcement?.stats ?? []),

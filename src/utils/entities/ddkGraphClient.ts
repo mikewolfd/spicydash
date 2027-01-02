@@ -138,7 +138,12 @@ function graphFilters(options: LiveFilters, legacy: boolean, allowParentLookup =
   // Explicit IDs define the requested set. An automatic parent lookup can
   // only establish a positive match and cannot enumerate all neighbors.
   if (ids) return { edgeIds: ids };
-  if (allowParentLookup && selected.length === 1 && selected[0].id === 'ownership') {
+  if (
+    allowParentLookup &&
+    selected.length > 0 &&
+    selected.every(({ family }) => family === 'ownership_control') &&
+    selected.some(({ id }) => id === 'ownership')
+  ) {
     return { edgeIds: OWNERSHIP_EDGES, parentLookup: true };
   }
   throw new SpicyEntitiesClientError('This filter needs the published graph.', 'unavailable');
@@ -380,11 +385,11 @@ function translateGraphPaths(
     found: paths.length > 0,
     tierUsed: paths.length > 0 ? 1 : null,
     hubCapExplanation: (paths.length > 0
-      ? 'The live service found this connection.'
-      : `The live service found no route within ${countOf(maxHops, 'step')}.`) +
+      ? 'Documented route returned by the connection graph.'
+      : `No connection found under current filters within ${countOf(maxHops, 'step')}.`) +
       (conduitNodesSkipped === undefined
-        ? ' It did not report how many pass-through intermediaries it skipped.'
-        : ` It skipped ${countOf(conduitNodesSkipped, 'pass-through intermediary', 'pass-through intermediaries')}.`),
+        ? ' The live service did not report how many intermediaries it skipped.'
+        : ` Skipped ${countOf(conduitNodesSkipped, 'pass-through intermediary', 'pass-through intermediaries')} (start and end names are always searched).`),
     paths,
   };
 }

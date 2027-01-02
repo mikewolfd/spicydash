@@ -16,12 +16,13 @@ import type {
 import { isPlainLeftClick, jumpToSectionById } from '../../utils/destinationModel.ts';
 import { loadEdgeReceipts, loadOtherNames, loadReceiptsByKeys } from '../../utils/entities/dossier.ts';
 import { electionAmountOf } from '../../utils/entities/connectionDetail.ts';
-import { standingRank } from '../../utils/entities/moreConnections.ts';
+import { lobbyingAmountOf, standingRank } from '../../utils/entities/moreConnections.ts';
 import { loadEntityJudgements } from '../../utils/entities/dossierHelpers.ts';
 import {
   formatEntityName,
   formatMergeReason,
   formatReleaseName,
+  SANCTIONS_SCOPE_NOTICE,
 } from '../../utils/entities/format.ts';
 import { formatLifecycleEventKind } from '../../utils/formatters.ts';
 import { countOf, joinNames } from '../../utils/joinNames.ts';
@@ -69,12 +70,27 @@ interface ConnectionListSpec {
   itemsOf: (dossier: EntityDossier) => ListedConnection[];
 }
 
+function dedupeConnections(items: ListedConnection[]): ListedConnection[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const key = connectionKey(item);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 const fromOwnership = (items: EntityDossier['ownershipTree']['parents']): ListedConnection[] =>
   items.map((item) => ({ ...item, otherId: item.entityId, otherName: item.canonicalName }));
 
-/** Current non-election ties first, then election amounts largest first, then ended ties. */
+/** Current non-election ties first, then election/lobbying amounts largest first, then ended ties. */
 const largestElectionAmountsFirst = (items: ListedConnection[]): ListedConnection[] =>
-  items.sort((a, b) => standingRank(a) - standingRank(b) || electionAmountOf(b.roleDetail) - electionAmountOf(a.roleDetail));
+  items.sort(
+    (a, b) =>
+      standingRank(a) - standingRank(b) ||
+      electionAmountOf(b.roleDetail) - electionAmountOf(a.roleDetail) ||
+      lobbyingAmountOf(b.roleDetail) - lobbyingAmountOf(a.roleDetail)
+  );
 
 const listFromGroup = (
   list: RelationshipList,
@@ -123,9 +139,9 @@ const NAMED_WHEN_EMPTY: ReadonlySet<DossierList> = new Set([
   'subsidiaries',
   'staff',
   'boards',
-  'lobbying',
+  'lobbying_domestic',
   'grants',
-  'sanctions',
+  'ofac_sanctions',
 ]);
 
 /** Yearly reports list these, so the last date is that of the last report and seldom that of a sale. */
@@ -173,9 +189,11 @@ function PublicEntityProfile({
     const items = spec.itemsOf(dossier);
     const total = dossier.totals[spec.list] ?? 0;
     const hidden = dossier.hidden[spec.list] ?? 0;
+    const undated = dossier.undated?.[spec.list] ?? 0;
+    const ended = dossier.ended?.[spec.list] ?? 0;
     // With nothing current, a list shows what ended.
     const isPast = total === 0 && items.length > 0;
-    return { ...spec, items, total, hidden, isPast, shownTotal: isPast ? hidden : total };
+    return { ...spec, items, total, hidden, undated, ended, isPast, shownTotal: isPast ? hidden : total };
   });
   const listed = counted.filter(({ total, hidden }) => total + hidden > 0);
   // Owners whose records disagree are listed with the other ownership ties (or counted as hidden), so the page can't say there are none.
@@ -285,42 +303,57 @@ function PublicEntityProfile({
         />
       )}
 
-      {listed.map(({ list, title: listTitle, source, items, hidden, isPast, shownTotal }) => {
+      {listed.map(({ list, title: listTitle, source, items, hidden, undated, ended, isPast, shownTotal }) => {
         const howMany = !isPast
           ? countOf(shownTotal, 'connection')
           : `${countOf(shownTotal, 'connection')} that ended, or reported no end date`;
         return (
-          <ListCard
-            key={list}
-            id={sectionIdOf(list)}
-            title={listTitle}
-            source={source}
-            note={
-              shownTotal === 0
-                ? 'No current connection of this kind.'
-                : items.length < shownTotal
-                  ? `${howMany}. ${describeCutList(items)}`
-                  : howMany
-            }
-            items={items}
-            noun={['connection', 'connections']}
-            renderItem={(item) => (
-              <li key={connectionKey(item)} className={LIST_ROW_CLASS}>
-                <ListedConnectionRow
-                  item={item}
-                  loadReceipts={manifest ? () => loadEdgeReceipts(manifest, id, item.otherId, item.relationshipType) : undefined}
-                />
-              </li>
+          <div key={list} className="space-y-3">
+            {list === 'ofac_sanctions' && (
+              <Notice tone="warn" role="note" title="Sanctions research scope">
+                <p>{SANCTIONS_SCOPE_NOTICE}</p>
+              </Notice>
             )}
-            footer={hidden > 0 && !isPast && <EndedConnections count={hidden} onShow={showEnded} />}
-          />
+            <ListCard
+              id={sectionIdOf(list)}
+              title={listTitle}
+              source={source}
+              note={
+                shownTotal === 0
+                  ? 'No current connection of this kind.'
+                  : items.length < shownTotal
+                    ? `${howMany}. ${describeCutList(items)}`
+                    : howMany
+              }
+              items={dedupeConnections(items)}
+              noun={['connection', 'connections']}
+              renderItem={(item) => (
+                <li key={connectionKey(item)} className={LIST_ROW_CLASS}>
+                  <ListedConnectionRow
+                    item={item}
+                    loadReceipts={manifest ? () => loadEdgeReceipts(manifest, id, item.otherId, item.relationshipType) : undefined}
+                  />
+                </li>
+              )}
+              footer={
+                hidden > 0 && !isPast && (
+                  <EndedConnections count={hidden} undated={undated} ended={ended} onShow={showEnded} />
+                )
+              }
+            />
+          </div>
         );
       })}
 
       {absent.length > 0 && (
         <p className="text-sm text-ink-secondary">
           Not linked to this name: {joinNames(absent.map(({ short }) => short.toLowerCase()))}. The records can hold them under{' '}
-          <a href="#/entities" className="text-link underline underline-offset-2">another spelling</a>.
+          <a
+            href={`#/entities?${new URLSearchParams({ q: title }).toString()}`}
+            className="text-link underline underline-offset-2"
+          >
+            another spelling
+          </a>.
         </p>
       )}
 
@@ -341,10 +374,27 @@ function PublicEntityProfile({
 }
 
 /** Says that a list leaves out connections that ended, and shows them. */
-function EndedConnections({ count, onShow }: { count: number; onShow: () => void }) {
+function EndedConnections({
+  count,
+  undated,
+  ended,
+  onShow,
+}: {
+  count: number;
+  undated: number;
+  ended: number;
+  onShow: () => void;
+}) {
+  const parts: string[] = [];
+  if (undated > 0) parts.push(`${undated.toLocaleString('en-US')} without end dates`);
+  if (ended > 0) parts.push(`${ended.toLocaleString('en-US')} ended`);
+  const summary =
+    parts.length > 0
+      ? `${parts.join(' and ')} hidden.`
+      : `${countOf(count, 'more connection')} ended, or reported no end date.`;
   return (
     <p className="flex flex-wrap items-center gap-x-2 text-sm text-ink-secondary">
-      <span>{countOf(count, 'more connection')} ended, or reported no end date.</span>
+      <span>{summary}</span>
       <button
         type="button"
         className="min-h-11 font-semibold text-link underline-offset-2 hover:underline sm:min-h-8 cursor-pointer"

@@ -141,6 +141,7 @@ export function AppMainRouter(props: AppMainRouterProps) {
             {...search}
             tab={view.tab}
             entityId={view.entityId}
+            initialQuery={view.query}
             src={view.src}
             dst={view.dst}
             onGoHome={router.handleGoHome}

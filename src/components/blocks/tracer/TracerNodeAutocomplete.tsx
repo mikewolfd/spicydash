@@ -86,6 +86,18 @@ export function TracerNodeAutocomplete({
   const isOpen = open && !busy;
   const lookup = useNodeLookup(value, isOpen);
 
+  const seenIds = new Set<string>();
+  const uniqueNodes = lookup.nodes.filter((node) => {
+    if (seenIds.has(node.id)) return false;
+    seenIds.add(node.id);
+    return true;
+  });
+  const labelCounts = new Map<string, number>();
+  for (const node of uniqueNodes) {
+    const key = node.label.trim().toLowerCase();
+    labelCounts.set(key, (labelCounts.get(key) ?? 0) + 1);
+  }
+
   return (
     <SuggestionBox
       id={id}
@@ -96,20 +108,25 @@ export function TracerNodeAutocomplete({
       open={open}
       onOpenChange={setOpen}
       message={describeLookup(lookup, value)}
-      suggestions={lookup.nodes.map((node) => ({
-        id: node.id,
-        label: node.label,
-        Icon: isOrganizationKind(node.kind) ? Building2 : UserCheck,
-        detail: (
-          <>
-            <span className="font-mono tabular-nums">{node.degree}</span>{' '}
-            {node.degree === 1 ? 'link' : 'links'}
-          </>
-        ),
-      }))}
+      suggestions={uniqueNodes.map((node) => {
+        const isDuplicate = (labelCounts.get(node.label.trim().toLowerCase()) ?? 0) > 1;
+        const shortId = node.id.includes(':') ? node.id.split(':')[1].slice(0, 8) : node.id.slice(0, 8);
+        return {
+          id: node.id,
+          label: node.label,
+          Icon: isOrganizationKind(node.kind) ? Building2 : UserCheck,
+          detail: (
+            <>
+              {isDuplicate && <span>{node.kind} · ID {shortId} · </span>}
+              <span className="font-mono tabular-nums">{node.degree}</span>{' '}
+              {node.degree === 1 ? 'link' : 'links'}
+            </>
+          ),
+        };
+      })}
       onChangeText={onChangeText}
       onChoose={(nodeId) => {
-        const node = lookup.nodes.find((found) => found.id === nodeId);
+        const node = uniqueNodes.find((found) => found.id === nodeId);
         if (node) onSelectNode(node);
       }}
     />

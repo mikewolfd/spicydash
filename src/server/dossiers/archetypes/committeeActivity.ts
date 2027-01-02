@@ -88,6 +88,22 @@ export function pickCommitteeRecords(
   );
 }
 
+function formatBillChip(billId: string): string {
+  const m = billId.trim().match(/^(\d+)-([a-z]+)-(\d+)$/i);
+  if (!m) return billId.toUpperCase();
+  const typeMap: Record<string, string> = {
+    hr: 'H.R.',
+    s: 'S.',
+    hjres: 'H.J.Res.',
+    sjres: 'S.J.Res.',
+    hconres: 'H.Con.Res.',
+    sconres: 'S.Con.Res.',
+    hres: 'H.Res.',
+    sres: 'S.Res.',
+  };
+  return `${typeMap[m[2].toLowerCase()] ?? m[2].toUpperCase()} ${m[3]}`;
+}
+
 function buildCommitteeMeetingsTable({ meetings, totalMeetings }: CommitteeRecord, today: string): DataTableSection {
   const shown = meetings.slice(0, MAX_MEETINGS_SHOWN);
   return {
@@ -110,16 +126,35 @@ function buildCommitteeMeetingsTable({ meetings, totalMeetings }: CommitteeRecor
     ],
     rows: shown.map((row) => {
       const url = meetingUrl(row);
-      const bills = Array.isArray(row.bill_ids) ? row.bill_ids.length : 0;
+      const billIds = Array.isArray(row.bill_ids)
+        ? row.bill_ids.map((b) => s(b).trim()).filter(Boolean)
+        : [];
+      const firstBillId = billIds[0];
+      const billsCell =
+        billIds.length === 0
+          ? '—'
+          : billIds.length === 1
+            ? formatBillChip(firstBillId)
+            : `${formatBillChip(firstBillId)} (+${billIds.length - 1})`;
       return {
         id: `meeting-${s(row.event_id)}`,
         cells: {
           date: dossierIsoDay(row.meeting_date) || 'Not reported',
           title: s(row.title) || 'Untitled meeting',
           type: s(row.meeting_type) || 'Not reported',
-          bills: bills > 0 ? bills.toLocaleString('en-US') : '—',
+          bills: billsCell,
           status: meetingStatus(row, today),
         },
+        cellDestinations: firstBillId
+          ? {
+              bills: {
+                kind: 'archetype' as const,
+                archetype: 'bill-diff' as const,
+                key: firstBillId,
+                label: `Open ${formatBillChip(firstBillId)}`,
+              },
+            }
+          : undefined,
         cellHrefs: url ? { title: { url, label: 'Open the meeting on Congress.gov', external: true } } : undefined,
       };
     }),

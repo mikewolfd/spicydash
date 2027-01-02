@@ -184,6 +184,29 @@ function formatAliasName(nameKey: string): string {
   );
 }
 
+/** True when an agency is abolished / succeeded by another federal entity (e.g., OFHEO -> FHFA in 2008). */
+export function isAbolishedAgency(agency: RefspecAgencyRow): boolean {
+  return agency.current_successors.length > 0;
+}
+
+/** Label abolished sub-agencies explicitly with successor name (and 2008 for OFHEO -> FHFA). */
+export function abolishedAgencyNote(
+  agency: RefspecAgencyRow,
+  allAgencies: readonly RefspecAgencyRow[]
+): string {
+  const successorNames = agency.current_successors
+    .map((iri) => allAgencies.find((a) => a.resource_iri === iri))
+    .filter((a): a is RefspecAgencyRow => Boolean(a))
+    .map((a) => a.short_name || a.name);
+  const year =
+    agency.short_name?.toUpperCase() === 'OFHEO' || /ofheo|federal-housing-enterprise-oversight/i.test(agency.slug)
+      ? ' 2008'
+      : '';
+  return successorNames.length > 0
+    ? `Abolished${year} (succeeded by ${successorNames.join(', ')})`
+    : `Abolished${year}`;
+}
+
 export function buildAgencyHierarchyTable(
   agencies: RefspecAgencyRow[],
   agency: RefspecAgencyRow,
@@ -191,11 +214,15 @@ export function buildAgencyHierarchyTable(
 ): LiveArchetypeDossier['tables'][number] | null {
   const links = agencies.flatMap((other) => {
     const id = other.resource_iri;
+    const isChild = other.parent === agency.resource_iri;
+    const childAbolished = isChild && isAbolishedAgency(other);
     const kind =
       id === agency.parent
         ? 'Parent agency'
-        : other.parent === agency.resource_iri
-          ? 'Component'
+        : isChild
+          ? childAbolished
+            ? `Former component — ${abolishedAgencyNote(other, agencies)}`
+            : 'Component'
           : agency.current_successors.includes(id)
             ? 'Successor'
             : other.current_successors.includes(agency.resource_iri)
@@ -216,6 +243,11 @@ export function buildAgencyHierarchyTable(
       },
     ];
   });
+  const activeFirst = [...links].sort((a, b) => {
+    const aFormer = a.cells.kind.startsWith('Former component') ? 1 : 0;
+    const bFormer = b.cells.kind.startsWith('Former component') ? 1 : 0;
+    return aFormer - bFormer;
+  });
   const labels = registryNames.map((al) => ({
     id: al.alias_id,
     cells: {
@@ -224,19 +256,19 @@ export function buildAgencyHierarchyTable(
       code: '—',
     },
   }));
-  if (!links.length && !labels.length) return null;
+  if (!activeFirst.length && !labels.length) return null;
   return {
     id: 'agency-subagencies',
     title: 'Agency history and organization',
     subtitle:
-      'Official federal agency records distinguishing alternate names, organizational units, and transfers of responsibility.',
+      'Official federal agency records distinguishing active components, former/abolished agencies, alternate names, and transfers of responsibility.',
     sourceTable: 'refspec.agency-registry-organizations',
     columns: [
       { key: 'name', label: 'Agency or name' },
       { key: 'kind', label: 'Relationship' },
       { key: 'code', label: 'Short name' },
     ],
-    rows: [...links, ...labels],
+    rows: [...activeFirst, ...labels],
   };
 }
 

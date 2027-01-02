@@ -30,9 +30,15 @@ async function loadAgencyDescriptions(): Promise<Map<string, string>> {
   }
 }
 
+/** Outdated Federal Register blurbs carrying stale population figures (e.g., ~2000-era VA "25 million veterans"). */
+const STALE_BLURB_PATTERNS: readonly RegExp[] = [
+  /\b25\s+million\s+veterans\s+currently\s+alive\b/i,
+];
+
 export function agencyPassage(slug: string, description: string | undefined): RecordPassage | undefined {
-  const text = description ? readPassage(description) : undefined;
-  if (!text?.paragraphs.length) return undefined;
+  if (!description || STALE_BLURB_PATTERNS.some((re) => re.test(description))) return undefined;
+  const text = readPassage(description);
+  if (!text.paragraphs.length) return undefined;
   return {
     id: 'agency-description',
     title: 'What it does',

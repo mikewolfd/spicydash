@@ -235,19 +235,22 @@ export function buildBillDiffTables(
   }
 
   if (actions.length > 0 || coverageMeta?.actions.state === 'not_covered' || coverageMeta?.actions.state === 'failed') {
+    const seenActions = new Set<string>();
+    const actionKey = (a: RawDossierRow) => `${formatCleanDateToken(s(a.action_date)) || s(a.action_date).trim()}|${s(a.action_type).trim().toLowerCase()}|${s(a.action_text).replace(/\s+/g, ' ').trim().toLowerCase()}`;
+    const uniqueActions = actions.filter((a) => !seenActions.has(actionKey(a)) && Boolean(seenActions.add(actionKey(a))));
     tables.push({
       id: 'bill-actions',
       title: 'Congressional actions timeline',
       subtitle: 'Official legislative milestones recorded for this bill.',
       sourceTable: 'bill_actions',
-      totalMatches: actions.length,
+      totalMatches: uniqueActions.length,
       coverage: coverageMeta?.actions,
       columns: [
         { key: 'date', label: 'Date', mono: true },
         { key: 'type', label: 'Type' },
         { key: 'action', label: 'Action' },
       ],
-      rows: actions.map((a, idx) => ({
+      rows: uniqueActions.map((a, idx) => ({
         id: `ba-${idx}`,
         cells: {
           date: formatCleanDateToken(s(a.action_date)) || '—',

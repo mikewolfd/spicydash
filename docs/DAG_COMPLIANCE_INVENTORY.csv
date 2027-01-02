@@ -1027,3 +1027,5 @@ order,file,layer,lines,fan_in,fan_out,imports,status,axiom_ii_issues,axiom_iii_o
 1026,src/utils/searchDisplayHygiene.test.ts,L7 test,85,0,1,,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
 1027,src/utils/searchReproQueries.test.ts,L7 test,145,0,5,,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
 1028,src/utils/watchlistExport.test.ts,L7 test,55,0,2,,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
+1029,src/utils/entities/c5Entities.test.ts,L3 utils,330,0,0,,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,
+1030,src/components/entities/c5Entities.test.tsx,L5 ui-components,315,0,0,,compliant_test,,ok,0,0,,,,no,,,,not_reviewed,no,,,,not_reviewed,no,,,,not_reviewed,no,,,

@@ -29,6 +29,8 @@ export function readPassage(raw: string): Pick<RecordPassage, 'paragraphs' | 'is
     .replace(/<\/?(?:a|b|strong|i|em|u|span|su[bp])\b[^>]*>/gi, '')
     .split(/\s*\n\s*/)
     .map(stripDossierHtml)
+    // Strip printed dot-leader artifacts ("......", ". . . .") imported from Federal Register text.
+    .map((line) => line.replace(/(?:\.\s*){4,}/g, ' ').replace(/\s{2,}/g, ' ').trim())
     .filter(Boolean);
   const paragraphs = joinWrappedLines(lines);
   const isCut = /(?:\.{3}|…)$/.test(paragraphs.at(-1) ?? '');

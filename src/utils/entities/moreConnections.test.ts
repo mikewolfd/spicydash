@@ -17,7 +17,7 @@ test('lists the kinds that the main list leaves out, with how many there are in 
       { type: 'a_new_kind', direction: 'outgoing', counts: [1, 0, 0, 0], rows: [row('org:f', 0)] },
     ],
   });
-  assert.deepEqual(lists.map(({ list, total }) => [list, total]), [['lobbying', 2], ['grants', 905], ['other', 1]]);
+  assert.deepEqual(lists.map(({ list, total }) => [list, total]), [['lobbying_domestic', 2], ['grants', 905], ['other', 1]]);
   assert.deepEqual(lists.map(({ hasRepeats }) => hasRepeats), [true, false, false]);
   assert.deepEqual(lists[1].items.map(({ otherId }) => otherId), ['org:c', 'org:b', 'org:a']);
 });
