@@ -18,8 +18,7 @@ const REPORTS: LookupTable = {
     'update_date',
     'version',
     'summary',
-    'formats_json',
-    'url',
+    'formats',
   ],
 };
 
@@ -34,26 +33,29 @@ const KINDS: Record<string, string> = {
   Testimony: 'Testimony',
 };
 
-function readPdfUrl(formatsJson: unknown): string | undefined {
-  if (typeof formatsJson !== 'string' || !formatsJson.trim()) return undefined;
-  try {
-    const parsed: unknown = JSON.parse(formatsJson);
-    if (!Array.isArray(parsed)) return undefined;
-    for (const item of parsed) {
-      if (
-        typeof item === 'object' &&
-        item !== null &&
-        'format' in item &&
-        'url' in item &&
-        String((item as { format: unknown }).format).toLowerCase() === 'pdf'
-      ) {
-        const clean = sanitizeExternalUrl(String((item as { url: unknown }).url));
-        if (clean) return clean;
-      }
+function readFormatUrl(formats: unknown, kind: 'pdf' | 'html'): string | undefined {
+  let items: unknown = formats;
+  if (typeof formats === 'string') {
+    if (!formats.trim()) return undefined;
+    try {
+      items = JSON.parse(formats);
+    } catch {
+      // Expected: malformed or truncated JSON falls back to the main Congress.gov link.
+      return undefined;
     }
-  } catch {
-    // Expected: malformed or truncated formats_json falls back to the main Congress.gov link.
-    return undefined;
+  }
+  if (!Array.isArray(items)) return undefined;
+  for (const item of items) {
+    if (
+      typeof item === 'object' &&
+      item !== null &&
+      'format' in item &&
+      'url' in item &&
+      String((item as { format: unknown }).format).toLowerCase() === kind
+    ) {
+      const clean = sanitizeExternalUrl(String((item as { url: unknown }).url));
+      if (clean) return clean;
+    }
   }
   return undefined;
 }
@@ -79,12 +81,12 @@ export const CRS_REPORT: PageSpec = {
   },
   links: ({ key, row }) => {
     const out: { label: string; url: string }[] = [];
-    const pdfUrl = readPdfUrl(row.formats_json);
+    const pdfUrl = readFormatUrl(row.formats, 'pdf');
     if (pdfUrl) out.push({ label: 'Download official CRS PDF', url: pdfUrl });
     const official = RECORD_DEFINITIONS['crs-report'].officialPage(key);
-    const rowUrl = sanitizeExternalUrl(s(row.url));
+    const htmlUrl = readFormatUrl(row.formats, 'html');
     if (official) out.push({ label: `Read the report on ${official.publisher}`, url: official.url });
-    else if (rowUrl) out.push({ label: 'Read the report on Congress.gov', url: rowUrl });
+    else if (htmlUrl) out.push({ label: 'Read the report on Congress.gov', url: htmlUrl });
     return out;
   },
   factsHeading: 'Report facts',
