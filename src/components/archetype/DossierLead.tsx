@@ -34,12 +34,14 @@ export function DossierLead({
   primaryJumpLabel,
   onOpenConnections,
 }: DossierLeadProps) {
-  // Single filled primary button always acts inside the site (UX-28 / D3)
-  const hasJumpPrimary = Boolean(primaryJumpTargetId && primaryJumpLabel);
-  const hasGraphPrimary = !hasJumpPrimary && Boolean(dossier.inConnectionGraph);
+  // Single filled primary button: open comment period on Regulations.gov wins for federal rules; else inside-site jump.
+  const hasPrimaryExternal = Boolean(dossier.externalLinks?.some((ext) => ext.primary));
+  const hasJumpPrimary = !hasPrimaryExternal && Boolean(primaryJumpTargetId && primaryJumpLabel);
+  const hasGraphPrimary = !hasPrimaryExternal && !hasJumpPrimary && Boolean(dossier.inConnectionGraph);
   const spicyEntityId = entityIdOf(dossier);
+  const hasInlineComments = dossier.tables.some((t) => t.id === 'rule-commenters');
 
-  const commentStarter = commentStarterOfRecord(dossier);
+  const commentStarter = hasInlineComments ? undefined : commentStarterOfRecord(dossier);
 
   return (
     <>
@@ -71,7 +73,7 @@ export function DossierLead({
           </p>
         )}
       <ControlRow className="min-w-0 max-w-full py-1 max-sm:*:grow max-sm:*:justify-center">
-        {hasJumpPrimary && primaryJumpTargetId && primaryJumpLabel && (
+        {hasJumpPrimary && primaryJumpTargetId && primaryJumpLabel ? (
           <Button
             variant="primary"
             data-primary-action="true"
@@ -80,7 +82,15 @@ export function DossierLead({
             <ArrowDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{primaryJumpLabel}</span>
           </Button>
-        )}
+        ) : primaryJumpTargetId && primaryJumpLabel ? (
+          <Button
+            variant="secondary"
+            onClick={() => jumpToSectionById(primaryJumpTargetId)}
+          >
+            <ArrowDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{primaryJumpLabel}</span>
+          </Button>
+        ) : null}
         {dossier.inConnectionGraph && (
           <Button
             variant={hasGraphPrimary ? 'primary' : 'secondary'}
@@ -110,7 +120,17 @@ export function DossierLead({
           <AskAiButton label={ASK_COMMENTS_LABEL} starter={commentStarter} />
         )}
         {dossier.externalLinks?.map((ext) =>
-          isSourceSearch(ext.url) ? (
+          ext.primary ? (
+            <ExternalLink
+              key={`${ext.label}-${ext.url}`}
+              href={ext.url}
+              variant="plain"
+              ariaLabel={`View ${ext.label}`}
+              className="inline-flex min-h-11 sm:min-h-0 sm:h-9 max-w-full items-center justify-center gap-1.5 rounded-md border border-accent-line bg-accent px-3.5 py-2 sm:py-0 font-sans text-sm font-semibold text-inverse hover:bg-accent-hover transition-colors sm:whitespace-nowrap"
+            >
+              {ext.label}
+            </ExternalLink>
+          ) : isSourceSearch(ext.url) ? (
             <SourceLink
               key={ext.url}
               link={ext}

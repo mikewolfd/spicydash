@@ -22,6 +22,7 @@ import { Notice } from '../ui/Notice';
 import { RecordHeading } from '../ui/RecordHeading';
 import { StaleDataBanner } from '../ui/StaleDataBanner';
 import { GlossaryText } from '../ui/TermDef';
+import { RuleLegalPostureBanner } from './RuleLegalPostureBanner';
 
 interface DossierHeaderProps {
   archetype: EntityArchetypeId;
@@ -139,6 +140,10 @@ export function DossierHeader({ archetype, opening, dossier, lead, omitHeading =
           </p>
         )}
       </div>
+
+      {dossier?.legalPostureBanner && (
+        <RuleLegalPostureBanner banner={dossier.legalPostureBanner} />
+      )}
 
       {dossier?.staleData?.stale && (
         <StaleDataBanner

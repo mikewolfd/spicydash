@@ -3,10 +3,26 @@ import { kindKey, type FiledTable } from '../../core/lookupFiles.ts';
 import { dossierIsoDay, type RawDossierRow } from '../dossierHelpers.ts';
 import { normalizeLegalName } from './legalNames.ts';
 
+const DAY_MS = 86_400_000;
+
+/** Whole days elapsed between two ISO dates when `endIso >= startIso`, else null. */
+export function elapsedDaysBetween(startIso: string, endIso: string): number | null {
+  if (!startIso || !endIso) return null;
+  const start = Date.parse(startIso);
+  const end = Date.parse(endIso);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return null;
+  return Math.floor((end - start) / DAY_MS);
+}
+
 /** First and last day that the meeting log covers. */
 export interface MeetingLogSpan {
   first: string;
   last: string;
+}
+
+export function describeMeetingLogYears({ first, last }: MeetingLogSpan): string {
+  const [firstYear, lastYear] = [first.slice(0, 4), last.slice(0, 4)];
+  return firstYear === lastYear ? firstYear : `${firstYear}–${lastYear}`;
 }
 
 export function findMeetingLogSpan(meetingRows: RawDossierRow[]): MeetingLogSpan | null {

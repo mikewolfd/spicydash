@@ -9,6 +9,7 @@ import { normalizeDisplayName, normalizeJudgeLookupName } from '../../utils/disp
 import { readFullTableColumns, scanReleaseTable } from '../core/parquetSlice.ts';
 import { createOfficeOwnerLookup } from '../dossiers/archetypes/memberOfficeSpending.ts';
 import { cfrPartsOf, hasRulePage } from '../dossiers/archetypes/ruleDocuments.ts';
+import { extractLobbyingRuleKeys } from '../dossiers/archetypes/ruleActionCard.ts';
 import { partKeyOf, RULES_LISTED } from '../dossiers/definedRecords/cfrPart.ts';
 import { isCommentingOrganization } from '../dossiers/definedRecords/docket.ts';
 import { isRecentGrant } from '../dossiers/definedRecords/grantOpportunity.ts';
@@ -255,6 +256,27 @@ async function joinLawTitles(manifest: CatalogManifestCache): Promise<LookupJoin
   };
 }
 
+async function joinRuleLobbying(manifest: CatalogManifestCache): Promise<LookupJoin> {
+  const { rows } = await readFullTableColumns<Row>(manifest, 'lobbying_filings', [
+    'filing_uuid', 'registrant_name', 'client_name', 'income', 'expenses', 'dt_posted', 'url',
+  ]);
+  const byUuid = new Map(rows.map((row) => [s(row.filing_uuid), row]));
+  return (row) => {
+    if (extractLobbyingRuleKeys(row.description).length === 0) return undefined;
+    const filing = byUuid.get(s(row.filing_uuid));
+    if (!filing) return row;
+    return {
+      ...row,
+      registrant_name: s(filing.registrant_name),
+      client_name: s(filing.client_name),
+      income: filing.income,
+      expenses: filing.expenses,
+      dt_posted: filing.dt_posted,
+      filing_url: s(filing.url),
+    };
+  };
+}
+
 export const LOOKUP_JOINS: Readonly<Record<string, (manifest: CatalogManifestCache, directory: JoinSource) => Promise<LookupJoin>>> = {
   uscode_edition_sections: joinSections,
   court_dockets: joinDockets,
@@ -271,4 +293,5 @@ export const LOOKUP_JOINS: Readonly<Record<string, (manifest: CatalogManifestCac
   court_people_educations: joinName('school_id', 'court_people_schools', 'name', 'school_name'),
   table3_records: joinLawTitles,
   law_code_sections: joinLawTitles,
+  lobbying_activities: joinRuleLobbying,
 };

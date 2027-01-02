@@ -33,6 +33,14 @@ export function DossierStatsStrip({
             pageDateLabel: dataDateLabel,
           });
 
+          // Preserve explicit scoped labels (e.g. "Not in 2024 log", "0 (2024 only)") instead of StatTile's generic fallback.
+          const hasScopedOverride =
+            (st.coverage?.state === 'not_covered' || st.coverage?.state === 'confirmed_empty') &&
+            typeof st.value === 'string' &&
+            st.value !== 'Not covered' &&
+            st.value !== '0';
+          const tileCoverage = hasScopedOverride ? undefined : st.coverage;
+
           if (st.targetSectionId) {
             const resolvedTargetId =
               (st.targetSectionId === 'archetype-edges' ||
@@ -49,7 +57,7 @@ export function DossierStatsStrip({
                 sublabel={st.plainNote}
                 scopeNote={st.scopeNote}
                 sourceCaption={sourceCaption}
-                coverage={st.coverage}
+                coverage={tileCoverage}
                 href={currentPageHref()}
                 onClick={(e) => {
                   if (!isPlainLeftClick(e)) return;
@@ -72,7 +80,7 @@ export function DossierStatsStrip({
               sublabel={st.plainNote}
               scopeNote={st.scopeNote}
               sourceCaption={sourceCaption}
-              coverage={st.coverage}
+              coverage={tileCoverage}
             />
           );
         })}

@@ -491,8 +491,29 @@ function buildRuleAtAGlance(d: LiveArchetypeDossier): string {
   const parts = splitSubtitle(d);
   const agency = findIdentifier(d, /^agency$/i) || parts[0];
   const review = firstRow(d, 'rule-oira-reviews');
-  const stage = (findIdentifier(d, /latest stage/i) || review?.stage || '').toLowerCase();
+  const stageText = findIdentifier(d, /latest stage/i) || review?.stage || '';
+  const stage = stageText.toLowerCase();
+  const reviewStatus = (review?.status ?? '').toLowerCase();
+  const isUnpublishedDraft =
+    stage.includes('unpublished') ||
+    reviewStatus === 'under review';
   const received = readableDate(review?.received);
+  const from = agency ? ` from ${withThe(agency)}` : '';
+  const commentsUntil = d.stats.find((s) => s.label === 'Comments so far')?.scopeNote?.match(/^Open until (.+)$/)?.[1];
+  const meetingsRaw = completeStat(d.stats, /meetings with outside groups/i);
+  const meetings = meetingsRaw && /^\d/.test(meetingsRaw) && !/^0\b/.test(meetingsRaw)
+    ? countNoun(meetingsRaw, 'time', 'times')
+    : null;
+  if (isUnpublishedDraft) {
+    const draftLabel = stage.includes('final')
+      ? 'proposed rule with an unpublished draft final rule under White House (OIRA) review'
+      : `unpublished draft ${stageText.replace(/\s*under.*$/i, '').replace(/^draft\s+/i, '') || 'rule'} under White House (OIRA) review`;
+    return [
+      `This is a ${draftLabel}${from}. It is not yet published in the Federal Register or in effect.`,
+      received ? `The White House received this draft for review on ${received}.` : '',
+      meetings ? `Outside groups met with White House reviewers about it ${meetings} in 2024.` : '',
+    ].filter(Boolean).join(' ');
+  }
   const kinds: Array<[RegExp, string]> = [
     [/^final rule/, 'final rule'],
     [/^interim final/, 'interim final rule, which takes effect before public comments are weighed'],
@@ -501,9 +522,6 @@ function buildRuleAtAGlance(d: LiveArchetypeDossier): string {
     [/^notice/, 'notice'],
   ];
   const kind = kinds.find(([pattern]) => pattern.test(stage))?.[1] ?? 'federal rule';
-  const from = agency ? ` from ${withThe(agency)}` : '';
-  const commentsUntil = d.stats.find((s) => s.label === 'Comments so far')?.scopeNote?.match(/^Open until (.+)$/)?.[1];
-  const meetings = countNoun(completeStat(d.stats, /meetings with outside groups/i), 'time', 'times');
   return [
     `This is ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind.replace(/,.*/, '')}${from}${kind.match(/,.*/)?.[0] ?? ''}.`,
     commentsUntil ? `You can comment on it until ${commentsUntil}.` : '',

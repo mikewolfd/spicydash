@@ -214,7 +214,7 @@ describe('Batch 1 dossier correctness (H1, H3, H4, H8, H9, H10, H13)', () => {
       [{ rin: '9999-AA00', meeting_date: '2024-06-01' }]
     );
     const mtgStat = rule?.stats.find((s) => s.label === 'Meetings with outside groups');
-    assert.equal(mtgStat?.value, 'Not covered');
+    assert.equal(mtgStat?.value, 'Not in 2024 log');
     assert.match(mtgStat?.scopeNote ?? '', /2024/);
   });
 
