@@ -15,7 +15,6 @@ import type {
 import { recheckSearchResponse } from '../utils/multiCatalogClient';
 import { findSourceTable } from '../utils/sourceTableNames';
 
-const MAX_ALL_MODE_CANDIDATES = 3;
 const FILTERED_SEARCH_LIMIT = 48;
 
 export interface FacetTarget {
@@ -102,7 +101,7 @@ export function useSearchFacets({
   exactOnly,
   collapseGroups = true,
   activeTypeFilter,
-  liveMatches,
+  liveMatches: _liveMatches,
   filteredLiveMatches,
   enabled,
   facetsClient,
@@ -111,11 +110,11 @@ export function useSearchFacets({
   const scopeKey = JSON.stringify([trimmedQuery.toLowerCase(), exactOnly, activeTypeFilter]);
 
   const candidates = useMemo(() => {
-    if (!enabled || trimmedQuery.length < 2) return [];
-    return activeTypeFilter === 'all'
-      ? resolveCandidateTargets(liveMatches, MAX_ALL_MODE_CANDIDATES)
-      : resolveCandidateTargets(filteredLiveMatches, 1);
-  }, [enabled, trimmedQuery, activeTypeFilter, liveMatches, filteredLiveMatches]);
+    // Gate source-specific sub-facets strictly behind an active record-type pill
+    // so "All types" never injects a random drawer above Result #1.
+    if (!enabled || trimmedQuery.length < 2 || activeTypeFilter === 'all') return [];
+    return resolveCandidateTargets(filteredLiveMatches, 1);
+  }, [enabled, trimmedQuery, activeTypeFilter, filteredLiveMatches]);
 
   const candidatesKey = JSON.stringify(
     candidates.map((c) => [c.catalogId, c.dataset, c.sourceLabel] as const)

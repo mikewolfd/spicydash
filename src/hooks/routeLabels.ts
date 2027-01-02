@@ -83,6 +83,9 @@ export function resolveDocumentTitle(
     case 'source':
       name = getSourceGuide(view.sourceId)?.name ?? 'Source not found';
       break;
+    case 'watch':
+      name = `${view.slug.toUpperCase()} watchlist`;
+      break;
     case 'records':
       name = getCapitalizedRecordTypeLabel(view.archetype, 2);
       break;
@@ -140,6 +143,8 @@ export function resolveBackLabel(
       const name = getSourceGuide(prev.sourceId)?.name;
       return name ? backTo(name) : 'Back to previous page';
     }
+    case 'watch':
+      return 'Back to watchlist';
     case 'records':
       return backTo(getCapitalizedRecordTypeLabel(prev.archetype, 2));
     case 'archetype':

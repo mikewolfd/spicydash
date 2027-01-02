@@ -25,7 +25,15 @@ import { isSafeHttpsHref } from './entities/format.ts';
 import { isFiniteNumber, isNonNegSafeInt, isPlainRecord, isPosSafeInt } from './entities/transport.ts';
 import { fccFilingText, liveCardSubtitle } from './liveCardText.ts';
 import {
+  cleanCardSnippet,
+  humanizeSourceSlug,
+  normalizeQuotedQuery,
+  stripInternalIndexArtifacts,
+} from './searchDisplayHygiene.ts';
+import {
+  buildOrFallbackPlan,
   buildUnsupportedQueryMessage,
+  extractEmbeddedCitations,
   parseStructuredQuery,
   VERIFIED_SEARCH_EXAMPLES,
 } from './searchQuery.ts';
@@ -247,11 +255,28 @@ function graphKeyOf(row: Record<string, unknown>, locator: Record<string, unknow
     ? parts : undefined;
 }
 
+const LOCAL_RULE_PAGE_START_DAY = '2021-01-01';
+const FR_DOC_NUMBER_RE = /^(?:[A-Z]\d-)?\d{4}-\d{1,5}$/i;
+
 function needsTable(route: DatasetRouteSpec, key: string): boolean {
   if (route.tableLabel || (route.keyField && key.includes('::'))) return true;
   const { archetype } = route;
   return (archetype === 'nomination' || archetype === 'gao-decision' || archetype === 'amendment') &&
     !RECORD_DEFINITIONS[archetype].keyShape.test(key);
+}
+
+/** Pre-2021 Federal Register rules have no local dossier page — route directly to FederalRegister.gov. */
+function pre2021FederalRegisterUrl(dataset: string, key: string, pubDate: string | undefined): string | null {
+  if (!/^federal[-_]register$/i.test(dataset) || !FR_DOC_NUMBER_RE.test(key)) return null;
+  if (!pubDate || !/^\d{4}-\d{2}-\d{2}/.test(pubDate)) {
+    // Document numbers start with the publication year (e.g. "2016-01448").
+    const docYear = Number(/^(\d{4})-/.exec(key)?.[1] ?? 0);
+    if (docYear > 0 && docYear < 2021) return `https://www.federalregister.gov/d/${encodeURIComponent(key)}`;
+    return null;
+  }
+  return pubDate.slice(0, 10) < LOCAL_RULE_PAGE_START_DAY
+    ? `https://www.federalregister.gov/d/${encodeURIComponent(key)}`
+    : null;
 }
 
 /** Match the DDK viewer's /table links. A filter on one field can return several related rows. */
@@ -385,6 +410,29 @@ function normalizeCandidateScore(
   return { rawScore: explicitScore, liveScore };
 }
 
+function resolveCardLinkMeta(
+  catalog: SearchCatalog,
+  dataset: string,
+  primaryKey: unknown,
+  useTable: boolean,
+  pre2021Url: string | null,
+  sourceUrl: string
+): { externalUrl?: string; externalLabel?: string } {
+  if (pre2021Url) {
+    return {
+      externalUrl: isSafeHttpsHref(sourceUrl) ? sourceUrl : pre2021Url,
+      externalLabel: 'Read on FederalRegister.gov',
+    };
+  }
+  if (useTable) {
+    return {
+      externalUrl: tableUrl(catalog, dataset, primaryKey),
+      externalLabel: 'Open source table',
+    };
+  }
+  return {};
+}
+
 /**
  * Turns a DDK `/api/search` response (Viewer `results[]` with `locator.primaryKey` and
  * `publication_date`, or raw worker `rows[]`) into deduplicated, route-verified match candidates.
@@ -439,18 +487,19 @@ export function normalizeDdkSearchResponse(
     const spec = ARCHETYPE_BY_ID.get(route.archetype);
     if (!spec) continue;
 
-    const storedTitle = trimmedSearchText(row.title) || trimmedSearchText(row.name);
+    const storedTitle = stripInternalIndexArtifacts(trimmedSearchText(row.title) || trimmedSearchText(row.name));
     if (!storedTitle) continue;
 
     const crsUpdate = route.archetype === 'crs-report' && isPlainRecord(locator?.primaryKey)
       ? locator.primaryKey.update_date : undefined;
     const dates = cardDates(row, crsUpdate);
-    const stage = trimmedSearchText(row.stage);
-    const agency = trimmedSearchText(row.agency);
-    const excerpt = trimmedSearchText(row.excerpt);
+    const stage = humanizeSourceSlug(stripInternalIndexArtifacts(trimmedSearchText(row.stage)));
+    const agency = stripInternalIndexArtifacts(trimmedSearchText(row.agency));
+    const excerpt = cleanCardSnippet(trimmedSearchText(row.excerpt));
     const sourceUrl = trimmedSearchText(row.source_url);
     const useTable = needsTable(route, key);
     if (useTable && catalog !== route.catalog && catalog !== route.otherCatalog) continue;
+    const pre2021Url = pre2021FederalRegisterUrl(dataset, key, dates.date);
     const label = route.tableLabel ?? spec.label;
     const isLegacyBm25 = (maxExplicitScoreByCatalog.get(catalog) ?? 0) > LEGACY_BM25_THRESHOLD;
     const calibrated = parseCalibratedRank(row.rank);
@@ -465,10 +514,18 @@ export function normalizeDdkSearchResponse(
     const matchReason =
       isPlainRecord(row.snippet) && typeof row.snippet.text === 'string'
         ? TEXT_ONLY_MATCH
-        : 'Matched live public records';
+        : undefined;
 
     const credits = creditsOf(row, payload.attr_groups);
     const graphKey = graphKeyOf(row, locator);
+    const { externalUrl, externalLabel } = resolveCardLinkMeta(
+      catalog,
+      dataset,
+      locator?.primaryKey,
+      useTable,
+      pre2021Url,
+      sourceUrl
+    );
     candidates.push({
       score: rawScore,
       coverageLabel: route.coverageLabel,
@@ -477,10 +534,7 @@ export function normalizeDdkSearchResponse(
         key,
         archetype: spec.id,
         archetypeLabel: label,
-        ...(useTable && {
-          externalUrl: tableUrl(catalog, dataset, locator?.primaryKey),
-          externalLabel: 'Open source table',
-        }),
+        ...(externalUrl && { externalUrl, externalLabel }),
         engineGroup: spec.engineGroup,
         title,
         subtitle,
@@ -492,7 +546,7 @@ export function normalizeDdkSearchResponse(
         ...(graphKey && { graphKey }),
         catalog,
         dataset: dataset.trim().toLowerCase().replaceAll('_', '-'),
-        matchReason,
+        ...(matchReason && { matchReason }),
         ...parseGroupCollapseMeta(row),
         ...(credits.length && { credits }),
         rank: {
@@ -578,8 +632,10 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
     async search(rawQuery, options): Promise<MultiCatalogSearchResponse> {
       const { exact, onLocal, signal } = options;
       signal?.throwIfAborted();
-      const query = rawQuery.trim();
+      const query = normalizeQuotedQuery(rawQuery.trim());
       const eligible = query.length >= MIN_QUERY_CHARS && !buildUnsupportedQueryMessage(parseStructuredQuery(query));
+      const embedded = extractEmbeddedCitations(query);
+      const isCompoundQuery = embedded.allIds.length > 0 && query.split(/\s+/).length >= 2;
       let local: MultiCatalogSearchResponse | undefined;
       let progress: SearchProgress | undefined;
       function preview() {
@@ -592,7 +648,7 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
         }
       }
       const [answer] = await Promise.all([
-        fallback.search(rawQuery, { exact, signal }).then((result) => {
+        fallback.search(query, { exact, signal }).then((result) => {
           local = result;
           preview();
           return result;
@@ -603,7 +659,34 @@ export function createDdkSearchEngine(options: DdkSearchEngineOptions = {}): Sea
         }),
       ]);
       signal?.throwIfAborted();
-      return combine(query, answer, progress);
+      const combined = combine(query, answer, progress);
+      const queryWordCount = query.split(/\s+/).filter(Boolean).length;
+      if (combined.matches.length > 0 || !eligible || exact || queryWordCount < 3) return combined;
+
+      // Single bounded OR-fallback when a multi-term or compound citation query collapses to zero hits.
+      const fallbackPlan = buildOrFallbackPlan(query);
+      if (!fallbackPlan) return combined;
+      const fallbackQuery = fallbackPlan.fallbackQuery;
+      void isCompoundQuery;
+      let fbProgress: SearchProgress | undefined;
+      const [fbLocal] = await Promise.all([
+        fallback.search(fallbackQuery, { exact: false, signal }),
+        fanout(fallbackQuery, maxPerCatalog, { ...options, exact: false }, (update) => {
+          fbProgress = update;
+        }),
+      ]);
+      signal?.throwIfAborted();
+      const fbCombined = combine(fallbackQuery, fbLocal, fbProgress);
+      if (fbCombined.matches.length === 0) return combined;
+      return {
+        ...fbCombined,
+        query,
+        fallbackNotice: {
+          keptTerms: fallbackPlan.keptTerms,
+          droppedTerms: fallbackPlan.droppedTerms,
+          fallbackQuery,
+        },
+      };
     },
   };
 }

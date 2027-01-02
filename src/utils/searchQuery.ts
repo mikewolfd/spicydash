@@ -309,10 +309,121 @@ export function parseStructuredQuery(rawQuery: string): ParsedStructuredQuery {
   return { raw, normalized, kind: 'general', canonical: normalized };
 }
 
-/** Also recognize agency rule codes (CMS-2442-F) and dashed bill numbers (HR-1234). */
+export interface EmbeddedCitations {
+  cfrs: string[];
+  uscs: string[];
+  rins: string[];
+  tds: string[];
+  cmsCodes: string[];
+  dfars: string[];
+  eccns: string[];
+  sections: string[];
+  bills: string[];
+  /** Deduplicated ordered list of all extracted structured identifiers. */
+  allIds: string[];
+}
+
+export interface OrFallbackPlan {
+  fallbackQuery: string;
+  keptTerms: string[];
+  droppedTerms: string[];
+}
+
+const EMBEDDED_CFR_RE = /\b(\d{1,2})\s*C\.?\s*F\.?\s*R\.?\s*(?:§+\s*|parts?\s+)?(\d[\dA-Za-z.-]*)/gi;
+const EMBEDDED_USC_RE = /\b(\d{1,2})\s*U\.?\s*S\.?\s*C\.?\s*(?:§+\s*)?(\d[\dA-Za-z.-]*)/gi;
+const EMBEDDED_RIN_RE = /\b(\d{4}-[A-Z]{2}\d{2})\b/gi;
+const EMBEDDED_TD_RE = /\bT\.?\s*D\.?\s*(\d{4,5})\b/gi;
+const EMBEDDED_CMS_CODE_RE = /\b(CMS-\d{4}-[A-Z0-9]+)\b/gi;
+const EMBEDDED_DFARS_RE = /\b(?:DFARS\s+(?:Case\s+)?)(\d{4}-D\d{3})\b/gi;
+const EMBEDDED_ECCN_RE = /\b(?:ECCN\s+)([0-9][A-E][0-9]{3})\b/gi;
+const EMBEDDED_SECTION_RE = /\bSection\s+(\d{2,5}[A-Za-z](?:-\d+)?)\b/gi;
+const EMBEDDED_BILL_RE = /\b(H\.?\s*R\.?|S\.?)\s*([1-9]\d{0,4})\b/gi;
+
+function collectMatches(raw: string, re: RegExp, format: (m: RegExpExecArray) => string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const copy = new RegExp(re.source, re.flags);
+  let match: RegExpExecArray | null;
+  while ((match = copy.exec(raw)) !== null) {
+    const val = format(match).trim();
+    if (!val) continue;
+    const key = val.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(val);
+    }
+  }
+  return out;
+}
+
+/** Extracts structured regulatory and statutory citations embedded anywhere inside a multi-word query. */
+export function extractEmbeddedCitations(rawQuery: string): EmbeddedCitations {
+  const raw = rawQuery.trim();
+  const cfrs = collectMatches(raw, EMBEDDED_CFR_RE, (m) => `${m[1]} CFR ${m[2]}`);
+  const uscs = collectMatches(raw, EMBEDDED_USC_RE, (m) => `${m[1]} U.S.C. ${m[2]}`);
+  const rins = collectMatches(raw, EMBEDDED_RIN_RE, (m) => m[1].toUpperCase());
+  const tds = collectMatches(raw, EMBEDDED_TD_RE, (m) => `TD ${m[1]}`);
+  const cmsCodes = collectMatches(raw, EMBEDDED_CMS_CODE_RE, (m) => m[1].toUpperCase());
+  const dfars = collectMatches(raw, EMBEDDED_DFARS_RE, (m) => m[1].toUpperCase());
+  const eccns = collectMatches(raw, EMBEDDED_ECCN_RE, (m) => m[1].toUpperCase());
+  const sections = collectMatches(raw, EMBEDDED_SECTION_RE, (m) => `Section ${m[1].toUpperCase()}`);
+  const bills = collectMatches(raw, EMBEDDED_BILL_RE, (m) => `${m[1].replace(/\s+/g, '')} ${m[2]}`);
+  const allIds = [...new Set([...rins, ...cmsCodes, ...tds, ...dfars, ...eccns, ...cfrs, ...uscs, ...sections, ...bills])];
+  return { cfrs, uscs, rins, tds, cmsCodes, dfars, eccns, sections, bills, allIds };
+}
+
+const FALLBACK_STOPWORDS = new Set([
+  'the', 'and', 'for', 'of', 'in', 'on', 'to', 'by', 'at', 'a', 'an', 'with', 'or', 'as', 'from',
+]);
+
+/** Builds a single deterministic OR-fallback query when a multi-term query returns zero hits. */
+export function buildOrFallbackPlan(rawQuery: string): OrFallbackPlan | null {
+  const cleaned = rawQuery.replace(/["“”]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const words = cleaned.split(' ').filter((w) => w && !FALLBACK_STOPWORDS.has(w.toLowerCase()));
+  if (words.length < 2) return null;
+
+  const citations = extractEmbeddedCitations(cleaned);
+  // Prefer a single exact agency/rule/CFR citation over dropping everything to a generic acronym.
+  const preferredId =
+    citations.cmsCodes[0] ??
+    citations.rins[0] ??
+    citations.tds[0] ??
+    citations.cfrs[0] ??
+    citations.uscs[0] ??
+    citations.dfars[0] ??
+    citations.eccns[0] ??
+    citations.sections[0] ??
+    citations.bills[0];
+  if (preferredId) {
+    const keptNorm = new Set(normalizeAliasKey(preferredId).split(' ').filter(Boolean));
+    const droppedTerms = words.filter((w) => {
+      const tokens = normalizeAliasKey(w).split(' ').filter(Boolean);
+      return tokens.length === 0 || !tokens.every((tok) => keptNorm.has(tok));
+    });
+    if (droppedTerms.length > 0) {
+      return { fallbackQuery: preferredId, keptTerms: preferredId.split(' '), droppedTerms };
+    }
+  }
+
+  // Otherwise keep the leading high-signal agency/topic anchor token(s) so zero-hit queries recover transparently.
+  const keepCount = words.length >= 4 ? 1 : Math.min(2, words.length - 1);
+  const keptTerms = words.slice(0, keepCount);
+  const droppedTerms = words.slice(keepCount);
+  if (keptTerms.length === 0 || droppedTerms.length === 0) return null;
+  return {
+    fallbackQuery: keptTerms.join(' '),
+    keptTerms,
+    droppedTerms,
+  };
+}
+
+/** Also recognize agency rule codes (CMS-2442-F), Treasury Decisions (TD 10024), Section 1260H, and dashed bill numbers. */
 export function isStructuredSearchCode(query: string): boolean {
   const parsed = parseStructuredQuery(query);
   if (parsed.kind !== 'general') return Boolean(parsed.raw) && !buildUnsupportedQueryMessage(parsed);
+  if (/^(?:T\.?\s*D\.?\s*\d{4,5}|Section\s+\d{2,5}[A-Za-z](?:-\d+)?|ECCN\s+[0-9][A-E][0-9]{3}|DFARS\s+(?:Case\s+)?\d{4}-D\d{3})$/i.test(parsed.raw)) {
+    return true;
+  }
   return /^(?:[a-z0-9]+[-.:])+[a-z0-9]+$/i.test(parsed.raw) && /\d/.test(parsed.raw);
 }
 

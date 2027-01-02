@@ -74,6 +74,9 @@ const RecordTypeView = lazy(() =>
 const NotFoundView = lazy(() =>
   import('./NotFoundView').then((module) => ({ default: module.NotFoundView }))
 );
+const WatchlistView = lazy(() =>
+  import('./watchlists/WatchlistView').then((module) => ({ default: module.WatchlistView }))
+);
 
 const DEFAULT_RESULTS_LIMIT = 18;
 
@@ -298,6 +301,23 @@ export function AppMainRouter(props: AppMainRouterProps) {
       );
     case 'source':
       return <SourceRoute {...props} view={view} search={search} />;
+    case 'watch':
+      return (
+        <Suspense
+          fallback={
+            <PageLoadingShell title="Watchlist" subject="this watchlist" onGoHome={router.handleGoHome} />
+          }
+        >
+          <WatchlistView
+            {...search}
+            watchKind={view.watchKind}
+            slug={view.slug}
+            onGoHome={router.handleGoHome}
+            onBack={router.handleBack}
+            backLabel={router.backLabel}
+          />
+        </Suspense>
+      );
     case 'records':
       return (
         <Suspense

@@ -131,7 +131,7 @@ export function useSearchRequest(
         console.warn('[searchRequests] search failed:', err);
         setSettled({ key: requestKey, error: classifyFetchError(err, subject) });
       });
-    }, mode === 'results' ? 100 : 180);
+    }, mode === 'results' ? 100 : 450);
     return () => {
       clearTimeout(timer);
       controller.abort();

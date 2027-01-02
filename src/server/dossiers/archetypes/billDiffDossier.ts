@@ -45,6 +45,7 @@ import { BILL_COSPONSOR_COLUMNS, buildBillCosponsors } from './billCosponsors.ts
 import { readBillRowsComplete, readPolicyStatements } from './billSourceReads.ts';
 import { BILL_VERSION_COLUMNS, buildBillTextVersions, type BillTextVersions } from './billTextVersions.ts';
 import { BILL_VOTE_COLUMNS, buildBillVotes, type BillVotes } from './billVotes.ts';
+import { buildBillLineageStages } from './billStageData.ts';
 
 /** "BecameLaw" is the source's code, not a word. */
 const spellOutActionType = (type: string): string =>
@@ -578,6 +579,7 @@ export function transformBillDiffDossier(
       }),
     ],
     relationships: [],
+    lineageStages: buildBillLineageStages({ matchedBill, actions }),
     tables,
     ddkTables: [
       { tableName: 'congress_bills', plainRole: 'Congressional bills, sponsors, and status', filterHint: `bill_id = '${billId}'` },

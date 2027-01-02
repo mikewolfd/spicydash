@@ -9,10 +9,11 @@ import {
   fetchDdkSearchResource, isBrowserEncoderConfigured, searchRejection, sendSearch, stripRejectedSearchFlags,
 } from './ddkSearchTransport.ts';
 import { isPlainRecord } from './entities/transport.ts';
+import { hasQuotedPhrase, normalizeQuotedQuery } from './searchDisplayHygiene.ts';
 import { isStructuredSearchCode } from './searchQuery.ts';
 import { TtlCache } from './ttlCache.ts';
 
-export const DEFAULT_LIVE_TIMEOUT_MS = 5_000;
+export const DEFAULT_LIVE_TIMEOUT_MS = 6_000;
 export const DEFAULT_FAILURE_COOLDOWN_MS = 10_000;
 export const DEFAULT_RETRY_DELAY_MS = 1_000;
 const BRIEF_OUTAGE = new Set([500, 502, 503]);
@@ -87,12 +88,12 @@ function searchSources(query: string, exact: boolean, hybrid: boolean, catalogId
     return order.filter((id) => selected.has(id));
   }
   // Faceted searches go directly to the selected dataset in ddkFacetsClient.
-  const literal = exact || /["“”]|^['‘].*['’]$/.test(query);
+  const literal = exact || hasQuotedPhrase(query) || /^['‘].*['’]$/.test(query);
   return hybrid && !literal && !code ? [TITLES, ...order] : [...order];
 }
 
 function sourceTimeout(source: Source, timeoutMs?: number) {
-  const budget = source === TITLES ? 2_500 : HEAVY.has(source) ? 9_000 : DEFAULT_LIVE_TIMEOUT_MS;
+  const budget = source === TITLES ? DEFAULT_LIVE_TIMEOUT_MS : DEFAULT_LIVE_TIMEOUT_MS;
   return Math.min(timeoutMs ?? budget, budget);
 }
 
@@ -253,11 +254,12 @@ export function createSearchFanout(
     query: string, limit: number, { exact, submitted, signal, forceRetry, collapseGroups = true }: SearchOptions,
     publish: (progress: SearchProgress) => void
   ) {
-    const sources = searchSources(query, exact, hybrid, options.catalogIds);
+    const cleanedQuery = normalizeQuotedQuery(query);
+    const sources = searchSources(cleanedQuery, exact, hybrid, options.catalogIds);
     const encode = Boolean(submitted && !exact && hybrid &&
       isBrowserEncoderConfigured(config, options.browserEncoder?.allowLocalHttp));
-    const key = JSON.stringify([query.toLowerCase(), exact, collapseGroups, encode]);
-    const request: LiveQuery = { query, limit, exact, collapseGroups };
+    const key = JSON.stringify([cleanedQuery.toLowerCase(), exact, collapseGroups, encode]);
+    const request: LiveQuery = { query: cleanedQuery, limit, exact, collapseGroups };
     const results = new Map<Source, LiveBatch>();
     const status: Status = {};
     const queue: Source[] = [];

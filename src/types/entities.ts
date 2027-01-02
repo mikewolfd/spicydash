@@ -176,6 +176,12 @@ export interface MultiCatalogSearchResponse {
   guidanceMessage?: string;
   suggestedExamples?: string[];
   aliasNote?: string;
+  /** Explicit partial-match fallback details when a multi-term query dropped terms to avoid a false 0-hit dead end. */
+  fallbackNotice?: {
+    droppedTerms: string[];
+    keptTerms: string[];
+    fallbackQuery: string;
+  };
   /** What the words stand for, when they are a known name, code or citation. */
   nameAnswers?: NameAnswer[];
   intentNote?: { modifier: string; label: string; href: string };

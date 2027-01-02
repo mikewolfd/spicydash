@@ -49,6 +49,7 @@ export type ParsedAppRoute =
   | { kind: 'report'; from?: string; idea?: boolean }
   | { kind: 'sources' }
   | { kind: 'source'; sourceId: string }
+  | { kind: 'watch'; watchKind: 'agency' | 'sector'; slug: string }
   /** Every record of one type. */
   | { kind: 'records'; archetype: EntityArchetypeId }
   | {
@@ -212,6 +213,10 @@ export function buildAppRouteHash(route: ParsedAppRoute): string {
       return '#/sources';
     case 'source':
       return `#/source/${encodeURIComponent(route.sourceId)}`;
+    case 'watch':
+      return route.watchKind === 'agency'
+        ? `#/agency/${encodeURIComponent(route.slug)}/watch`
+        : `#/sector/${encodeURIComponent(route.slug)}`;
     case 'records':
       return recordTypeHref(route.archetype);
     case 'archetype': {
@@ -439,6 +444,18 @@ function parseRoutePath(segments: string[], params: URLSearchParams): ParsedAppR
     case 'source': {
       const sourceId = decodeSegment(segments[1] ?? '')?.trim();
       return sourceId ? { kind: 'source', sourceId } : null;
+    }
+    case 'agency': {
+      const slug = decodeSegment(segments[1] ?? '')?.trim();
+      return segments.length === 3 && segments[2] === 'watch' && slug
+        ? { kind: 'watch', watchKind: 'agency', slug }
+        : null;
+    }
+    case 'sector': {
+      const slug = decodeSegment(segments[1] ?? '')?.trim();
+      return segments.length === 2 && slug
+        ? { kind: 'watch', watchKind: 'sector', slug }
+        : null;
     }
     case 'records': {
       const type = decodeSegment(segments[1] ?? '')?.trim() ?? '';
