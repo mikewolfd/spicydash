@@ -4,6 +4,7 @@ import { agencyOfRecordsFilter, agencyRecordMatcher } from '../../agencyRecordRu
 import {
   asOptionalNumber,
   asString as s,
+  formatIsoDate,
   isPlaceholderEntityKey,
 } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
@@ -26,6 +27,7 @@ import {
   sortKeyOrEmpty,
 } from './explorerDatasetHelpers.ts';
 import { oiraAgencyLinker } from '../../oiraAgencies.ts';
+import { elapsedDaysBetween } from '../../dossiers/archetypes/oiraMeetings.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
 const RULEMAKING_TABS: DashboardExplorerTab[] = [
@@ -110,16 +112,39 @@ export function transformOiraMeetingExplorerRows(
   });
 }
 
-function describeReviewDays(days: number | null, status: string): string {
-  if (days !== null) return days.toLocaleString('en-US');
-  return /under review/i.test(status) ? 'Still open' : NOT_REPORTED;
+function snapshotDateOf(raw: readonly Record<string, unknown>[], explicit?: string): string {
+  if (explicit) return formatIsoDate(explicit);
+  return raw
+    .flatMap((r) => [formatIsoDate(r.received_date), formatIsoDate(r.concluded_date)])
+    .filter(Boolean)
+    .sort()
+    .at(-1) ?? '';
+}
+
+function describeReviewDays(
+  days: number | null,
+  status: string,
+  received: string,
+  snapshotIso: string
+): { label: string; sortValue: number | null } {
+  if (days !== null) return { label: days.toLocaleString('en-US'), sortValue: days };
+  if (/under review/i.test(status)) {
+    const elapsed = elapsedDaysBetween(received, snapshotIso);
+    if (elapsed !== null) {
+      return { label: `${elapsed.toLocaleString('en-US')} (open)`, sortValue: elapsed };
+    }
+    return { label: 'Still open', sortValue: null };
+  }
+  return { label: NOT_REPORTED, sortValue: null };
 }
 
 export function transformOiraReviewExplorerRows(
   raw: Record<string, unknown>[],
-  agencies: RefspecAgencyRow[] = []
+  agencies: RefspecAgencyRow[] = [],
+  snapshotDate?: string
 ): ExplorerRow[] {
   const linkAgency = oiraAgencyLinker(agencies);
+  const asOf = snapshotDateOf(raw, snapshotDate);
   return sortDescendingBy(raw, (r) => s(r.received_date)).map((r, i): ExplorerRow => {
     const agencyCode = s(r.agency_code);
     const agency = s(r.agency_name) || agencyCode || NOT_REPORTED;
@@ -128,10 +153,16 @@ export function transformOiraReviewExplorerRows(
     const title = s(r.title) || 'No title given';
     const stage = s(r.stage) || NOT_REPORTED;
     const status = s(r.review_status) || NOT_REPORTED;
-    const received = s(r.received_date).slice(0, 10);
+    const received = formatIsoDate(r.received_date);
+    const reviewed = describeReviewDays(days, status, received, asOf);
+    const extraFilters = [
+      ...(status !== NOT_REPORTED ? [`Status: ${status}`] : []),
+      ...(stage !== NOT_REPORTED ? [`Stage: ${stage}`] : []),
+    ];
     return {
       id: `oira-r-${rin || 'none'}-${i}`,
       _filterVal: agency,
+      _extraFilterVals: extraFilters,
       _agency: { name: s(r.agency_name), code: agencyCode, rin: s(r.rin) },
       _searchBlob: buildOiraSearchBlob([title, agency, agencyCode, rin, stage, status, received], agency, agencyCode, rin),
       cells: {
@@ -140,11 +171,11 @@ export function transformOiraReviewExplorerRows(
         rin: rin || NOT_REPORTED,
         stage,
         status,
-        days: describeReviewDays(days, status),
+        days: reviewed.label,
         received: received || NOT_REPORTED,
       },
       cellDestinations: ruleLinks(rin, linkAgency(agencyCode, s(r.agency_name))),
-      sortValues: { days: sortKeyOrEmpty(days), received },
+      sortValues: { days: sortKeyOrEmpty(reviewed.sortValue), received },
     };
   });
 }
@@ -199,20 +230,30 @@ async function loadOiraReviewsTab(ctx: ExplorerLoaderContext): Promise<ExplorerD
       'stage',
       'review_status',
       'received_date',
+      'concluded_date',
       'review_days',
     ]),
     getMultiCatalogData(),
   ]);
   const rows = transformOiraReviewExplorerRows(raw, multi.agencies);
+  const statusOptions = topFilterOptions(
+    rows.flatMap((r) => (r._extraFilterVals ?? []).filter((v) => v.startsWith('Status: '))),
+    10
+  );
+  const stageOptions = topFilterOptions(
+    rows.flatMap((r) => (r._extraFilterVals ?? []).filter((v) => v.startsWith('Stage: '))),
+    10
+  );
+  const agencyOptions = topFilterOptions(rows.map((r) => r._filterVal || ''), 30);
   return {
     title: 'White House rule reviews and outside meetings',
-    subtitle: `Rules that agencies sent to the White House for review (OIRA), open and finished, ${describeYearRange(raw.map((r) => r.received_date))}.`,
+    subtitle: `Rules that agencies sent to the White House for review (OIRA), open and finished, ${describeYearRange(raw.map((r) => r.received_date))}. Open reviews show elapsed days as of the latest recorded activity.`,
     searchPlaceholder: 'Search rule title, agency, RIN, stage, or status…',
     sourceTable: 'oira_reviews',
     tabs: RULEMAKING_TABS,
     activeTab: 'reviews',
-    filterLabel: 'Agency',
-    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || ''), 40),
+    filterLabel: 'Agency, status, or stage',
+    filterOptions: [...statusOptions, ...stageOptions, ...agencyOptions],
     sourceTotalRows: ctx.tableCount('oira_reviews'),
     scannedRows: raw.length,
     columns: [

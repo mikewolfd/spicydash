@@ -54,6 +54,7 @@ import {
   useMemberRecordView,
   type MemberRecordView,
 } from './archetype/MemberRecordTabs';
+import { RuleActionCard } from './archetype/RuleActionCard';
 import { UnreadSourcesNotice } from './archetype/UnreadSourcesNotice';
 import { ConnectionTracerBlock } from './blocks/ConnectionTracerBlock';
 import { ExecutiveOrderDocumentBlock } from './blocks/ExecutiveOrderDocumentBlock';
@@ -692,6 +693,10 @@ function DossierEvidenceBlocks({
         ))}
 
       {dossier.videos && <RecordVideosSection key={dossier.key} videos={dossier.videos} />}
+
+      {dossier.archetype === 'federal-rule' && dossier.ruleActionCard && (
+        <RuleActionCard card={dossier.ruleActionCard} />
+      )}
 
       {dossier.passage && <RecordPassageSection passage={dossier.passage} />}
 

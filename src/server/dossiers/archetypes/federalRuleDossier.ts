@@ -8,6 +8,7 @@ import type { RollupMode } from '../../../types/navigation.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
+  asNumber,
   asOptionalNumber,
   asString as s,
   formatUtcShortDate,
@@ -27,7 +28,20 @@ import type { FiledTable } from '../../core/lookupFiles.ts';
 import { warnEmpty } from '../../logger.ts';
 import { docketUrl, loadPublishedOpenDockets, OPEN_COMMENT_SOURCES, openDocketOfRule, type OpenDocket } from '../../openCommentPeriods.ts';
 import { readFiledRows, readKeyedRows, type KeyedRows } from '../keyedReads.ts';
-import { findMeetingLogSpan, OIRA_MEETINGS, type MeetingLogSpan } from './oiraMeetings.ts';
+import { describeMeetingLogYears, elapsedDaysBetween, findMeetingLogSpan, OIRA_MEETINGS, type MeetingLogSpan } from './oiraMeetings.ts';
+import {
+  buildRuleActionCardData,
+  buildRuleCommentersTable,
+  buildRuleLegalPostureBanner,
+  buildRuleLobbyingTable,
+  deriveHonestRuleStage,
+  normalizeRuleCommenters,
+  RULE_COMMENT_COUNTS_READ,
+  RULE_COMMENTERS_READ,
+  RULE_LOBBYING_READ,
+  type CraDisapprovalRecord,
+  type RulePostureRecord,
+} from './ruleActionCard.ts';
 import {
   buildRuleBackground,
   MAJOR_RULE_REPORTS,
@@ -35,9 +49,14 @@ import {
   type RuleBackground,
 } from './ruleAgenda.ts';
 import {
+  buildLaterCfrActionsTable,
+  CFR_PART_HISTORY_READ,
+  extractRuleFileCode,
+  findLaterCfrActions,
   openDocketOfDocument,
   readRuleDocument,
   readRuleHistory,
+  resolveCommentCloseDate,
   RULE_DOCUMENTS,
   RULE_HISTORY,
   summarizeRuleDocument,
@@ -55,11 +74,6 @@ export const OIRA_REVIEWS: FiledTable = {
   // Thousands of reviews have "UNKNOWN" for a rule number
   keysOf: (row) => (isPlaceholderEntityKey(s(row.rin)) ? [] : [s(row.rin)]),
 };
-
-function describeLogYears({ first, last }: MeetingLogSpan): string {
-  const [firstYear, lastYear] = [first.slice(0, 4), last.slice(0, 4)];
-  return firstYear === lastYear ? firstYear : `${firstYear}–${lastYear}`;
-}
 
 /** Meetings happen while a review is open, so only an overlapping review could have one logged. */
 function wasOpenDuring(review: RawDossierRow, span: MeetingLogSpan): boolean {
@@ -96,13 +110,35 @@ function getMeetingsCoverage(
     return {
       state: 'not_covered',
       reason: 'The meeting log does not reach the dates this rule was reviewed',
-      coveredRange: describeLogYears(span),
+      coveredRange: describeMeetingLogYears(span),
     };
   }
-  return { state: 'confirmed_empty', reason: `The meeting log covers ${describeLogYears(span)} only.` };
+  return { state: 'confirmed_empty', reason: `The meeting log covers ${describeMeetingLogYears(span)} only.` };
 }
 
-function buildReviewsTable(reviews: RawDossierRow[], coverage: CoverageState): DataTableSection {
+function formatMeetingStatValue(
+  coverage: CoverageState,
+  span: MeetingLogSpan | null
+): string {
+  if (coverage.state === 'not_covered' && span) {
+    return `Not in ${describeMeetingLogYears(span)} log`;
+  }
+  if (coverage.state === 'confirmed_empty' && span) {
+    return `0 (${describeMeetingLogYears(span)} only)`;
+  }
+  return formatCoverageStatDisplay(coverage).displayValue;
+}
+
+function formatOpenReviewDays(days: number | null, status: string, received: string, asOf: string): string {
+  if (days !== null) return Math.round(days).toLocaleString('en-US');
+  if (/under review/i.test(status)) {
+    const elapsed = elapsedDaysBetween(dossierIsoDay(received), asOf);
+    return elapsed !== null ? `${elapsed.toLocaleString('en-US')} (open)` : 'Still open';
+  }
+  return '—';
+}
+
+function buildReviewsTable(reviews: RawDossierRow[], coverage: CoverageState, asOf: string): DataTableSection {
   // Some old rule numbers were reused for many rules, so the title tells the rows apart.
   const hasSeveralTitles = new Set(reviews.map((r) => s(r.title))).size > 1;
   return {
@@ -122,15 +158,17 @@ function buildReviewsTable(reviews: RawDossierRow[], coverage: CoverageState): D
     ],
     rows: reviews.map((r, idx) => {
       const days = asOptionalNumber(r.review_days);
+      const status = s(r.review_status) || NOT_REPORTED;
+      const received = s(r.received_date);
       return {
         id: `rev-${idx}`,
         cells: {
           stage: s(r.stage) || NOT_REPORTED,
           ...(hasSeveralTitles ? { title: s(r.title) || NOT_REPORTED } : {}),
-          received: formatCleanDateToken(s(r.received_date)) || NOT_REPORTED,
-          days: days === null ? '—' : Math.round(days).toLocaleString('en-US'),
+          received: formatCleanDateToken(received) || NOT_REPORTED,
+          days: formatOpenReviewDays(days, status, received, asOf),
           significant: formatYesNo(r.economically_significant),
-          status: s(r.review_status) || NOT_REPORTED,
+          status,
         },
       };
     }),
@@ -175,6 +213,191 @@ function buildMeetingsTable(meetings: RawDossierRow[], coverage: CoverageState):
   };
 }
 
+export interface RuleDossierExtras {
+  cfrRows?: readonly RawDossierRow[];
+  totalComments?: number;
+  commenterRows?: readonly RawDossierRow[];
+  lobbyingRows?: readonly RawDossierRow[];
+  lobbyingCoverage?: CoverageState;
+  posture?: RulePostureRecord;
+  craLinks?: readonly CraDisapprovalRecord[];
+  today?: string;
+}
+
+function buildRuleIdentifiers(params: {
+  document?: RuleDocument;
+  closeDate: string;
+  today: string;
+  docketIds: readonly string[];
+  rin: string;
+  registerLink: ReturnType<typeof composeOfficialSourceLink>;
+  agencyName: string;
+  isSharedNumber: boolean;
+  stage: string;
+}): LiveArchetypeDossier['identifiers'] {
+  const { document, closeDate, today, docketIds, rin, registerLink, agencyName, isSharedNumber, stage } = params;
+  return [
+    ...(document
+      ? [
+          { label: 'Document number', value: document.number, system: 'federal_register', href: document.url || undefined },
+          ...(document.frCitation ? [{ label: 'FR citation', value: document.frCitation, system: 'plain' }] : []),
+          ...(closeDate ? [{ label: closeDate >= today ? 'Comments close' : 'Comments closed', value: formatUtcShortDate(closeDate), system: 'plain' }] : []),
+          ...describeCfrParts(document),
+          ...describeDockets(docketIds),
+        ]
+      : []),
+    ...(rin ? [{ label: 'Rule RIN', value: rin, system: 'federal_register', href: registerLink?.url }] : []),
+    ...(agencyName ? [{ label: 'Agency', value: agencyName, system: 'plain', destination: linkTo('federal-agency', agencyName) }] : []),
+    ...(isSharedNumber ? [{ label: 'Used for', value: 'Many separate rules', system: 'plain' }] : []),
+    ...(stage ? [{ label: 'Latest stage', value: stage, system: 'plain' }] : []),
+  ];
+}
+
+function buildRuleStats(params: {
+  totalComments?: number;
+  openDocket?: OpenDocket;
+  primaryDocketId: string;
+  commentersCount: number;
+  hasReviews: boolean;
+  reviewsFmt: ReturnType<typeof formatCoverageStatDisplay>;
+  effReviewsCoverage: CoverageState;
+  isSharedNumber: boolean;
+  meetingsDisplayValue: string;
+  meetingSpan: MeetingLogSpan | null;
+  meetingsFmt: ReturnType<typeof formatCoverageStatDisplay>;
+  effMeetingsCoverage: CoverageState;
+  matchedMeetingsCount: number;
+  notCovered: boolean;
+}): LiveArchetypeDossier['stats'] {
+  const {
+    totalComments, openDocket, primaryDocketId, commentersCount, hasReviews,
+    reviewsFmt, effReviewsCoverage, isSharedNumber, meetingsDisplayValue,
+    meetingSpan, meetingsFmt, effMeetingsCoverage, matchedMeetingsCount, notCovered,
+  } = params;
+  const stats: LiveArchetypeDossier['stats'] = [];
+  if (totalComments !== undefined && totalComments > 0) {
+    stats.push({
+      label: openDocket ? 'Comments so far' : 'Public comments',
+      value: totalComments.toLocaleString('en-US'),
+      numericValue: totalComments,
+      scopeNote: openDocket ? `Open until ${formatUtcShortDate(openDocket.closes)}` : primaryDocketId ? `Docket ${primaryDocketId}` : undefined,
+      plainNote: openDocket
+        ? `Public comments since the period opened on ${formatUtcShortDate(openDocket.opened)}. Many can come from one campaign.`
+        : 'Comments counted on Regulations.gov for this docket. Many can come from one campaign.',
+      targetSectionId: commentersCount > 0 ? 'rule-commenters' : undefined,
+      stafferNote: 'comments_index / docket_daily_comment_volume by docket_id.',
+    });
+  }
+  if (hasReviews) {
+    stats.push(
+      {
+        label: 'White House reviews',
+        value: reviewsFmt.displayValue,
+        scopeNote: reviewsFmt.scopeNote,
+        coverage: effReviewsCoverage,
+        targetSectionId: 'rule-oira-reviews',
+        plainNote: `Times the White House regulatory office (OIRA) received a draft ${isSharedNumber ? 'under this rule number' : 'of this rule'}.`,
+        stafferNote: 'oira_reviews by rin (full table read).',
+      },
+      {
+        label: 'Meetings with outside groups',
+        value: meetingsDisplayValue,
+        scopeNote: meetingSpan ? `Meeting log covers ${describeMeetingLogYears(meetingSpan)} only` : meetingsFmt.scopeNote,
+        coverage: effMeetingsCoverage,
+        targetSectionId: matchedMeetingsCount > 0 ? 'rule-oira-meetings' : undefined,
+        plainNote:
+          notCovered && meetingSpan
+            ? `${SITE_NAME} has no meeting records outside ${describeMeetingLogYears(meetingSpan)}.`
+            : 'Meetings that outside groups held with White House reviewers.',
+        stafferNote: 'oira_meetings by rin (full table read).',
+      }
+    );
+  }
+  return stats;
+}
+
+function buildRuleSummary(params: {
+  document?: RuleDocument;
+  today: string;
+  history: readonly import('./ruleDocuments.ts').RuleHistoryItem[];
+  openDocket?: OpenDocket;
+  isSharedNumber: boolean;
+  agencyName: string;
+  reviewPhrase: string;
+  stage: string;
+  hasReviews: boolean;
+  meetingPhrase: string;
+}): string {
+  const { document, today, history, openDocket, isSharedNumber, agencyName, reviewPhrase, stage, hasReviews, meetingPhrase } = params;
+  if (document) return summarizeRuleDocument(document, today, history, openDocket);
+  const agency = agencyName ? ` from the ${agencyName.replace(/^the\s+/i, '')}` : '';
+  if (isSharedNumber) {
+    return `${agencyName ? `The ${agencyName.replace(/^the\s+/i, '')}` : 'An agency'} uses this number for many separate rules. The ${reviewPhrase} listed here can each be of a different one.`;
+  }
+  if (stage.includes('unpublished')) {
+    return `This rule${agency} is a ${stage}. It is not yet published in the Federal Register or in effect.${meetingPhrase}`;
+  }
+  const documents = countOf(history.length, 'document', 'documents');
+  return `This federal rule${agency} has ${hasReviews ? `${reviewPhrase} on record` : `${documents} in the Federal Register`}.${meetingPhrase}${openDocket ? ` You can comment on it until ${formatUtcShortDate(openDocket.closes)}.` : ''}`;
+}
+
+function buildRuleExternalLinks(params: {
+  commentUrl: string;
+  document?: RuleDocument;
+  registerLink: ReturnType<typeof composeOfficialSourceLink>;
+  hasLobbyingRows: boolean;
+  ldaSearchTerm: string;
+  isSharedNumber: boolean;
+  hasLobbyingCoverage: boolean;
+}): NonNullable<LiveArchetypeDossier['externalLinks']> {
+  const { commentUrl, document, registerLink, hasLobbyingRows, ldaSearchTerm, isSharedNumber, hasLobbyingCoverage } = params;
+  return [
+    ...(commentUrl ? [{ label: 'Submit comment on Regulations.gov', url: commentUrl, primary: true }] : []),
+    ...(document?.url ? [{ label: 'Read the full text in the Federal Register', url: document.url }] : []),
+    ...(registerLink && !document ? [{ label: 'Find this rule in the Federal Register', url: registerLink.url }] : []),
+    ...(!hasLobbyingRows && ldaSearchTerm && !isSharedNumber && hasLobbyingCoverage
+      ? [{ label: 'Search Senate LDA filings', url: `https://lda.senate.gov/filings/public/filing/search/?specific_issues=${encodeURIComponent(ldaSearchTerm)}` }]
+      : []),
+  ];
+}
+
+function buildRuleDdkTables(params: {
+  newest?: import('./ruleDocuments.ts').RuleHistoryItem;
+  document?: RuleDocument;
+  laterCfrCount: number;
+  hasReviews: boolean;
+  rin: string;
+  hasHistory: boolean;
+  openDocket?: OpenDocket;
+}): LiveArchetypeDossier['ddkTables'] {
+  const { newest, document, laterCfrCount, hasReviews, rin, hasHistory, openDocket } = params;
+  return [
+    ...(newest
+      ? [{
+          tableName: 'federal_register_documents',
+          plainRole: 'Rules and notices as published',
+          ...(document ? { filterHint: `document_number = '${document.number}'` } : {}),
+        }]
+      : []),
+    ...(laterCfrCount > 0
+      ? [{ tableName: 'federal_register_cfr_references', plainRole: 'Later rules and notices affecting the same CFR part' }]
+      : []),
+    ...(hasReviews
+      ? [
+          { tableName: 'oira_reviews', plainRole: 'White House reviews of draft rules', filterHint: `rin = '${rin}'` },
+          { tableName: 'oira_meetings', plainRole: 'Outside groups that met White House reviewers', filterHint: `rin = '${rin}'` },
+        ]
+      : []),
+    ...(rin && (!document || hasHistory)
+      ? [
+          { tableName: 'unified_agenda', plainRole: 'Agencies’ descriptions of planned rules', filterHint: `rin = '${rin}'` },
+          { tableName: 'gao_reports', plainRole: 'GAO reports to Congress on major rules' },
+        ]
+      : []),
+    ...(openDocket ? OPEN_COMMENT_SOURCES : []),
+  ];
+}
+
 /**
  * A rule is identified by its RIN, or by the document number of its text in the Federal Register.
  * Words from a title belong in search. A page needs a White House review or a published document.
@@ -189,7 +412,8 @@ export function transformFederalRuleDossier(
   meetingsCoverage?: CoverageState,
   background?: RuleBackground,
   openDocket?: OpenDocket,
-  meetingSpan: MeetingLogSpan | null = findMeetingLogSpan(meetingRows)
+  meetingSpan: MeetingLogSpan | null = findMeetingLogSpan(meetingRows),
+  extras?: RuleDossierExtras
 ): LiveArchetypeDossier | null {
   const { document, history = [], isSharedNumber = false } = background ?? {};
   const rin = document ? (document.rins[0] ?? '').toUpperCase() : key.trim().toUpperCase();
@@ -201,6 +425,7 @@ export function transformFederalRuleDossier(
   const newest = document ?? history[0];
   if (!hasReviews && !newest) return null;
 
+  const today = extras?.today ?? new Date().toISOString().slice(0, 10);
   const latest = matchedReviews[0];
   const matchedMeetings = meetingRows
     .filter((m) => s(m.rin).toUpperCase() === rin)
@@ -210,45 +435,60 @@ export function transformFederalRuleDossier(
     reviewsCoverage?.state === 'partial_sample'
       ? { ...reviewsCoverage, matchedInSample: matchedReviews.length }
       : { state: 'complete', count: matchedReviews.length };
-  const effMeetingsCoverage = getMeetingsCoverage(
-    matchedReviews,
-    heldMeetings,
-    meetingSpan,
-    meetingsCoverage
-  );
+  const effMeetingsCoverage = getMeetingsCoverage(matchedReviews, heldMeetings, meetingSpan, meetingsCoverage);
   const reviewsFmt = formatCoverageStatDisplay(effReviewsCoverage);
   const meetingsFmt = formatCoverageStatDisplay(effMeetingsCoverage);
+  const meetingsDisplayValue = formatMeetingStatValue(effMeetingsCoverage, meetingSpan);
   const notCovered = effMeetingsCoverage.state === 'not_covered';
 
   const agencyName = document?.agency || s(latest?.agency_name) || newest?.agency || '';
-  const stage = document || isSharedNumber ? '' : s(latest?.stage);
-  // Searches the Federal Register by rule number, so it works for a rule of any year.
+  const stage = deriveHonestRuleStage(document, history, matchedReviews, isSharedNumber);
   const registerLink = rin ? composeOfficialSourceLink(rin, 'rin') : null;
-  const reviewPhrase = countOf(
-    matchedReviews.length,
-    'White House review',
-    'White House reviews'
-  );
+  const reviewPhrase = countOf(matchedReviews.length, 'White House review', 'White House reviews');
   const meetingPhrase =
     heldMeetings.length > 0
       ? ` Outside groups had ${countOf(heldMeetings.length, 'logged meeting', 'logged meetings')} with reviewers.`
       : notCovered && meetingSpan
-        ? ` Our log of outside meetings covers ${describeLogYears(meetingSpan)} only, so it cannot show any for this rule.`
+        ? ` Our log of outside meetings covers ${describeMeetingLogYears(meetingSpan)} only, so it cannot show any for this rule.`
         : '';
 
-  const { passage, first, last } = buildRuleBackground(rin, background);
-  const tables = [...first, ...(hasReviews ? [buildReviewsTable(matchedReviews, effReviewsCoverage)] : [])];
-  if (matchedMeetings.length > 0) {
-    tables.push(buildMeetingsTable(matchedMeetings, effMeetingsCoverage));
-  }
-  tables.push(...last);
+  const laterCfrActions = findLaterCfrActions(document, history, extras?.cfrRows ?? []);
+  const legalPostureBanner = buildRuleLegalPostureBanner({
+    document, history, laterCfrActions, matchedReviews, agencyName,
+    posture: extras?.posture, craLinks: extras?.craLinks,
+  });
 
-  const documents = countOf(history.length, 'document', 'documents');
-  const summary = document
-    ? summarizeRuleDocument(document, new Date().toISOString().slice(0, 10))
-    : isSharedNumber
-      ? `${agencyName ? `The ${agencyName.replace(/^the\s+/i, '')}` : 'An agency'} uses this number for many separate rules. The ${reviewPhrase} listed here can each be of a different one.`
-      : `This federal rule${agencyName ? ` from the ${agencyName.replace(/^the\s+/i, '')}` : ''} has ${hasReviews ? `${reviewPhrase} on record` : `${documents} in the Federal Register`}.${meetingPhrase}${openDocket ? ` You can comment on it until ${formatUtcShortDate(openDocket.closes)}.` : ''}`;
+  const docketIds = document
+    ? [...new Set([...(document.regsDockets ?? []), ...document.dockets.flatMap(findDocketNumbers)])]
+    : [];
+  const primaryDocketId = openDocket?.id || docketIds[0] || '';
+  const commenters = normalizeRuleCommenters(extras?.commenterRows ?? []);
+  const totalComments = extras?.totalComments ?? openDocket?.comments;
+  const fileCode = document
+    ? extractRuleFileCode(document.title, document.abstract, document.dockets)
+    : extractRuleFileCode(s(latest?.title), '', []);
+  const closeDate = document ? resolveCommentCloseDate(document, history, openDocket) : (openDocket?.closes ?? '');
+  const isCommentOpen = Boolean(openDocket || (closeDate && closeDate >= today && primaryDocketId));
+  const reviewAsOf = today;
+
+  const { passage, first, last } = buildRuleBackground(rin, background);
+  const tables: DataTableSection[] = [
+    ...first,
+    ...buildLaterCfrActionsTable(laterCfrActions),
+    ...buildRuleCommentersTable(totalComments, commenters, primaryDocketId || undefined),
+    ...(hasReviews ? [buildReviewsTable(matchedReviews, effReviewsCoverage, reviewAsOf)] : []),
+    ...(matchedMeetings.length > 0 ? [buildMeetingsTable(matchedMeetings, effMeetingsCoverage)] : []),
+    ...buildRuleLobbyingTable(extras?.lobbyingRows ?? [], rin, fileCode, extras?.lobbyingCoverage),
+    ...last,
+  ];
+
+  const ruleActionCard = buildRuleActionCardData({
+    rin, document, history, matchedReviews, agencyName, openDocket, today,
+    banner: legalPostureBanner, docketId: primaryDocketId || undefined,
+    totalComments, commenters, gaoRows: background?.gaoReports.rows ?? [],
+  });
+  const commentUrl = openDocket ? docketUrl(openDocket.id) : primaryDocketId && isCommentOpen ? docketUrl(primaryDocketId) : '';
+  const ldaSearchTerm = (rin || fileCode).trim();
 
   return {
     key: document?.number ?? rin,
@@ -256,7 +496,7 @@ export function transformFederalRuleDossier(
     archetypeLabel: spec.label,
     engineGroup: spec.engineGroup,
     title: isSharedNumber ? `Rule number ${rin}, used for many rules` : document?.title || s(latest?.title) || newest?.title || `Federal rule ${rin || key}`,
-    subtitle: [agencyName, document ? `Document ${document.number}` : `RIN ${rin}`, stage].filter(Boolean).join(' · '),
+    subtitle: [agencyName, document ? `Document ${document.number}` : `RIN ${rin}`, document?.frCitation, stage].filter(Boolean).join(' · '),
     catalogSources: ['spicygov'],
     servingTable: hasReviews && !document ? 'oira_reviews' : 'federal_register_documents',
     rollupMode,
@@ -264,99 +504,36 @@ export function transformFederalRuleDossier(
     inConnectionGraph: false,
     precomputedTrails: [],
     conflictCount: 0,
-    plainSummary: summary,
+    plainSummary: buildRuleSummary({ document, today, history, openDocket, isSharedNumber, agencyName, reviewPhrase, stage, hasReviews, meetingPhrase }),
     passage,
     whyItMatters: '',
-    externalLinks: [
-      ...(openDocket ? [{ label: 'Comment on this rule at Regulations.gov', url: docketUrl(openDocket.id) }] : []),
-      ...(document?.url ? [{ label: 'Read the full text in the Federal Register', url: document.url }] : []),
-      ...(registerLink && !document ? [{ label: 'Find this rule in the Federal Register', url: registerLink.url }] : []),
-    ],
+    legalPostureBanner,
+    ruleActionCard,
+    externalLinks: buildRuleExternalLinks({
+      commentUrl, document, registerLink,
+      hasLobbyingRows: (extras?.lobbyingRows?.length ?? 0) > 0,
+      ldaSearchTerm, isSharedNumber, hasLobbyingCoverage: Boolean(extras?.lobbyingCoverage),
+    }),
     identifiersHeading: 'Rule facts',
-    identifiers: [
-      ...(document
-        ? [
-            { label: 'Document number', value: document.number, system: 'federal_register', href: document.url || undefined },
-            ...describeCfrParts(document),
-            ...describeDockets(document.dockets),
-          ]
-        : []),
-      ...(rin ? [{ label: 'Rule RIN', value: rin, system: 'federal_register', href: registerLink?.url }] : []),
-      ...(agencyName ? [{ label: 'Agency', value: agencyName, system: 'plain', destination: linkTo('federal-agency', agencyName) }] : []),
-      ...(isSharedNumber ? [{ label: 'Used for', value: 'Many separate rules', system: 'plain' }] : []),
-      ...(stage ? [{ label: 'Latest stage', value: stage, system: 'plain' }] : []),
-    ],
-    stats: [
-      ...(openDocket
-        ? [
-            {
-              label: 'Comments so far',
-              value: openDocket.comments.toLocaleString('en-US'),
-              numericValue: openDocket.comments,
-              scopeNote: `Open until ${formatUtcShortDate(openDocket.closes)}`,
-              plainNote: `Public comments since the period opened on ${formatUtcShortDate(openDocket.opened)}. Many can come from one campaign.`,
-              stafferNote: 'docket_daily_comment_volume by docket, from comment_periods by rin.',
-            },
-          ]
-        : []),
-      ...(hasReviews
-        ? [
-            {
-              label: 'White House reviews',
-              value: reviewsFmt.displayValue,
-              scopeNote: reviewsFmt.scopeNote,
-              coverage: effReviewsCoverage,
-              targetSectionId: 'rule-oira-reviews',
-              plainNote: `Times the White House regulatory office (OIRA) received a draft ${isSharedNumber ? 'under this rule number' : 'of this rule'}.`,
-              stafferNote: 'oira_reviews by rin (full table read).',
-            },
-            {
-              label: 'Meetings with outside groups',
-              value: meetingsFmt.displayValue,
-              scopeNote: meetingSpan ? `Meeting log covers ${describeLogYears(meetingSpan)} only` : meetingsFmt.scopeNote,
-              coverage: effMeetingsCoverage,
-              targetSectionId: matchedMeetings.length > 0 ? 'rule-oira-meetings' : undefined,
-              plainNote:
-                notCovered && meetingSpan
-                  ? `${SITE_NAME} has no meeting records outside ${describeLogYears(meetingSpan)}.`
-                  : 'Meetings that outside groups held with White House reviewers.',
-              stafferNote: 'oira_meetings by rin (full table read).',
-            },
-          ]
-        : []),
-    ],
+    identifiers: buildRuleIdentifiers({ document, closeDate, today, docketIds, rin, registerLink, agencyName, isSharedNumber, stage }),
+    stats: buildRuleStats({
+      totalComments, openDocket, primaryDocketId, commentersCount: commenters.length,
+      hasReviews, reviewsFmt, effReviewsCoverage, isSharedNumber,
+      meetingsDisplayValue, meetingSpan, meetingsFmt, effMeetingsCoverage,
+      matchedMeetingsCount: matchedMeetings.length, notCovered,
+    }),
     relationships: [],
     tables,
-    ddkTables: [
-      ...(newest
-        ? [
-            {
-              tableName: 'federal_register_documents',
-              plainRole: 'Rules and notices as published',
-              ...(document ? { filterHint: `document_number = '${document.number}'` } : {}),
-            },
-          ]
-        : []),
-      ...(hasReviews
-        ? [
-            { tableName: 'oira_reviews', plainRole: 'White House reviews of draft rules', filterHint: `rin = '${rin}'` },
-            { tableName: 'oira_meetings', plainRole: 'Outside groups that met White House reviewers', filterHint: `rin = '${rin}'` },
-          ]
-        : []),
-      ...(rin && (!document || background?.history)
-        ? [
-            { tableName: 'unified_agenda', plainRole: 'Agencies’ descriptions of planned rules', filterHint: `rin = '${rin}'` },
-            { tableName: 'gao_reports', plainRole: 'GAO reports to Congress on major rules' },
-          ]
-        : []),
-      ...(openDocket ? OPEN_COMMENT_SOURCES : []),
-    ],
+    ddkTables: buildRuleDdkTables({
+      newest, document, laterCfrCount: laterCfrActions.length,
+      hasReviews, rin, hasHistory: Boolean(background?.history), openDocket,
+    }),
   };
 }
 
 const RIN_SHAPE = /^\d{4}-[a-z]{2}\d{2}$/i;
-const CFR_PARTS_NAMED = 3;
-const DOCKETS_NAMED = 2;
+const CFR_PARTS_NAMED = 10;
+const DOCKETS_NAMED = 3;
 
 /** Each part opens our page for it, or the official text when it is no longer in the rule book. */
 function describeCfrParts({ cfr, cfrPages }: Pick<RuleDocument, 'cfr' | 'cfrPages'>): LiveArchetypeDossier['identifiers'] {
@@ -379,7 +556,7 @@ function describeCfrParts({ cfr, cfrPages }: Pick<RuleDocument, 'cfr' | 'cfrPage
 }
 
 /** Only dockets on Regulations.gov have a page here. */
-function describeDockets(dockets: string[]): LiveArchetypeDossier['identifiers'] {
+function describeDockets(dockets: readonly string[]): LiveArchetypeDossier['identifiers'] {
   return dockets
     .flatMap(findDocketNumbers)
     .slice(0, DOCKETS_NAMED)
@@ -416,15 +593,30 @@ export async function buildFederalRuleDossier(
   const isSharedNumber = !readRuleHistory((await reading).rows);
   const keys = document && isSharedNumber ? [] : [rin];
   const keysOfOneRule = isSharedNumber ? [] : [rin];
-  const [published, reviewsSlice, meetingsSlice, agenda, gaoReports, dockets] = await Promise.all([
+  const today = new Date().toISOString().slice(0, 10);
+  const cfrKeys = document ? document.cfr.flatMap((part) => cfrKeyOf(part) ?? []).slice(0, CFR_PARTS_NAMED) : [];
+  const docketIds = document ? [...new Set([...(document.regsDockets ?? []), ...document.dockets.flatMap(findDocketNumbers)])] : [];
+  const fileCode = document ? extractRuleFileCode(document.title, document.abstract, document.dockets) : '';
+  const lobbyingKeys = [...new Set([rin, fileCode].filter(Boolean))];
+
+  const [published, reviewsSlice, meetingsSlice, agenda, gaoReports, dockets, cfrSlice, countSlice, commenterSlice, lobbyingSlice] = await Promise.all([
     reading,
     readFiledRows(OIRA_REVIEWS, keys),
     readFiledRows(OIRA_MEETINGS, keys),
     readKeyedRows(RULE_AGENDA, keysOfOneRule),
     readFiledRows(MAJOR_RULE_REPORTS, keysOfOneRule),
-    loadPublishedOpenDockets().catch(warnEmpty('federalRuleDossier', 'comment_periods')),
+    loadPublishedOpenDockets(today).catch(warnEmpty('federalRuleDossier', 'comment_periods')),
+    cfrKeys.length > 0 ? readKeyedRows(CFR_PART_HISTORY_READ, cfrKeys) : Promise.resolve({ rows: [], coverage: { state: 'complete' as const, count: 0 } }),
+    docketIds.length > 0 ? readKeyedRows(RULE_COMMENT_COUNTS_READ, docketIds.slice(0, 2)) : Promise.resolve({ rows: [], coverage: { state: 'complete' as const, count: 0 } }),
+    docketIds.length > 0 ? readKeyedRows(RULE_COMMENTERS_READ, docketIds.slice(0, 2)) : Promise.resolve({ rows: [], coverage: { state: 'complete' as const, count: 0 } }),
+    lobbyingKeys.length > 0 ? readKeyedRows(RULE_LOBBYING_READ, lobbyingKeys) : Promise.resolve({ rows: [], coverage: { state: 'not_loaded' as const, reason: 'No rule number.' } }),
   ]);
   if (!document) requireReadableSource(reviewsSlice, 'White House rule reviews');
+
+  const totalFromCounts = countSlice.rows.reduce((sum, row) => sum + asNumber(row.row_count), 0);
+  const openDocket = document
+    ? openDocketOfDocument(dockets, document, today)
+    : isSharedNumber ? undefined : openDocketOfRule(dockets, rin);
 
   return transformFederalRuleDossier(
     spec,
@@ -435,9 +627,15 @@ export async function buildFederalRuleDossier(
     reviewsSlice.coverage,
     meetingsSlice.coverage,
     { agenda, gaoReports, document, history: readRuleHistory(published.rows), isSharedNumber: !document && isSharedNumber },
-    document
-      ? openDocketOfDocument(dockets, document, new Date().toISOString().slice(0, 10))
-      : isSharedNumber ? undefined : openDocketOfRule(dockets, rin),
-    meetingsSlice.summary
+    openDocket,
+    meetingsSlice.summary,
+    {
+      cfrRows: cfrSlice.rows,
+      totalComments: totalFromCounts > 0 ? totalFromCounts : openDocket?.comments,
+      commenterRows: commenterSlice.rows,
+      lobbyingRows: lobbyingSlice.rows,
+      lobbyingCoverage: lobbyingSlice.coverage,
+      today,
+    }
   );
 }

@@ -292,6 +292,50 @@ export interface MemberCampaignSection {
   ddkTables: DdkTableRef[];
 }
 
+export interface RulePostureBanner {
+  tone: 'warn' | 'err' | 'info';
+  heading: string;
+  message: string;
+  badgeLabel?: string;
+  links?: { label: string; destination?: CivicDestination; href?: string }[];
+}
+
+export interface RuleActionCardDateItem {
+  label: string;
+  date: string;
+  note?: string;
+}
+
+export interface RuleActionCardCommenter {
+  organization: string;
+  commentId: string;
+  postedDate: string;
+  url: string;
+  state?: string;
+}
+
+export interface RuleActionCard {
+  rin?: string;
+  documentNumber?: string;
+  frCitation?: string;
+  docketId?: string;
+  agencyName?: string;
+  postureLabel: string;
+  postureTone: 'ok' | 'warn' | 'err' | 'info';
+  effectiveDate?: string;
+  commentCloseDate?: string;
+  commentPeriodOpen?: boolean;
+  phasedComplianceDates: RuleActionCardDateItem[];
+  ecfrUrl?: string;
+  frUrl?: string;
+  regulationsUrl?: string;
+  craCue?: string;
+  totalComments?: number;
+  commenters: RuleActionCardCommenter[];
+  stateOptions: string[];
+  caveat: string;
+}
+
 export interface LiveArchetypeDossier {
   credits?: Attribution[];
   /** Set when this record has a topic page, which then shows in its place. */
@@ -317,7 +361,11 @@ export interface LiveArchetypeDossier {
   identifiersHeading?: string;
   /** `destination` is our own page for the value. It wins over `href`, a page on an official site. */
   identifiers: { label: string; value: string; system?: string; href?: string; destination?: CivicDestination }[];
-  externalLinks?: { label: string; url: string }[];
+  externalLinks?: { label: string; url: string; primary?: boolean }[];
+  /** Mandatory top-of-page legal-posture guardrail and subsequent-action warning on federal rules. */
+  legalPostureBanner?: RulePostureBanner;
+  /** Shareable Rule-to-State Action Card summarizing compliance dates, docket comments, and posture. */
+  ruleActionCard?: RuleActionCard;
   /** What the source says about the record, in its own words. */
   passage?: RecordPassage;
   videos?: RecordVideos;
