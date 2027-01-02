@@ -238,7 +238,25 @@ describe('Member profile Official-vs.-Campaign firewall UI', () => {
     const { LiveArchetypeView } = await import('../LiveArchetypeView');
 
     const dossier = makeSchumerDossier();
-    globalThis.fetch = (async () => mockJsonResponse(dossier)) as typeof fetch;
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('votes/')) {
+        return mockJsonResponse({
+          stats: [{ label: 'Roll calls', value: '5,000', plainNote: 'Recorded votes.', stafferNote: 'member_votes' }],
+          positions: { yes: 4000, no: 900, missed: 100 },
+          table: {
+            id: 'member-votes',
+            title: 'Voting record',
+            subtitle: 'How this member voted.',
+            sourceTable: 'member_votes',
+            totalMatches: 5000,
+            columns: [{ key: 'position', label: 'Vote' }],
+            rows: [{ id: 'v1', cells: { position: 'Yes' } }],
+          },
+        });
+      }
+      return mockJsonResponse(dossier);
+    }) as typeof fetch;
 
     render(
       <LiveArchetypeView
