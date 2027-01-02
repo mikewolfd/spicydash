@@ -2,7 +2,7 @@
 import { DEFINED_RECORD_TYPES, type DefinedRecordType } from '../../../types/navigation.ts';
 import type { FiledTable, LookupTable } from '../../core/lookupFiles.ts';
 import type { SpecializedDossierBuilder } from '../dossierHelpers.ts';
-import { AGENCY_LAWSUIT, LAWSUIT_LOOKUPS, LAWSUITS_BY_LAW } from './agencyLawsuit.ts';
+import { AGENCY_LAWSUIT, LAWSUIT_LOOKUPS, LAWSUITS_BY_JUDGE, LAWSUITS_BY_LAW } from './agencyLawsuit.ts';
 import { buildDefinedRecord } from './buildDefinedRecord.ts';
 import { AMENDMENT, AMENDMENT_LOOKUPS, AMENDMENT_VOTES, BILL_AMENDMENTS } from './amendment.ts';
 import { CFR_LOOKUPS, CFR_PART } from './cfrPart.ts';
@@ -58,7 +58,7 @@ export const DEFINED_LOOKUPS: readonly LookupTable[] = [
   ...COUNTRY_LOOKUPS,
 ];
 
-export const DEFINED_FILED_TABLES: readonly FiledTable<unknown>[] = [NOMINATION_VOTES, LAWSUITS_BY_LAW, BILL_AMENDMENTS, AMENDMENT_VOTES];
+export const DEFINED_FILED_TABLES: readonly FiledTable<unknown>[] = [NOMINATION_VOTES, LAWSUITS_BY_LAW, LAWSUITS_BY_JUDGE, BILL_AMENDMENTS, AMENDMENT_VOTES];
 
 /** Tables whose rows pages read straight from the source, by where each key's rows are. */
 export const DEFINED_RUN_TABLES = [VOTE_POSITIONS];

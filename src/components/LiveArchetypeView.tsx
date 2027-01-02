@@ -40,6 +40,7 @@ import { DossierStatsStrip } from './archetype/DossierStatsStrip';
 import { MoreConnectionsSection } from './archetype/MoreConnectionsSection';
 import { RecordCharts } from './archetype/RecordCharts';
 import { RecordPassageSection } from './archetype/RecordPassageSection';
+import { UscCrossLinksSection } from './archetype/UscCrossLinksSection';
 import { RecordVideosSection } from './archetype/RecordVideosSection';
 import { buildRecordCharts } from './archetype/buildRecordCharts';
 import { MemberVotesSection } from './archetype/MemberVotesSection';
@@ -556,6 +557,8 @@ function DossierEvidenceBlocks({
 
       {dossier.passage && <RecordPassageSection passage={dossier.passage} />}
 
+      {dossier.archetype === 'usc-section' && <UscCrossLinksSection uscKey={dossier.key} />}
+
       <RecordCharts charts={buildRecordCharts(dossier)} />
 
       {dossier.documentContent && (
@@ -607,6 +610,7 @@ function DossierEvidenceBlocks({
           key={`more-${entityId}`}
           entityId={entityId}
           listsCongressSeats={dossier.relationships.some((edge) => edge.relationshipType === 'committee_member')}
+          excludeLists={dossier.tables.some((t) => t.id === 'judge-education') ? ['education'] : undefined}
           whenNone={emptyNotice}
         />
       ) : (

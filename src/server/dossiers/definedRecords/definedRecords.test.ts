@@ -187,7 +187,10 @@ describe('pages that come from a definition', () => {
     const section = { key: '5-usc-702', body_text: '\nA person suffering legal wrong is entitled to review.\n', heading: 'Right of review', chapter: 'Chapter 7, Judicial Review', edition: '119-138', laws: ['Example Act'], lawsuits: 2534 };
     const lawsuits = complete([{ cl_docket_id: 9n, case_name: 'Doe v. EPA', court: 'wawd', court_id: 'wawd', date_filed: '2025-10-16' }]);
     const page = pageOf('usc-section', '5-usc-702', section, { lawsuits });
-    assert.equal(page.title, '5 U.S.C. 702: Right of review');
+    assert.equal(page.title, '5 U.S.C. § 702: Right of review');
+    assert.equal(factsOf(page).Section, '5 U.S.C. § 702');
+    assert.equal(page.passage?.statutory?.notesOmitted, true);
+    assert.equal(page.passage?.statutory?.edition, '119-138');
     assert.deepEqual(page.passage?.paragraphs, ['A person suffering legal wrong is entitled to review.']);
     assert.equal(factsOf(page).Title, 'Title 5, Government Organization and Employees');
     assert.match(page.plainSummary ?? '', /GovData Atlas has 2,534 lawsuits about a federal agency’s decision that cite it\.$/);
@@ -202,6 +205,10 @@ describe('pages that come from a definition', () => {
     assert.equal(
       splitParts('(a) Restoration of waters; achievement of objectiveThe objective is clear. To do so—(1) it is the goal;(2) it is the policy; and(3) no more.(b) StatesUnder section 1395f(b) and 1395ww(d)(5), the U.S. Army of McDonald (as defined in paragraph (4)) acts.'),
       '(a) Restoration of waters; achievement of objective\nThe objective is clear. To do so—\n(1) it is the goal;\n(2) it is the policy; and\n(3) no more.\n(b) States\nUnder section 1395f(b) and 1395ww(d)(5), the U.S. Army of McDonald (as defined in paragraph (4)) acts.'
+    );
+    assert.equal(
+      splitParts('(i) In generalIf—(I) something.'),
+      '(i) In general\nIf—\n(I) something.'
     );
   });
 

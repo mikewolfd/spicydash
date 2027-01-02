@@ -207,11 +207,55 @@ describe('judge disclosure figures', () => {
 
   it('does not report zero filings when the archive cannot answer', () => {
     const stat = (dossier: ReturnType<typeof build>) =>
-      dossier.stats.find((x) => x.label === 'Financial disclosures')?.coverage?.state;
+      dossier.stats.find((x) => x.label === 'Financial disclosures');
     // Died in 1858, long before the archive begins.
-    assert.equal(stat(build({ nid: '1383046', jid_raw: '1223', first_name: 'John', last_name: 'Kane', death_year_raw: '1858' })), 'not_covered');
-    assert.equal(stat(build(MOODY_JR)), 'not_covered');
-    assert.equal(stat(build(BROWNING, { disc: { state: 'failed', reason: 'down' } })), 'failed');
-    assert.equal(stat(build(BROWNING)), 'complete');
+    const oldJudge = stat(build({ nid: '1383046', jid_raw: '1223', first_name: 'John', last_name: 'Kane', death_year_raw: '1858' }));
+    assert.equal(oldJudge?.coverage?.state, 'not_covered');
+    assert.equal(oldJudge?.value, 'Not covered');
+
+    const unlinked = stat(build(MOODY_JR));
+    assert.equal(unlinked?.coverage?.state, 'not_covered');
+    assert.equal(unlinked?.value, 'Not in archive');
+    assert.doesNotMatch(unlinked?.value ?? '', /^None$/i);
+
+    assert.equal(stat(build(BROWNING, { disc: { state: 'failed', reason: 'down' } }))?.coverage?.state, 'failed');
+    assert.equal(stat(build(BROWNING))?.coverage?.state, 'complete');
+  });
+
+  it('never renders bold None for an active linked judge with zero matched archive filings (Reed O’Connor case)', () => {
+    const oconnor = { nid: '1392661', jid_raw: '3170', first_name: 'Reed', middle_name_raw: 'Charles', last_name: "O'Connor", birth_year_raw: '1965' };
+    const oconnorPerson = [{ person_id: '2455', fjc_id: '3170', name_first: 'Reed', name_middle: 'Charles', name_last: "O'Connor" }];
+    const dockets = {
+      rows: [
+        { cl_docket_id: '690001', case_name: 'TEXAS v. UNITED STATES', court: 'District Court, N.D. Texas', court_id: 'txnd', docket_number: '4:18-cv-00167', date_filed: '2018-02-26', date_terminated: '2018-12-14', cause: '05:0702 Administrative Procedure Act' },
+      ],
+      coverage: { state: 'complete' as const, count: 1 },
+    };
+    const dossier = transformFjcJudgeDossier(
+      spec,
+      'legal',
+      oconnor,
+      [{ nid: '1392661', service_ordinal: 1, court_label_id: 'fjc-court-label:txnd', appointment_title_raw: 'Judge', appointing_president_raw: 'George W. Bush', nomination_date: '2007-06-27' }],
+      [{ nid: '1392661', service_ordinal: 1, court_label_id: 'fjc-court-label:txnd' }],
+      oconnorPerson,
+      [],
+      [],
+      [],
+      undefined,
+      [{ court_label_id: 'fjc-court-label:txnd', court_name_raw: 'U.S. District Court for the Northern District of Texas' }],
+      { first: 1987, last: 2019 },
+      dockets
+    );
+    const disc = dossier.stats.find((s) => s.label === 'Financial disclosures')!;
+    const travel = dossier.stats.find((s) => s.label === 'Travel reimbursements')!;
+    const gifts = dossier.stats.find((s) => s.label === 'Disclosed gifts')!;
+    assert.equal(disc.value, 'Not in archive');
+    assert.match(disc.scopeNote ?? '', /1987–2019 archive/);
+    assert.equal(travel.value, 'Unknown');
+    assert.equal(gifts.value, 'Unknown');
+    assert.equal(disc.coverage?.state, 'not_covered');
+    const docketTable = dossier.tables.find((t) => t.id === 'judge-assigned-dockets');
+    assert.equal(docketTable?.rows.length, 1);
+    assert.deepEqual(docketTable?.rows[0].cellDestinations?.caseName, { kind: 'archetype', archetype: 'agency-lawsuit', key: '690001' });
   });
 });

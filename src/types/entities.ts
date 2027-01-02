@@ -243,6 +243,17 @@ export interface ExecutiveOrderDocumentContent {
   citedStatutes: string[];
 }
 
+export interface RecordPassageStatutoryMeta {
+  /** Public law through which the text is current, e.g. "119-138". */
+  edition?: string;
+  /** True when statutory/editorial notes from the U.S. Code XML are omitted. */
+  notesOmitted: boolean;
+  /** Official section URL for checking notes, effective dates, and sunsets. */
+  officialUrl?: string;
+  /** Raw text before flat line-splitting so the statutory parser preserves exact hierarchy. */
+  rawText: string;
+}
+
 export interface RecordPassage {
   id: string;
   title: string;
@@ -253,6 +264,8 @@ export interface RecordPassage {
   isCut: boolean;
   /** Where the whole text is. */
   more?: { label: string; url: string };
+  /** Present on U.S. Code statutory text to enable 6-level indentation, outline, and footnote parsing. */
+  statutory?: RecordPassageStatutoryMeta;
 }
 
 /** One recording of a meeting. `key` names the site and the video, such as `youtube:abc`. */

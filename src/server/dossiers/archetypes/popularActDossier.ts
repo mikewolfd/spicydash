@@ -24,6 +24,7 @@ import {
   type ResolvedPopularActMatches,
   type UscCitationKey,
 } from './popularActMatching.ts';
+import { findOperativeSectionsForAct } from './popularActOperativeSections.ts';
 
 export { resolvePopularActMatches, type ResolvedPopularActMatches };
 
@@ -242,6 +243,35 @@ function buildLawLinks(primary: RefspecPopularActRow | undefined): { label: stri
   ];
 }
 
+function buildOperativeSectionsTable(displayName: string): LiveArchetypeDossier['tables'][number] | null {
+  const sections = findOperativeSectionsForAct(displayName);
+  if (sections.length === 0) return null;
+  return {
+    id: 'popular-act-operative-sections',
+    title: 'Key operative sections',
+    subtitle: 'Core codified U.S. Code provisions commonly cited beyond the Popular Name table’s opening section.',
+    scopeNote: 'Curated section map verified against the codified U.S. Code (uscode.house.gov).',
+    totalMatches: sections.length,
+    isSampled: false,
+    columns: [
+      { key: 'actSection', label: 'Act section', mono: true },
+      { key: 'usc', label: 'U.S. Code', mono: true },
+      { key: 'summary', label: 'What it covers' },
+    ],
+    rows: sections.map((entry, idx) => ({
+      id: `op-${idx}`,
+      cells: {
+        actSection: entry.actSection,
+        usc: entry.citation,
+        summary: entry.summary,
+      },
+      cellDestinations: {
+        usc: { kind: 'archetype', archetype: 'usc-section', key: entry.uscKey },
+      },
+    })),
+  };
+}
+
 function buildLawRecord(
   spec: ArchetypeSpec,
   archetype: EntityArchetypeId,
@@ -275,6 +305,7 @@ function buildLawRecord(
     crossRefNames.length > 0
       ? `The official index files the ${withoutThe(displayName)} under the ${withoutThe(crossRefNames[0])}.`
       : `The ${withoutThe(displayName)}${enacted ? ` became law as ${enacted}` : ' is a federal law'}.`;
+  const operativeTable = buildOperativeSectionsTable(displayName);
   return {
     ...baseRecord(spec, archetype, rollupMode),
     key: displayName,
@@ -288,6 +319,7 @@ function buildLawRecord(
     identifiers: buildLawIdentifiers(primary, crossRefNames),
     stats: placesStat,
     tables: [
+      ...(operativeTable ? [operativeTable] : []),
       buildPlacementTable(matchingActs),
       ...(passedTogether.length > 0 ? [buildPassedTogetherTable(passedTogether)] : []),
     ],

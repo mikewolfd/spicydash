@@ -1,10 +1,11 @@
 import { SITE_NAME } from '../../../data/siteName.ts';
-import { usCodeCitationOf } from '../../../data/usCodeCitations.ts';
+import { usCodeSectionHeading } from '../../../data/usCodeCitations.ts';
 import { US_CODE_TITLES } from '../../../data/usCodeTitles.ts';
 import { asRawString, asString as s } from '../../../utils/civicPrimitives.ts';
 import { formatCourtName } from '../../../utils/civicLabelFormatters.ts';
 import { normalizeCaseName } from '../../../utils/displayNormalization.ts';
 import { countOf } from '../../../utils/joinNames.ts';
+import { splitStatutoryBoundaries } from '../../../utils/statutoryText.ts';
 import type { LookupTable } from '../../core/lookupFiles.ts';
 import { readTextList } from '../../topicRules.ts';
 import { linkTo, type RawDossierRow } from '../dossierHelpers.ts';
@@ -21,10 +22,11 @@ const LONGEST_TEXT = 60_000;
  * the laws in them and the lawsuits about them in other tables, so the build joins them
  * (see publish/lookupJoins.ts).
  */
-const PART_STARTS = /(?<=(?:\b(?:or|[a-z]{3,}|[A-Z][a-z]{3,})|[;:—”]|[a-z)”]\.))(?=\([0-9A-Za-z]{1,5}\)|[A-Z][a-z]*\s)/g;
+const PART_STARTS = /(?<=(?:\b(?:or|[a-z]{3,}|[A-Z][a-z]{3,})|[;:—”]|[a-z)”]\.))(?=\([0-9A-Za-z]{1,5}\)|[A-Z][a-z]*(?:[\s—–,.;:]|$))/g;
 
-/** The source joins the parts of a section without a space, as in "of objectiveThe objective" and "shall—(1)". */
-export const splitParts = (text: string): string => text.replace(PART_STARTS, '\n');
+/** The source joins the parts of a section without a space, as in "of objectiveThe objective", "In generalIf—", and "shall—(1)". */
+export const splitParts = (text: string): string =>
+  splitStatutoryBoundaries(text.replace(PART_STARTS, '\n')).join('\n');
 
 const SECTIONS: LookupTable = {
   table: 'uscode_edition_sections',
@@ -43,7 +45,7 @@ const SECTIONS: LookupTable = {
 
 export const US_CODE_LOOKUPS = [SECTIONS];
 
-const citationOf = (row: RawDossierRow): string => usCodeCitationOf(s(row.native_identifier));
+const citationOf = (row: RawDossierRow): string => usCodeSectionHeading(s(row.native_identifier));
 const titleNumber = (row: RawDossierRow): string => s(row.native_identifier).match(/^\d+/)?.[0] ?? '';
 
 function titleOf(row: RawDossierRow): string {
@@ -119,13 +121,23 @@ export const US_CODE_SECTION: PageSpec = {
     { label: 'Chapter', value: 'chapter' },
     { label: 'Includes laws through', value: (row) => (s(row.edition) ? `Public Law ${s(row.edition)}` : '') },
   ],
-  passage: ({ row }) => ({
-    id: 'us-code-text',
-    title: 'What the law says',
-    credit: 'This is the official text, without its notes.',
-    text: asRawString(row.text),
-    more: { label: 'Read it all on uscode.house.gov', url: `https://uscode.house.gov/view.xhtml?req=granuleid:USC-prelim-title${s(row.native_identifier).replace('-usc-', '-section')}&num=0&edition=prelim` },
-  }),
+  passage: ({ row }) => {
+    const rawText = asRawString(row.text);
+    const officialUrl = `https://uscode.house.gov/view.xhtml?req=granuleid:USC-prelim-title${s(row.native_identifier).replace('-usc-', '-section')}&num=0&edition=prelim`;
+    return {
+      id: 'us-code-text',
+      title: 'What the law says',
+      credit: 'Official U.S. Code text from the Office of the Law Revision Counsel (editorial and statutory notes omitted).',
+      text: rawText,
+      more: { label: 'Read full text and notes on uscode.house.gov', url: officialUrl },
+      statutory: {
+        edition: s(row.edition) || undefined,
+        notesOmitted: true,
+        officialUrl,
+        rawText,
+      },
+    };
+  },
   tables: [
     { ...LAWS_OF_SECTION_TABLE, rows: 'changes' },
     {

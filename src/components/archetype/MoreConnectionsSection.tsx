@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { RELATIONSHIP_GROUPS } from '../../data/connectionGroups';
 import { useLazyResource } from '../../hooks/useLazyResource';
+import type { RelationshipList } from '../../types/spicyEntities';
 import { loadMoreConnections, type MoreConnectionList } from '../../utils/entities/moreConnections';
 import { countOf } from '../../utils/joinNames';
 import { LIST_ROW_CLASS } from '../entities/ConnectionRow';
@@ -20,10 +21,12 @@ const SUBJECT = 'grants, lobbying and other connections';
 export function MoreConnectionsSection({
   entityId,
   listsCongressSeats = false,
+  excludeLists,
   whenNone,
 }: {
   entityId: string;
   listsCongressSeats?: boolean;
+  excludeLists?: readonly RelationshipList[];
   whenNone?: ReactNode;
 }) {
   const lists = useLazyResource(true, (_refresh, signal) => loadMoreConnections(entityId, listsCongressSeats, signal), SUBJECT);
@@ -39,9 +42,11 @@ export function MoreConnectionsSection({
       />
     );
   }
+  const excluded = excludeLists?.length ? new Set(excludeLists) : null;
+  const visible = excluded && lists.data ? lists.data.filter((item) => !excluded.has(item.list)) : lists.data;
   // Most records have none, so nothing holds a place while the file loads.
-  if (lists.data?.length === 0) return whenNone;
-  return lists.data?.map((list) => <MoreConnectionsCard key={list.list} {...list} />);
+  if (visible?.length === 0) return whenNone;
+  return visible?.map((list) => <MoreConnectionsCard key={list.list} {...list} />);
 }
 
 function MoreConnectionsCard({ list, total, items, hasRepeats }: MoreConnectionList) {
