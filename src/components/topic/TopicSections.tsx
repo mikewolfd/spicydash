@@ -61,7 +61,7 @@ function TopicSection({
 function SubCard({ heading, children }: { heading: string; children: ReactNode }) {
   return (
     <div className="min-w-0 rounded-lg border border-line bg-card p-5">
-      <h3 className="font-editorial text-xl font-semibold text-ink"><GlossaryText text={heading} as="label" /></h3>
+      <h3 className="font-editorial text-xl font-semibold text-ink">{heading}</h3>
       {children}
     </div>
   );

@@ -1,6 +1,5 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import type { AskAiStarter } from '../../types/askAi';
-import { trackAction } from '../../utils/telemetry';
 
 const AskAiDialog = lazy(() =>
   import('./AskAiDialog').then((module) => ({ default: module.AskAiDialog }))
@@ -17,24 +16,27 @@ interface AskAiButtonProps {
   starter?: AskAiStarter;
 }
 
-/** Opens the window that writes a prompt for the reader's own AI app, on whichever page it sits. */
+/**
+ * Opens the prompt / Export & Connect window and automatically closes it on
+ * hashchange or popstate navigation so modals never stay stuck across routes.
+ */
 export function AskAiButton({ label, className = SECONDARY_BUTTON_CLASS, starter }: AskAiButtonProps) {
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    window.addEventListener('hashchange', close);
+    window.addEventListener('popstate', close);
+    return () => {
+      window.removeEventListener('hashchange', close);
+      window.removeEventListener('popstate', close);
+    };
+  }, [open]);
+
   return (
     <>
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        onClick={() => {
-          trackAction({
-            surface: 'ai',
-            action_name: 'ask_ai_open',
-            item_id: starter?.label ?? label,
-          });
-          setOpen(true);
-        }}
-        className={className}
-      >
+      <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className={className}>
         {label}
       </button>
       {open && (

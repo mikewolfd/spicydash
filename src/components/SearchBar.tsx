@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { ArrowRight, Search, X } from 'lucide-react';
+import { GLOBAL_SEARCH_PLACEHOLDER } from '../config/siteLinks';
 import { useSearchBarState } from '../hooks/useSearchBarState';
 import type { EntityArchetypeId } from '../types/navigation';
 import type { InsightDashboard, TopicLens } from '../types/entities';
@@ -63,7 +64,7 @@ export function SearchBar({
     value,
     insights,
     topics,
-    placeholder,
+    placeholder: placeholder ?? GLOBAL_SEARCH_PLACEHOLDER,
     listboxId,
     onSubmit,
     onSelectInsight,

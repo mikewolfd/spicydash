@@ -12,10 +12,27 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
+import { X } from 'lucide-react';
 import { findGlossaryUses, lookupGlossaryTerm } from '../../data/glossaryTerms';
 import { GlossaryClaims } from './glossaryClaims';
+import {
+  computePopoverPosition,
+  MOBILE_SHEET_MAX_WIDTH_PX,
+  POPOVER_OFFSET_PX,
+  POPOVER_SHIFT_PADDING_PX,
+} from './popoverPosition';
 
 const GlossaryClaimsContext = createContext<GlossaryClaims | null>(null);
+const GlossarySuppressedContext = createContext<boolean>(false);
+
+/** Suppresses glossary dotted underlines inside headings, interactive controls, legends, or footers. */
+export function GlossarySuppressedProvider({ children }: { children: ReactNode }) {
+  return (
+    <GlossarySuppressedContext.Provider value={true}>
+      {children}
+    </GlossarySuppressedContext.Provider>
+  );
+}
 
 /**
  * Scopes first-use glossary wrapping to a single page view so each unfamiliar
@@ -40,47 +57,72 @@ export function GlossaryPageProvider({
   );
 }
 
-const PANEL_EDGE_GAP_PX = 8;
-const PANEL_WORD_GAP_PX = 6;
 /** Long enough that a mouse crossing the page opens nothing, and that it can reach the panel. */
 const HOVER_OPEN_MS = 150;
 const HOVER_CLOSE_MS = 200;
 
-type Box = Pick<DOMRect, 'left' | 'top' | 'bottom'>;
+type Box = Pick<DOMRect, 'left' | 'top' | 'bottom'> & { right?: number };
 
-/** Where the panel goes on the screen: under its word, or above it when there is no room below. */
+/** Backwards-compatible wrapper around `computePopoverPosition` with offset(8), flip(), shift(16). */
 export function placePanel(
   word: Box,
   panel: { width: number; height: number },
   screen: { width: number; height: number }
 ): { left: number; top: number } {
-  const maxLeft = screen.width - panel.width - PANEL_EDGE_GAP_PX;
-  const below = word.bottom + PANEL_WORD_GAP_PX;
-  const above = word.top - PANEL_WORD_GAP_PX - panel.height;
-  const fitsBelow = below + panel.height <= screen.height - PANEL_EDGE_GAP_PX;
-  return {
-    left: Math.max(PANEL_EDGE_GAP_PX, Math.min(word.left, maxLeft)),
-    top: fitsBelow || above < PANEL_EDGE_GAP_PX ? below : above,
-  };
+  const result = computePopoverPosition(
+    { left: word.left, right: word.right ?? word.left, top: word.top, bottom: word.bottom },
+    panel,
+    screen,
+    { offset: POPOVER_OFFSET_PX, padding: POPOVER_SHIFT_PADDING_PX }
+  );
+  return { left: result.left, top: result.top };
 }
 
-/** The panel sits in the browser's top layer, so tables and cards that cut their content do not cut it. */
-function DefinitionPanel({ id, term, wordRef }: { id: string; term: string; wordRef: { current: HTMLElement | null } }) {
+function isNarrowViewport(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (typeof window.matchMedia === 'function') {
+    if (window.matchMedia(`(max-width: ${MOBILE_SHEET_MAX_WIDTH_PX}px)`).matches) return true;
+  }
+  return window.innerWidth > 0 && window.innerWidth <= MOBILE_SHEET_MAX_WIDTH_PX;
+}
+
+/** Renders a clamped desktop popover with caret + close button, or a dismissible mobile bottom sheet. */
+function DefinitionPanel({
+  id,
+  term,
+  wordRef,
+  onClose,
+}: {
+  id: string;
+  term: string;
+  wordRef: { current: HTMLElement | null };
+  onClose: () => void;
+}) {
   const panelRef = useRef<HTMLSpanElement>(null);
-  const [place, setPlace] = useState({ left: 0, top: 0 });
+  const [isMobile, setIsMobile] = useState(isNarrowViewport);
+  const [place, setPlace] = useState({ left: 16, top: 16, side: 'bottom' as 'bottom' | 'top', caretLeft: 24 });
 
   useLayoutEffect(() => {
-    const panel = panelRef.current;
-    if (!panel) return;
-    panel.showPopover?.();
     const update = () => {
-      if (!wordRef.current) return;
+      const mobile = isNarrowViewport();
+      setIsMobile(mobile);
+      if (mobile) return;
+      const panel = panelRef.current;
+      const word = wordRef.current;
+      if (!panel || !word) return;
+      panel.showPopover?.();
       const { clientWidth: width, clientHeight: height } = document.documentElement;
-      setPlace(placePanel(wordRef.current.getBoundingClientRect(), panel.getBoundingClientRect(), { width, height }));
+      const vw = width || window.innerWidth;
+      const vh = height || window.innerHeight;
+      setPlace(
+        computePopoverPosition(word.getBoundingClientRect(), panel.getBoundingClientRect(), {
+          width: vw,
+          height: vh,
+        })
+      );
     };
     update();
     window.addEventListener('resize', update);
-    // Captured, so that a scrolling table or drawer counts too
     window.addEventListener('scroll', update, true);
     return () => {
       window.removeEventListener('resize', update);
@@ -90,6 +132,44 @@ function DefinitionPanel({ id, term, wordRef }: { id: string; term: string; word
 
   const entry = lookupGlossaryTerm(term);
   if (!entry) return null;
+
+  if (isMobile) {
+    return (
+      <span
+        data-testid="glossary-bottom-sheet"
+        className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40"
+        onClick={(e) => {
+          e.stopPropagation();
+          onClose();
+        }}
+      >
+        <span
+          id={id}
+          role="dialog"
+          aria-modal="false"
+          aria-label={`Definition of ${entry.term}`}
+          onClick={(e) => e.stopPropagation()}
+          className="block w-full max-w-lg rounded-t-lg border-t border-line-strong bg-card p-5 pb-7 text-left font-sans text-sm leading-relaxed text-ink-secondary shadow-sm"
+        >
+          <span className="flex items-start justify-between gap-3">
+            <span className="block font-semibold text-base text-ink">
+              {entry.expansion ? `${entry.term}: ${entry.expansion}` : entry.term}
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={`Close definition of ${entry.term}`}
+              className="inline-flex h-11 w-11 -mr-2 -mt-2 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-subtle hover:text-ink cursor-pointer"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </span>
+          <span className="mt-2 block">{entry.definition}</span>
+        </span>
+      </span>
+    );
+  }
+
   return (
     <span
       ref={panelRef}
@@ -98,13 +178,30 @@ function DefinitionPanel({ id, term, wordRef }: { id: string; term: string; word
       role="region"
       aria-label={`Definition of ${entry.term}`}
       style={{ left: `${place.left}px`, top: `${place.top}px` }}
-      // Inside a link or a tile, a click on the explanation must not open the link
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
       }}
-      className="fixed inset-auto m-0 w-72 max-w-full cursor-auto whitespace-normal rounded-md border border-line-strong bg-card p-3 text-left font-sans text-sm font-normal leading-snug text-ink-secondary shadow-sm"
+      className="fixed inset-auto m-0 w-72 max-w-full cursor-auto whitespace-normal rounded-md border border-line-strong bg-card p-3 pr-8 text-left font-sans text-sm font-normal leading-snug text-ink-secondary shadow-sm"
     >
+      <span
+        aria-hidden="true"
+        style={{ left: `${place.caretLeft}px` }}
+        className={`pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 rotate-45 border-line-strong bg-card ${
+          place.side === 'bottom' ? '-top-1.5 border-l border-t' : '-bottom-1.5 border-r border-b'
+        }`}
+      />
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onClose();
+        }}
+        aria-label={`Close definition of ${entry.term}`}
+        className="absolute right-1 top-1 inline-flex h-7 w-7 items-center justify-center rounded-sm text-ink-muted hover:bg-subtle hover:text-ink cursor-pointer"
+      >
+        <X className="h-3.5 w-3.5" aria-hidden="true" />
+      </button>
       <span className="block font-semibold text-ink">
         {entry.expansion ? `${entry.term}: ${entry.expansion}` : entry.term}
       </span>
@@ -115,7 +212,7 @@ function DefinitionPanel({ id, term, wordRef }: { id: string; term: string; word
 
 /**
  * Open and close state of one definition. A mouse opens it by resting on the word; a click or
- * tap keeps it open until the next click, a click elsewhere, or Escape.
+ * tap keeps it open until the next click, a click elsewhere, Escape, or route navigation.
  */
 function useDefinitionState(rootRef: { current: HTMLElement | null }) {
   const [openedBy, setOpenedBy] = useState<'hover' | 'click' | null>(null);
@@ -125,21 +222,23 @@ function useDefinitionState(rootRef: { current: HTMLElement | null }) {
   useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
     if (!isOpen) return;
+    const close = () => setOpenedBy(null);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      // Only the definition closes, not the dialog it may be in
       e.stopPropagation();
       e.preventDefault();
-      setOpenedBy(null);
+      close();
     };
     const onPointerDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpenedBy(null);
+      if (!rootRef.current?.contains(e.target as Node)) close();
     };
     document.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('hashchange', close);
     return () => {
       document.removeEventListener('keydown', onKeyDown, true);
       document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('hashchange', close);
     };
   }, [isOpen, rootRef]);
 
@@ -149,13 +248,15 @@ function useDefinitionState(rootRef: { current: HTMLElement | null }) {
   };
   return {
     isOpen,
-    setOpenedBy,
+    close: () => {
+      clearTimeout(timer.current);
+      setOpenedBy(null);
+    },
     toggle: () => {
       clearTimeout(timer.current);
       setOpenedBy((by) => (by === 'click' ? null : 'click'));
     },
     hoverProps: {
-      // A tap also sends these events, and must not open what its click then closes
       onPointerEnter: (e: ReactPointerEvent) => {
         if (e.pointerType === 'mouse') later(HOVER_OPEN_MS, () => setOpenedBy((by) => by ?? 'hover'));
       },
@@ -166,7 +267,7 @@ function useDefinitionState(rootRef: { current: HTMLElement | null }) {
   };
 }
 
-const UNDERLINE = 'border-b border-dotted border-ink-muted leading-tight';
+const UNDERLINE = 'border-b border-dotted border-ink-muted';
 
 export interface TermDefProps {
   term: string;
@@ -174,24 +275,24 @@ export interface TermDefProps {
   className?: string;
 }
 
-/** A word with its dictionary definition, opened by hover, tap or keyboard. */
+/** A word in body prose with its dictionary definition, opened by hover, tap, or keyboard. */
 export function TermDef({ term, children, className = '' }: TermDefProps) {
+  const suppressed = useContext(GlossarySuppressedContext);
   const entry = lookupGlossaryTerm(term);
   const panelId = useId();
   const rootRef = useRef<HTMLSpanElement>(null);
   const wordRef = useRef<HTMLSpanElement>(null);
-  const { isOpen, toggle, hoverProps } = useDefinitionState(rootRef);
+  const { isOpen, close, toggle, hoverProps } = useDefinitionState(rootRef);
 
-  if (!entry) {
+  if (suppressed || !entry) {
     return <>{children ?? term}</>;
   }
 
-  // The button is 44px high on phones and 24px elsewhere. Negative margins give back exactly
-  // what that adds, so the words of the sentence stay as far apart as in plain text.
   return (
-    <span ref={rootRef} className={`relative inline-block ${className}`.trim()} {...hoverProps}>
+    <span ref={rootRef} className={`relative inline ${className}`.trim()} {...hoverProps}>
       <button
         type="button"
+        data-glossary-trigger="true"
         aria-expanded={isOpen}
         aria-controls={isOpen ? panelId : undefined}
         aria-label={`${typeof children === 'string' ? children : entry.term}: ${entry.expansion ?? 'what this means'}`}
@@ -199,7 +300,7 @@ export function TermDef({ term, children, className = '' }: TermDefProps) {
           e.stopPropagation();
           toggle();
         }}
-        className="group/term inline-flex min-h-11 sm:min-h-6 -my-3.5 sm:-my-1 px-2 -mx-2 items-center align-baseline text-left text-inherit font-inherit hover:text-link focus:outline-none cursor-help"
+        className="group/term inline p-0 align-baseline text-left text-inherit font-inherit hover:text-link focus:outline-none cursor-help"
       >
         <span
           ref={wordRef}
@@ -208,42 +309,7 @@ export function TermDef({ term, children, className = '' }: TermDefProps) {
           {children ?? entry.term}
         </span>
       </button>
-      {isOpen && <DefinitionPanel id={panelId} term={entry.term} wordRef={wordRef} />}
-    </span>
-  );
-}
-
-/**
- * The same definition for a word inside a link or button, which cannot hold a second button.
- * It opens on hover, and while the link or button has keyboard focus. A click still does what
- * the link or button does.
- */
-function TermHint({ term, children }: { term: string; children: string }) {
-  const panelId = useId();
-  const rootRef = useRef<HTMLSpanElement>(null);
-  const { isOpen, setOpenedBy, hoverProps } = useDefinitionState(rootRef);
-
-  useEffect(() => {
-    const control = rootRef.current?.closest('a[href], button');
-    if (!control) return;
-    const onFocus = () => {
-      if (control.matches(':focus-visible')) setOpenedBy('hover');
-    };
-    const onLeave = () => setOpenedBy(null);
-    control.addEventListener('focus', onFocus);
-    control.addEventListener('blur', onLeave);
-    control.addEventListener('click', onLeave);
-    return () => {
-      control.removeEventListener('focus', onFocus);
-      control.removeEventListener('blur', onLeave);
-      control.removeEventListener('click', onLeave);
-    };
-  }, [setOpenedBy]);
-
-  return (
-    <span ref={rootRef} className={UNDERLINE} {...hoverProps}>
-      {children}
-      {isOpen && <DefinitionPanel id={panelId} term={term} wordRef={rootRef} />}
+      {isOpen && <DefinitionPanel id={panelId} term={entry.term} wordRef={wordRef} onClose={close} />}
     </span>
   );
 }
@@ -279,36 +345,37 @@ function useOwnedTerms(terms: string[]): Set<string> {
 export interface GlossaryTextProps {
   text: string;
   /**
-   * `prose` explains a term at its first mention on the page. `label` explains it every time, for
-   * the name of a figure, chart or column, where a reader looks for the meaning.
+   * `prose` explains a term at its first mention on the page. `label` explains it every time
+   * when placed outside headings, buttons, links, tabs, legends, and footers.
    */
   as?: 'prose' | 'label';
-  /** Set when the text is part of a link or button. */
+  /** When true, strictly suppresses glossary triggers/underlines (WCAG 4.1.2). */
   inControl?: boolean;
 }
 
 const NO_TERMS: string[] = [];
 
 /**
- * Text with its dictionary terms explained in place. Every part of the site that shows wording
- * uses this, so no page lists its own terms.
+ * Body-prose text with its dictionary terms explained in place.
+ * Never renders dotted underlines or nested buttons inside controls or headings.
  */
 export function GlossaryText({ text, as = 'prose', inControl = false }: GlossaryTextProps) {
-  const uses = useMemo(() => (text ? findGlossaryUses(text) : []), [text]);
-  const explainsAll = as === 'label' || inControl;
+  const suppressed = useContext(GlossarySuppressedContext);
+  const uses = useMemo(() => (text && !inControl && !suppressed ? findGlossaryUses(text) : []), [text, inControl, suppressed]);
+  const explainsAll = as === 'label';
   const owned = useOwnedTerms(explainsAll ? NO_TERMS : uses.map(({ entry }) => entry.term));
   if (!text) return null;
+  if (inControl || suppressed) return <>{text}</>;
 
   const nodes: ReactNode[] = [];
   let lastIndex = 0;
   for (const { entry, token, index } of uses) {
     if (!explainsAll && !owned.has(entry.term)) continue;
     if (index > lastIndex) nodes.push(text.slice(lastIndex, index));
-    const Term = inControl ? TermHint : TermDef;
     nodes.push(
-      <Term key={entry.term} term={entry.term}>
+      <TermDef key={entry.term} term={entry.term}>
         {token}
-      </Term>
+      </TermDef>
     );
     lastIndex = index + token.length;
   }

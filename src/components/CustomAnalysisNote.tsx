@@ -1,13 +1,14 @@
 import { CONSULTING_CONTACT_URL, CONSULTING_NAME, SITE_NAME } from '../data/siteName';
 import { ExternalLink } from './ui/ExternalLink';
 
-/** Where to take a question that the site and an AI app can't answer. */
+/** Operator disclosure and optional paid inquiry link — rendered only on About / More help. */
 export function CustomAnalysisNote({ className = '' }: { className?: string }) {
   return (
     <div className={className}>
       <p>
-        Have a specific data question, or need a custom analysis? {CONSULTING_NAME}, run by the maker of{' '}
-        {SITE_NAME}, can help for a fee.
+        {SITE_NAME} is free and self-funded by {CONSULTING_NAME} LLC. Paid clients have zero role
+        in dashboard selection, methodology, or corrections. For separate custom data engineering or
+        research engagements:
       </p>
       <ExternalLink href={CONSULTING_CONTACT_URL}>Contact {CONSULTING_NAME}</ExternalLink>
     </div>

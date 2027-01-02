@@ -273,6 +273,7 @@ const FOOTER_NAV_ITEMS: Array<{
   { label: 'Sources', href: '#/sources' },
   { label: 'Glossary', href: '#/glossary' },
   { label: 'About', href: '#/about' },
+  { label: 'COI & Privacy', href: '#/about?section=funding-and-independence' },
 ];
 
 function AppFooter({
@@ -286,10 +287,10 @@ function AppFooter({
   onGoToSection: (section: NavigableHeaderSection) => void;
 }) {
   return (
-    <footer className="border-t border-line bg-paper max-lg:pb-14 print:pb-0">
+    <footer className="border-t border-line bg-paper max-lg:pb-6 print:pb-0">
       <div className="mx-auto flex max-w-6xl flex-col sm:flex-row items-start sm:items-center justify-between gap-3 px-4 sm:px-6 py-6 text-xs text-ink-secondary">
-        <div className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="text-link">
+        <div className="flex items-start gap-1.5 leading-snug">
+          <span aria-hidden="true" className="shrink-0 text-link leading-snug">
             ✳
           </span>
           <span>

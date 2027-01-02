@@ -78,15 +78,15 @@ function TopicBriefingBody({ briefing }: { briefing: TopicBriefingPayload }) {
         </section>
       )}
       <PageContents />
-      <AskAiQuestions id="topic-ask-ai" heading="Go deeper with your AI" questions={aiQuestionsOfTopic(briefing)}>
-        This page shows basic facts about recent activity on {briefing.name}. For insights, such as
-        what people say about a rule and which themes keep coming up, use your AI app with the data.
-      </AskAiQuestions>
       <TopicRules briefing={briefing} />
       <TopicBills briefing={briefing} />
       <TopicReports briefing={briefing} />
       <TopicPeople briefing={briefing} />
       <TopicRelated briefing={briefing} />
+      <AskAiQuestions id="topic-ask-ai" heading="Export & connect with AI" questions={aiQuestionsOfTopic(briefing)}>
+        Download a verified brief with citations, or ask your AI app about {briefing.name} using
+        these records.
+      </AskAiQuestions>
       <NextQuestions questions={briefing.nextQuestions} />
       <SisterSiteNote link={sisterLinkOfTopic(briefing.name)} />
       {briefing.tables.length > 0 && (
@@ -170,9 +170,9 @@ export function TopicLensView({
               >
                 {briefing.plainSummary}
               </p>
-              <p className="mt-1.5 text-xs text-ink-secondary">
-                <TopicOrigin briefing={briefing} />
-                {briefing.updatedDate && ` · Updated ${briefing.updatedDate}`}
+              <p className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs text-ink-secondary">
+                <span><TopicOrigin briefing={briefing} /></span>
+                {briefing.updatedDate && <span>Updated {briefing.updatedDate}</span>}
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <ShareButton page={{ kind: 'topic', id: briefing.slug }} title={briefing.name} />

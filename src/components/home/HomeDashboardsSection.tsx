@@ -186,10 +186,15 @@ export function HomeDashboardsSection({
     return insightsByKey;
   }, [insights]);
 
+  const activeCatalog = useMemo(() => {
+    const pendingSlugs = new Set(insights.filter((i) => i.pending === true).map((i) => i.id));
+    return DASHBOARD_CATALOG.filter((entry) => !(entry.optional === true && pendingSlugs.has(entry.slug)));
+  }, [insights]);
+
   const orderedEntries = useMemo(() => {
-    if (activeGroup === 'all') return DASHBOARD_CATALOG;
-    return DASHBOARD_CATALOG.filter((entry) => entry.groupId === activeGroup);
-  }, [activeGroup]);
+    if (activeGroup === 'all') return activeCatalog;
+    return activeCatalog.filter((entry) => entry.groupId === activeGroup);
+  }, [activeGroup, activeCatalog]);
 
   const featuredFirst = useMemo(() => {
     if (activeGroup !== 'all') return orderedEntries;
@@ -204,19 +209,21 @@ export function HomeDashboardsSection({
       : featuredFirst;
 
   const groupCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: DASHBOARD_CATALOG.length };
-    for (const g of DASHBOARD_GROUPS) counts[g.id] = g.dashboardSlugs.length;
+    const counts: Record<string, number> = { all: activeCatalog.length };
+    for (const g of DASHBOARD_GROUPS) {
+      counts[g.id] = activeCatalog.filter((e) => e.groupId === g.id).length;
+    }
     return counts;
-  }, []);
+  }, [activeCatalog]);
 
   const dashboardCountLabel = useMemo(() => {
     if (activeGroup !== 'all') {
       return `${featuredFirst.length} ${featuredFirst.length === 1 ? 'dashboard' : 'dashboards'}`;
     }
-    return visibleEntries.length < DASHBOARD_CATALOG.length
-      ? `${visibleEntries.length} of ${DASHBOARD_CATALOG.length} dashboards`
-      : `${DASHBOARD_CATALOG.length} dashboards`;
-  }, [activeGroup, featuredFirst.length, visibleEntries.length]);
+    return visibleEntries.length < activeCatalog.length
+      ? `${visibleEntries.length} of ${activeCatalog.length} dashboards`
+      : `${activeCatalog.length} dashboards`;
+  }, [activeGroup, featuredFirst.length, visibleEntries.length, activeCatalog.length]);
 
   const resetToAll = () => {
     setActiveGroup('all');
@@ -240,7 +247,7 @@ export function HomeDashboardsSection({
           <p className="mt-1 text-sm text-ink-secondary">
             {activeGroupDef
               ? activeGroupDef.summary
-              : `${DASHBOARD_CATALOG.length} dashboards, free for anyone to use, show what the records can tell you.`}
+              : `${activeCatalog.length} dashboards, free for anyone to use, show what the records can tell you.`}
           </p>
         </div>
       </div>

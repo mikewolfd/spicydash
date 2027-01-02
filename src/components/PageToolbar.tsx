@@ -1,4 +1,5 @@
 import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { GLOBAL_SEARCH_PLACEHOLDER } from '../config/siteLinks';
 import type { InsightDashboard, TopicLens } from '../types/entities';
 import type { EntityArchetypeId } from '../types/navigation';
 import { SearchBar } from './SearchBar';
@@ -22,15 +23,18 @@ export function BackButton({ label, onBack }: { label: string; onBack: () => voi
     <button
       type="button"
       onClick={onBack}
-      className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 self-start text-sm font-medium text-ink-secondary hover:text-link cursor-pointer min-w-0 text-left rounded-sm"
+      className="inline-flex min-h-11 sm:min-h-9 max-w-full items-center gap-1.5 self-start text-sm font-medium text-ink-secondary hover:text-link cursor-pointer min-w-0 text-left rounded-sm"
     >
       <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span>{label}</span>
+      <span className="truncate">{label}</span>
     </button>
   );
 }
 
-/** The bar above every inner page: the way back or a related index, and the search box. */
+/**
+ * The bar above every inner page: single truncated back-line and unified GlobalSearchBar
+ * (hidden on narrow mobile phones when the 52px sticky header already exposes Search).
+ */
 export function PageToolbar({
   search,
   back,
@@ -42,9 +46,23 @@ export function PageToolbar({
 }) {
   return (
     <div className="border-b border-line bg-subtle">
-      <div className="mx-auto flex max-w-6xl flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3">
-        {back && <BackButton {...back} />}
-        <div className="w-full sm:max-w-md">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 py-2 sm:py-2.5">
+        {back ? (
+          <div className="min-w-0 flex-1 sm:flex-none sm:max-w-xs">
+            <BackButton {...back} />
+          </div>
+        ) : (
+          relatedLink && (
+            <a
+              href={relatedLink.href}
+              className="sm:hidden inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-link hover:underline underline-offset-2 whitespace-nowrap"
+            >
+              <span>{relatedLink.label}</span>
+              <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            </a>
+          )
+        )}
+        <div className="hidden sm:block w-full max-w-md">
           <SearchBar
             value={search.queryInput}
             onChange={search.onQueryChange}
@@ -55,13 +73,13 @@ export function PageToolbar({
             insights={search.insights}
             topics={search.topics}
             variant="compact"
-            placeholder={back ? 'Search people, bills, agencies' : undefined}
+            placeholder={GLOBAL_SEARCH_PLACEHOLDER}
           />
         </div>
         {relatedLink && (
           <a
             href={relatedLink.href}
-            className="inline-flex min-h-11 sm:min-h-9 items-center gap-1 text-sm font-semibold text-link hover:underline underline-offset-2 self-start sm:self-auto"
+            className="hidden sm:inline-flex min-h-9 items-center gap-1 text-sm font-semibold text-link hover:underline underline-offset-2 shrink-0 whitespace-nowrap"
           >
             <span>{relatedLink.label}</span>
             <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

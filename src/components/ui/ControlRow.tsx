@@ -46,7 +46,7 @@ export type SelectFieldProps = SelectHTMLAttributes<HTMLSelectElement>;
 export function SelectField({ className = '', children, ...rest }: SelectFieldProps) {
   return (
     <select
-      className={`min-h-11 sm:min-h-0 sm:h-9 rounded-md border border-line-strong bg-card px-3 font-sans text-base sm:text-sm text-ink focus:border-accent-line cursor-pointer disabled:border-line disabled:bg-subtle disabled:text-ink-muted ${className}`.trim()}
+      className={`min-h-11 sm:min-h-0 sm:h-9 w-full sm:w-auto rounded-md border border-line-strong bg-card px-3 font-sans text-base sm:text-sm text-ink focus:border-accent-line cursor-pointer disabled:border-line disabled:bg-subtle disabled:text-ink-muted ${className}`.trim()}
       {...rest}
     >
       {children}

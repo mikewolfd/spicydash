@@ -10,6 +10,8 @@ import { ActivityRow } from './ActivityRow';
 import { PageToolbar, type PageSearchProps } from './PageToolbar';
 import { AsyncState } from './ui/AsyncState';
 import { Breadcrumb } from './ui/Breadcrumb';
+import { ChipRow } from './ui/ChipRow';
+import { FilterChip } from './ui/FilterChip';
 import { PageContents } from './ui/PageContents';
 import { NextQuestions } from './ui/NextQuestions';
 import { GlossaryText } from './ui/TermDef';
@@ -101,26 +103,16 @@ export function ActivityPageView({
             {activeStream === 'all' && <PageContents />}
             {activeStream === 'all' && <ActivityRadar key={activityFeed.computedAt} snapshot={activityFeed.spikes} />}
 
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Filter activity by kind">
-              {STREAMS.map((stream) => {
-                const active = activeStream === stream.key;
-                return (
-                  <button
-                    key={stream.key}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => onChangeStream(stream.key)}
-                    className={`inline-flex min-h-11 sm:min-h-9 items-center rounded-md border px-3 text-xs sm:text-sm font-medium cursor-pointer transition-colors ${
-                      active
-                        ? 'border-accent-line bg-tint text-link'
-                        : 'border-line bg-card text-ink-secondary hover:border-accent-line hover:text-link'
-                    }`}
-                  >
-                    {stream.label}
-                  </button>
-                );
-              })}
-            </div>
+            <ChipRow label="Filter activity by kind" wrapMobile>
+              {STREAMS.map((stream) => (
+                <FilterChip
+                  key={stream.key}
+                  label={stream.label}
+                  selected={activeStream === stream.key}
+                  onClick={() => onChangeStream(stream.key)}
+                />
+              ))}
+            </ChipRow>
 
             <ActivityList items={items} activeStream={activeStream} insights={search.insights} />
           </>

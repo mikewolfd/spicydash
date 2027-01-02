@@ -1,5 +1,4 @@
 import type { AriaRole, ButtonHTMLAttributes, ReactNode } from 'react';
-import { GlossaryText } from './TermDef';
 
 export interface FilterChipProps extends Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'id' | 'aria-controls' | 'tabIndex'> {
   label: string;
@@ -15,6 +14,7 @@ export interface FilterChipProps extends Pick<ButtonHTMLAttributes<HTMLButtonEle
   className?: string;
 }
 
+/** Interactive pill/tab button. Never renders glossary triggers or dotted underlines inside (WCAG 4.1.2). */
 export function FilterChip({
   label,
   selected,
@@ -57,13 +57,15 @@ export function FilterChip({
       aria-selected={role === 'tab' ? isSelected : undefined}
       aria-pressed={role === 'tab' ? undefined : isSelected}
       onClick={onClick}
-      className={`inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center gap-1.5 rounded-md border px-3 font-sans text-sm transition-colors ${role === 'tab' ? 'max-w-full whitespace-normal' : 'whitespace-nowrap'} ${toneClass} ${className}`.trim()}
+      className={`inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center gap-1.5 rounded-md border px-3 font-sans text-sm transition-colors ${
+        role === 'tab' ? 'max-w-full whitespace-normal text-left' : 'whitespace-nowrap'
+      } ${toneClass} ${className}`.trim()}
     >
       {icon}
-      <span>{title ? label : <GlossaryText text={label} inControl />}</span>
+      <span>{label}</span>
       {count != null && (
         <span
-          className={`rounded-sm px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums ${countClass}`}
+          className={`rounded-sm px-1.5 py-0.5 font-sans text-xs font-medium tabular-nums ${countClass}`}
         >
           {typeof count === 'number' ? count.toLocaleString('en-US') : count}
         </span>
