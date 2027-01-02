@@ -253,7 +253,13 @@ describe('App', () => {
     const related = within(footer).getByRole('navigation', { name: 'Sister projects' });
     const sites = within(related).getAllByRole('link') as HTMLAnchorElement[];
     assert.deepEqual(sites.map((link) => link.href), Object.values(SISTER_SITES).map((site) => site.url));
-    assert.ok(sites.every((link) => link.origin !== new URL(SITE_ADDRESS).origin && link.target === '_blank'));
+    assert.ok(
+      sites.every(
+        (link) =>
+          (link.origin !== new URL(SITE_ADDRESS).origin || link.pathname.startsWith('/rules/')) &&
+          link.target === '_blank'
+      )
+    );
     assert.equal(within(footer).getByRole('link', { name: 'About' }).getAttribute('href'), '#/about');
     for (const part of [about, footer]) {
       assert.ok(part.textContent?.includes(SITE_INDEPENDENCE_NOTE));

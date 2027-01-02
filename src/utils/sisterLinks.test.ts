@@ -64,7 +64,10 @@ test('sister links use known routes, encode references, and never widen the DDK 
   assert.equal(sisterLinkOfRecord({ archetype: 'member-of-congress', key: 'B001319' })?.url,
     'https://congress.govdataatlas.com/lawmakers/B001319/');
   assert.equal(sisterLinkOfRecord({ archetype: 'member-of-congress', key: '../x' }), undefined);
-  assert.equal(sisterLinkOfRecord({ archetype: 'federal-rule', key: '2070-AL33' })?.url, 'https://app.spicy-regs.dev/feed');
+  assert.equal(sisterLinkOfRecord({ archetype: 'federal-rule', key: '2070-AL33' })?.url,
+    'https://govdataatlas.com/rules/rin/2070-AL33');
+  assert.equal(sisterLinkOfRecord({ archetype: 'federal-rule', key: 'not-a-rin' })?.url,
+    'https://govdataatlas.com/rules/');
   assert.equal(sisterLinkOfRecord({ archetype: 'corporate-family', key: 'org:1' }), undefined);
   assert.equal(sisterLinkOfRecord({ archetype: 'corporate-family', key: 'local-only' }), undefined);
   for (const archetype of ['popular-act', 'federal-agency', 'atlas-concept'] as const) {
