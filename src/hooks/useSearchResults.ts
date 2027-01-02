@@ -74,6 +74,7 @@ interface SearchMeta {
   guidanceMessage: string | null;
   suggestedExamples: string[];
   aliasNote: string | null;
+  fallbackNotice: MultiCatalogSearchResponse['fallbackNotice'] | null;
   recognizedFormat: MultiCatalogSearchResponse['recognizedFormat'] | null;
   intentNote: MultiCatalogSearchResponse['intentNote'] | null;
 }
@@ -93,6 +94,7 @@ function mapResponseToMeta(res: MultiCatalogSearchResponse | undefined): SearchM
       ? res.suggestedExamples
       : [...VERIFIED_SEARCH_EXAMPLES],
     aliasNote: res?.aliasNote ?? null,
+    fallbackNotice: res?.fallbackNotice ?? null,
     recognizedFormat: res?.recognizedFormat ?? null,
     intentNote: res?.intentNote ?? null,
   };
@@ -107,6 +109,7 @@ export function useSearchResults(
   const trimmedQuery = query.trim();
   const isTooShort = trimmedQuery.length > 0 && trimmedQuery.length < MIN_QUERY_CHARS;
   const [expandedQuery, setExpandedQuery] = useState<string | null>(null);
+  const [sortOrder, setSortOrder] = useState<'relevance' | 'newest'>('relevance');
   const collapseGroups = expandedQuery !== trimmedQuery;
   if (expandedQuery !== null && collapseGroups) setExpandedQuery(null);
 
@@ -123,7 +126,11 @@ export function useSearchResults(
   const matchTypeBuckets = useMemo(() => groupDirectoryMatches(liveMatches), [liveMatches]);
   // A type filter from the address that matches nothing here falls back to all types
   const activeBucket = matchTypeBuckets.find((bucket) => bucket.key === typeFilter);
-  const filteredLiveMatches = activeBucket ? activeBucket.matches : liveMatches;
+  const filteredLiveMatches = useMemo(() => {
+    const base = activeBucket ? activeBucket.matches : liveMatches;
+    if (sortOrder !== 'newest') return base;
+    return [...base].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+  }, [activeBucket, liveMatches, sortOrder]);
   const paginatedLiveMatches = filteredLiveMatches.slice(0, limit);
 
   const traceableMatch = useMemo(
@@ -281,6 +288,8 @@ export function useSearchResults(
     searchRetryable: error?.retryable ?? true,
     activeTypeFilter: activeBucket?.key ?? 'all',
     setActiveTypeFilter: onChangeTypeFilter,
+    sortOrder,
+    setSortOrder,
     retrySearch,
     searchOriginalQuery,
     showCorrectedResults,

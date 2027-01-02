@@ -369,6 +369,12 @@ export function describeAppView(view: ParsedAppRoute): AppViewDescription {
       return { surface: 'sources', routeTemplate: '/#/sources', itemId: '' };
     case 'source':
       return { surface: 'source', routeTemplate: '/#/source/:id', itemId: view.sourceId };
+    case 'watch':
+      return {
+        surface: 'watch',
+        routeTemplate: view.watchKind === 'agency' ? '/#/agency/:slug/watch' : '/#/sector/:slug',
+        itemId: view.slug,
+      };
     case 'not-found':
       return { surface: 'not_found', routeTemplate: '/#/not-found', itemId: '' };
   }

@@ -19,6 +19,8 @@ import {
   computeLawAcronym,
   computeOrgInitials,
   containsTokenAtBoundary,
+  containsWholePhrase,
+  extractEmbeddedCitations,
   matchesPersonNameWithNicknames,
   isCommonlyCalled,
   normalizeAliasKey,
@@ -167,7 +169,8 @@ function scoreTitleMatch(normQ: string, match: RankableSearchMatch, hasBackendSc
   if (hasBackendScore) return match.aliasNote ? 180 : 0;
   if (titleNorm.startsWith(`${normQ} `)) return 140;
   if (containsTokenAtBoundary(match.title, normQ)) return 95;
-  if (normQ.length >= 4 && (titleNorm.split(' ')[0] ?? '').startsWith(normQ)) return 120;
+  // Short words/acronyms (e.g., "Meta" vs "Commercial Metals", "FEMA" vs "Female") never earn prefix bonuses.
+  if (normQ.length >= 6 && (titleNorm.split(' ')[0] ?? '').startsWith(normQ)) return 80;
   return match.aliasNote ? 180 : 0;
 }
 
@@ -258,6 +261,84 @@ function scoreLawAcronym(normQ: string, match: RankableSearchMatch): number {
   return computeLawAcronym(match.title) === normQ ? 55 : 0;
 }
 
+function scoreDomainAndCollisionGuards(
+  query: string,
+  normQ: string,
+  match: RankableSearchMatch,
+  parsed: ParsedStructuredQuery,
+  hasBackendScore: boolean
+): number {
+  let delta = 0;
+  const embedded = extractEmbeddedCitations(query);
+  const titleLower = match.title.toLowerCase();
+  const hay = `${match.title} ${match.subtitle}`.toLowerCase();
+  const hayNorm = normalizeAliasKey(hay);
+
+  // Pin exact Treasury Decision / CMS code / Section / CFR / U.S.C. hits above bare-number collisions.
+  for (const id of [...embedded.tds, ...embedded.cmsCodes, ...embedded.rins, ...embedded.sections]) {
+    const idNorm = normalizeAliasKey(id);
+    if (idNorm && containsWholePhrase(hay, idNorm)) delta += 720;
+  }
+  if (embedded.tds.length > 0) {
+    const isTd = /\bt\.?\s*d\.?\s*\d{4,5}\b/i.test(hay);
+    if (!isTd && (/\bh\.?\s*r\.?\s*\d{4,5}\b/i.test(hay) || /\bsafety zone\b|\bairspace\b|\bzip\b/i.test(hay))) {
+      delta -= 320;
+    }
+  }
+  // Suppress bare year-token collisions (e.g., "7 U.S.C. 2012" matching 2012 airline orders).
+  if (parsed.kind === 'usc' && parsed.uscSection && /^(?:19|20)\d{2}$/.test(parsed.uscSection)) {
+    const mentionsUsc = /\bu\.?\s*s\.?\s*c\.?\b/i.test(hay) || match.archetype === 'usc-section' || match.archetype === 'popular-act';
+    if (!mentionsUsc && new RegExp(`\\b${parsed.uscSection}\\b`).test(hay)) delta -= 520;
+  }
+  // Guard short acronym/name prefix collisions ("Meta" vs Metals, "FEMA" vs Female, "CIRCIA" vs Citric/ONECICADA).
+  if (/^(?:meta|fema|circia|epa|camt)$/i.test(normQ)) {
+    const wholeInTitle = containsTokenAtBoundary(match.title, normQ);
+    if (!wholeInTitle && !match.aliasNote && !match.rank?.officialCode) {
+      if (/\b(?:metals?|female|citric|onecicada|far not required)\b/i.test(match.title)) delta -= 360;
+      else if (new RegExp(`\\b${normQ}[a-z]+\\b`, 'i').test(match.title)) delta -= 200;
+    }
+  }
+  if (normQ === 'irs 990' && !/\b(?:990|irs|tax[- ]exempt|nonprofit)\b/i.test(hay)) {
+    delta -= 280;
+  }
+  if (normQ === 'medicare' && match.archetype === 'federal-agency' && /medicare & medicaid|centers for medicare/i.test(titleLower)) {
+    delta += 420;
+  }
+  if (normQ === 'chamber of commerce' && /\bunited states of america\b/i.test(titleLower)) {
+    delta += 340;
+  }
+  if (normQ === 'department of justice' && match.archetype === 'federal-agency') {
+    delta += 360;
+  }
+  // Demote 1940s-1950s appropriations acts when searching an agency by name without a year.
+  if (match.archetype === 'popular-act' && !/\b19\d{2}\b/.test(query) && /\b19[0-5]\d\b/.test(match.title)) {
+    delta -= 140;
+  }
+  // Prefer federal rules above state rule comments by default.
+  const isStateComment =
+    match.dataset === 'state-comments' ||
+    match.archetypeLabel === 'State rule comment' ||
+    /\bstate rule comment\b/i.test(match.subtitle);
+  if (isStateComment && !/\bstate\s+comment|virginia|california|texas\b/i.test(query)) {
+    delta -= 150;
+  }
+  // Gentle recency tiebreaker for local/unscored rankings (newer Congress NDAAs/bills & recent rules).
+  // Live/calibrated scores already carry `thm_ux2` recency in `ddkSearchMerge.ts`.
+  if (!hasBackendScore) {
+    const congressMatch = match.rank?.congress ?? (match.archetype === 'bill-diff' ? Number(/^(\d{2,3})-/.exec(match.key)?.[1]) : 0);
+    if (match.archetype === 'bill-diff' && Number.isFinite(congressMatch) && congressMatch > 0) {
+      delta += Math.max(0, congressMatch - 95) * 0.35;
+    }
+    const pubYear = Number(/^(\d{4})/.exec(match.date ?? '')?.[1] ?? 0);
+    if ((match.archetype === 'federal-rule' || match.archetype === 'popular-act') && pubYear >= 1980 && pubYear <= 2030) {
+      delta += (pubYear - 1980) * 0.08;
+    }
+  }
+  // Guard "USAspending county grants" from "GRANT COUNTY" election surveys.
+  if (normQ.includes('usaspending') && /\belection\b/i.test(hayNorm)) delta -= 220;
+  return delta;
+}
+
 export function scoreMatchRelevance(
   query: string,
   match: RankableSearchMatch,
@@ -272,7 +353,8 @@ export function scoreMatchRelevance(
     (authority ?? 0) * 0.25 +
     scoreIdentifierMatch(match, parsed) +
     scoreTitleMatch(normQ, match, hasBackendScore) +
-    scoreLawAcronym(normQ, match);
+    scoreLawAcronym(normQ, match) +
+    scoreDomainAndCollisionGuards(query, normQ, match, parsed, hasBackendScore);
 
   if (match.engineGroup === 'organizations') score += scoreOrganizationMatch(normQ, match);
   if (match.rank?.exactAlternateName) score += 200;
@@ -290,11 +372,14 @@ export function scoreMatchRelevance(
   }
 
   // Demote court cases on plain company/word queries lacking legal-citation cues (A6);
-  // boost court cases above PACs on "X v. Y" case queries (H9).
+  // keep camelCase/unique party names (e.g. "VanDerStok") unpenalized and boost "X v. Y" (H9).
   const looksLegalQuery = /\b(?:v|vs|court|case|scotus|amendment|u\.s\.)\b/i.test(query);
   const looksCaseVsQuery = /\b(?:v|vs)\.?\s+[a-z]/i.test(query);
+  const looksUniqueCaseName =
+    /[a-z][A-Z]/.test(query.trim()) ||
+    (!normQ.includes(' ') && normQ.length >= 7 && containsTokenAtBoundary(match.title, normQ));
   if (match.archetype === 'court-case') {
-    if (!looksLegalQuery) score -= 240;
+    if (!looksLegalQuery && !looksUniqueCaseName) score -= 240;
     else if (looksCaseVsQuery) score += 180;
   }
 

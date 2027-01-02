@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { LiveSearchMatch } from '../../types/entities';
+import type { DdkSearchMatch } from '../../utils/ddkSearchMerge';
 import { installTestDom, uninstallTestDom } from '../../test/domSetup';
 import { mergeSearchMatchesSafely, normalizeDdkSearchResponse } from '../../utils/ddkSearchEngine';
 
@@ -126,11 +127,11 @@ describe('SearchDirectoryMatchesSection linked records', () => {
     })) });
     const { container, getByRole, getByText } = await renderMatches(mergeSearchMatchesSafely([], candidates));
     for (const label of labels) assert.ok(getByText(label));
-    const profile = getByRole('link', { name: /Water record 0.*Open profile/ });
+    const profile = getByRole('link', { name: /Water record 0.*View rule/ });
     assert.match(profile.textContent!, /Environmental Protection Agency/);
     assert.match(profile.textContent!, /Drinking water/);
-    assert.match(profile.textContent!, /Published 2024-05-10/);
-    assert.match(profile.textContent!, /Updated 2026-11-18/);
+    assert.match(profile.textContent!, /May 10, 2024/);
+    assert.match(profile.textContent!, /Updated Nov 18, 2026/);
     assert.doesNotMatch(profile.textContent!, /Published 2026-11-18/);
     assert.equal(getByText('Sets a new limit.').tagName, 'P');
     assert.equal(container.textContent!.split('Sets a new limit.').length, 2);
@@ -157,9 +158,9 @@ describe('SearchDirectoryMatchesSection linked records', () => {
     assert.equal(matches.length, 2);
     const { container, getByRole } = await renderMatches(matches);
     const report = getByRole('link', { name: /IF12024.*Open profile/ });
-    assert.match(report.textContent!, /Updated 2026-11-18/);
+    assert.match(report.textContent!, /Updated Nov 18, 2026/);
     assert.match(report.textContent!, /Conservation title/);
-    assert.match(getByRole('link', { name: /Managed care/ }).textContent!, /As of 2026-12-02/);
+    assert.match(getByRole('link', { name: /Managed care/ }).textContent!, /As of Dec 2, 2026/);
     assert.doesNotMatch(container.textContent!, /Published/);
     assert.equal(container.querySelectorAll('a[target="_blank"]').length, 2);
   });
@@ -240,5 +241,58 @@ describe('SearchDirectoryMatchesSection linked records', () => {
       document.querySelector('[data-match-reason]')?.textContent,
       'Why it matched: Brand name of a drug in Medicare spending data'
     );
+  });
+
+  it('collapses repeated quarterly LDA lobbying filings into one expandable card and strips HTML/URN/slug leaks', async () => {
+    const { fireEvent, screen } = await import('@testing-library/react');
+    const filings: DdkSearchMatch[] = [
+      {
+        key: 'lda-1',
+        archetype: 'lobbyist-witness',
+        archetypeLabel: 'Lobbying filing',
+        engineGroup: 'people',
+        title: 'Acme Health Corp',
+        subtitle: 'Q1 2025 · $40,000 · mods · urn:ref:atlas-release:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+        date: '2025-04-15',
+        catalog: 'spicygov',
+        dataset: 'lobbying-filings',
+      },
+      {
+        key: 'lda-2',
+        archetype: 'lobbyist-witness',
+        archetypeLabel: 'Lobbying filing',
+        engineGroup: 'people',
+        title: 'Acme Health Corp',
+        subtitle: 'Q2 2025 · $65,000 · house_xml',
+        date: '2025-07-18',
+        catalog: 'spicygov',
+        dataset: 'lobbying-filings',
+      },
+      {
+        key: 'rule-clean',
+        archetype: 'federal-rule',
+        archetypeLabel: 'Federal rule',
+        engineGroup: 'legal-policy',
+        title: '<!DOCTYPE html><html><head></head><body><p><span data-teams="true">Agency&rsquo;s clean rule</span></p></body></html>',
+        subtitle: 'Significant: false · urnrefsourceconceptv2foo',
+        excerpt: '> <html><head></head><body><p>Updates &amp; clarifies standards.</p></body></html>',
+        catalog: 'spicyregs',
+        dataset: 'unified-agenda',
+      },
+    ];
+    const { container } = await renderMatches(filings);
+    const text = container.textContent ?? '';
+    assert.ok(screen.getByText('2 filings'));
+    assert.match(text, /\$105,000 reported across shown filings/);
+    assert.match(text, /Apr 15, 2025 – Jul 18, 2025/);
+    assert.match(text, /Agency’s clean rule/);
+    assert.match(text, /Not economically significant/);
+    assert.match(text, /Updates & clarifies standards\./);
+    assert.doesNotMatch(text, /<!DOCTYPE|<html|data-teams|urn:ref:|urnref|\bmods\b|house_xml|Significant:\s*false/i);
+
+    fireEvent.click(screen.getByRole('button', { name: /View 2 filings/i }));
+    assert.ok(screen.getByText(/Q1 2025/));
+    assert.ok(screen.getByText(/Q2 2025/));
+    assert.doesNotMatch(container.textContent ?? '', /urn:ref:|\bmods\b|house_xml/i);
   });
 });

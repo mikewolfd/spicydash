@@ -56,6 +56,12 @@ interface PaintedFrame {
 
 const emptyFrame = (key: string): PaintedFrame => ({ key, ready: false, pins: [] });
 
+const SCROLL_PIN_THRESHOLD_PX = 120;
+
+function isScrolledDown(): boolean {
+  return typeof window !== 'undefined' && window.scrollY > SCROLL_PIN_THRESHOLD_PX;
+}
+
 export function useProgressivePinnedResults(
   requestKey: string, response: MultiCatalogSearchResponse | undefined, limit: number, graceMs = 180
 ) {
@@ -70,6 +76,9 @@ export function useProgressivePinnedResults(
 
   const display = useMemo(() => {
     if (!response || waiting || frame.key !== requestKey) return { matches: [], newCount: 0 };
+    // Auto-merge streaming results smoothly while the reader is at the top of the page.
+    // Only pin painted rows when the user has scrolled down, avoiding mid-read jumps.
+    if (!isScrolledDown()) return { matches: response.matches, newCount: 0 };
     // A withdrawal takes precedence over pinning, even if a full batch displaced that row.
     const pins = recheckSearchResponse({ ...response, matches: frame.pins }).matches;
     return reconcilePinnedRows(pins, response.matches, response.windowFull);
@@ -77,6 +86,10 @@ export function useProgressivePinnedResults(
 
   useLayoutEffect(() => {
     if (!response?.livePending || waiting || frame.key !== requestKey) return;
+    if (!isScrolledDown()) {
+      if (frame.pins.length > 0) setFrame({ key: requestKey, ready: true, pins: [] });
+      return;
+    }
     const pins = display.matches.slice(0, limit);
     if (pins.length !== frame.pins.length ||
         pins.some((row, i) => searchResultKey(row) !== searchResultKey(frame.pins[i]))) {

@@ -107,6 +107,7 @@ function getHeaderSection(view: ParsedAppRoute): HeaderSection {
     case 'report':
     case 'sources':
     case 'source':
+    case 'watch':
     case 'records':
     case 'archetype':
     case 'not-found':

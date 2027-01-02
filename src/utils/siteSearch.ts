@@ -49,7 +49,7 @@ const CANDIDATE_LIMIT = 400;
 const RESULTS_BEFORE_REPRESENTATIVES = 12;
 
 export const SEARCH_COVERAGE_NOTE =
-  'Search covers states, agencies, committees, members of Congress, judges, countries, named laws, unions, large nonprofits, the best-linked companies, and official numbers such as H.R. 1. It doesn’t cover bill titles, court case names or other people and companies yet.';
+  'Search covers federal bills and bill titles, rules and notices, laws, U.S. Code sections, Supreme Court and federal cases, agencies, committees, lawmakers, judges, hearings, CRS and GAO reports, nonprofits, unions, companies, and official numbers such as H.R. 1 or RIN 1557-AF24.';
 
 /** One searchable record of the published name list. */
 export interface SearchName {

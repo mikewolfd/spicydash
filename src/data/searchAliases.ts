@@ -33,6 +33,36 @@ export const VERIFIED_SEARCH_EXAMPLES: readonly string[] = [
 
 export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
   {
+    alias: 'medicare',
+    sourceNote: 'Federal health insurance program administered by the Centers for Medicare & Medicaid Services (CMS).',
+    targets: [
+      {
+        query: 'Centers for Medicare & Medicaid Services',
+        preferredTitle: 'Centers for Medicare & Medicaid Services',
+        archetype: 'federal-agency',
+        sourceNote: 'Federal agency administering Medicare and Medicaid.',
+      },
+      {
+        query: 'medicare',
+        preferredTitle: 'Medicare and Medicaid drug spending and hospitals',
+        insightId: 'medicare-medicaid-drugs',
+        sourceNote: 'Medicare & Medicaid drug spending dashboard.',
+      },
+    ],
+  },
+  {
+    alias: 'chamber of commerce',
+    sourceNote: 'Common short name for the U.S. Chamber of Commerce.',
+    targets: [
+      {
+        query: 'Chamber of Commerce of the United States of America',
+        preferredTitle: 'Chamber of Commerce of the United States of America',
+        archetype: 'corporate-family',
+        sourceNote: 'National U.S. Chamber of Commerce.',
+      },
+    ],
+  },
+  {
     alias: 'aoc',
     sourceNote: 'Commonly used initials for both Rep. Alexandria Ocasio-Cortez and the Architect of the Capitol.',
     targets: [

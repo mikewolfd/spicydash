@@ -4,6 +4,7 @@
  * what a reader can use.
  */
 import { billWithCongress, formatIsoDate } from './civicPrimitives.ts';
+import { humanizeSourceSlug, stripInternalIndexArtifacts, stripSearchMarkup } from './searchDisplayHygiene.ts';
 import { normalizeSearchText } from './searchMatching.ts';
 
 const MAX_CHARS = 160;
@@ -53,7 +54,10 @@ function readJsonPart(text: string): string {
 
 /** Lines without the title and the codes, joined back as separate fields. */
 function readableLines(raw: string, title: string): string {
-  const lines = raw.split('\n').map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const lines = raw
+    .split('\n')
+    .map((line) => stripSearchMarkup(line).replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
   const [first = ''] = lines;
   const lowerTitle = title.toLowerCase();
   const lowerFirst = first.toLowerCase();
@@ -64,17 +68,26 @@ function readableLines(raw: string, title: string): string {
 /** The fields of a text that say something the title and the fields before them do not. */
 function newFields(text: string, title: string): string[] {
   const said = new Set(normalizeSearchText(title).split(' '));
-  const pieces = text.split(' · ').map((piece) => piece.trim());
+  const pieces = text.split(' · ').map((piece) => piece.trim()).filter(Boolean);
   return pieces.flatMap((piece) => {
     if (INTERNAL_ID_RE.test(piece)) return [];
     // An ID in small letters, before the same ID as it is printed.
     if (piece !== piece.toUpperCase() && pieces.includes(piece.toUpperCase())) return [];
-    const plain = /^[a-z]+(?:_[a-z]+)+$/.test(piece) ? piece.replaceAll('_', ' ') : piece;
-    const shown = BILL_KEY_RE.test(piece) ? billWithCongress(piece) : readList(piece)?.join(', ') ?? plain;
-    const words = normalizeSearchText(shown).split(' ').filter(Boolean);
-    if (words.every((word) => said.has(word))) return [];
+    const list = readList(piece);
+    const cleaned = list ? '' : stripInternalIndexArtifacts(piece);
+    if (!list && !cleaned) return [];
+    const humanized = list
+      ? list.join(', ')
+      : BILL_KEY_RE.test(cleaned)
+        ? billWithCongress(cleaned)
+        : /^[a-z]+(?:_[a-z]+)+$/.test(cleaned)
+          ? humanizeSourceSlug(cleaned).replace(/^([A-Z][a-z]+)( [A-Z][a-z]+)+$/, (full) => full.toLowerCase())
+          : humanizeSourceSlug(cleaned);
+    if (!humanized) return [];
+    const words = normalizeSearchText(humanized).split(' ').filter(Boolean);
+    if (words.length === 0 || words.every((word) => said.has(word))) return [];
     words.forEach((word) => said.add(word));
-    return [shown];
+    return [humanized];
   });
 }
 
@@ -84,10 +97,11 @@ const cap = (text: string): string => (text.length > MAX_CHARS ? `${text.slice(0
 export function liveCardSubtitle(raw: string, title: string, label: string, dateText: string): string {
   const trimmedDate = dateText.trim();
   const date = /^\d{4}(?:-\d{2})?$/.test(trimmedDate) ? trimmedDate : formatIsoDate(trimmedDate, trimmedDate);
-  const jsonText = LOBBYING_JSON_RE.test(raw) ? readJsonPart(raw.replace(/\s+/g, ' ').trim()) : '';
+  const flat = raw.replace(/\s+/g, ' ').trim();
+  const jsonText = LOBBYING_JSON_RE.test(flat) ? readJsonPart(flat) : '';
   let text: string;
   if (jsonText) {
-    text = jsonText;
+    text = stripInternalIndexArtifacts(jsonText);
   } else {
     text = newFields(readableLines(raw, title), title).join(' · ');
     // A part cut out of a long text can begin inside a word.

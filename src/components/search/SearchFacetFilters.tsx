@@ -6,9 +6,9 @@ import type {
   DdkFacetFilters,
 } from '../../utils/ddkFacetsClient';
 import { Button } from '../ui/Button';
-import { ChipRow } from '../ui/ChipRow';
 import { FilterChip } from '../ui/FilterChip';
 import { Notice } from '../ui/Notice';
+import { humanizeSourceSlug, isHiddenInternalFacetField } from '../../utils/searchDisplayHygiene';
 
 const MAX_FACET_FIELDS = 4;
 const INITIAL_VALUES_PER_FIELD = 8;
@@ -33,9 +33,13 @@ function visibleFacetFields(
 ): DdkFacetField[] {
   const fields: DdkFacetField[] = [];
   for (const field of facets) {
+    if (isHiddenInternalFacetField(field.field)) continue;
     const selected = new Set(selectedFilters[field.field] ?? []);
     const relevant = field.values.filter((entry) => entry.count > 0 || selected.has(entry.value));
     if (relevant.length === 0) continue;
+    // Hide single-value 100% facets unless the user already selected that value.
+    const positiveCount = relevant.filter((entry) => entry.count > 0).length;
+    if (positiveCount <= 1 && selected.size === 0) continue;
     fields.push({ ...field, values: relevant });
     if (fields.length >= MAX_FACET_FIELDS) break;
   }
@@ -79,7 +83,7 @@ export function SearchFacetFilters({
     unavailableShards !== undefined && unavailableShards > 0
       ? 'Some parts of this source could not be counted, so these filter counts are incomplete.'
       : countsTruncated
-        ? 'Counts reflect the top matching records, not every record in this source.'
+        ? 'Sampled from top matching records in this source (may differ from total type counts).'
         : null;
 
   return (
@@ -118,14 +122,18 @@ export function SearchFacetFilters({
 
         return (
           <div key={field.field} className="space-y-1">
-            <div className="text-xs text-ink-muted">{field.label}</div>
-            <ChipRow label={`Filter ${target.sourceLabel} by ${field.label}`}>
+            <div className="text-xs text-ink-muted">{humanizeSourceSlug(field.label)}</div>
+            <div
+              role="group"
+              aria-label={`Filter ${target.sourceLabel} by ${humanizeSourceSlug(field.label)}`}
+              className="flex flex-wrap items-center gap-2 py-1"
+            >
               {visibleValues.map((entry) => {
                 const isSelected = selected.has(entry.value);
                 return (
                   <FilterChip
                     key={`${field.field}:${entry.value}`}
-                    label={entry.label}
+                    label={humanizeSourceSlug(entry.label) || entry.label}
                     count={facetsStale ? undefined : entry.count}
                     selected={isSelected}
                     variant="tint"
@@ -143,7 +151,7 @@ export function SearchFacetFilters({
                   Show fewer
                 </Button>
               )}
-            </ChipRow>
+            </div>
           </div>
         );
       })}

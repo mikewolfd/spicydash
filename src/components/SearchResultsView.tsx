@@ -8,6 +8,7 @@ import type { InsightDashboard, TopicLens } from '../types/entities';
 import { aiIntroOfDashboard, aiQuestionsOfDashboard } from '../utils/aiQuestions';
 import { joinNamesUpTo } from '../utils/joinNames';
 import { buildSearchNextQuestions } from '../utils/pageNextQuestions';
+import { hasQuotedPhrase, stripAllQuotes } from '../utils/searchDisplayHygiene';
 import { SEARCH_COVERAGE_NOTE } from '../utils/siteSearch';
 import { findSourceTable } from '../utils/sourceTableNames';
 import { SearchBar } from './SearchBar';
@@ -63,32 +64,42 @@ function incompleteSearchText(unfinishedTables: string[]): string {
   return `The search ran out of time in ${joinNamesUpTo(titles, MOST_NAMED_SOURCES, 'sources')}. Matches there may be missing.`;
 }
 
+function formatDroppedTerms(terms: readonly string[]): string {
+  if (terms.length === 1) return terms[0];
+  if (terms.length === 2) return `${terms[0]} or ${terms[1]}`;
+  return `${terms.slice(0, -1).join(', ')}, or ${terms.at(-1)}`;
+}
+
 function SearchResultsNotices({
   livePending,
   degraded,
   unfinishedTables,
   correction,
-  aliasNote,
+  fallbackNotice,
   intentNote,
   hasResults,
+  trimmedQuery,
   onSearchOriginal,
+  onSearchWithoutQuotes,
   onRetry,
 }: {
   livePending: boolean;
   degraded: boolean;
   unfinishedTables: string[];
   correction: { reason: string; originalQuery: string } | null;
-  aliasNote: string | null;
+  fallbackNotice: { droppedTerms: string[]; keptTerms: string[]; fallbackQuery: string } | null;
   intentNote: { modifier: string; label: string; href: string } | null;
-  /** Without results, the page explains what search covers in its own words. */
   hasResults: boolean;
+  trimmedQuery: string;
   onSearchOriginal: () => void;
+  onSearchWithoutQuotes: (unquoted: string) => void;
   onRetry: () => void;
 }) {
+  const unquoted = hasQuotedPhrase(trimmedQuery) ? stripAllQuotes(trimmedQuery) : '';
   return (
     <>
       {correction && (
-        <Notice tone="info" className="mb-6 flex flex-wrap items-center justify-between gap-2">
+        <Notice tone="info" className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <span>
             <GlossaryText text={correction.reason} />
           </span>
@@ -101,27 +112,58 @@ function SearchResultsNotices({
           </button>
         </Notice>
       )}
-      {(livePending || (hasResults && (degraded || (aliasNote && !correction)))) && (
-        <Notice
-          tone="info"
-          className="mb-4 min-h-24 max-sm:flex-row max-sm:items-center sm:min-h-16"
-          action={degraded && !livePending && hasResults && (
+      {fallbackNotice && hasResults && (
+        <Notice tone="warn" className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            No exact matches contained {formatDroppedTerms(fallbackNotice.droppedTerms)} — showing partial matches for{' '}
+            <strong>{fallbackNotice.fallbackQuery}</strong>.
+          </span>
+          {unquoted && (
             <button
               type="button"
-              onClick={onRetry}
-              className="inline-flex min-h-11 sm:min-h-6 items-center whitespace-nowrap text-sm font-semibold text-link underline underline-offset-2 cursor-pointer"
+              onClick={() => onSearchWithoutQuotes(unquoted)}
+              className="inline-flex min-h-11 sm:min-h-6 items-center text-sm font-semibold text-link underline underline-offset-2 cursor-pointer"
             >
-              Try again
+              Search without quotes
             </button>
           )}
+        </Notice>
+      )}
+      {livePending && (
+        <p role="status" className="mb-3 text-xs text-ink-secondary">
+          Searching more public records…
+        </p>
+      )}
+      {!livePending && hasResults && degraded && (
+        <Notice
+          tone="info"
+          className="mb-4"
+          action={
+            <div className="flex flex-wrap items-center gap-3">
+              {unquoted && (
+                <button
+                  type="button"
+                  onClick={() => onSearchWithoutQuotes(unquoted)}
+                  className="inline-flex min-h-11 sm:min-h-6 items-center whitespace-nowrap text-sm font-semibold text-link underline underline-offset-2 cursor-pointer"
+                >
+                  Search without quotes
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onRetry}
+                className="inline-flex min-h-11 sm:min-h-6 items-center whitespace-nowrap text-sm font-semibold text-link underline underline-offset-2 cursor-pointer"
+              >
+                Try again
+              </button>
+            </div>
+          }
         >
-          {livePending ? 'Searching more public records…' : degraded
-            ? incompleteSearchText(unfinishedTables)
-            : <GlossaryText text={aliasNote ?? ''} />}
+          {incompleteSearchText(unfinishedTables)}
         </Notice>
       )}
       {intentNote && (
-        <Notice tone="info" className="mb-6 flex flex-wrap items-center justify-between gap-2">
+        <Notice tone="info" className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <span>
             Showing records matching your main search term. Looking specifically for &ldquo;{intentNote.modifier}&rdquo;?
           </span>
@@ -208,6 +250,8 @@ function SearchMatchesWithFacets({
       totalDirectoryMatches={facets.filteredMatches ? effectiveFilteredMatches.length : liveMatches.length}
       matchTypeBuckets={results.matchTypeBuckets}
       activeTypeFilter={activeTypeFilter}
+      sortOrder={results.sortOrder}
+      onChangeSortOrder={results.setSortOrder}
       exactOnly={exactOnly}
       onSelectTypeFilter={(nextFilter) => {
         if (nextFilter === 'all' || nextFilter !== activeTypeFilter) facets.clearFilters();
@@ -386,10 +430,12 @@ export function SearchResultsView({
         degraded={results.degraded}
         unfinishedTables={results.unfinishedTables}
         correction={results.correction}
-        aliasNote={results.aliasNote}
+        fallbackNotice={results.fallbackNotice ?? null}
         intentNote={results.intentNote ?? null}
         hasResults={results.hasResults}
+        trimmedQuery={trimmedQuery}
         onSearchOriginal={results.searchOriginalQuery}
+        onSearchWithoutQuotes={onSubmitSearch}
         onRetry={results.retrySearch}
       />
 
@@ -446,6 +492,7 @@ export function SearchResultsView({
           degraded={results.degraded}
           guidanceMessage={guidanceMessage}
           suggestedExamples={results.suggestedExamples}
+          trimmedQuery={trimmedQuery}
           onSubmitSearch={onSubmitSearch}
           onRetry={results.retrySearch}
           correctedSearch={
@@ -480,6 +527,7 @@ function SearchEmptyOrGuidanceCard({
   degraded,
   guidanceMessage,
   suggestedExamples,
+  trimmedQuery,
   onSubmitSearch,
   onRetry,
   correctedSearch,
@@ -487,13 +535,15 @@ function SearchEmptyOrGuidanceCard({
   degraded: boolean;
   guidanceMessage?: string | null;
   suggestedExamples: string[];
+  trimmedQuery: string;
   onSubmitSearch: (q: string) => void;
   onRetry: () => void;
   /** The way back when the reader asked for their own spelling and it found nothing. */
   correctedSearch: { label: string; onSelect: () => void } | null;
 }) {
+  const unquoted = hasQuotedPhrase(trimmedQuery) ? stripAllQuotes(trimmedQuery) : '';
   return (
-    <Card as="section" className="p-8 text-center max-w-2xl">
+    <Card as="section" className="mx-auto p-8 text-center max-w-2xl">
       <h2 className="font-editorial font-normal text-2xl text-ink">
         {guidanceMessage ? 'Try a supported search' : 'Try another search'}
       </h2>
@@ -502,20 +552,26 @@ function SearchEmptyOrGuidanceCard({
           text={
             guidanceMessage ??
             (degraded
-              ? 'Some sources could not finish the search. Try again, or try another spelling.'
+              ? 'Some sources could not finish the search. Try again, or remove extra words or quotation marks.'
               : `${SEARCH_COVERAGE_NOTE} If yours should be here, check the spelling, or try one of the examples below.`)
           }
         />
       </p>
       <div className="mt-5 flex flex-wrap justify-center gap-2">
+        {unquoted && (
+          <Button variant="primary" onClick={() => onSubmitSearch(unquoted)}>
+            <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Search without quotes</span>
+          </Button>
+        )}
         {degraded && !guidanceMessage && (
-          <Button variant="primary" onClick={onRetry}>
+          <Button variant={unquoted ? 'secondary' : 'primary'} onClick={onRetry}>
             <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Try again</span>
           </Button>
         )}
         {correctedSearch && (
-          <Button variant={degraded ? 'secondary' : 'primary'} onClick={correctedSearch.onSelect}>
+          <Button variant={degraded || unquoted ? 'secondary' : 'primary'} onClick={correctedSearch.onSelect}>
             {correctedSearch.label}
           </Button>
         )}

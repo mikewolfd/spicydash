@@ -102,7 +102,7 @@ test('wave zero is first, bounded, and bypassed for codes, quoted searches, lite
     await engine.search(query, { exact: query === 'literal' });
     assert.equal(calls.length, 6, query);
     assert.ok(calls.every((c) => c.get('useSuperIndex') === 'false' && c.get('limit') === '20'));
-    assert.deepEqual([...deadlines].sort(), [5000, 5000, 5000, 5000, 9000, 9000]);
+    assert.deepEqual([...deadlines].sort(), [6000, 6000, 6000, 6000, 6000, 6000]);
     if (query === 'HR-1234') assert.deepEqual(calls.slice(0, 2).map((c) => c.get('catalogIds')), ['spicygov', 'spicyregs']);
   }
   for (const query of ['clean water', 'Acme Foundation']) {
@@ -111,7 +111,7 @@ test('wave zero is first, bounded, and bypassed for codes, quoted searches, lite
     await engine.search(query, { exact: false });
     assert.equal(calls.length, 7);
     assert.equal(calls[0].get('useSuperIndex'), 'true');
-    assert.equal(deadlines[0], 2500);
+    assert.equal(deadlines[0], 6000);
     assert.equal(calls[1].get('catalogIds'), query === 'clean water' ? 'refspec' : 'congressional-tech');
     assert.equal(calls[0].get('catalogIds'), 'all');
     assert.equal(calls[0].has('catalogId'), false);

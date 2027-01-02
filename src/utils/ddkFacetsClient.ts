@@ -19,6 +19,12 @@ import {
 } from './ddkSearchEngine.ts';
 import { safeRecordTree } from './entities/publicRecords.ts';
 import { isNonNegSafeInt, isPlainRecord } from './entities/transport.ts';
+import {
+  formatFacetBooleanLabel,
+  humanizeSourceSlug,
+  isHiddenInternalFacetField,
+  isHiddenInternalFacetValue,
+} from './searchDisplayHygiene.ts';
 import { TtlCache } from './ttlCache.ts';
 
 export const DEFAULT_FACETS_LIMIT = 50;
@@ -136,11 +142,14 @@ const FACET_FIELD_LABELS: Readonly<Record<string, string>> = {
   current_term_state: 'State',
   current_term_type: 'Chamber',
   docket_type: 'Docket type',
+  grouping_basis: 'Grouping basis',
   is_government_grantee: 'Government recipient',
   origin_chamber: 'Chamber',
   policy_area: 'Policy area',
   recipient_state: 'State',
   result: 'Result',
+  significant: 'Economic significance',
+  source_system: 'Source',
   stage: 'Stage',
   tax_year: 'Tax year',
 };
@@ -208,12 +217,15 @@ export function formatFacetFieldLabel(field: string): string {
 
 /** Converts a raw facet value to reader-friendly text while keeping wire values intact. */
 export function formatFacetValueLabel(field: string, value: string): string {
-  const normField = field.trim().toLowerCase().replaceAll('-', '_');
-  if (BOOLEAN_VALUE_FIELDS.test(normField)) {
-    if (value === 'true') return 'Yes';
-    if (value === 'false') return 'No';
+  const boolLabel = formatFacetBooleanLabel(field, value);
+  if (boolLabel) {
+    const normField = field.trim().toLowerCase().replaceAll('-', '_');
+    if (BOOLEAN_VALUE_FIELDS.test(normField) || normField === 'significant' || normField === 'economically_significant') {
+      return boolLabel;
+    }
+    return boolLabel;
   }
-  return value;
+  return humanizeSourceSlug(value) || value;
 }
 
 function parseFacetValues(field: string, rawValues: unknown): DdkFacetValue[] | null {
@@ -228,7 +240,7 @@ function parseFacetValues(field: string, rawValues: unknown): DdkFacetValue[] | 
         : typeof rawVal === 'boolean' || Number.isSafeInteger(rawVal)
           ? String(rawVal)
           : '';
-    if (!value) continue;
+    if (!value || isHiddenInternalFacetValue(field, value)) continue;
     const prior = counts.get(value);
     if (prior !== undefined && prior !== item.count) return null;
     counts.set(value, item.count);
@@ -295,6 +307,7 @@ function normalizeFacetsPayload(
   const facets: DdkFacetField[] = [];
   for (const field of Object.keys(payload.facets)) {
     if (!field || UNSAFE_OBJECT_KEYS.has(field) || !Object.hasOwn(payload.facets, field)) continue;
+    if (isHiddenInternalFacetField(field)) continue;
     const values = parseFacetValues(field, payload.facets[field]);
     if (!values || values.length === 0) continue;
     facets.push({ field, label: formatFacetFieldLabel(field), values });
