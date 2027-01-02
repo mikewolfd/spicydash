@@ -45,13 +45,18 @@ function chiefJusticeEras(cases: Record<string, unknown>[]): ChiefJusticeEra[] {
 /** Each bar opens the records table on exactly the decisions it counts. */
 function precedentBars(eras: ChiefJusticeEra[]): ComparisonPoint[] {
   return makeBars(
-    eras.map((era) => ({
-      label: `${era.chief} Court`,
-      value: era.altered,
-      valueLabel: `${era.altered.toLocaleString('en-US')} decisions`,
-      meta: `${(shareOf(era.altered, era.decisions) ?? 0).toFixed(1)}% of ${era.decisions.toLocaleString('en-US')} decisions, ${era.terms} terms`,
-      tableFilter: { tab: 'altered', filter: `${era.chief} Court` },
-    }))
+    eras.map((era) => {
+      const pct = Number((shareOf(era.altered, era.decisions) ?? 0).toFixed(1));
+      return {
+        label: `${era.chief} Court`,
+        value: era.altered,
+        valueLabel: `${era.altered.toLocaleString('en-US')} decisions`,
+        percentValue: pct,
+        percentLabel: `${pct.toFixed(1)}% of decisions`,
+        meta: `${pct.toFixed(1)}% of ${era.decisions.toLocaleString('en-US')} decisions, ${era.terms} terms`,
+        tableFilter: { tab: 'altered', filter: `${era.chief} Court` },
+      };
+    })
   );
 }
 
@@ -152,7 +157,12 @@ export function transformJudiciaryPrecedent(
       id: 'scdb-by-chief',
       title: 'Decisions that changed precedent, by chief justice',
       subtitle:
-        'The 7 largest. Named for the chief justice at the time. Chief justices served for different lengths of time, so compare the shares as well as the counts.',
+        'The 7 largest. Named for the chief justice at the time. Chief justices served for different lengths of time, so toggle between counts and shares.',
+      percentToggle: {
+        countLabel: 'Raw counts',
+        percentLabel: '% of decisions',
+        percentSeriesName: 'Share of decisions that changed precedent (%)',
+      },
       sourceTable: 'scdb_cases',
       primarySeriesName: 'Decisions that changed precedent',
       unit: 'count',

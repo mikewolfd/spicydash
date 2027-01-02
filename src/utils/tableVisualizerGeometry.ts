@@ -44,12 +44,12 @@ export function computeBubbleScatterLayout(
   xUnit: 'count' | 'usd',
   yUnit: 'usd' | 'count'
 ): BubbleScatterLayout {
-  const width = 680;
-  const height = 320;
-  const padL = 68;
-  const padR = 32;
-  const padT = 26;
-  const padB = 50;
+  const width = 760;
+  const height = 432;
+  const padL = 72;
+  const padR = 48;
+  const padT = 42;
+  const padB = 82;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
@@ -73,7 +73,7 @@ export function computeBubbleScatterLayout(
     return { pt, cx, cy, r };
   });
 
-  // Deterministic 8-way smart label placement with leader lines when offset
+  // Deterministic 12-way smart label placement with leader lines so clustered top-15 points stay legible.
   const placedLabels: { x: number; y: number; w: number; h: number }[] = [];
   const plotted: PlottedBubblePoint[] = rawPoints.map((item) => {
     const shortBrand = item.pt.label.split(' (')[0];
@@ -85,10 +85,14 @@ export function computeBubbleScatterLayout(
       { dx: 0, dy: -(item.r + 10), anchor: 'middle' as const, needsLeader: false },
       { dx: -(item.r + 9), dy: 4, anchor: 'end' as const, needsLeader: false },
       { dx: 0, dy: item.r + 16, anchor: 'middle' as const, needsLeader: false },
-      { dx: -(item.r + 16), dy: -(item.r + 14), anchor: 'end' as const, needsLeader: true },
-      { dx: item.r + 16, dy: item.r + 18, anchor: 'start' as const, needsLeader: true },
-      { dx: item.r + 16, dy: -(item.r + 14), anchor: 'start' as const, needsLeader: true },
-      { dx: -(item.r + 16), dy: item.r + 18, anchor: 'end' as const, needsLeader: true },
+      { dx: -(item.r + 18), dy: -(item.r + 14), anchor: 'end' as const, needsLeader: true },
+      { dx: item.r + 18, dy: item.r + 18, anchor: 'start' as const, needsLeader: true },
+      { dx: item.r + 18, dy: -(item.r + 14), anchor: 'start' as const, needsLeader: true },
+      { dx: -(item.r + 18), dy: item.r + 18, anchor: 'end' as const, needsLeader: true },
+      { dx: item.r + 30, dy: -26, anchor: 'start' as const, needsLeader: true },
+      { dx: item.r + 30, dy: 30, anchor: 'start' as const, needsLeader: true },
+      { dx: -(item.r + 30), dy: -26, anchor: 'end' as const, needsLeader: true },
+      { dx: -(item.r + 30), dy: 30, anchor: 'end' as const, needsLeader: true },
     ];
 
     let chosen = candidates[0];

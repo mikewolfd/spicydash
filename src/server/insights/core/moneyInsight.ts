@@ -60,14 +60,14 @@ function lobbyingPeriod(lobby: LobbyingMetrics): string {
     : String(latestYear);
 }
 
-function issueChartPoints(lobby: LobbyingMetrics): ComparisonPoint[] {
+function issueChartPoints(lobby: LobbyingMetrics, divisor: number): ComparisonPoint[] {
   return lobby.topIssues.map(([code, agg]) => ({
     label: lobbyingIssueFilter(code),
     callout: `${formatUsdCompact(agg.inHouse)} expenses · ${formatUsdCompact(agg.firmIncome)} firm income`,
     meta: `${agg.filings.toLocaleString('en-US')} reports with an amount`,
-    primaryValue: Number((agg.inHouse / 1e6).toFixed(1)),
+    primaryValue: Number((agg.inHouse / divisor).toFixed(divisor >= 1e9 ? 2 : 1)),
     primaryLabel: `${formatUsdCompact(agg.inHouse)} in-house expenses`,
-    secondaryValue: Number((agg.firmIncome / 1e6).toFixed(1)),
+    secondaryValue: Number((agg.firmIncome / divisor).toFixed(divisor >= 1e9 ? 2 : 1)),
     secondaryLabel: `${formatUsdCompact(agg.firmIncome)} firm income`,
     tableFilter: { tab: 'issues', filter: lobbyingIssueFilter(code) },
   }));
@@ -264,6 +264,14 @@ export function buildMoneyInsight(
       : measured;
   const summary = moneySummarySentences(figures).join(' ');
 
+  const maxIssueUsd = lobby.topIssues.reduce(
+    (m, [, agg]) => Math.max(m, agg.inHouse, agg.firmIncome),
+    0
+  );
+  const useBillions = maxIssueUsd >= 1e9;
+  const issueDivisor = useBillions ? 1e9 : 1e6;
+  const issueUnit = useBillions ? '$B' : '$M';
+
   return {
     ...base,
     title: 'Lobbying filings and FEC outside spending',
@@ -288,13 +296,13 @@ export function buildMoneyInsight(
             ? 'Each report counts its full amount under every issue it names, so the bars overlap and cannot be added. In-house expenses can include outside firm fees.'
             : 'No lobbying reports with an issue and an amount are available.',
         overlapNote: 'A report counts under every issue it names, so these add up to more than the total.',
-        primarySeriesName: 'In-house expenses ($M)',
-        secondarySeriesName: 'Outside firm income ($M)',
+        primarySeriesName: `In-house expenses (${issueUnit})`,
+        secondarySeriesName: `Outside firm income (${issueUnit})`,
         unit: 'usd',
         sourceTable: 'lobbying_issue_financial_observations',
-        points: issueChartPoints(lobby),
+        points: issueChartPoints(lobby, issueDivisor),
       },
-      1e6
+      issueDivisor
     ),
     tables: moneyTables(figures),
   };

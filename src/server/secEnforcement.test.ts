@@ -71,7 +71,7 @@ describe('SEC enforcement releases', () => {
     assert.deepEqual([rows[0]._filterVal, rows[0]._extraFilterVals], ['Court case', ['2026']]);
   });
 
-  it('compares the last full year with the year before, without trading suspensions', () => {
+  it('advances dynamically to the latest year and flags partial YTD when incomplete', () => {
     const page = transformSecEnforcement(
       DASHBOARD_DIRECTORY_BY_ID.get('insight-sec-enforcement')!,
       'r',
@@ -84,9 +84,10 @@ describe('SEC enforcement releases', () => {
         release({ release_date: '2024-02-01', kind: 'administrative_proceeding' }),
       ])
     );
-    assert.equal(page.cardHeadline, 'The SEC published 1 releases on its enforcement cases in 2025, 50% fewer than in 2024');
+    assert.equal(page.cardHeadline, 'The SEC published 1 releases on its enforcement cases in 2026 through Jan 2, 2026');
     assert.deepEqual(page.stats.map((stat) => stat.value), ['3', '1', '1']);
-    assert.equal(page.comparisonChart.points.at(-1)?.label, '2025');
+    assert.equal(page.comparisonChart.points.at(-1)?.label, '2026*');
+    assert.equal(page.comparisonChart.points.at(-1)?.isAlternateSource, true);
   });
 
   it('puts the matching rule on the company page, and shows nothing without a match', () => {

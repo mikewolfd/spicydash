@@ -26,6 +26,9 @@ const NUMBER_STYLES: ((value: number) => string)[] = [
 
 const SHORTENED_RE = /^[-+]?\$?[\d,.]+[KMBT]$/;
 
+const UNIT_SUFFIX_RE =
+  /\s*(?:Part D|Medicaid|combined|spending|revenue|expenses|firm income|in-house expenses|outside firm income|a year|\/yr)$/i;
+
 /**
  * The full number behind a shown amount or count: 3295959973.22 for "$3.30B". Any other text stays
  * as shown. That covers a year, a range or a rank, whose sort value is not what the cell says.
@@ -33,7 +36,7 @@ const SHORTENED_RE = /^[-+]?\$?[\d,.]+[KMBT]$/;
  */
 export function exactCsvCell(shown: string, raw: unknown): string | number {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return shown;
-  const unsigned = shown.replace(/^\+/, '');
+  const unsigned = shown.replace(/^\+/, '').replace(UNIT_SUFFIX_RE, '').trim();
   // Fifteen digits drop the noise that adding amounts leaves behind, as in 378413271.84000003.
   return NUMBER_STYLES.some((write) => write(raw) === unsigned) ? Number(raw.toPrecision(15)) : shown;
 }

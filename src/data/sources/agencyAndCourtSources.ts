@@ -74,6 +74,7 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
     otherTables: ['oira_meetings', 'unified_agenda'],
     knownLimits: [
       'Meetings with outside groups cover only 2024.',
+      'Under the 1983–2018 Treasury–OMB Memorandum of Agreement (MOA), most IRS/Treasury tax regulations were exempt from OIRA review during those decades; lower historical IRS counts reflect that exemption rather than inactivity.',
       'Independent agencies, such as the FCC, did not have to send their rules for review before 2025.',
       'The agencies’ published plans for new rules start in fall 1995, and spring 2012 is missing.',
     ],
@@ -314,5 +315,27 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
     ],
     dashboards: [],
     shownOn: { text: 'You can see these appointments on the pages of judges and courts.', href: '#/entity/court/org:6c6ab6a741ef4ab8', linkText: 'See the Supreme Court' },
+  },
+  {
+    id: 'ofac-sanctions',
+    name: 'Treasury sanctions lists (OFAC SDN & non-SDN)',
+    publisher: 'U.S. Department of the Treasury, Office of Foreign Assets Control',
+    officialUrl: 'https://sanctionssearch.ofac.treas.gov/',
+    groupId: COURTS,
+    about: 'Entities, organizations, vessels, aircraft, and individuals placed on Treasury’s Specially Designated Nationals (SDN) and non-SDN consolidated sanctions lists.',
+    records: {
+      table: 'ofac_entity_observations',
+      singular: 'entry',
+      plural: 'entries',
+    },
+    otherTables: ['ofac_snapshots', 'ofac_entity_feins'],
+    knownLimits: [
+      'Research and transparency reference only — not a live compliance screening tool. Always verify directly against Treasury OFAC before acting.',
+      'Individual persons and personal birth/document details are excluded from public profile details and bulk corporate relationship graphs.',
+      'Listings reflect a point-in-time snapshot of Treasury’s SDN and non-SDN lists rather than real-time updates.',
+    ],
+    mainLimit: 'Point-in-time snapshot for research only, not live compliance screening.',
+    dashboards: [],
+    shownOn: { text: 'Look up sanctioned entities and Treasury programs in Connections.', href: '#/entities?q=OFAC', linkText: 'Search Connections' },
   },
 ];

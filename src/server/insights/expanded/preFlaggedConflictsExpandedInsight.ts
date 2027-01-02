@@ -1,6 +1,7 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
 import type { GraphEdgeRecord } from '../../../types/graph.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
+import { SITE_NAME } from '../../../data/siteName.ts';
 import { cleanRoleDetail, normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { knownIsoDate } from '../../../utils/recordDates.ts';
 import { formatRelationshipLabel } from '../../../utils/formatters.ts';
@@ -110,7 +111,23 @@ export function hydratePreFlaggedConflictsInsight(
   const offices = rankByLinkedRecords(data.edges, ['former_official_of'], 'object');
   const disagreements = data.edges.filter((e) => e.conflict);
   const current = disagreements.filter((e) => e.isCurrent).length;
-  const topOffice = offices[0];
+  const officeCounts = new Map<string, { label: string; id: string; linked: Set<string> }>();
+  const normalizedOfficeLabel = (raw: string): string => {
+    const clean = raw.replace(/^The\s+/i, '').trim();
+    if (/^(?:u\.?s\.?\s+)?house(?:\s+of\s+representatives)?$/i.test(clean)) return 'U.S. House of Representatives';
+    if (/^(?:u\.?s\.?\s+)?senate$/i.test(clean)) return 'U.S. Senate';
+    if (/^(?:u\.?s\.?\s+)?congress$/i.test(clean)) return 'U.S. Congress (chamber unspecified)';
+    return raw;
+  };
+  for (const office of offices) {
+    const label = normalizedOfficeLabel(office.label);
+    const key = label.toLowerCase();
+    const entry = officeCounts.get(key) ?? { label, id: office.id, linked: new Set<string>() };
+    for (const personId of office.linked) entry.linked.add(String(personId));
+    officeCounts.set(key, entry);
+  }
+  const mergedOffices = [...officeCounts.values()].sort((a, b) => b.linked.size - a.linked.size || a.label.localeCompare(b.label));
+  const topOffice = mergedOffices[0];
   const isOneOffice = namesOfOneEntity(offices.map((o) => o.label));
   const topOfficeShare = topOffice ? shareOf(topOffice.linked.size, people.length) : null;
   const peopleCount = people.length.toLocaleString('en-US');
@@ -175,7 +192,8 @@ export function hydratePreFlaggedConflictsInsight(
       primarySeriesName: 'Former officials',
       unit: 'count',
       sourceTable: relationshipsTable,
-      points: offices.slice(0, 8).map((office) => ({
+      sourceAttribution: `Source: Senate Lobbying Disclosure Act (LDA) filings, matched by ${SITE_NAME}.`,
+      points: mergedOffices.slice(0, 8).map((office) => ({
         label: office.label,
         primaryValue: office.linked.size,
         primaryLabel: `${office.linked.size.toLocaleString('en-US')} people`,

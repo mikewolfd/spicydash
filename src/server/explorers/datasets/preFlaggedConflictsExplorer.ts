@@ -61,13 +61,23 @@ export function groupSourceStatements(periods: Record<string, unknown>[]): Map<s
   return byRelationship;
 }
 
-function describeStatements(statements: SourceStatement[]): string {
-  return statements
-    .map(({ source, from, through }) => {
-      if (!from && !through) return `${source}: no dates`;
-      return `${source}: ${from === through || !through ? from : `${from || 'unknown'} to ${through}`}`;
-    })
-    .join('; ');
+function formatStatement(stmt: SourceStatement | undefined): string {
+  if (!stmt) return 'No record';
+  if (!stmt.from && !stmt.through) return `${stmt.source}: no dates`;
+  const range =
+    stmt.from === stmt.through || !stmt.through
+      ? stmt.from
+      : `${stmt.from || 'unknown'} to ${stmt.through}`;
+  return `${stmt.source}: ${range}`;
+}
+
+function summarizeDisagreement(statements: SourceStatement[]): string {
+  if (statements.length < 2) return 'Flagged by upstream source comparison';
+  const [a, b] = statements;
+  if (a.from !== b.from && a.through !== b.through) return 'Different start and end dates';
+  if (a.from !== b.from) return `Start date differs (${a.from || 'none'} vs ${b.from || 'none'})`;
+  if (a.through !== b.through) return `End date differs (${a.through || 'open'} vs ${b.through || 'open'})`;
+  return statements.length > 2 ? `${statements.length} conflicting entries` : 'Conflicting source assertions';
 }
 
 function subjectArchetype(edge: ExplorerMultiCatalogData['edges'][number]): EntityArchetypeId {
@@ -82,6 +92,7 @@ export function transformSourceConflictRows(
     .filter((e) => e.conflict)
     .map((e): ExplorerRow => {
       const relation = formatRelationshipLabel(e.relationshipType);
+      const stmts = statementsByRelationship.get(e.key) ?? [];
       return {
         id: `conf-${e.key}`,
         _filterVal: relation,
@@ -89,7 +100,9 @@ export function transformSourceConflictRows(
           person: normalizeDisplayName(e.subjectLabel),
           relation,
           org: normalizeDisplayName(e.objectLabel),
-          sources: describeStatements(statementsByRelationship.get(e.key) ?? []) || NOT_REPORTED,
+          sourceA: stmts[0] ? formatStatement(stmts[0]) : NOT_REPORTED,
+          sourceB: stmts[1] ? formatStatement(stmts[1]) : NOT_REPORTED,
+          diff: summarizeDisagreement(stmts),
         },
         cellDestinations: {
           person: { kind: 'archetype', archetype: subjectArchetype(e), key: e.subjectId },
@@ -119,7 +132,9 @@ export async function loadPreFlaggedConflictsExplorer(): Promise<ExplorerDataset
       { key: 'person', label: 'Person or organization' },
       { key: 'relation', label: 'Relationship' },
       { key: 'org', label: 'Connected record' },
-      { key: 'sources', label: 'Source and dates' },
+      { key: 'sourceA', label: 'Source 1' },
+      { key: 'sourceB', label: 'Source 2' },
+      { key: 'diff', label: 'What disagrees' },
     ],
     rows,
   };

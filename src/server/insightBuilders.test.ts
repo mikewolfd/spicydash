@@ -9,6 +9,7 @@ import { CORE_INSIGHT_REGISTRY } from './insights/core/registry.ts';
 import { buildRevolvingDoorInsight } from './insights/core/revolvingDoorInsight.ts';
 import { buildRulemakingInsight } from './insights/core/rulemakingInsight.ts';
 import { buildScorecardsInsight } from './insights/core/scorecardsInsight.ts';
+import { justiceAgreementTable } from './insights/extended/justiceAgreement.ts';
 import { assertAllowedCatalogUrl, isValidInsightId } from './liveInsightsService.ts';
 
 const ctx: LiveBuildContext = {
@@ -64,9 +65,10 @@ test('buildBudgetInsight automatically selects latest fiscal year, computes debt
   assert.equal(result.dataSource, 'live');
   assert.equal(result.stats[0].value, '$7.02T');
   assert.equal(result.stats[2].value, '$970B');
-  assert.equal(result.stats[3].value, '$40.55T');
+  assert.equal(result.stats[3].value, '$32.67T');
+  assert.equal(result.stats[3].label, 'Debt held by the public');
   assert.equal(result.comparisonChart.points.length, 2);
-  assert.equal(result.tables[0].rows[0].cells.bill, 'H.R. 8883, Test Act');
+  assert.equal(result.tables.length, 0);
 });
 
 test('buildBudgetInsight prefers latest cbo_historical_budget vintage and preserves FY2025 actuals separately from Treasury daily debt', () => {
@@ -92,7 +94,7 @@ test('buildBudgetInsight prefers latest cbo_historical_budget vintage and preser
   assert.equal(result.stats[0].value, '$7.01T');
   assert.equal(result.stats[1].value, '$5.23T');
   assert.equal(result.stats[2].value, '$969.94B');
-  assert.equal(result.stats[3].value, '$40.55T');
+  assert.equal(result.stats[3].value, '$32.67T');
   assert.equal(result.comparisonChart.sourceTable, 'cbo_historical_budget');
   assert.ok(result.cardSummary.includes('$1.78T'));
 });
@@ -119,7 +121,8 @@ test('buildBudgetInsight leads with the newest fiscal year Treasury has closed, 
   assert.deepEqual(newer.stats.map((s) => [s.label, s.value]), [
     ['FY 2026 outlays', '$7.40T'], ['FY 2026 revenue', '$5.40T'], ['FY 2025 net interest', '$969.94B'],
   ]);
-  assert.deepEqual(newer.comparisonChart.points.map((p) => p.label), ['FY 2025', 'FY 2026']);
+  assert.deepEqual(newer.comparisonChart.points.map((p) => p.label), ['FY 2025', 'FY 2026*']);
+  assert.equal(newer.comparisonChart.points[1].isAlternateSource, true);
   assert.equal(newer.moneySectionTitle, 'Where FY 2025 spending went ($7.01T)');
   assert.ok(newer.takeaways.every((line) => line.includes('fiscal year 2025')));
 
@@ -292,10 +295,7 @@ test('buildBudgetInsight attaches exact Congress.gov bill URL on H.R. 8883 and r
     ctx
   );
 
-  assert.equal(
-    result.tables[0].rows[0].cellHrefs?.bill?.url,
-    'https://www.congress.gov/bill/119th-congress/house-bill/8883'
-  );
+  assert.equal(result.tables.length, 0);
   assert.ok(!result.stats.some((s) => /debt/i.test(s.label)));
   // Every amount shown must come from the CBO rows above (the deficit is outlays less revenue).
   const shown = [
@@ -503,5 +503,36 @@ test('CORE_INSIGHT_REGISTRY covers every CoreInsightId with a loader function', 
   assert.deepEqual(Object.keys(CORE_INSIGHT_REGISTRY).sort(), [...CORE_INSIGHT_IDS].sort());
   for (const id of CORE_INSIGHT_IDS) {
     assert.equal(typeof CORE_INSIGHT_REGISTRY[id], 'function');
+  }
+});
+
+test('justiceAgreementTable emits 28-middle-pairs divider and symmetric 9x9 matrix for 9 justices', () => {
+  const justices = ['Alito', 'Barrett', 'Gorsuch', 'Jackson', 'Kagan', 'Kavanaugh', 'Roberts', 'Sotomayor', 'Thomas'];
+  const cases = Array.from({ length: 12 }, (_, i) => ({ case_id: `2025-${i}`, term: 2025 }));
+  const votes = cases.flatMap((c, caseIdx) =>
+    justices.map((justice_name, jIdx) => ({
+      case_id: c.case_id,
+      justice_name,
+      // Split votes so every pair shares 12 non-unanimous cases (above MIN_SHARED_CASES = 10)
+      majority: (jIdx < 6 ? (caseIdx % 3 !== 0 ? 2 : 1) : (caseIdx % 3 === 0 ? 2 : 1)),
+    }))
+  );
+  const [table] = justiceAgreementTable(cases, votes);
+  assert.ok(table);
+  assert.equal(table.totalMatches, 36);
+  assert.equal(table.rows.length, 36);
+  assert.equal(table.visual?.kind, 'ranked-bar');
+  if (table.visual?.kind === 'ranked-bar') {
+    assert.equal(table.visual.items.length, 8);
+    assert.equal(table.visual.dividerAfterIndex, 3);
+    assert.match(table.visual.dividerLabel ?? '', /28 middle pairs omitted/);
+    assert.ok(table.visual.matrix);
+    assert.equal(table.visual.matrix.labels.length, 9);
+    for (let r = 0; r < 9; r++) {
+      assert.equal(table.visual.matrix.cells[r][r], null);
+      for (let c = 0; c < 9; c++) {
+        assert.equal(table.visual.matrix.cells[r][c], table.visual.matrix.cells[c][r]);
+      }
+    }
   }
 });

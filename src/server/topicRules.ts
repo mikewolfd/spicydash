@@ -242,6 +242,14 @@ export function selectTopicRules(
     const hits = [...tags].filter((s) => wanted.has(s)).length;
     return hits > 0 && hits >= tags.size * minShare;
   });
+  // Do not drop currently open comment periods just because a rule carries many secondary subject tags.
+  const openMatched =
+    minShare > 0
+      ? index.recent.filter((r) => {
+          if (r.commentsClose < today) return false;
+          return r.subjects.some((s) => wanted.has(s.toLowerCase()));
+        })
+      : matched.filter((r) => r.commentsClose >= today);
   const firstYear = index.years.reduce((first, year) => Math.min(first, year), Infinity);
   const lastYear = Number(index.newest.slice(0, 4));
   const byYear: TopicRules['byYear'] = [];
@@ -249,9 +257,7 @@ export function selectTopicRules(
     byYear.push({ year, count: perYear.get(year) ?? 0 });
   }
   return {
-    openForComment: matched
-      .filter((r) => r.commentsClose >= today)
-      .sort((a, b) => a.commentsClose.localeCompare(b.commentsClose)),
+    openForComment: openMatched.sort((a, b) => a.commentsClose.localeCompare(b.commentsClose)),
     proposed: matched.filter((r) => r.kind === 'proposed'),
     final: matched.filter((r) => r.kind === 'final'),
     byYear,

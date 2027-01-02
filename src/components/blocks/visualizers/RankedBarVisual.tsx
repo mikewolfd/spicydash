@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { RankedBarItem } from '../../../types/visualizations';
 import { CivicLink } from '../../CivicLink';
@@ -7,17 +7,46 @@ import {
   handleChartItemKeyDown,
   isInteractiveChild,
 } from '../../ui/ChartFrame';
+import { FilterChip } from '../../ui/FilterChip';
 import { computeBarDomain, NegativeBarNote, SignedBar } from '../charts/SignedBar';
 import { TitleText } from '../../ui/TitleText';
+
+export interface RankedBarMatrix {
+  labels: string[];
+  cells: (number | null)[][];
+  caption: string;
+  note?: string;
+}
 
 export interface RankedBarVisualProps {
   title?: string;
   legend?: { label: string; color: string }[];
   items: RankedBarItem[];
   fullBar?: number;
+  dividerAfterIndex?: number;
+  dividerLabel?: string;
+  matrix?: RankedBarMatrix;
 }
 
-export function RankedBarVisual({ title, legend, items, fullBar }: RankedBarVisualProps) {
+function matrixCellClass(value: number | null, isDiagonal: boolean): string {
+  if (isDiagonal) return 'bg-subtle text-ink-muted';
+  if (value == null) return 'bg-paper text-ink-muted';
+  if (value >= 80) return 'bg-accent text-inverse font-semibold';
+  if (value >= 60) return 'bg-tint text-ink font-semibold';
+  if (value >= 40) return 'bg-subtle text-ink';
+  return 'bg-warn-bg text-warn-ink';
+}
+
+export function RankedBarVisual({
+  title,
+  legend,
+  items,
+  fullBar,
+  dividerAfterIndex,
+  dividerLabel,
+  matrix,
+}: RankedBarVisualProps) {
+  const [viewMode, setViewMode] = useState<'bars' | 'matrix'>('bars');
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const domain = computeBarDomain([...items.map((i) => i.value), fullBar]);
@@ -58,7 +87,13 @@ export function RankedBarVisual({ title, legend, items, fullBar }: RankedBarVisu
 
   return (
     <div className="mt-4">
-      {legend && legend.length > 0 && (
+      {matrix && (
+        <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="View format">
+          <FilterChip label="Top and bottom pairs" selected={viewMode === 'bars'} onClick={() => setViewMode('bars')} />
+          <FilterChip label={`${matrix.labels.length}×${matrix.labels.length} matrix`} selected={viewMode === 'matrix'} onClick={() => setViewMode('matrix')} />
+        </div>
+      )}
+      {legend && legend.length > 0 && viewMode === 'bars' && (
         <div className="mb-4 flex flex-wrap items-center gap-4 text-xs text-ink-secondary">
           {legend.map((l) => (
             <span key={l.label} className="inline-flex items-center gap-1.5">
@@ -71,6 +106,53 @@ export function RankedBarVisual({ title, legend, items, fullBar }: RankedBarVisu
         </div>
       )}
 
+      {matrix && viewMode === 'matrix' ? (
+        <div className="space-y-2" data-agreement-matrix="true">
+          <div className="overflow-x-auto rounded-lg border border-line bg-card">
+            <table className="w-full border-collapse text-center text-xs font-sans tabular-nums">
+              <caption className="sr-only">{matrix.caption}</caption>
+              <thead className="bg-subtle border-b border-line">
+                <tr>
+                  <th scope="col" className="px-2 py-2 text-left font-semibold text-ink-secondary sticky left-0 bg-subtle">
+                    Justice
+                  </th>
+                  {matrix.labels.map((name) => (
+                    <th key={name} scope="col" className="px-2 py-2 font-semibold text-ink-secondary whitespace-nowrap">
+                      {name}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line-subtle">
+                {matrix.labels.map((rowName, rIdx) => (
+                  <tr key={rowName}>
+                    <th scope="row" className="px-2 py-2 text-left font-semibold text-ink whitespace-nowrap sticky left-0 bg-card border-r border-line-subtle">
+                      {rowName}
+                    </th>
+                    {matrix.cells[rIdx].map((val, cIdx) => {
+                      const isDiag = rIdx === cIdx;
+                      return (
+                        <td
+                          key={`${rowName}-${matrix.labels[cIdx]}`}
+                          className={`px-2 py-2 whitespace-nowrap border-r border-line-subtle last:border-r-0 ${matrixCellClass(val, isDiag)}`}
+                          aria-label={
+                            isDiag
+                              ? `${rowName} self`
+                              : `${rowName} and ${matrix.labels[cIdx]}: ${val == null ? 'fewer than 10 shared split cases' : `${val}%`}`
+                          }
+                        >
+                          {isDiag ? '—' : val == null ? 'n/a' : `${val}%`}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {matrix.note && <p className="text-xs text-ink-secondary">{matrix.note}</p>}
+        </div>
+      ) : (
       <ChartFrame
         ariaLabel={title ? `${title} — ranked horizontal bar chart` : 'Ranked horizontal bar chart'}
         chartVariant="ranked-bars"
@@ -87,8 +169,8 @@ export function RankedBarVisual({ title, legend, items, fullBar }: RankedBarVisu
             const isActive = safeIdx === idx;
 
             return (
+              <Fragment key={item.id}>
               <div
-                key={item.id}
                 onClick={(e) => {
                   if (isInteractiveChild(e.target)) return;
                   toggleIdx(idx);
@@ -153,10 +235,22 @@ export function RankedBarVisual({ title, legend, items, fullBar }: RankedBarVisu
                   />
                 </button>
               </div>
+              {dividerAfterIndex === idx && dividerLabel && (
+                <div
+                  data-ranked-divider="true"
+                  className="flex items-center gap-3 py-1 text-xs font-medium text-ink-muted"
+                >
+                  <span className="h-px flex-1 border-t border-dashed border-line" aria-hidden="true" />
+                  <span>{dividerLabel}</span>
+                  <span className="h-px flex-1 border-t border-dashed border-line" aria-hidden="true" />
+                </div>
+              )}
+              </Fragment>
             );
           })}
         </div>
       </ChartFrame>
+      )}
     </div>
   );
 }

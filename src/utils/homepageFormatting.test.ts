@@ -94,7 +94,7 @@ test('formatDashboardCard preserves stable directory titles before and after hyd
   assert.equal(healthcare.topicLabel, 'Healthcare');
   assert.equal(
     healthcare.heading,
-    'Medicare and Medicaid drug spending and hospitals'
+    'Medicare and Medicaid drug spending'
   );
   assert.ok(!/^Live\s/i.test(healthcare.detail));
   // The headline's 2024 describes drug spending, not the hospital cost reports beside it.

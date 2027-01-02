@@ -36,12 +36,14 @@ export function StackedCompositionChart({ chart }: StackedCompositionChartProps)
     ...(hasSecondary ? [chart.secondarySeriesName || 'Secondary'] : []),
     ...(hasCallout ? ['Total'] : []),
   ];
+  const numericOnly = (raw: string | undefined): string =>
+    (raw ?? '—').replace(/\s*(?:Part D|Medicaid|combined|spending|revenue|expenses|firm income)$/i, '').trim() || '—';
   const tableRows = chart.points.map((pt) => ({
     label: pt.label,
     values: [
-      pt.primaryLabel,
-      ...(hasSecondary ? [pt.secondaryLabel ?? '—'] : []),
-      ...(hasCallout ? [pt.callout ?? '—'] : []),
+      numericOnly(pt.primaryLabel),
+      ...(hasSecondary ? [numericOnly(pt.secondaryLabel)] : []),
+      ...(hasCallout ? [numericOnly(pt.callout)] : []),
     ],
   }));
 
