@@ -29,14 +29,21 @@ function BubbleSizeKey({ points, maxSize }: { points: BubblePoint[]; maxSize: nu
   const bySize = [...points].sort((a, b) => b.sizeValue - a.sizeValue);
   const examples = bySize.length > 1 ? [bySize[0], bySize[bySize.length - 1]] : bySize;
   const maxR = Math.max(...examples.map((p) => bubbleRadius(p.sizeValue, maxSize)), 4);
-  const svgW = Math.ceil(maxR * 2) + 4;
-  const svgH = Math.ceil(maxR * 2) + 4;
+  const pad = 6;
+  const svgW = Math.ceil(maxR * 2) + pad * 2;
+  const svgH = Math.ceil(maxR * 2) + pad * 2;
   const cx = svgW / 2;
-  const bottomY = svgH - 2;
+  const bottomY = svgH - pad;
   return (
     <span className="inline-flex flex-wrap items-center gap-2.5" data-bubble-size-key="true">
       <span>Size key (1:1 scale):</span>
-      <svg width={svgW} height={svgH} className="shrink-0" aria-hidden="true">
+      <svg
+        width={svgW}
+        height={svgH}
+        viewBox={`0 0 ${svgW} ${svgH}`}
+        className="shrink-0 overflow-visible"
+        aria-hidden="true"
+      >
         {examples.map((p) => {
           const r = bubbleRadius(p.sizeValue, maxSize);
           return (

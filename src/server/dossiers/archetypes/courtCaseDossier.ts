@@ -57,15 +57,15 @@ const SCDB_OUTCOMES: Record<number, { short: string; meaning: string } | undefin
     meaning: 'The Court overturned the lower ruling and returned the case, so the side that appealed won here.',
   },
   5: {
-    short: 'Set aside and sent back',
-    meaning: 'The Court canceled the lower ruling and returned the case to be decided again.',
+    short: 'Vacated and sent back',
+    meaning: 'The Court vacated (set aside) and sent back the lower ruling to be decided again.',
   },
   6: { short: 'Partly reversed', meaning: 'The Court upheld part of the lower ruling and overturned the rest.' },
   7: {
     short: 'Partly reversed and sent back',
     meaning: 'The Court upheld part of the lower ruling, overturned the rest and returned the case.',
   },
-  8: { short: 'Set aside', meaning: 'The Court canceled the lower ruling.' },
+  8: { short: 'Vacated (set aside)', meaning: 'The Court vacated (set aside) the lower ruling.' },
   9: { short: 'Petition denied or appeal dismissed', meaning: 'The lower ruling stays in place.' },
   10: { short: 'Question certified', meaning: 'The case passed a legal question to or from a lower court.' },
 };
@@ -260,7 +260,18 @@ export function transformCourtCaseDossier(
       ...(argued ? [{ label: 'Argued', value: argued, system: 'plain' }] : []),
       ...(decided ? [{ label: 'Decided', value: decided, system: 'plain' }] : []),
       ...(chief ? [{ label: 'Chief Justice', value: chief, system: 'plain' }] : []),
-      ...(opinionAuthor ? [{ label: 'Opinion of the Court', value: `Justice ${opinionAuthor}`, system: 'plain' }] : []),
+      ...(opinionAuthor
+        ? [
+            {
+              label: 'Opinion of the Court',
+              value:
+                chief && opinionAuthor.toLowerCase() === chief.toLowerCase()
+                  ? `Chief Justice ${opinionAuthor}`
+                  : `Justice ${opinionAuthor}`,
+              system: 'plain',
+            },
+          ]
+        : []),
     ],
     stats: [
       {

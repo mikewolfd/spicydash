@@ -49,7 +49,7 @@ function renderBarLineInspector(params: {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs tabular-nums">
         <span className="font-semibold text-link">{activePoint.primaryLabel}</span>
         {activePoint.secondaryLabel && (
-          <span className="font-semibold text-warn-ink">{activePoint.secondaryLabel}</span>
+          <span className="font-semibold text-info-ink">{activePoint.secondaryLabel}</span>
         )}
         {activePoint.lineLabel && (
           <span className="font-semibold text-err-ink">{activePoint.lineLabel}</span>

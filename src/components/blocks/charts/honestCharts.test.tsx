@@ -608,6 +608,70 @@ describe('cards and tiles', () => {
     assert.match(container.textContent ?? '', /Sources: CBO and U\.S\. Treasury\./);
   });
 
+  it('renders negative FY 2023 YoY callout (Spending −2.2%) beside First year shown without blanking out (ss-xzdl)', async () => {
+    const { ComparisonChartBlock } = await import('../ComparisonChartBlock');
+    const { container } = await renderNode(
+      <ComparisonChartBlock
+        chart={chartOf(
+          [
+            { label: 'FY 2022', callout: 'First year shown', primaryValue: 6.27, primaryLabel: '$6.27T spending', secondaryValue: 4.9, secondaryLabel: '$4.90T revenue', lineValue: 1.38, lineLabel: '$1.38T deficit' },
+            { label: 'FY 2023', callout: 'Spending −2.2%', primaryValue: 6.13, primaryLabel: '$6.13T spending', secondaryValue: 4.44, secondaryLabel: '$4.44T revenue', lineValue: 1.7, lineLabel: '$1.70T deficit' },
+            { label: 'FY 2024', callout: 'Spending +10.0%', primaryValue: 6.75, primaryLabel: '$6.75T spending', secondaryValue: 4.92, secondaryLabel: '$4.92T revenue', lineValue: 1.83, lineLabel: '$1.83T deficit' },
+            { label: 'FY 2025', callout: 'Spending +4.0%', primaryValue: 7.01, primaryLabel: '$7.01T spending', secondaryValue: 5.23, secondaryLabel: '$5.23T revenue', lineValue: 1.78, lineLabel: '$1.78T deficit' },
+            { label: 'FY 2026*', callout: 'Spending +4.1%', primaryValue: 7.3, primaryLabel: '$7.30T spending', secondaryValue: 5.31, secondaryLabel: '$5.31T revenue', lineValue: 1.99, lineLabel: '$1.99T deficit', isAlternateSource: true },
+          ],
+          {
+            variant: 'bar-line-combo',
+            secondarySeriesName: 'Revenue',
+            lineSeriesName: 'Deficit',
+            lineAxis: 'same',
+            lineUnit: 'usd',
+            unit: 'usd',
+          }
+        )}
+      />
+    );
+    assert.match(container.textContent ?? '', /Spending −2\.2%/);
+    assert.match(container.textContent ?? '', /Spending \+10\.0%/);
+  });
+
+  it('uses blue info-ink for secondary series labels on HorizontalComparisonChart and pads BubbleSizeKey SVG (ss-xzdl)', async () => {
+    const { HorizontalComparisonChart } = await import('./HorizontalComparisonChart');
+    const { BubbleScatterVisual } = await import('../visualizers/BubbleScatterVisual');
+    const { container } = await renderNode(
+      <>
+        <HorizontalComparisonChart
+          chart={chartOf(
+            [{ label: 'Eliquis', primaryValue: 18, primaryLabel: '$18B Part D', secondaryValue: 4, secondaryLabel: '$4B Medicaid' }],
+            { secondarySeriesName: 'Medicaid' }
+          )}
+        />
+        <BubbleScatterVisual
+          title="Part D"
+          xAxisLabel="Patients"
+          yAxisLabel="Cost per patient"
+          sizeNote="Spending"
+          xUnit="count"
+          yUnit="usd"
+          legend={[{ key: 'p', label: 'Part D', color: 'var(--color-chart-1)' }]}
+          points={[
+            { id: 'a', label: 'Eliquis', xValue: 4e6, yValue: 5000, sizeValue: 20e9, xLabel: '4M', yLabel: '$5K', sizeLabel: '$20B', groupKey: 'p', groupLabel: 'Part D', color: 'var(--color-chart-1)' },
+            { id: 'b', label: 'Revlimid', xValue: 35e3, yValue: 165000, sizeValue: 5e9, xLabel: '35K', yLabel: '$165K', sizeLabel: '$5B', groupKey: 'p', groupLabel: 'Part D', color: 'var(--color-chart-1)' },
+          ]}
+        />
+      </>
+    );
+    const secondary = Array.from(container.querySelectorAll('span')).find((el) => el.textContent === '$4B Medicaid');
+    assert.ok(secondary);
+    assert.match(secondary.className, /\btext-info-ink\b/);
+    assert.doesNotMatch(secondary.className, /\btext-warn-ink\b/);
+
+    const sizeKeySvg = container.querySelector('[data-bubble-size-key="true"] svg');
+    assert.ok(sizeKeySvg);
+    assert.ok(sizeKeySvg.getAttribute('viewBox'), 'BubbleSizeKey SVG should carry explicit viewBox');
+    assert.ok(Number(sizeKeySvg.getAttribute('height')) >= 66, 'BubbleSizeKey SVG should include top/bottom headroom');
+  });
+
   it('anchors proportional share bars to an explicit percent scale and toggles precedent counts/%', async () => {
     const { ProportionalBarBlock } = await import('../ProportionalBarBlock');
     const { ComparisonChartBlock } = await import('../ComparisonChartBlock');

@@ -488,3 +488,173 @@ test('every money column on a record or topic page downloads full amounts', () =
   assert.deepEqual(headings.filter((heading) => heading.includes('(rounded)')), []);
   assert.equal(headings.filter((heading) => heading.includes('(US dollars)')).length, 24);
 });
+
+test('SCOTUS legal copy uses vacated (set aside) and sent back, Joined opinion role, and Chief Justice Roberts (ss-tdmy)', async () => {
+  const { transformCourtCaseDossier } = await import('./archetypes/courtCaseDossier.ts');
+  const dossier = transformCourtCaseDossier(
+    specById('court-case'),
+    '2023-055',
+    'legal',
+    [
+      {
+        case_id: '2023-055',
+        docket_id: '2023-055-01',
+        term: '2023',
+        chief: 'Roberts',
+        docket: '22-451',
+        case_name: 'LOPER BRIGHT ENTERPRISES v. RAIMONDO',
+        date_decision: '2024-06-28',
+        us_cite: '603 U.S. 369',
+        issue_area: 9,
+        decision_direction: 1,
+        case_disposition: 5,
+        precedent_alteration: 1,
+        maj_votes: 6,
+        min_votes: 3,
+      },
+    ],
+    { state: 'complete', count: 1 },
+    {
+      rows: [
+        { case_id: '2023-055', justice: 111, justice_name: 'JGRoberts', vote: 1, opinion: 2, majority: 2 },
+        { case_id: '2023-055', justice: 112, justice_name: 'SAAlito', vote: 1, opinion: 1, majority: 2 },
+        { case_id: '2023-055', justice: 113, justice_name: 'EKagan', vote: 2, opinion: 2, majority: 1 },
+      ],
+      coverage: { state: 'complete', count: 3 },
+    }
+  );
+  assert.ok(dossier);
+  assert.match(dossier.plainSummary, /vacated \(set aside\) and sent back/);
+  assert.doesNotMatch(dossier.plainSummary, /canceled the lower ruling/i);
+  const authorFact = dossier.identifiers.find((i) => i.label === 'Opinion of the Court');
+  assert.equal(authorFact?.value, 'Chief Justice Roberts');
+  const votesTable = dossier.tables.find((t) => t.id === 'justice-votes');
+  const alitoRow = votesTable?.rows.find((r) => r.cells.justice === 'Alito');
+  assert.equal(alitoRow?.cells.opinion, 'Joined');
+});
+
+test('CBO fiscal years parse cleanly in readSourceDate and Decade/Congress filters sort descending (ss-xzdl, ss-tdmy)', async () => {
+  const { readSourceDate, createYearTally } = await import('../sources/yearTally.ts');
+  const { newestFirstFilterOptions } = await import('../explorers/datasets/explorerDatasetHelpers.ts');
+  assert.equal(readSourceDate('FY1962'), '1962');
+  assert.equal(readSourceDate('FY 2025'), '2025');
+  assert.equal(readSourceDate(2024), '2024');
+  const tally = createYearTally({ earliestYear: 1962, latestDay: '2026-12-31' });
+  tally.add('FY1962');
+  tally.add('FY2025');
+  assert.equal(tally.result().unusable, 0);
+  assert.equal(tally.result().newest, '2025');
+
+  const decades = newestFirstFilterOptions(['1990s', '2020s', '1990s', '2000s', '2010s', 'Not reported']);
+  assert.deepEqual(decades.map((o) => o.value), ['2020s', '2010s', '2000s', '1990s', 'Not reported']);
+
+  const congresses = newestFirstFilterOptions(['117th Congress', '118th Congress', '118th Congress', '119th Congress', 'Not reported']);
+  assert.deepEqual(congresses.map((o) => o.value), ['119th Congress', '118th Congress', '117th Congress', 'Not reported']);
+});
+
+test('federal-agency org: resolution resolves by agencyByOrg/name/alias, falls back to entity-graph for CISA, and suppresses duplicate search names (ss-0y7e)', async () => {
+  const { buildEntityGraphDossier } = await import('./archetypes/entityGraphDossier.ts');
+  const { loadAgencyDossier, resolveAgencyRecordForKey } = await import('./archetypes/agencyPage.ts');
+  const { listSearchNames } = await import('../publish/searchNames.ts');
+
+  const makeAgency = (id: string, name: string, shortName: string, slug: string) => ({
+    resource_iri: `urn:ref:federal-register-agency:${id}`,
+    fr_id: id,
+    slug,
+    name,
+    short_name: shortName,
+    parent: '',
+    regulations_gov_codes: [shortName],
+    current_successors: [] as string[],
+  });
+  const makeOrg = (orgId: string, canonicalName: string, orgKind = 'federal_agency') => ({
+    orgId,
+    canonicalName,
+    orgKind,
+    parentOrgId: '',
+    secCik: '',
+    fecCommitteeId: '',
+    committeeSystemCode: '',
+    uei: '',
+    ein: '',
+    state: '',
+    edgeCount: 12,
+  });
+  const makeNames = (entries: [string, { label: string; kind: string }[]][] = []) => ({
+    byId: new Map(entries),
+    search: () => new Map(),
+  });
+  const baseDirectory = (overrides: Record<string, unknown> = {}) =>
+    ({
+      agencies: [],
+      agencyAliases: [],
+      agencyEvents: [],
+      agencySuccessors: [],
+      agencyByOrg: new Map(),
+      agencyOrg: new Map(),
+      atlasSchemes: [],
+      atlasConcepts: [],
+      atlasRelations: [],
+      popularActs: [],
+      congressionalCommittees: [],
+      committees: { lookup: () => undefined, keyFor: () => '' },
+      committeeOrgIdByCode: new Map(),
+      people: { byId: new Map(), byExternal: new Map() },
+      orgMetaById: new Map(),
+      orgIdByExternalId: new Map(),
+      externalEntityIdMap: new Map(),
+      names: makeNames(),
+      edges: [],
+      edgeCountByEntityId: new Map(),
+      csrIndex: { getNodeById: () => null },
+      ...overrides,
+    }) as unknown as Parameters<typeof listSearchNames>[0];
+
+  const epa = makeAgency('145', 'Environmental Protection Agency', 'EPA', 'environmental-protection-agency');
+  const dhs = makeAgency('227', 'Homeland Security Department', 'DHS', 'homeland-security-department');
+  const names = makeNames([['org:alias123', [{ label: 'EPA', kind: 'short_name' }]]]);
+
+  const resolvedData = baseDirectory({
+    agencies: [epa, dhs],
+    agencyByOrg: new Map([['org:dhs123', dhs]]),
+    orgMetaById: new Map([
+      ['org:epa-by-name', makeOrg('org:epa-by-name', 'Environmental Protection Agency')],
+      ['org:alias123', makeOrg('org:alias123', 'U.S. Env. Protection Org')],
+    ]),
+    names,
+  });
+  assert.equal(resolveAgencyRecordForKey(resolvedData, 'org:dhs123')?.resource_iri, dhs.resource_iri);
+  assert.equal(resolveAgencyRecordForKey(resolvedData, 'org:epa-by-name')?.resource_iri, epa.resource_iri);
+  assert.equal(resolveAgencyRecordForKey(resolvedData, 'org:alias123')?.resource_iri, epa.resource_iri);
+
+  const cisaOrg = makeOrg('org:fed4a8fb97e99821', 'Cybersecurity and Infrastructure Security Agency', 'federal_agency');
+  const cisaData = baseDirectory({ orgMetaById: new Map([[cisaOrg.orgId, cisaOrg]]) });
+  const cisaDossier = await loadAgencyDossier(
+    {
+      spec: specById('federal-agency'),
+      archetype: 'federal-agency',
+      key: cisaOrg.orgId,
+      rollupMode: 'parent',
+      data: cisaData,
+    },
+    buildEntityGraphDossier
+  );
+  assert.notEqual(cisaDossier.notFound, true);
+  assert.equal(cisaDossier.archetype, 'federal-agency');
+  assert.equal(cisaDossier.title, 'Cybersecurity and Infrastructure Security Agency');
+
+  const dupEpaOrg = makeOrg('org:epa-dup-001', 'Environmental Protection Agency', 'federal_agency');
+  const searchNames = listSearchNames(
+    baseDirectory({
+      agencies: [epa],
+      orgMetaById: new Map([
+        [dupEpaOrg.orgId, dupEpaOrg],
+        [cisaOrg.orgId, cisaOrg],
+      ]),
+    })
+  );
+  const agencyKeys = searchNames.filter((n) => n.match.archetype === 'federal-agency').map((n) => n.match.key);
+  assert.ok(agencyKeys.includes(epa.resource_iri));
+  assert.ok(!agencyKeys.includes(dupEpaOrg.orgId));
+  assert.ok(agencyKeys.includes(cisaOrg.orgId));
+});

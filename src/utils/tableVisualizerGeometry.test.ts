@@ -128,4 +128,21 @@ describe('tableVisualizerGeometry', () => {
       }
     }
   });
+
+  it('always labels top-5 largest bubbles (including #3 Jardiance) and the top-left high-cost outlier', () => {
+    const points: BubblePoint[] = [
+      { id: 'd1', label: 'Eliquis (apixaban)', xValue: 4_000_000, yValue: 5_200, sizeValue: 20_000_000_000, xLabel: '4M', yLabel: '$5.2K', sizeLabel: '$20B', groupKey: 'p', groupLabel: 'P', color: '#1b5e43' },
+      { id: 'd2', label: 'Ozempic (semaglutide)', xValue: 2_200_000, yValue: 6_600, sizeValue: 14_500_000_000, xLabel: '2.2M', yLabel: '$6.6K', sizeLabel: '$14.5B', groupKey: 'p', groupLabel: 'P', color: '#1b5e43' },
+      { id: 'd3', label: 'Jardiance (empagliflozin)', xValue: 2_000_000, yValue: 5_800, sizeValue: 11_600_000_000, xLabel: '2M', yLabel: '$5.8K', sizeLabel: '$11.6B', groupKey: 'p', groupLabel: 'P', color: '#1b5e43' },
+      { id: 'd4', label: 'Xarelto (rivaroxaban)', xValue: 1_500_000, yValue: 5_100, sizeValue: 7_600_000_000, xLabel: '1.5M', yLabel: '$5.1K', sizeLabel: '$7.6B', groupKey: 'p', groupLabel: 'P', color: '#1b5e43' },
+      { id: 'd5', label: 'Trulicity (dulaglutide)', xValue: 1_100_000, yValue: 6_400, sizeValue: 7_000_000_000, xLabel: '1.1M', yLabel: '$6.4K', sizeLabel: '$7.0B', groupKey: 'p', groupLabel: 'P', color: '#1b5e43' },
+      { id: 'd6', label: 'Revlimid (lenalidomide)', xValue: 35_000, yValue: 165_000, sizeValue: 5_700_000_000, xLabel: '35K', yLabel: '$165K', sizeLabel: '$5.7B', groupKey: 'p', groupLabel: 'P', color: '#1b5e43' },
+      { id: 'd7', label: 'Vyndaqel (tafamidis)', xValue: 18_000, yValue: 230_000, sizeValue: 4_100_000_000, xLabel: '18K', yLabel: '$230K', sizeLabel: '$4.1B', groupKey: 'p', groupLabel: 'P', color: '#1b5e43' },
+    ];
+    const { plotted } = computeBubbleScatterLayout(points, 'count', 'usd');
+    const byId = new Map(plotted.map((p) => [p.pt.id, p]));
+    assert.equal(byId.get('d1')?.showLabel, true, 'Eliquis should be labeled');
+    assert.equal(byId.get('d3')?.showLabel, true, 'Jardiance (#3) should be labeled');
+    assert.equal(byId.get('d7')?.showLabel, true, 'Top-left outlier (Vyndaqel) should be labeled');
+  });
 });

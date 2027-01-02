@@ -55,7 +55,15 @@ export function DataTableCell({
   return (
     <>
       {/* Not a flex box: ClampedCell counts lines, and a flex box is one line however tall it is. Extra bottom padding prevents descender clipping (e.g. "y" in "company"). */}
-      <div className={colIdx === 0 ? 'font-medium leading-normal pb-0.5 text-ink' : 'leading-normal pb-0.5 text-ink-secondary'}>
+      <div
+        className={
+          colIdx === 0
+            ? 'font-medium leading-normal pb-0.5 text-ink'
+            : col.mono
+              ? 'font-medium leading-normal pb-0.5 text-ink'
+              : 'leading-normal pb-0.5 text-ink-secondary'
+        }
+      >
         {sourceLink ? (
           <CellSourceToggle
             link={sourceLink}

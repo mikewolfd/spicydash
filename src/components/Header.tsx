@@ -103,7 +103,7 @@ export function Header({
                 <a
                   key={app.id}
                   href={app.href}
-                  className="text-ink-muted hover:text-link hover:underline underline-offset-2 whitespace-nowrap font-medium"
+                  className="text-ink-muted no-underline hover:text-link hover:underline underline-offset-2 whitespace-nowrap font-medium"
                 >
                   {app.label}
                 </a>
@@ -275,7 +275,7 @@ export function Header({
               <a
                 key={app.id}
                 href={app.href}
-                className="inline-flex min-h-11 items-center font-medium text-link underline underline-offset-2"
+                className="inline-flex min-h-11 items-center font-medium text-ink-secondary no-underline hover:text-link hover:underline underline-offset-2"
               >
                 {SITE_NAME} {app.label}
               </a>

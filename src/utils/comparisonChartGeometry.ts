@@ -39,8 +39,7 @@ interface LabelBox {
   y2: number;
 }
 
-function estimateTextBox(cx: number, baselineY: number, text: string): LabelBox {
-  const charW = 7.4;
+function estimateTextBox(cx: number, baselineY: number, text: string, charW = 7.4): LabelBox {
   const w = Math.max(22, text.length * charW);
   const h = 14;
   return {
@@ -174,7 +173,7 @@ export function computeBarLineComboLayout(
   const { left, right } = computeAxes(chart, useRightAxis);
   const usdPerUnit = resolveUsdPerUnit(chart, Math.max(left.max, -left.min));
 
-  const width = chart.points.length <= 6 ? 680 : 840;
+  const width = chart.points.length <= 6 ? 740 : 840;
   const height = 340;
   const padL = 62;
   const padR = useRightAxis ? 60 : 28;
@@ -345,8 +344,8 @@ export function computeBarLineComboLayout(
       placedXBoxes.push(xBox);
     }
     if (item.cleanCallout) {
-      const cBox = estimateTextBox(item.cx, padT + plotH + 38, item.cleanCallout);
-      if (!placedCalloutBoxes.some((b) => boxesOverlap(b, cBox, 8))) {
+      const cBox = estimateTextBox(item.cx, padT + plotH + 38, item.cleanCallout, 6.6);
+      if (!placedCalloutBoxes.some((b) => boxesOverlap(b, cBox, 4))) {
         item.showCallout = true;
         placedCalloutBoxes.push(cBox);
       }

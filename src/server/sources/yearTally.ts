@@ -22,18 +22,27 @@ export interface YearBounds {
 }
 
 const DATE_TEXT_RE = /^(\d{4})(?:-(\d{2})-(\d{2}))?(?!\d)/;
+const FISCAL_YEAR_RE = /^FY\s*(\d{4})(?!\d)/i;
 
-/** A date cell as YYYY-MM-DD or, when it holds only a year, YYYY. Null when it holds neither. */
+/** A date cell as YYYY-MM-DD or, when it holds only a year or fiscal year (e.g. "FY2025"), YYYY. Null when it holds neither. */
 export function readSourceDate(value: unknown): string | null {
   if (value instanceof Date) {
     return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10);
   }
-  if (typeof value === 'number' || typeof value === 'bigint') {
+  if (typeof value === 'number') {
+    if (!Number.isInteger(value)) return null;
+    const text = String(value);
+    return /^\d{4}$/.test(text) ? text : null;
+  }
+  if (typeof value === 'bigint') {
     const text = String(value);
     return /^\d{4}$/.test(text) ? text : null;
   }
   if (typeof value !== 'string') return null;
-  const match = value.trim().match(DATE_TEXT_RE);
+  const trimmed = value.trim();
+  const fiscal = trimmed.match(FISCAL_YEAR_RE);
+  if (fiscal) return fiscal[1];
+  const match = trimmed.match(DATE_TEXT_RE);
   if (!match) return null;
   const [, year, month, day] = match;
   if (!month || !day) return year;

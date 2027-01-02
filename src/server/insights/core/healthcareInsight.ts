@@ -210,7 +210,7 @@ function buildHealthcareTables(params: {
   const tables: InsightDashboard['tables'] = [
     {
       id: 'cms-drug-manufacturers-live',
-      title: hasPartD ? `Top ${bubbleDrugs.length} Medicare Part D drugs by cost per patient (${combinedYear})` : `Medicaid drug spending in ${combinedYear}`,
+      title: hasPartD ? `Top ${bubbleDrugs.length} Medicare Part D drugs by total gross spending (${combinedYear})` : `Medicaid drug spending in ${combinedYear}`,
       subtitle: (hasPartD
         ? `Bubble plot shows the top ${bubbleDrugs.length} Medicare Part D drugs by total gross spending (${combinedYear}, before rebates). `
         : 'Part D spending is unknown. ') +

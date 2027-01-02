@@ -44,4 +44,25 @@ describe('ReportView & Turnstile container', () => {
     assert.ok(screen.getByRole('heading', { level: 1, name: 'Share a feature idea' }));
     assert.ok(screen.queryByRole('link', { name: 'Switch to idea form' }) === null);
   });
+
+  it('surfaces email and pre-filled GitHub issue fallbacks if Turnstile stalls past timeout (ss-mr04)', async () => {
+    const { render, screen, waitFor } = await import('@testing-library/react');
+    const { ReportForm } = await import('./ReportForm');
+    render(
+      <ReportForm
+        page="https://govdataatlas.com/#/dashboard/awards-and-leases"
+        idea={false}
+        botCheckTimeoutMs={25}
+      />
+    );
+    assert.ok(screen.getByRole('button', { name: 'Getting ready…' }));
+    await waitFor(() => {
+      assert.ok(screen.getByText(/Spam check could not start in this browser/i));
+    });
+    assert.ok(screen.queryByRole('button', { name: 'Getting ready…' }) === null);
+    const emailLink = screen.getByRole('link', { name: /Email corrections@govdataatlas\.com/i });
+    assert.match(emailLink.getAttribute('href') ?? '', /^mailto:corrections@govdataatlas\.com\?/);
+    const ghLink = screen.getByRole('link', { name: /Open a pre-filled GitHub issue/i });
+    assert.match(ghLink.getAttribute('href') ?? '', /^https:\/\/github\.com\/.*\/issues\/new\?/);
+  });
 });

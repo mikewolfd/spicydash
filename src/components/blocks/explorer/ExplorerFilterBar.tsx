@@ -215,7 +215,7 @@ export function ExplorerFilterBar({
         </ControlRow>
       </form>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary min-w-0">
         <span role="status" className="font-sans">
           {loading && !data
             ? 'Loading live records…'
@@ -230,7 +230,14 @@ export function ExplorerFilterBar({
                 })
               : ''}
         </span>
-        {data?.scopeNote && <StatusBadge tone="warn">{data.scopeNote}</StatusBadge>}
+        {data?.scopeNote && (
+          <StatusBadge
+            tone="warn"
+            className="whitespace-normal max-w-full text-left leading-snug"
+          >
+            {data.scopeNote}
+          </StatusBadge>
+        )}
       </div>
 
       {exportStatus && (

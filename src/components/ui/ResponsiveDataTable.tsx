@@ -196,7 +196,7 @@ export function ResponsiveDataTable<T>({
                         : ''
                   } ${
                     col.mono
-                      ? 'font-mono text-xs tabular-nums whitespace-nowrap civic-id-wrap'
+                      ? 'font-mono text-xs tabular-nums whitespace-nowrap civic-id-wrap text-ink'
                       : 'font-sans text-sm text-ink'
                   }`}
                 >

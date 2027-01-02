@@ -103,13 +103,18 @@ describe('tables on a record page', () => {
     assert.ok(screen.getByRole('button', { name: 'Download loaded rows for Regulatory reviews as CSV' }));
   });
 
-  it('states loaded and total rows on a collapsed table', async () => {
+  it('states loaded and total rows on a collapsed table and avoids Show 0 rows when no preview rows are loaded', async () => {
     const { DossierEvidenceTable } = await import('./DossierEvidenceTable');
-    const { screen } = await renderNode(
+    const { screen, rerender } = await renderNode(
       <DossierEvidenceTable tbl={reviews(100, 163)} defaultCollapsed />
     );
     assert.ok(screen.getByText('100 of 163 rows loaded'));
     assert.ok(screen.getByRole('button', { name: 'Show 100 rows of Regulatory reviews' }));
+
+    rerender(<DossierEvidenceTable tbl={reviews(0, 454)} defaultCollapsed />);
+    assert.ok(screen.getByText(/454 records on file — individual rows are not loaded in this preview/));
+    assert.ok(screen.getByRole('button', { name: 'Show details of Regulatory reviews' }));
+    assert.ok(screen.queryByText(/Show 0 rows/i) === null);
   });
 
   it('moves focus to the table that opens, then to the first row that is added', async () => {
@@ -214,6 +219,78 @@ describe('header, history and tiles', () => {
     assert.doesNotMatch(container.textContent ?? '', /Verify & Cite/);
     rerender(<DossierSources dossier={{ ...dossier, graphNodeId: 'org:example' }} />);
     assert.match(container.textContent ?? '', /Verify & Cite/);
+  });
+
+  it('derives corporate citation source attribution dynamically from present sections instead of hardcoding Medicare or SAM.gov (ss-mr04)', async () => {
+    const { citedSourceOfDossier } = await import('../../utils/citation');
+    const eliLillyLike: LiveArchetypeDossier = {
+      ...COMPANY,
+      archetype: 'corporate-family',
+      servingTable: 'spicyentities.projected_relationships',
+      identifiers: [{ label: 'SEC CIK', value: '0000059478', system: 'sec_cik' }],
+      tables: [
+        { id: 't1', title: 'SEC filings', subtitle: '', sourceTable: 'sec_filings', columns: [], rows: [{ id: '1', cells: {} }] },
+        { id: 't2', title: 'Lobbying', subtitle: '', sourceTable: 'lobbying_quarterly_profiles', columns: [], rows: [{ id: '2', cells: {} }] },
+        { id: 't3', title: 'OIRA meetings', subtitle: '', sourceTable: 'oira_meetings', columns: [], rows: [{ id: '3', cells: {} }] },
+      ],
+      ddkTables: [
+        { tableName: 'spicyentities.projected_relationships', plainRole: 'Graph', filterHint: '' },
+        { tableName: 'fec_contribution_profiles', plainRole: 'FEC', filterHint: '' },
+      ],
+      relationships: [],
+    };
+    const cited = citedSourceOfDossier(eliLillyLike);
+    assert.ok(cited);
+    assert.match(cited.publisher, /SEC/);
+    assert.match(cited.publisher, /Senate LDA/);
+    assert.match(cited.publisher, /OIRA/);
+    assert.match(cited.publisher, /FEC/);
+    assert.doesNotMatch(cited.publisher, /Medicare|SAM\.gov/);
+
+    const bareCorporate = citedSourceOfDossier({
+      ...COMPANY,
+      archetype: 'corporate-family',
+      servingTable: 'spicyentities.projected_relationships',
+      identifiers: [],
+      tables: [],
+      ddkTables: [{ tableName: 'spicyentities.projected_relationships', plainRole: 'Graph', filterHint: '' }],
+      relationships: [],
+    });
+    assert.equal(bareCorporate?.publisher, 'Public federal records, matched by GovData Atlas');
+  });
+
+  it('places CRS PDF and Congress.gov CTAs above the summary and clamps long summaries behind a toggle (ss-tdmy)', async () => {
+    const { DossierLead } = await import('./DossierLead');
+    const longSummary = [
+      'First paragraph explaining the statutory framework in detail. '.repeat(6).trim(),
+      'Second paragraph analyzing agency rulemaking procedures. '.repeat(6).trim(),
+      'Third paragraph covering recent congressional oversight and funding options.',
+    ].join('\n\n');
+    const crsDossier: LiveArchetypeDossier = {
+      ...COMPANY,
+      archetype: 'crs-report',
+      key: 'R47682',
+      title: 'Example CRS Report',
+      plainSummary: longSummary,
+      inConnectionGraph: false,
+      externalLinks: [
+        { label: 'Download official CRS PDF', url: 'https://www.congress.gov/crs.pdf', primary: true },
+        { label: 'Read on Congress.gov', url: 'https://www.congress.gov/crs-product/R47682' },
+      ],
+    };
+    const { container, fireEvent, screen } = await renderNode(
+      <DossierLead archetype="crs-report" dossier={crsDossier} />
+    );
+    const pdfLink = screen.getByRole('link', { name: /Download official CRS PDF/ });
+    const summaryBlock = container.querySelector('[data-lead-insight="true"]');
+    assert.ok(summaryBlock);
+    assert.ok(
+      Boolean(pdfLink.compareDocumentPosition(summaryBlock) & Node.DOCUMENT_POSITION_FOLLOWING),
+      'CRS PDF CTA must appear above the summary text'
+    );
+    assert.ok(screen.queryByText(/Third paragraph covering/) === null);
+    fireEvent.click(screen.getByRole('button', { name: 'Read full summary' }));
+    assert.ok(screen.getByText(/Third paragraph covering/));
   });
 
   it('says what day the data is from, unless a banner gives the date of saved data', async () => {

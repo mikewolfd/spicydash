@@ -21,7 +21,7 @@ const VOTES: Record<number, string | undefined> = {
 };
 
 const OPINIONS: Record<number, string | undefined> = {
-  1: 'No',
+  1: 'Joined',
   2: 'Yes',
   3: 'Yes, with another justice',
 };
@@ -30,7 +30,7 @@ function describeOpinionRole(row: RawDossierRow, soleMajorityWriter: boolean): s
   const vote = asOptionalNumber(row.vote);
   if (vote === null) return '—';
   const opinion = asOptionalNumber(row.opinion) ?? 0;
-  if (opinion !== 2 && opinion !== 3) return OPINIONS[opinion] ?? NOT_REPORTED;
+  if (opinion !== 2 && opinion !== 3) return OPINIONS[opinion] ?? '—';
   const joint = opinion === 3 ? ' (with another justice)' : '';
   const majority = asOptionalNumber(row.majority);
   if (vote === 2 || vote === 6 || vote === 7 || majority === 1) return `Dissenting opinion${joint}`;

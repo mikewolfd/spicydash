@@ -227,9 +227,9 @@ function parseWrittenBillKey(raw: string): Pick<ParsedStructuredQuery, 'congress
 }
 
 const billTypeCode = (written: string) => written.toLowerCase().replace(/[^a-z]/g, '') as BillChamberCode;
-/** Section with optional "§" and subsections, e.g. "42 USC § 1395(a)". */
+/** Section with optional "§"/"sec.", appendix, and subsections, e.g. "5 U.S.C. 702", "42 USC § 1395(a)". */
 const USC_PATTERN =
-  /^(\d{1,2})\s*U\.?\s*S\.?\s*C\.?\s*(?:§+\s*)?(\d[\dA-Za-z.-]*)((?:\([0-9A-Za-z]+\))*)$/i;
+  /^(\d{1,2})(a?)(?:-|\s*)U\.?\s*S\.?\s*C\.?(?:-|\s*)(app(?:endix)?\.?\s*)?(?:(?:§+|sec(?:tions?|\.)?)\s*)?0*(\d[\dA-Za-z.-]*)((?:\([0-9A-Za-z]+\))*)(?:,?\s*et\s+seq\.?)?$/i;
 const CFR_PATTERN =
   /^(\d{1,2})\s*C\.?\s*F\.?\s*R\.?(?:\s*(?:§+\s*|parts?\s+)?(\d[\dA-Za-z.-]*(?:\([0-9A-Za-z]+\))*))?$/i;
 
@@ -288,8 +288,18 @@ export function parseStructuredQuery(rawQuery: string): ParsedStructuredQuery {
   // Section letters keep their case: 42 U.S.C. 1396a and 1396A are different sections.
   const usc = raw.match(USC_PATTERN);
   if (usc) {
-    const [, uscTitle, uscSection, subsections] = usc;
-    return { raw, normalized, kind: 'usc', canonical: `${uscTitle} U.S.C. ${uscSection}${subsections}`, uscTitle, uscSection, ...(defined ? { definedType: defined.archetype, definedKey: defined.key } : {}) };
+    const [, rawTitle, inAppendix, appendix, uscSection, subsections] = usc;
+    const uscTitle = rawTitle.replace(/^0+/, '') || rawTitle;
+    const appLabel = inAppendix || appendix ? ' App.' : '';
+    return {
+      raw,
+      normalized,
+      kind: 'usc',
+      canonical: `${uscTitle} U.S.C.${appLabel} ${uscSection}${subsections}`,
+      uscTitle,
+      uscSection,
+      ...(defined ? { definedType: defined.archetype, definedKey: defined.key } : {}),
+    };
   }
   if (/^[A-Z]{2,6}(-[A-Z0-9]{1,8}){0,3}-\d{4}-\d{3,6}$/.test(upper)) {
     return { raw, normalized, kind: 'docket', canonical: upper };
@@ -330,7 +340,8 @@ export interface OrFallbackPlan {
 }
 
 const EMBEDDED_CFR_RE = /\b(\d{1,2})\s*C\.?\s*F\.?\s*R\.?\s*(?:§+\s*|parts?\s+)?(\d[\dA-Za-z.-]*)/gi;
-const EMBEDDED_USC_RE = /\b(\d{1,2})\s*U\.?\s*S\.?\s*C\.?\s*(?:§+\s*)?(\d[\dA-Za-z.-]*)/gi;
+const EMBEDDED_USC_RE =
+  /\b(\d{1,2})(a?)(?:-|\s*)U\.?\s*S\.?\s*C\.?(?:-|\s*)(app(?:endix)?\.?\s*)?(?:(?:§+|sec(?:tions?|\.)?)\s*)?0*(\d[\dA-Za-z.-]*)/gi;
 const EMBEDDED_RIN_RE = /\b(\d{4}-[A-Z]{2}\d{2})\b/gi;
 const EMBEDDED_TD_RE = /\bT\.?\s*D\.?\s*(\d{4,5})\b/gi;
 const EMBEDDED_CMS_CODE_RE = /\b(CMS-\d{4}-[A-Z0-9]+)\b/gi;
@@ -360,7 +371,11 @@ function collectMatches(raw: string, re: RegExp, format: (m: RegExpExecArray) =>
 export function extractEmbeddedCitations(rawQuery: string): EmbeddedCitations {
   const raw = rawQuery.trim();
   const cfrs = collectMatches(raw, EMBEDDED_CFR_RE, (m) => `${m[1]} CFR ${m[2]}`);
-  const uscs = collectMatches(raw, EMBEDDED_USC_RE, (m) => `${m[1]} U.S.C. ${m[2]}`);
+  const uscs = collectMatches(
+    raw,
+    EMBEDDED_USC_RE,
+    (m) => `${m[1].replace(/^0+/, '') || m[1]} U.S.C.${m[2] || m[3] ? ' App.' : ''} ${m[4]}`
+  );
   const rins = collectMatches(raw, EMBEDDED_RIN_RE, (m) => m[1].toUpperCase());
   const tds = collectMatches(raw, EMBEDDED_TD_RE, (m) => `TD ${m[1]}`);
   const cmsCodes = collectMatches(raw, EMBEDDED_CMS_CODE_RE, (m) => m[1].toUpperCase());

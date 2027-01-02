@@ -21,8 +21,9 @@ export interface UscCrossLinksResult {
 const ALLOWED_KINDS = new Set<UscCrossLinkKind>(['crs-report', 'bill-diff', 'cfr-part']);
 
 /**
- * Keeps only CRS reports, bills, and CFR parts that explicitly reference the requested
- * U.S. Code title/section number (blocking partial matches like `199` for `199A` or `1260` for `12601`).
+ * Keeps only CRS reports, bills, and CFR parts that explicitly cite BOTH the requested
+ * U.S. Code Title AND Section (canonical `5-usc-702`, `5 U.S.C. 702`, `5 U.S.C. § 702`,
+ * or `Title 5 ... Section 702`), never falling back to bare section numbers like "Section 702".
  */
 export function filterUscCrossLinks(
   uscKey: string,
@@ -33,19 +34,20 @@ export function filterUscCrossLinks(
   const parsed = uscKey.trim().match(/^(\d{1,2})(a?)-usc-(.+)$/i);
   if (!parsed) return empty;
   const [, title, appendix, section] = parsed;
+  const escapedTitle = escapeRegExp(title);
   const escapedSection = escapeRegExp(section);
+  const canonicalKeyPattern = new RegExp(
+    `(?<![A-Za-z0-9-])${escapedTitle}${appendix ? 'a' : ''}-usc-${escapedSection}(?![A-Za-z0-9])`,
+    'i'
+  );
   const titleSectionPattern = new RegExp(
-    `\\b${escapeRegExp(title)}\\s+U\\.?\\s*S\\.?\\s*C\\.?${appendix ? '\\s*App\\.?' : ''}\\s*(?:§+\\s*)?${escapedSection}(?![A-Za-z0-9])`,
+    `\\b${escapedTitle}\\s*U\\.?\\s*S\\.?\\s*C\\.?${appendix ? '\\s*App\\.?' : ''}\\s*(?:(?:§+|sec(?:tions?|\\.)?)\\s*)?${escapedSection}(?![A-Za-z0-9])`,
     'i'
   );
-  const sectionClausePattern = new RegExp(
-    `(?:§+|\\bsec(?:tions?|\\.)?)\\s*${escapedSection}(?![A-Za-z0-9])`,
+  const spelledTitleSectionPattern = new RegExp(
+    `\\btitle\\s+${escapedTitle}${appendix ? '\\s+app(?:endix)?\\.?' : ''}\\b[^\\n.;]{0,36}(?:§+|\\bsec(?:tions?|\\.)?)\\s*${escapedSection}(?![A-Za-z0-9])`,
     'i'
   );
-  const hasDistinctAlphanumeric = /[A-Za-z]/.test(section) && /\d/.test(section);
-  const distinctTokenPattern = hasDistinctAlphanumeric
-    ? new RegExp(`(?<![A-Za-z0-9-])${escapedSection}(?![A-Za-z0-9-])`, 'i')
-    : null;
 
   const seen = new Set<string>();
   const add = (bucket: UscCrossLinkItem[], match: LiveSearchMatch) => {
@@ -66,11 +68,12 @@ export function filterUscCrossLinks(
 
   for (const match of matches) {
     if (!ALLOWED_KINDS.has(match.archetype as UscCrossLinkKind)) continue;
-    const haystack = [match.title, match.subtitle].join(' ');
+    const excerpt = (match as { excerpt?: string }).excerpt ?? '';
+    const haystack = [match.title, match.subtitle, excerpt].filter(Boolean).join(' ');
     const explicit =
+      canonicalKeyPattern.test(haystack) ||
       titleSectionPattern.test(haystack) ||
-      sectionClausePattern.test(haystack) ||
-      (distinctTokenPattern !== null && distinctTokenPattern.test(haystack));
+      spelledTitleSectionPattern.test(haystack);
     if (!explicit) continue;
     if (match.archetype === 'crs-report') add(empty.crsReports, match);
     else if (match.archetype === 'bill-diff') add(empty.bills, match);

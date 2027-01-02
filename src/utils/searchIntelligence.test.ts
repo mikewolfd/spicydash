@@ -327,14 +327,21 @@ test('a lawmaker ID that starts with S is not read as a Senate bill', () => {
   assert.equal(parseStructuredQuery('S 148').kind, 'bill_number');
 });
 
-test('U.S. Code sections keep their letter case and accept section signs and subsections', () => {
+test('U.S. Code sections keep their letter case and accept single-digit titles, optional section signs, appendix, and subsections', () => {
   const section = (q: string) => {
-    const { kind, uscTitle, uscSection } = parseStructuredQuery(q);
-    return [kind, uscTitle, uscSection];
+    const { kind, uscTitle, uscSection, definedKey } = parseStructuredQuery(q);
+    return [kind, uscTitle, uscSection, definedKey];
   };
-  assert.deepEqual(section('42 U.S.C. 1396a'), ['usc', '42', '1396a']);
-  assert.deepEqual(section('42 USC 1395(a)'), ['usc', '42', '1395']);
-  assert.deepEqual(section('42 USC § 1395ww(d)(5)'), ['usc', '42', '1395ww']);
+  assert.deepEqual(section('5 U.S.C. 702'), ['usc', '5', '702', '5-usc-702']);
+  assert.deepEqual(section('5 U.S.C. § 702'), ['usc', '5', '702', '5-usc-702']);
+  assert.deepEqual(section('2 U.S.C. 192'), ['usc', '2', '192', '2-usc-192']);
+  assert.deepEqual(section('8 U.S.C. 1182'), ['usc', '8', '1182', '8-usc-1182']);
+  assert.deepEqual(section('34 U.S.C. 12601'), ['usc', '34', '12601', '34-usc-12601']);
+  assert.deepEqual(section('5 U.S.C. sec. 702'), ['usc', '5', '702', '5-usc-702']);
+  assert.deepEqual(section('5 U.S.C. App. 3'), ['usc', '5', '3', '5a-usc-3']);
+  assert.deepEqual(section('42 U.S.C. 1396a'), ['usc', '42', '1396a', '42-usc-1396a']);
+  assert.deepEqual(section('42 USC 1395(a)'), ['usc', '42', '1395', '42-usc-1395']);
+  assert.deepEqual(section('42 USC § 1395ww(d)(5)'), ['usc', '42', '1395ww', '42-usc-1395ww']);
   assert.equal(parseStructuredQuery('40 CFR § 60.5').canonical, '40-cfr-60');
 });
 

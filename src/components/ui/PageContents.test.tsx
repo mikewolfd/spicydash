@@ -111,9 +111,12 @@ describe('PageContents', () => {
     assert.ok(toggle.parentElement?.className.includes('hidden md:flex'), 'floating FAB must stay hidden on mobile');
   });
 
-  it('groups overflow sections into a More dropdown to keep desktop On this page single-line', async () => {
+  it('groups overflow sections into a More dropdown and keeps short desktop labels unclipped (ss-tdmy)', async () => {
     const { fireEvent, render, screen } = await import('@testing-library/react');
-    render(<Page titles={['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']} />);
+    render(<Page titles={['Overview', 'How each justice voted', 'Three', 'Four', 'Five', 'Six', 'Seven']} />);
+    const shortBtn = screen.getByRole('button', { name: 'How each justice voted' });
+    assert.match(shortBtn.className, /\bshrink-0\b/);
+    assert.doesNotMatch(shortBtn.querySelector('span')?.className ?? '', /\btruncate\b/);
     const moreBtn = screen.getByRole('button', { name: 'More (3)' });
     fireEvent.click(moreBtn);
     assert.ok(screen.getByRole('button', { name: 'Five' }));

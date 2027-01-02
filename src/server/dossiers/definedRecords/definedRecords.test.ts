@@ -217,7 +217,7 @@ describe('pages that come from a definition', () => {
     assert.deepEqual(votes.keysOf?.({ documents: [{ nomination_id: '119-pn-1' }, { nomination_id: '119-pn-2' }] })?.filter(Boolean), ['119-pn-1', '119-pn-2']);
   });
 
-  it('reads live Parquet formats structs on CRS reports for PDF links and cleaned summaries', () => {
+  it('reads live Parquet formats structs on CRS reports for primary PDF links, Congress.gov CTA, and paragraph summaries', () => {
     const page = pageOf('crs-report', 'R47682', {
       report_id: 'R47682',
       title: 'Medicare Drug Price Negotiation',
@@ -226,14 +226,16 @@ describe('pages that come from a definition', () => {
       published_date: '2025-05-01',
       update_date: '2025-05-02',
       version: 9,
-      summary: '<p>Congress created the <b>negotiation</b> program.</p>',
+      summary: '<p>Congress created the <b>negotiation</b> program.</p><p>CMS selected ten drugs.</p>',
       formats: [
         { format: 'PDF', url: 'https://www.congress.gov/crs_external_products/R/PDF/R47682/R47682.9.pdf' },
         { format: 'HTML', url: 'https://www.congress.gov/crs_external_products/R/HTML/R47682.html' },
       ],
     });
-    assert.equal(page.plainSummary, 'Congress created the negotiation program.');
+    assert.equal(page.plainSummary, 'Congress created the negotiation program.\n\nCMS selected ten drugs.');
     assert.equal(page.externalLinks?.[0]?.label, 'Download official CRS PDF');
+    assert.equal(page.externalLinks?.[0]?.primary, true);
+    assert.equal(page.externalLinks?.[1]?.label, 'Read on Congress.gov');
     assert.equal(
       page.externalLinks?.[0]?.url,
       'https://www.congress.gov/crs_external_products/R/PDF/R47682/R47682.9.pdf'

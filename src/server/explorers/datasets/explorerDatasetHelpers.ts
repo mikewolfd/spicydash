@@ -21,14 +21,22 @@ export function sortKeyOrEmpty(value: unknown): number | '' {
   return asOptionalNumber(value) ?? '';
 }
 
-/** Filter options for years, periods or other ordered labels: newest (highest) first, none dropped. */
+const CHRONO_MISSING_RE = /^(?:—|-+|not reported|unknown|undated)$/i;
+
+/** Filter options for years, decades, Congresses, or other ordered labels: newest (highest) first, none dropped. */
 export function newestFirstFilterOptions(values: string[]): DashboardExplorerFilterOption[] {
   const counts = new Map<string, number>();
-  for (const value of values) {
+  for (const raw of values) {
+    const value = raw.trim();
     if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
   }
   return Array.from(counts.entries())
-    .sort((a, b) => b[0].localeCompare(a[0], 'en-US', { numeric: true }))
+    .sort((a, b) => {
+      const aMissing = CHRONO_MISSING_RE.test(a[0]);
+      const bMissing = CHRONO_MISSING_RE.test(b[0]);
+      if (aMissing !== bMissing) return aMissing ? 1 : -1;
+      return b[0].localeCompare(a[0], 'en-US', { numeric: true });
+    })
     .map(([value, count]) => ({ value, label: `${value} (${count.toLocaleString('en-US')})`, count }));
 }
 

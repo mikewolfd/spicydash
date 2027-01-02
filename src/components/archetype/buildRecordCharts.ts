@@ -51,7 +51,7 @@ const MAX_BARS = 6;
 
 const YES_COLOR = 'var(--color-chart-3)';
 const NO_COLOR = 'var(--color-chart-2)';
-const FOR_COLOR = 'var(--color-chart-3)';
+const FOR_COLOR = 'var(--color-chart-2)';
 const AGAINST_COLOR = 'var(--color-chart-4)';
 const NEUTRAL_COLOR = 'var(--color-chart-axis)';
 
@@ -400,18 +400,32 @@ function buildCountChart(
   };
 }
 
+function parseReviewDaysCell(raw: string | undefined): { days: number; isOpen: boolean } | null {
+  const match = (raw ?? '').trim().match(/^(\d[\d,]*)(?:\s*\((open)\))?/i);
+  if (!match) return null;
+  const days = Number(match[1].replace(/,/g, ''));
+  if (!Number.isFinite(days)) return null;
+  return { days, isOpen: Boolean(match[2]) };
+}
+
 function buildReviewLengthChart(dossier: LiveArchetypeDossier): RecordChart | null {
   const tbl = findFilledTable(dossier, 'rule-oira-reviews');
   if (!tbl) return null;
   const bars = tbl.rows
-    .filter((r) => /^\d/.test(r.cells.days ?? ''))
-    .slice(0, MAX_BARS)
-    .map((r) => ({
-      id: r.id,
-      label: `${r.cells.stage}, received ${spellOutDates(r.cells.received)}`,
-      value: readCell(r, 'days'),
-      valueLabel: describeCount(readCell(r, 'days'), 'day'),
-    }));
+    .flatMap((r) => {
+      const parsed = parseReviewDaysCell(r.cells.days);
+      if (!parsed) return [];
+      const baseLabel = describeCount(parsed.days, 'day');
+      return [
+        {
+          id: r.id,
+          label: `${r.cells.stage}, received ${spellOutDates(r.cells.received)}`,
+          value: parsed.days,
+          valueLabel: parsed.isOpen ? `${baseLabel} (open)` : baseLabel,
+        },
+      ];
+    })
+    .slice(0, MAX_BARS);
   if (bars.length < 2) return null;
   const longest = bars.reduce((a, b) => (b.value > a.value ? b : a));
   return {
