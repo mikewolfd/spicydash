@@ -11,6 +11,7 @@ const originalFetch = globalThis.fetch;
 describe('DdkEtlDrawer', () => {
   beforeEach(() => {
     installTestDom();
+    window.localStorage?.clear();
   });
 
   afterEach(async () => {
@@ -18,6 +19,76 @@ describe('DdkEtlDrawer', () => {
     const { cleanup } = await import('@testing-library/react');
     cleanup();
     uninstallTestDom();
+  });
+
+  it('opens directly on code tab, updates copy label dynamically, remembers code choice, and deep-links catalog URL', async () => {
+    const { render, fireEvent, screen } = await import('@testing-library/react');
+    const { DdkEtlDrawer } = await import('./DdkEtlDrawer');
+
+    const { unmount } = render(
+      <DdkEtlDrawer
+        title="Part D Drugs"
+        tables={[
+          {
+            tableName: 'cms_part_d_drug_spending',
+            plainRole: 'Medicare Part D spending',
+            filterHint: '',
+          },
+        ]}
+        liveDdkIndex={{
+          releaseId: 'rel-1',
+          releaseShortId: 'rel-1',
+          tableCount: 423,
+          totalRows: 1000,
+          totalFiles: 10,
+          byTableName: {},
+        }}
+        federationGraph={{
+          releaseId: 'fed-1',
+          releaseShortId: 'fed-1',
+          schemaVersion: 'ddk-federation-v1',
+          graphUrl: 'https://data.govdataatlas.com/graph.json',
+          catalogs: Array.from({ length: 6 }, (_, i) => ({
+            id: `cat-${i}`,
+            title: `Catalog ${i}`,
+            url: '',
+            nodeCount: 96,
+            crossCatalogBridgeCount: 1,
+          })),
+          nodes: [],
+          edges: [],
+          nodeCount: 578,
+          edgeCount: 1025,
+          crossCatalogBridgeCount: 12,
+        }}
+        liveCatalogGraph={null}
+        onClose={() => undefined}
+      />
+    );
+
+    assert.ok(screen.getByText(/423 core federal-records tables · 578 total across 6 connected catalogs/));
+    assert.ok(screen.getByRole('button', { name: 'Copy SQL' }));
+    const link = screen.getByRole('link', { name: /Open data catalog/i });
+    assert.equal(
+      link.getAttribute('href'),
+      'https://catalog.govdataatlas.com/dataset?catalog=spicygov&dataset=cms-part-d-drug-spending'
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'R' }));
+    assert.ok(screen.getByRole('button', { name: 'Copy R' }));
+    unmount();
+
+    // Re-opening remembers the user's R choice.
+    render(
+      <DdkEtlDrawer
+        title="Part D Drugs"
+        tables={[{ tableName: 'cms_part_d_drug_spending', plainRole: 'Medicare Part D', filterHint: '' }]}
+        liveDdkIndex={null}
+        liveCatalogGraph={null}
+        onClose={() => undefined}
+      />
+    );
+    assert.ok(screen.getByRole('button', { name: 'Copy R' }));
   });
 
   it('renders a distinct preview failure alert with Retry and recovers when retry succeeds', async () => {
@@ -59,6 +130,7 @@ describe('DdkEtlDrawer', () => {
       />
     );
 
+    fireEvent.click(screen.getByRole('button', { name: 'Preview and CSV' }));
     const alert = await screen.findByRole('alert');
     assert.match(alert.textContent ?? '', /Could not load live row preview/);
     assert.ok(
@@ -115,7 +187,7 @@ describe('DdkEtlDrawer', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'DuckDB SQL' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Copy query' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy SQL' }));
 
     await waitFor(() => {
       assert.equal(screen.getByRole('button', { name: 'Copy failed' }).textContent, 'Copy failed');

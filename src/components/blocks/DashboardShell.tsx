@@ -21,6 +21,7 @@ export interface DashboardShellProps {
   subtitle: string;
   onOpenCatalogDrawer: () => void;
   onExploreTab?: (tab: string) => void;
+  onStatNavigate?: (targetSectionId: string) => boolean;
   csvLabel?: string;
   onExportCsv?: () => void;
   csvSaved?: boolean;
@@ -55,6 +56,7 @@ export function DashboardShell({
   subtitle,
   onOpenCatalogDrawer,
   onExploreTab,
+  onStatNavigate,
   onExportCsv,
   csvLabel = 'Download key figures',
   csvSaved = false,
@@ -165,6 +167,7 @@ export function DashboardShell({
         stats={stats}
         defaultSourceTable={defaultSourceTable}
         dataAsOfLabel={dataAsOfLabel}
+        onStatNavigate={onStatNavigate}
       />
 
       <PageContents />
@@ -241,10 +244,12 @@ function DashboardKeyFiguresStrip({
   stats,
   defaultSourceTable,
   dataAsOfLabel,
+  onStatNavigate,
 }: {
   stats: KeyStat[];
   defaultSourceTable?: string;
   dataAsOfLabel?: string;
+  onStatNavigate?: (targetSectionId: string) => boolean;
 }) {
   if (stats.length === 0) return null;
   return (
@@ -268,6 +273,7 @@ function DashboardKeyFiguresStrip({
                 ? (e) => {
                     if (!isPlainLeftClick(e)) return;
                     e.preventDefault();
+                    if (onStatNavigate?.(stat.targetSectionId!)) return;
                     jumpToSectionById(stat.targetSectionId!);
                   }
                 : undefined

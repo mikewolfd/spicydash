@@ -1,5 +1,4 @@
 import { GitBranch, Link2, X } from 'lucide-react';
-import { SITE_NAME } from '../data/siteName';
 import { useDdkDrawerState } from '../hooks/useDdkDrawerState';
 import type { DdkTableRef } from '../types/navigation';
 import type {
@@ -8,7 +7,8 @@ import type {
   LiveDdkIndex,
   PrecomputedTrail,
 } from '../types/catalog';
-import { DDK_CATALOG_WEB_URL } from '../utils/ddkBridge';
+import { formatCatalogCounts } from '../utils/catalogCounts';
+import type { DrawerChartSql } from '../utils/drawerSnippetBuilder';
 import { DrawerCatalogLinksBar } from './drawer/DrawerCatalogLinksBar';
 import { DrawerOutputPanel } from './drawer/DrawerOutputPanel';
 import { DrawerTablesAndJoinsPanel } from './drawer/DrawerTablesAndJoinsPanel';
@@ -23,6 +23,7 @@ interface DdkEtlDrawerProps {
   tables: DdkTableRef[];
   initialTableName?: string;
   initialTrailId?: string;
+  chartSql?: DrawerChartSql | null;
   precomputedTrails?: PrecomputedTrail[];
   liveDdkIndex: LiveDdkIndex | null;
   liveCatalogGraph: LiveCatalogGraph | null;
@@ -38,6 +39,7 @@ export function DdkEtlDrawer({
   tables,
   initialTableName,
   initialTrailId,
+  chartSql = null,
   precomputedTrails = [],
   liveDdkIndex,
   liveCatalogGraph,
@@ -52,6 +54,7 @@ export function DdkEtlDrawer({
     tables,
     initialTableName,
     initialTrailId,
+    chartSql,
     precomputedTrails,
     liveDdkIndex,
     liveCatalogGraph,
@@ -71,11 +74,7 @@ export function DdkEtlDrawer({
               <TitleText text={title} />
             </h2>
             <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
-              {federationGraph
-                ? `${federationGraph.catalogs.length} connected catalogs · ${federationGraph.nodeCount.toLocaleString('en-US')} tables · ${federationGraph.edgeCount.toLocaleString('en-US')} links between tables`
-                : liveDdkIndex
-                  ? `${SITE_NAME} catalog · ${liveDdkIndex.tableCount.toLocaleString('en-US')} tables`
-                  : 'Public data files behind this page'}
+              {formatCatalogCounts({ liveDdkIndex, federationGraph })}
               {!federationGraph && (catalogGraphLoading || federationLoading)
                 ? ' · Loading related tables…'
                 : ''}
@@ -217,7 +216,7 @@ export function DdkEtlDrawer({
               : 'Explore every table in the public data catalog.'}
           </span>
           <ExternalLink
-            href={DDK_CATALOG_WEB_URL}
+            href={state.catalogDatasetUrl}
             variant="secondary"
             label="Open data catalog"
           />

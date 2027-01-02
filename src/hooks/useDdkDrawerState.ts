@@ -13,10 +13,13 @@ import {
   findRelationshipsForTable,
 } from '../utils/ddkBridge';
 import {
+  buildCatalogDatasetUrl,
   buildDrawerSnippets,
   buildUnifiedDrawerJoins,
   resolveDrawerCatalogMeta,
   resolveDrawerTabState,
+  type DrawerChartSql,
+  type DrawerCodeTabId,
   type DrawerToolTabId,
 } from '../utils/drawerSnippetBuilder';
 import {
@@ -35,10 +38,38 @@ export interface UseDdkDrawerStateOptions {
   tables: DdkTableRef[];
   initialTableName?: string;
   initialTrailId?: string;
+  chartSql?: DrawerChartSql | null;
   precomputedTrails: PrecomputedTrail[];
   liveDdkIndex: LiveDdkIndex | null;
   liveCatalogGraph: LiveCatalogGraph | null;
   federationGraph: FederationGraphPayload | null;
+}
+
+const CODE_TAB_STORAGE_KEY = 'gda.drawer.codeTab';
+const CODE_TABS: ReadonlySet<string> = new Set<DrawerCodeTabId>([
+  'duckdb',
+  'python',
+  'r',
+  'cli',
+]);
+
+function readPreferredCodeTab(): DrawerCodeTabId {
+  try {
+    const saved = window.localStorage?.getItem(CODE_TAB_STORAGE_KEY);
+    if (saved && CODE_TABS.has(saved)) return saved as DrawerCodeTabId;
+  } catch {
+    // Expected: storage can be blocked in private contexts.
+  }
+  return 'duckdb';
+}
+
+function savePreferredCodeTab(tab: DrawerToolTabId): void {
+  if (!CODE_TABS.has(tab)) return;
+  try {
+    window.localStorage?.setItem(CODE_TAB_STORAGE_KEY, tab);
+  } catch {
+    // Expected: storage can be blocked in private contexts.
+  }
 }
 
 /** The first rows of `tableName`; loads nothing while it is empty. */
@@ -87,6 +118,7 @@ export function useDdkDrawerState({
   tables,
   initialTableName,
   initialTrailId,
+  chartSql = null,
   precomputedTrails,
   liveDdkIndex,
   liveCatalogGraph,
@@ -121,6 +153,10 @@ export function useDdkDrawerState({
   const initialMode: DrawerQueryMode =
     initialTrailId && precomputedTrails.length > 0 ? 'trails' : 'single';
 
+  const defaultToolTab: DrawerToolTab = chartSql?.sql?.trim()
+    ? 'chart'
+    : readPreferredCodeTab();
+
   // Tables and guides can finish loading after the drawer opens. Their defaults
   // apply only until the reader makes a choice.
   const readerChoseRef = useRef(false);
@@ -129,11 +165,9 @@ export function useDdkDrawerState({
   const [selectedJoinId, setSelectedJoinId] = useState('');
   const [selectedTrailId, setSelectedTrailId] = useState(defaultTrailId);
   const [selectedRecipeId, setSelectedRecipeId] = useState('');
-  const [toolTab, setToolTab] = useState<DrawerToolTab>(
-    initialMode === 'single' ? 'preview' : 'duckdb'
-  );
+  const [toolTab, setToolTab] = useState<DrawerToolTab>(defaultToolTab);
   const [copyError, setCopyError] = useState(false);
-  const recordKey = [title, initialTableName ?? '', initialTrailId ?? ''].join('|');
+  const recordKey = [title, initialTableName ?? '', initialTrailId ?? '', chartSql?.title ?? ''].join('|');
   const appliedRecordKeyRef = useRef(recordKey);
   useEffect(() => {
     if (appliedRecordKeyRef.current !== recordKey) {
@@ -145,9 +179,9 @@ export function useDdkDrawerState({
     setSelectedTrailId(defaultTrailId);
     setSelectedRecipeId('');
     setQueryMode(initialMode);
-    setToolTab(initialMode === 'single' ? 'preview' : 'duckdb');
+    setToolTab(chartSql?.sql?.trim() ? 'chart' : readPreferredCodeTab());
     setCopyError(false);
-  }, [recordKey, defaultTable, defaultTrailId, initialMode]);
+  }, [recordKey, defaultTable, defaultTrailId, initialMode, chartSql]);
 
   /** Wraps a setter so the reader's own choice is never overwritten by late defaults. */
   function chosenByReader<T>(set: (value: T) => void) {
@@ -230,6 +264,7 @@ export function useDdkDrawerState({
         selectedTable,
         liveDdkIndex,
         federationGraph,
+        chartSql,
       }),
     [
       queryMode,
@@ -242,6 +277,7 @@ export function useDdkDrawerState({
       selectedTable,
       liveDdkIndex,
       federationGraph,
+      chartSql,
     ]
   );
 
@@ -267,6 +303,20 @@ export function useDdkDrawerState({
     toolTab,
     snippets
   );
+  const catalogDatasetUrl = useMemo(
+    () =>
+      buildCatalogDatasetUrl({
+        catalogId: activeCatalogId,
+        selectedTable,
+        federationGraph,
+      }),
+    [activeCatalogId, selectedTable, federationGraph]
+  );
+  const selectToolTab = (tab: DrawerToolTab) => {
+    savePreferredCodeTab(tab);
+    readerChoseRef.current = true;
+    setToolTab(tab);
+  };
   const tableRef =
     effectiveTables.find((t) => t.tableName === selectedTable) ??
     effectiveTables[0];
@@ -281,7 +331,7 @@ export function useDdkDrawerState({
     setSelectedRecipeId: chosenByReader(setSelectedRecipeId),
     setSelectedTrailId: chosenByReader(setSelectedTrailId),
     setSelectedJoinId: chosenByReader(setSelectedJoinId),
-    setToolTab: chosenByReader(setToolTab),
+    setToolTab: selectToolTab,
     copyError,
     setCopyError,
     ...preview,
@@ -295,6 +345,7 @@ export function useDdkDrawerState({
     activeFedNode,
     activeCatalogId,
     activeCatalogJsonUrl,
+    catalogDatasetUrl,
     tableRef,
     effectiveToolTab,
     activeCode,

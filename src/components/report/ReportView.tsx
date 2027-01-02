@@ -26,7 +26,7 @@ const NEXT_QUESTIONS: NextQuestionLink[] = [
 
 type EngineState = 'loading' | 'ready' | 'failed';
 
-/** A form for mistakes and ideas. It needs no account, and what is sent becomes a public GitHub issue. */
+/** A form for data corrections and feature ideas. Public posts become GitHub issues; private corrections can use email. */
 export function ReportView({
   from,
   idea = false,
@@ -49,23 +49,63 @@ export function ReportView({
     };
   }, [attempt]);
 
+  const heading = idea ? 'Share a feature idea' : REPORT_PAGE_TITLE;
+
   return (
     <div className="pb-16">
       <PageToolbar search={search} relatedLink={{ label: 'About', href: '#/about' }} />
       <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-7 space-y-6">
         <div>
           <Breadcrumb
-            items={[{ label: 'Home', href: '#/', onClick: onGoHome }, { label: REPORT_PAGE_TITLE }]}
+            items={[{ label: 'Home', href: '#/', onClick: onGoHome }, { label: heading }]}
             className="mb-3"
           />
-          <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">{REPORT_PAGE_TITLE}</h1>
+          <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">{heading}</h1>
           <p data-lead-insight="true" className="mt-2 max-w-3xl text-base sm:text-lg text-ink leading-relaxed">
-            Tell us what’s wrong, what’s missing or what you’d like to see. You don’t need an account,
-            but anyone can read what you send.
+            {idea
+              ? 'Suggest a dashboard, source, or workflow improvement. You do not need an account, and submitted ideas become public GitHub issues.'
+              : 'Flag a data mistake, missing filing, or broken link. Use the public form below (no account needed), or email privately if you are reporting sensitive details.'}
           </p>
         </div>
 
-        <Card as="div" className="max-w-2xl">
+        <section
+          aria-label="Choose how to reach us"
+          className="grid max-w-2xl grid-cols-1 gap-3 sm:grid-cols-2"
+        >
+          <Card as="div" padding="compact" className={!idea ? 'border-accent-line bg-tint' : undefined}>
+            <h2 className="text-sm font-semibold text-ink">Data corrections</h2>
+            <p className="mt-1 text-xs text-ink-secondary leading-relaxed">
+              For factual errors, stale dates, or broken official links. Email{' '}
+              <a
+                href="mailto:corrections@govdataatlas.com"
+                className="font-semibold text-link underline underline-offset-2"
+              >
+                corrections@govdataatlas.com
+              </a>{' '}
+              for private follow-up, or submit below.{' '}
+              <a href="#/about" className="font-semibold text-link underline underline-offset-2">
+                Corrections policy
+              </a>
+            </p>
+          </Card>
+          <Card as="div" padding="compact" className={idea ? 'border-accent-line bg-tint' : undefined}>
+            <h2 className="text-sm font-semibold text-ink">Feature ideas</h2>
+            <p className="mt-1 text-xs text-ink-secondary leading-relaxed">
+              For new dashboards, datasets, or filters. Submissions are public so others can build on
+              them.{' '}
+              {!idea && (
+                <a
+                  href="#/report?about=idea"
+                  className="font-semibold text-link underline underline-offset-2"
+                >
+                  Switch to idea form
+                </a>
+              )}
+            </p>
+          </Card>
+        </section>
+
+        <Card as="div" className="max-w-2xl overflow-visible">
           {engine === 'ready' ? (
             <ReportForm page={from ? `${SITE_ADDRESS}${from}` : ''} idea={idea} />
           ) : engine === 'loading' ? (
@@ -83,11 +123,12 @@ export function ReportView({
         </Card>
 
         <section className="max-w-2xl space-y-2 text-sm text-ink-secondary leading-relaxed">
-          <h2 className="text-base font-semibold text-ink">What happens to your report</h2>
+          <h2 className="text-base font-semibold text-ink">What happens to your submission</h2>
           <p>
-            It becomes a public post on GitHub, where the people who work on {SITE_NAME} keep their list
-            of things to fix. Anyone can read it. The post holds only what you write in the form, and
-            not who you are, so please leave out names, email addresses and other private details.
+            Form entries become public posts on GitHub, where the people who work on {SITE_NAME} keep
+            their list of things to fix. Anyone can read them. Posts hold only what you write in the
+            form—not who you are—so please leave out names, email addresses, and other private
+            details.
           </p>
           <p>
             To keep out spam, Cloudflare checks that a person is sending the form. For that it sees
